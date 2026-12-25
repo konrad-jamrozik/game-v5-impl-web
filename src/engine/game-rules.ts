@@ -287,10 +287,18 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
           given['target'],
           given['spreads'],
           given['aimPoint'],
+          given['fromHip'],
         );
       }
       if (tool === 'getAimSpreads') {
-        return aimSpreads(tactical, given['handling'], given['parameters'], given['shooter'], given['ticks']);
+        return aimSpreads(
+          tactical,
+          given['handling'],
+          given['parameters'],
+          given['shooter'],
+          given['ticks'],
+          given['fromHip'],
+        );
       }
       if (tool === 'getVolleys') {
         return volleys(

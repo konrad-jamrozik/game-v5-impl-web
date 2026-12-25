@@ -71,7 +71,7 @@ describe('SSIM: Second Agent', () => {
   it('takes from a shot what its body stands in the way of: next to a shooter that is not Kneeling, nothing while it kneels and all while it stands', async () => {
     const chances = async (controls: Partial<ShootingControls>) => {
       const { tools, combat } = await screenWith(controls);
-      const shown = shotPictureOf(tools, combat, 3, null);
+      const shown = shotPictureOf(tools, combat, 3, null, false);
       return shown.ok ? (shown.picture.ends[0] ?? null) : null;
     };
     const alone = await chances({ secondAgent: false });

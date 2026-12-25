@@ -10,6 +10,7 @@ import {
   SHOT_TYPES,
   SHOT_TYPE_NAMES,
   aimTime,
+  isFromHip,
   type ShotType,
   type TilePosition,
   type WeaponHandling,
@@ -157,8 +158,9 @@ export function ChartsTab(props: {
             combat.target,
             firstFires.map((fire) => fire.spread),
             null,
+            isFromHip(shotType),
           ),
-    [tools, sliderState, combat, firstFires],
+    [tools, sliderState, combat, firstFires, shotType],
   );
   const table = useMemo(
     () =>

@@ -29,6 +29,8 @@ import {
   STEP_TYPES,
   STEP_TYPE_NAMES,
   TIME_UNIT,
+  carryOfShot,
+  isFromHip,
   rotatedFacing,
   shootingGround,
   weaponPoint,
@@ -78,6 +80,7 @@ import { sliderFill } from '../slider.ts';
 import { playReplaySound, playSound } from '../sound-player.ts';
 import { SOUND, shotSoundName } from '../sounds.ts';
 import {
+  carryAt,
   firstFireTime,
   playEndsOf,
   playedPose,
@@ -338,6 +341,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const values = useMemo(() => (base === null ? null : shootingValuesOf(base, edits)), [base, edits]);
   const handling = values === null ? null : handlingOf(controls, values.handlings);
   const shotType = handling === null ? null : shotTypeOf(controls, handling);
+  const fromHip = shotType !== null && isFromHip(shotType);
   const shotOf = useMemo<ShotOf>(() => {
     const shots = new Map(content?.weapons.map((weapon) => [weapon.id, weapon.shot]));
     return (weapon) => shots.get(weapon) ?? null;
@@ -455,8 +459,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
 
   // SSIM, Spread and Hit chance, Readout: where a shot of that Spread would end.
   const pictured = useMemo(
-    () => (combat === null || spread === null ? null : shotPictureOf(tools, combat, spread, aimPoint)),
-    [tools, combat, spread, aimPoint],
+    () =>
+      combat === null || spread === null ? null : shotPictureOf(tools, combat, spread, aimPoint, fromHip),
+    [tools, combat, spread, aimPoint, fromHip],
   );
   const picture = pictured?.ok === true ? pictured.picture : null;
 
@@ -877,11 +882,15 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const aimScene = useMemo(() => (aimShown === null ? null : scenePointOfVoxels(aimShown)), [aimShown]);
   // SSIM, Layout, Voxels: over each Combatant the outline of every Voxel of its body, as the rules hold it at the time
   // shown, in its Side colour; the Sights view leaves out the shooter, from whose Weapon voxel it sees. The shooter's
-  // weapon is raised as its figure is drawn: from the end of the Raise on while a Volley is played, and at the first Fire
-  // otherwise.
+  // weapon is where its figure is drawn to hold it: while a Volley is played as far as the Raise has brought it, and
+  // otherwise where it is at the first Fire.
   const { voxelsShown } = controls;
-  const volleyRaised =
-    shownPlay === null || volleyPlay === null ? aimShown !== null : shownPlay.time >= volleyPlay.starts.aim;
+  const volleyCarry =
+    shownPlay !== null && volleyPlay !== null
+      ? carryAt(volleyPlay, shownPlay.time)
+      : aimShown !== null && shotType !== null
+        ? carryOfShot(shotType)
+        : 'lowered';
   const outlinedBodies = useMemo(() => {
     if (!voxelsShown || combat === null || !combat.ok) {
       return null;
@@ -892,10 +901,10 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
         combatant,
         held,
         shotOf,
-        playedState === null && combatant.id === combat.shooter ? volleyRaised : combatant.raised,
+        playedState === null && combatant.id === combat.shooter ? volleyCarry : combatant.carry,
       ),
     );
-  }, [voxelsShown, combat, playedState, bodies, playedBodies, shotOf, volleyRaised]);
+  }, [voxelsShown, combat, playedState, bodies, playedBodies, shotOf, volleyCarry]);
   const bodyOutlines = useBodyOutlines(tools, outlinedBodies);
   const outlined = bodyOutlines?.map((outline) => outline.combatant) ?? [];
   const mapOutlines = useOutlineBoxes(bodyOutlines, outlined);
@@ -984,7 +993,8 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           ? walked(pose)
           : {
               ...pose,
-              raised: 1,
+              raised: fromHip ? 0 : 1,
+              hip: fromHip ? 1 : 0,
               facing: Math.atan2(aimScene.x - (pose.x + 0.5), aimScene.z - (pose.y + 0.5)),
               aim: { target: aimScene, spread, fill: true, half: true },
             },
@@ -1003,6 +1013,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     aimScene,
     shooterDamage,
     spread,
+    fromHip,
   ]);
 
   const eye = useMemo<ScenePoint | null>(() => {
@@ -1019,9 +1030,10 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             { kneeling: shooter.kneeling, lean: shooter.lean },
             shooter.facing,
             body?.kneelsUp ?? false,
+            fromHip,
           ),
         );
-  }, [combat, bodies]);
+  }, [combat, bodies, fromHip]);
   // SSIM, Sights view: the same Tactical combat without the shooter, from whose Weapon voxel it is seen.
   const sightsCombat = useMemo<CombatView | null>(
     () =>
@@ -1320,6 +1332,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
         <Readout
           picture={pictureShown}
           failure={message ?? (pictured?.ok === false ? pictured.message : null)}
+          fromHip={fromHip}
           spread={spreadShown}
           distance={distance}
           secondAgent={secondAgent}
@@ -1475,6 +1488,7 @@ function Share(props: { name: string; title?: string; thousandths: number; tone:
 function Readout(props: {
   picture: ShotPicture | null;
   failure: string | null;
+  fromHip: boolean;
   spread: number | null;
   distance: number;
   secondAgent: boolean;
@@ -1554,7 +1568,9 @@ function Readout(props: {
             </span>
           </div>
           <p className="secondary" data-testid="ssim-no-shot">
-            The shooter sees nothing of the target, so the shooter has no shot.
+            {props.fromHip
+              ? 'From the hip the shooter has no Line of fire to the target, so the shooter has no Hip shot.'
+              : 'The shooter sees nothing of the target, so the shooter has no shot.'}
           </p>
         </>
       )}

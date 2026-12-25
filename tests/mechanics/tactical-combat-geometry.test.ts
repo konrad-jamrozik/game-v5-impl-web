@@ -11,6 +11,7 @@ import {
   BODY_BUILDS,
   BODY_HEIGHTS,
   BODY_STANCES,
+  HIP_VOXELS,
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_VOXELS,
@@ -504,7 +505,7 @@ describe('TCOMBAT: what lies in front of a Combatant', () => {
 describe('TCOMBAT: Bodies', () => {
   const tile = at(4, 2);
   const kneeling: Posture = { kneeling: true, lean: null };
-  const FIGURE: BodyFigure = { build: 'uniform', hold: 'pistol', raised: false };
+  const FIGURE: BodyFigure = { build: 'uniform', hold: 'pistol', carry: 'lowered' };
   /** The middle of the Tile, in Voxels. */
   const middle = { x: tile.x * TILE_VOXELS + TILE_VOXELS / 2, y: tile.y * TILE_VOXELS + TILE_VOXELS / 2 };
   /** Standing, Kneeling, and kneeling up: how a body is held, and whether it kneels up. */
@@ -587,6 +588,20 @@ describe('TCOMBAT: Bodies', () => {
     }
   });
 
+  it('Weapon voxel of a Hip shot: the 15th Voxel from the ground standing, the 7th Kneeling, and the 8th kneeling up, and with a Lean only 6 Voxels out and 2 toward the front', () => {
+    expect(weaponPoint(tile, UPRIGHT, 'north', false, true)).toEqual({ ...middle, z: 14.5 });
+    expect(weaponPoint(tile, kneeling, 'north', false, true)).toEqual({ ...middle, z: 6.5 });
+    expect(weaponPoint(tile, kneeling, 'north', true, true)).toEqual({ ...middle, z: 7.5 });
+    expect(weaponPoint(tile, { kneeling: false, lean: 'east' }, 'northEast', false, true)).toEqual({
+      x: middle.x + 6,
+      y: middle.y - 2,
+      z: 14.5,
+    });
+    // So whoever kneels up to look over a Half-wall has it before their hip.
+    expect(HIP_VOXELS.standing).toBeGreaterThan(HALF_WALL_TOP);
+    expect(HIP_VOXELS.kneelingUp).toBeLessThan(HALF_WALL_TOP);
+  });
+
   it('Lean: the Weapon voxel stands 10 Voxels toward the Lean, i.e. over the next Tile, and 4 Voxels toward the front', () => {
     // The worked example: leaning east and facing north-east, the Weapon voxel stands over the Tile to the east, in
     // the third column of its Voxels from the west, 4 Voxels north of the middle row.
@@ -637,7 +652,7 @@ describe('TCOMBAT: Bodies', () => {
           ).stop.kind === 'body',
       );
     expect(hitsArm(FIGURE)).toEqual([true, true]);
-    expect(hitsArm({ ...FIGURE, raised: true })).toEqual([false, false]);
+    expect(hitsArm({ ...FIGURE, carry: 'raised' })).toEqual([false, false]);
     const voxels = BODY_BUILDS.map(
       (build) => bodyOf(tile, posture({ ...FIGURE, build }), 'south', false).shape.voxels,
     );

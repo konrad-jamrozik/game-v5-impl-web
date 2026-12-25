@@ -23,7 +23,7 @@ describe('TCOMBAT: Bodies of a Game build', () => {
   });
 
   it('the body of each Facing, which the engine turns, is that of the figure turned to it', () => {
-    const figure: BodyFigure = { build: 'plates', hold: 'pistol', raised: false };
+    const figure: BodyFigure = { build: 'plates', hold: 'pistol', carry: 'lowered' };
     for (const facing of FACINGS) {
       for (const lean of [null, ...DIRECTIONS]) {
         expect(bodyShape('standing', facing, lean, figureIndex(figure))).toEqual(

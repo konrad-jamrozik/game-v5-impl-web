@@ -11,7 +11,7 @@
  */
 import { hypot } from '../../../kernel/index.ts';
 import { timeToBlast } from './blast.ts';
-import { TILE_VOXELS, type VoxelPoint } from './bodies.ts';
+import { TILE_VOXELS, WEAPON_CARRIES, type VoxelPoint } from './bodies.ts';
 import { hiddenOn, stoodOf } from './detection.ts';
 import type { ExplosiveUnderWay } from './explosives.ts';
 import { facingNearest, inFront, type Facing } from './geometry.ts';
@@ -24,6 +24,8 @@ import {
   aimStart,
   aimTime,
   aimedSpread,
+  carryOfShot,
+  carryTime,
   shotTime,
   startSpread,
   type ShotType,
@@ -36,7 +38,6 @@ import {
   bodiesChanged,
   hasUnitInSight,
   isSpotted,
-  lineOfFire,
   pictureOf,
   tilesInUse,
   type Sim,
@@ -292,7 +293,7 @@ function makeMove(
   show(
     turns,
     starts,
-    drawn(unit, { action: shown, order, raised: unit.c.raised, ...(facing === null ? {} : { facing }) }),
+    drawn(unit, { action: shown, order, carry: unit.c.carry, ...(facing === null ? {} : { facing }) }),
     [unit.place],
     [],
   );
@@ -316,9 +317,10 @@ function tilesPassed(turns: Turns, from: VoxelPoint, to: VoxelPoint, into: Set<n
 }
 
 /**
- * TCOMBAT, Phases, Shot cost and Reaction shot: a Combatant makes a shot of a Shot type at an opponent. The Aim is that
- * of a Simultaneous Tactical combat: it starts from where the weapon is settled, narrows the Spread for as long, and
- * leaves the weapon settled for the next shot. The Combatant pays the Shot cost from their Time left. A Reaction shot is
+ * TCOMBAT, Phases, Shot cost and Reaction shot: a Combatant makes a shot of a Shot type at an opponent, with the weapon
+ * at the hip for a Hip shot and raised for every other. The Aim is that of a Simultaneous Tactical combat: it starts from
+ * where the weapon is settled, narrows the Spread for as long, and leaves the weapon settled for the next shot, unless
+ * that one needs the weapon at another height. The Combatant pays the Shot cost from their Time left. A Reaction shot is
  * made at the time `reactsAt` of the rules, that of the Combatant it answers, and no time passes for its shooter;
  * `reactsAt` is null for a shot in the Phase of its own side.
  */
@@ -338,8 +340,14 @@ export function shoot(
   const cost = shotTime(rules, handling, shotType);
   const picture = pictureOf(sim, c.side);
   const known = picture.byId.get(target.c.id) ?? target;
-  const wasRaised = c.raised;
-  c.raised = true;
+  const carry = carryOfShot(shotType);
+  // Whoever carries out a Tactical order has brought the weapon there already, at no cost: what is shown of it starts
+  // from where it was shown last.
+  const carried = turns.kept[unit.place]?.carry ?? c.carry;
+  if (c.carry !== carry) {
+    c.carry = carry;
+    c.settled = null;
+  }
   c.facing = facingNearest(known.c.tile.x - c.tile.x, known.c.tile.y - c.tile.y);
   bodiesChanged(sim);
   const aim = aimTime(rules, handling, shotType);
@@ -388,11 +396,11 @@ export function shoot(
   const paid = madeSince(turns);
 
   // Shown: the first Fire waits for what was made before with its shooter, its target, whom it hit, and what its shots
-  // passed over, and the Raise and the Aim before it, as long as in a Simultaneous Tactical combat, are drawn over whatever
-  // goes on meanwhile. What the Shot cost takes beyond them is not shown.
+  // passed over, and what brings the weapon to its height and the Aim before it, as long as in a Simultaneous Tactical
+  // combat, are drawn over whatever goes on meanwhile. What the Shot cost takes beyond them is not shown.
   const last = moments.length - 1;
   const { recover } = handling;
-  const raises = wasRaised ? 0 : handling.raise;
+  const raises = carryTime(rules, handling, carried, carry);
   const aims = reaction
     ? Math.max(LEAST_AIM, Math.min(raises + aim + TICK, REACTION_AIM))
     : raises + Math.max(LEAST_AIM, aim) + TICK;
@@ -443,13 +451,18 @@ export function shoot(
   };
   const { facing } = c;
   if (raise > 0) {
-    const raising: TacticalAction = { kind: 'raise', started: starts, ends: starts + raise };
+    const raising: TacticalAction = {
+      kind: WEAPON_CARRIES.indexOf(carry) > WEAPON_CARRIES.indexOf(carried) ? 'raise' : 'lower',
+      started: starts,
+      ends: starts + raise,
+      to: carry,
+    };
     show(turns, starts, drawn(unit, { action: raising, order, facing }), [unit.place], []);
   }
   show(
     turns,
     starts + raise,
-    drawn(unit, { action: aimed, order, facing, raised: true, settled }),
+    drawn(unit, { action: aimed, order, facing, carry, settled }),
     [unit.place],
     [],
   );
@@ -567,7 +580,7 @@ function makeRelease(
       action: { ...action, started: released - lasts, ends: released },
       order,
       facing: unit.c.facing,
-      raised: unit.c.raised,
+      carry: unit.c.carry,
     }),
     [unit.place],
     [],
@@ -611,13 +624,9 @@ export function reactionShot(sim: Sim, unit: Unit, to: Unit): ShotType | null {
   if (known === undefined || !known.able) {
     return null;
   }
-  const seen = lineOfFire(picture, unit, known);
-  if (!seen.visible) {
-    return null;
-  }
   const left = timeLeftOf(unit);
   let best: { readonly shotType: ShotType; readonly worth: number; readonly time: number } | null = null;
-  for (const { shotType, worth, time, spread } of shotChoices(picture, unit, known, seen)) {
+  for (const { shotType, seen, worth, time, spread } of shotChoices(picture, unit, known)) {
     const shots = Math.floor(left / time);
     if (shots === 0 || worth <= 0 || holdsFire(picture, unit, known, seen, spread)) {
       continue;
@@ -696,9 +705,9 @@ const spottedBy = (sim: Sim, side: Side): number =>
   );
 
 /**
- * TCOMBAT, Phases: a Combatant of the side that acts carries out a Tactical order as far as its Time left goes, one
- * Tactical action after another, with every Reaction shot that they draw. A raised weapon is lowered and a lowered one
- * raised at no cost: what that takes is part of each Shot cost. One that is Ducking comes up as soon as it does something.
+ * TCOMBAT, Phases: a Combatant of the side that acts carries out a Tactical order as far as their Time left goes, one
+ * Tactical action after another, with every Reaction shot that they draw. A Raise and a Lower cost nothing: what they
+ * take is part of each Shot cost. One who is Ducking comes up as soon as they do something.
  */
 export function carryOut(
   turns: Turns,
@@ -771,7 +780,7 @@ export function carryOut(
     const { action, facing } = next;
     if (action.kind === 'raise' || action.kind === 'lower') {
       settleAtStart(unit, action);
-      unit.c.raised = action.kind === 'raise';
+      unit.c.carry = action.to;
       bodiesChanged(sim);
       continue;
     }

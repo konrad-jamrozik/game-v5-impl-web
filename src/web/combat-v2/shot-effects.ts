@@ -22,6 +22,8 @@ export interface ShotEffect {
    */
   readonly muzzle: ScenePoint;
   readonly target: ScenePoint;
+  /** PoV view: the Weapon voxel of a Hip shot, which is lower than the eyes of its shooter. Left out for any other. */
+  readonly hip?: ScenePoint;
   /** The `shot` of the Weapon of the shooter. */
   readonly shot: ShotKind;
   /** Whether the shot hit a Combatant. */

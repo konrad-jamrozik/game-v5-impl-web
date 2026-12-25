@@ -188,6 +188,8 @@ export {
   TICK,
   TIME_UNIT,
   aimTime,
+  carryOfShot,
+  isFromHip,
   tileDistance,
   type ShotType,
   type ShotTypeValues,
@@ -231,6 +233,7 @@ export {
   DATA_FACINGS,
   TILE_VOXELS,
   UPRIGHT,
+  WEAPON_CARRIES,
   WEAPON_VOXELS,
   bodyBuildOf,
   bodyHoldOf,
@@ -243,6 +246,7 @@ export {
   type BodyStance,
   type Posture,
   type VoxelPoint,
+  type WeaponCarry,
 } from './mechanics/combat-v2/bodies.ts';
 export {
   COMBAT_MODES,
@@ -579,7 +583,8 @@ export interface Engine {
        * degrees, the Aim point, `aimPoint` where one is given, a point of the Combat map in Voxels, and otherwise that
        * of the rules for a shot of that Spread, and the Probability in thousandths, Round down, that a shot ends at the
        * target, i.e. its Hit chance, at another Combatant, at a Piece, and at the ground or the rim. Where no
-       * `aimPoint` is given and the shooter sees nothing of the target, `ends` is empty.
+       * `aimPoint` is given and the shooter sees nothing of the target, `ends` is empty. With `fromHip` they are Hip
+       * shots, which leave from lower down than every other shot.
        */
       getShotPicture(
         state: TacticalCombatState,
@@ -587,18 +592,20 @@ export interface Engine {
         target: string,
         spreads: readonly number[],
         aimPoint?: VoxelPoint | null,
+        fromHip?: boolean,
       ): Result<ShotPicture>;
       /**
        * TCOMBAT, Tactical combat in the Session API: the Spread of the shot that a Fire would make after each Tick of
        * an Aim, from 0 to `ticks` Ticks, and the time of the Raise before the Aim, for a Weapon handling and
        * TacticalCombatParameters given as values, e.g. as `getWeaponHandlings` and `getTacticalCombatParameters`
-       * return them or with edits.
+       * return them or with edits. With `fromHip` the Raise is that before a Hip shot, whose Aim takes no time.
        */
       getAimSpreads(
         handling: WeaponHandling,
         parameters: TacticalRules,
         shooter: AimShooter,
         ticks: number,
+        fromHip?: boolean,
       ): Result<AimSpreads>;
       /**
        * TCOMBAT, Tactical combat in the Session API: what the shooter of `getAimSpreads` makes with a Shot type in
@@ -1277,20 +1284,22 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'getExplosives', null) as Result<readonly Explosive[]>,
         getTacticalCombatParameters: () =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatParameters', null) as Result<TacticalRules>,
-        getShotPicture: (state, shooter, target, spreads, aimPoint = null) =>
+        getShotPicture: (state, shooter, target, spreads, aimPoint = null, fromHip = false) =>
           core.combatSimulatorTool(CONTROLLER, 'getShotPicture', {
             state,
             shooter,
             target,
             spreads,
             aimPoint,
+            fromHip,
           }) as Result<ShotPicture>,
-        getAimSpreads: (handling, parameters, shooter, ticks) =>
+        getAimSpreads: (handling, parameters, shooter, ticks, fromHip = false) =>
           core.combatSimulatorTool(CONTROLLER, 'getAimSpreads', {
             handling,
             parameters,
             shooter,
             ticks,
+            fromHip,
           }) as Result<AimSpreads>,
         getVolleys: (handling, parameters, shooter, shotType, span, lowered) =>
           core.combatSimulatorTool(CONTROLLER, 'getVolleys', {

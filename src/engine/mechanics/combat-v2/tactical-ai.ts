@@ -73,10 +73,13 @@ import {
   aimPace,
   aimTime,
   bestSpread,
+  carryOfShot,
+  carryTime,
   distanceOf,
   tileDistance,
   fireSpreads,
   floorDiv,
+  isFromHip,
   kicked,
   shotSpread,
   shotTime,
@@ -122,6 +125,8 @@ const HALF_WAY = 0.5;
  * `spreadPlace`.
  */
 export interface ShotPlan {
+  /** Whether it is made from the hip, i.e. from lower down than every other shot. */
+  readonly fromHip: boolean;
   /** The time of the Aim, of the Fires, and of the Recover. */
   readonly time: number;
   readonly places: Float64Array;
@@ -164,7 +169,7 @@ function planOf(
     places[fire] = spreadPlace(shotSpread(rules, handling, spread, 1, PLAIN_SHOT));
     spread = kicked(rules, handling, spread, start, kneeling);
   }
-  return { time: shotTime(rules, handling, shotType), places };
+  return { fromHip: isFromHip(shotType), time: shotTime(rules, handling, shotType), places };
 }
 
 /** The plans of each Weapon handling, by the rules they were formed by and by the accuracy of the shooter. */
@@ -200,7 +205,8 @@ export function plansOf(sim: Sim, unit: Unit): ShooterPlans {
  * The time is in Ticks, of which a Time Unit has 10, so the Damage rate in hundredths is Round down(Σ hit chance ×
  * effective weapon damage / time). The hit chance of each Fire is its Estimated Hit chance, Round down(Open Hit
  * chance × shown share × clear weapon): the Open Hit chance is what `table` gives at the place of the Fire, to which
- * the length of the line adds `length`, and the shown share times the clear weapon is `shown`, in hundredths.
+ * the length of the line adds `length`, and the shown share times the clear weapon is `shown`, in hundredths, or
+ * `hipShown` for a Hip shot.
  */
 export function damageRateOf(
   plans: readonly ShotPlan[],
@@ -208,6 +214,7 @@ export function damageRateOf(
   table: Uint16Array,
   length: number,
   shown: number,
+  hipShown = shown,
 ): number {
   if (shown === 0) {
     return 0;
@@ -215,9 +222,13 @@ export function damageRateOf(
   let best = 0;
   for (const plan of plans) {
     const { places } = plan;
+    const sees = plan.fromHip ? hipShown : shown;
+    if (sees === 0) {
+      continue;
+    }
     let hits = 0;
     for (let fire = 0; fire < places.length; fire += 1) {
-      hits += floorDiv(openChance(table, (places[fire] as number) + length) * shown, 100);
+      hits += floorDiv(openChance(table, (places[fire] as number) + length) * sees, 100);
     }
     const rate = floorDiv(hits * damage, plan.time);
     if (rate > best) {
@@ -248,9 +259,20 @@ export function estimatedRate(
     // A Tile that an opponent is leaving by a Step: no two bodies stand on one Tile, so none shoots at the other.
     return 0;
   }
-  const { table, length, shown } = estimateOf(ground, from, fromPosture, to, toPosture, fixed, range);
-  return damageRateOf(plans, damage, table, length, shown);
+  const { table, length, shown, hipShown } = estimateOf(
+    ground,
+    from,
+    fromPosture,
+    to,
+    toPosture,
+    fixed,
+    range,
+  );
+  return damageRateOf(plans, damage, table, length, shown, hipShown);
 }
+
+/** Whether one of some Shot types is a Hip shot. */
+export const haveHipShot = (plans: readonly ShotPlan[]): boolean => plans.some(({ fromHip }) => fromHip);
 
 /**
  * TAI, Plans, Places: the Damage rate that `estimatedRate` gives, but by what the shooter really
@@ -267,8 +289,17 @@ export function seenRate(
   fixed: 'shooter' | 'target',
   range: number,
 ): number {
-  const { table, length, shown } = seenEstimateOf(ground, from, fromPosture, to, toPosture, fixed, range);
-  return damageRateOf(plans, damage, table, length, shown);
+  const { table, length, shown, hipShown } = seenEstimateOf(
+    ground,
+    from,
+    fromPosture,
+    to,
+    toPosture,
+    fixed,
+    range,
+    haveHipShot(plans),
+  );
+  return damageRateOf(plans, damage, table, length, shown, hipShown);
 }
 
 /**
@@ -848,20 +879,16 @@ export function bestStrikeOf(
 }
 
 /**
- * TAI, Tactical order of a decision, the Tile it stands on, with a target: among every opponent to which the
- * Combatant has a Line of fire and every Shot type its Weapon handling offers, the Shoot with the greatest shot value,
- * where that is above 0, and that shot value, as `bestShotAt` gives it; 0 where none is above 0.
+ * TAI, Tactical order of a decision, the Tile the Combatant stands on, with a target: among every opponent and every
+ * Shot type of their Weapon handling with which they have a Line of fire to that opponent, the Shoot with the greatest
+ * shot value, where that is above 0, and that shot value, as `bestShotAt` gives it; 0 where none is above 0.
  */
 function bestShotOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
   let shoot: TacticalOrderRequest | null = null;
   let greatest = 0;
   for (const foe of foes) {
-    const seen = lineOfFire(sim, unit, foe);
-    if (!seen.visible) {
-      continue;
-    }
-    const shot = bestShotAt(sim, unit, foe, seen);
-    if (shot.value > greatest) {
+    const shot = bestShotAt(sim, unit, foe);
+    if (shot !== null && shot.value > greatest) {
       greatest = shot.value;
       shoot = { kind: 'shoot', target: foe.c.id, shotType: shot.shotType };
     }
@@ -932,9 +959,14 @@ export function holdsFire(sim: Sim, unit: Unit, foe: Unit, seen: Seen, spread: n
 /** One Shot type that a Combatant may make at an opponent from where it stands. */
 export interface ShotChoice {
   readonly shotType: ShotType;
+  /** The Line of fire with which it is made: that of a Hip shot is another than that of every other Shot type. */
+  readonly seen: Seen;
   /** What its Fires add to its shot value together, before it is divided by the time. */
   readonly worth: number;
-  /** The time from it to the next such shot, i.e. its Shot cost in a Turn-based Tactical combat. */
+  /**
+   * What it takes: its Shot cost in a Turn-based Tactical combat, and otherwise the time that brings the weapon to where
+   * the Shot type needs it, and that of the Aim, the Fires, and the Recover.
+   */
   readonly time: number;
   /** The Spread of the shot of its first Fire, in degrees. */
   readonly spread: number;
@@ -943,34 +975,51 @@ export interface ShotChoice {
 }
 
 /**
- * TAI, Tactical order of a decision, shot value: each Shot type that the Weapon handling of a Combatant offers, in the
- * order it names them, with what its Fires at a target would add together to a shot value, where the Combatant has the
- * Line of fire `seen` to that target. The Suppression that they bring counts only where `presses` says so.
+ * TAI, Tactical order of a decision, shot value: each Shot type that the Weapon handling of a Combatant offers and with
+ * which they have a Line of fire to a target, in the order the Weapon handling names them, with what its Fires would add
+ * together to a shot value. So a Combatant who is Kneeling behind a Half-wall has every one but the Hip shot. The
+ * Suppression that the Fires bring counts only where `presses` says so.
  */
-export function shotChoices(sim: Sim, unit: Unit, foe: Unit, seen: Seen, presses = true): ShotChoice[] {
+export function shotChoices(sim: Sim, unit: Unit, foe: Unit, presses = true): ShotChoice[] {
   const { rules } = sim;
   const c = unit.c;
+  const { handling } = c;
+  const offered = handling.shotTypes
+    .map((shotType) => ({ shotType, seen: lineOfFire(sim, unit, foe, isFromHip(shotType)) }))
+    .filter(({ seen }) => seen.visible);
+  if (offered.length === 0) {
+    return [];
+  }
+  const settled = c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null;
   const conditions: AimConditions = {
     accuracy: unit.factors.shootingAccuracy,
     kneeling: c.kneeling,
-    settled: c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null,
+    settled: null,
     lastStep: c.lastStep === null ? null : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
     spreadFactor: spreadFactor(sim, unit),
     unseenAttacker: !inFrontOf(sim, foe, c.tile),
     unspotted: !isSpotted(sim, foe),
   };
-  const worthOfFire = fireWorth(sim, unit, foe, seen, presses);
-  return c.handling.shotTypes.map((shotType) => {
-    const spreads = fireSpreads(rules, c.handling, shotType, conditions);
+  return offered.map(({ shotType, seen }) => {
+    // A weapon that has to be brought to another height first is settled on nobody.
+    const carry = carryOfShot(shotType);
+    const spreads = fireSpreads(rules, handling, shotType, {
+      ...conditions,
+      settled: c.carry === carry ? settled : null,
+    });
     const own = ownSideChances(sim, unit, seen, spreads);
+    const worthOfFire = fireWorth(sim, unit, foe, seen, presses);
     let worth = 0;
     spreads.forEach((spread, fire) => {
       worth += worthOfFire(spread, own[fire] as number);
     });
     return {
       shotType,
+      seen,
       worth,
-      time: shotTime(rules, c.handling, shotType),
+      time:
+        shotTime(rules, handling, shotType) +
+        (sim.turnBased ? 0 : carryTime(rules, handling, c.carry, carry)),
       spread: spreads[0] as number,
       own: own.reduce((sum, chance) => sum + chance, 0),
     };
@@ -978,9 +1027,9 @@ export function shotChoices(sim: Sim, unit: Unit, foe: Unit, seen: Seen, presses
 }
 
 /**
- * TAI, Tactical order of a decision, the Tile it stands on, with a target: of the Shot types that the Weapon handling
- * of a Combatant offers, the first with the greatest shot value at a target to which it has the Line of fire `seen`,
- * with that shot value:
+ * TAI, Tactical order of a decision, the Tile the Combatant stands on, with a target: of the Shot types that their
+ * Weapon handling offers and with which they have a Line of fire to a target, the first with the greatest shot value,
+ * with that shot value, or null where there is none:
  *
  *     shot value = Σ over each Fire of ((hit chance × certainty − friendly_fire_weight × own side chance) / 1000 ×
  *                  effective weapon damage + suppression_value × Suppression it brings) × 10 / time
@@ -994,8 +1043,11 @@ function bestShotAt(
   sim: Sim,
   unit: Unit,
   foe: Unit,
-  seen: Seen,
-): { readonly shotType: ShotType; readonly value: number } {
+): { readonly shotType: ShotType; readonly value: number } | null {
+  const choices = shotChoices(sim, unit, foe);
+  if (choices.length === 0) {
+    return null;
+  }
   const { ai } = sim;
   const c = unit.c;
   const focused = sim.units.some((other) => {
@@ -1006,13 +1058,13 @@ function bestShotAt(
     return order !== null && order.kind === 'shoot' && order.target === foe.c.id;
   });
   let best: { shotType: ShotType; value: number } | null = null;
-  for (const { shotType, worth, time } of shotChoices(sim, unit, foe, seen)) {
+  for (const { shotType, worth, time } of choices) {
     const value = (worth * TIME_UNIT * (focused ? 1 + ai.focusBonus / 100 : 1)) / time;
     if (best === null || value > best.value) {
       best = { shotType, value };
     }
   }
-  return best ?? { shotType: 'snapShot', value: 0 };
+  return best;
 }
 
 /**
@@ -1165,7 +1217,7 @@ export function stayingOrder(sim: Sim, unit: Unit, standpoint: Standpoint): Tact
       ? (DIRECTIONS[first / 2] as Direction)
       : null;
   // A Combatant that is so already, with a raised weapon, is given no Tactical order, and waits.
-  return c.kneeling && c.lean === lean && c.facing === facing && c.raised
+  return c.kneeling && c.lean === lean && c.facing === facing && c.carry === 'raised'
     ? null
     : { kind: 'face', facing, kneeling: true, lean };
 }

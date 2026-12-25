@@ -105,7 +105,7 @@ describe('TCOMBAT: Combatants', () => {
         expect(startingAreaAt(layout(map), item.tile)).toBe(item.side);
         // Each faces the middle of the Starting area of the other side, its weapon lowered, with no Tactical order.
         expect(item.facing).toBe(item.side === 'agents' ? 'east' : 'west');
-        expect(item).toMatchObject({ raised: false, order: null, action: null });
+        expect(item).toMatchObject({ carry: 'lowered', order: null, action: null });
         // A Tile leaves it room: no Combatant stands on it or on any of the eight Tiles around it.
         for (const other of state.combatants) {
           if (other !== item) {
@@ -429,7 +429,7 @@ describe('TCOMBAT: Step', () => {
 
 describe('TCOMBAT: Step type', () => {
   const state = begunByHand(started(field(), 1, 1));
-  const raised = begunByHand(withValues(started(field(), 1, 1), A1, { raised: true }));
+  const raised = begunByHand(withValues(started(field(), 1, 1), A1, { carry: 'raised' }));
   /** The time a Go to of a Combatant whose weapon is lowered spends before its first Step: that of the Raise. */
   const before = (stepType: StepType): number => (madeRaised(stepType) ? TEST_RIFLE.raise : 0);
 
@@ -466,23 +466,24 @@ describe('TCOMBAT: Step type', () => {
     const going = ordered(state, A1, goTo(at(2, 0), 'cautious'));
     expect(combatant(after(going, TICK), A1).action).toEqual({
       kind: 'raise',
+      to: 'raised',
       started: 0,
       ends: TEST_RIFLE.raise,
     });
     const first = TEST_RIFLE.raise + RULES.cautiousStep.stepTime;
     for (const time of [TEST_RIFLE.raise + TICK, first, first + TICK]) {
-      expect(combatant(after(going, time), A1).raised, `${time}`).toBe(true);
+      expect(combatant(after(going, time), A1).carry, `${time}`).toBe('raised');
     }
     // The Go to ends with the weapon raised.
     expect(combatant(after(going, first + RULES.cautiousStep.stepTime), A1)).toMatchObject({
       tile: at(2, 0),
-      raised: true,
+      carry: 'raised',
       order: null,
       action: null,
     });
     // A Combatant whose weapon is raised starts with the Step.
     expect(combatant(after(ordered(raised, A1, goTo(at(1, 0), 'cautious')), TICK), A1)).toMatchObject({
-      raised: true,
+      carry: 'raised',
       action: { kind: 'step', stepType: 'cautious', started: 0 },
     });
   });
@@ -492,11 +493,12 @@ describe('TCOMBAT: Step type', () => {
       const going = ordered(raised, A1, goTo(at(1, 0), stepType));
       expect(combatant(after(going, TICK), A1).action, stepType).toEqual({
         kind: 'lower',
+        to: 'lowered',
         started: 0,
         ends: TEST_RIFLE.lower,
       });
       expect(combatant(after(going, TEST_RIFLE.lower + TICK), A1), stepType).toMatchObject({
-        raised: false,
+        carry: 'lowered',
         action: { kind: 'step', stepType, started: TEST_RIFLE.lower },
       });
       // A Combatant whose weapon is lowered starts with the Step.
@@ -504,7 +506,7 @@ describe('TCOMBAT: Step type', () => {
         combatant(after(ordered(state, A1, goTo(at(1, 0), stepType)), TICK), A1),
         stepType,
       ).toMatchObject({
-        raised: false,
+        carry: 'lowered',
         action: { kind: 'step', stepType, started: 0 },
       });
     }
@@ -540,7 +542,7 @@ describe('TCOMBAT: Step type', () => {
     });
     expect(combatant(after(careful, stepped), A1)).toMatchObject({
       tile: at(1, 0),
-      raised: false,
+      carry: 'lowered',
       action: { kind: 'raise', started: stepped, ends: stepped + TEST_RIFLE.raise },
     });
     expect(combatant(after(careful, stepped + TEST_RIFLE.raise), A1).action).toMatchObject({
@@ -555,7 +557,12 @@ describe('TCOMBAT: Step type', () => {
     // A Raise under way for a Face.
     const raising = after(ordered(state, A1, face('east')), TICK);
     const careful = ordered(raising, A1, goTo(at(1, 0), 'cautious'));
-    expect(combatant(careful, A1).action).toEqual({ kind: 'raise', started: 0, ends: TEST_RIFLE.raise });
+    expect(combatant(careful, A1).action).toEqual({
+      kind: 'raise',
+      to: 'raised',
+      started: 0,
+      ends: TEST_RIFLE.raise,
+    });
     // So its first Step starts when that of a Go to given at the start would.
     expect(combatant(after(careful, TEST_RIFLE.raise), A1).action).toMatchObject({
       kind: 'step',
@@ -566,6 +573,7 @@ describe('TCOMBAT: Step type', () => {
     const lowering = after(ordered(raised, A1, goTo(at(1, 0))), TICK);
     expect(combatant(ordered(lowering, A1, goTo(at(2, 0), 'sprint')), A1).action).toEqual({
       kind: 'lower',
+      to: 'lowered',
       started: 0,
       ends: TEST_RIFLE.lower,
     });
@@ -631,13 +639,14 @@ describe('TCOMBAT: Rotation', () => {
     const turned = 2 * RULES.rotationTime;
     expect(combatant(after(turning, turned + TICK), A1).action).toEqual({
       kind: 'raise',
+      to: 'raised',
       started: turned,
       ends: turned + TEST_RIFLE.raise,
     });
     // The Face ends when it has the Facing and its weapon is raised.
     expect(combatant(after(turning, turned + TEST_RIFLE.raise), A1)).toMatchObject({
       facing: 'north',
-      raised: true,
+      carry: 'raised',
       order: null,
       action: null,
     });
@@ -648,7 +657,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   // The Agent stands at (0,0) and faces east, its weapon lowered; the Enemy stands at (10,0).
   const state = begunByHand(started(field(), 1, 1));
   const { kneelTime, standUpTime, leanTime, rotationTime } = RULES;
-  const raised = withValues(state, A1, { raised: true });
+  const raised = withValues(state, A1, { carry: 'raised' });
 
   it('Kneel: lasts kneel_time and leaves the Combatant Kneeling, and a Stand up ends that in stand_up_time', () => {
     const kneeling = ordered(raised, A1, face('east', true));
@@ -658,7 +667,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
     });
     expect(combatant(after(kneeling, kneelTime - TICK), A1).kneeling).toBe(false);
     const down = after(kneeling, kneelTime);
-    expect(combatant(down, A1)).toMatchObject({ kneeling: true, action: null, order: null, raised: true });
+    expect(combatant(down, A1)).toMatchObject({ kneeling: true, action: null, order: null, carry: 'raised' });
     const standing = ordered(down, A1, face('east', false));
     expect(combatant(after(standing, TICK), A1)).toMatchObject({
       kneeling: true,
@@ -723,7 +732,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
       kneeling: true,
       lean: 'east',
       facing: 'north',
-      raised: true,
+      carry: 'raised',
       action: null,
     });
     // Back: the Lean back, the Stand up, and the Rotations.
@@ -737,7 +746,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
       kneeling: false,
       lean: null,
       facing: 'east',
-      raised: true,
+      carry: 'raised',
       order: null,
     });
     // A Combatant that is as named, its weapon raised, has nothing to make.
@@ -752,7 +761,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
     let map = withPiece(field(), at(2, 2), 'north', 'half_wall');
     map = withPiece(map, at(2, 2), 'east', 'doorway');
     map = withObject(map, at(2, 3));
-    const there = begunByHand(standing(started(map, 1, 1), A1, at(2, 2), { raised: true }));
+    const there = begunByHand(standing(started(map, 1, 1), A1, at(2, 2), { carry: 'raised' }));
     const leans = (lean: 'north' | 'east' | 'south' | 'west') =>
       combatant(after(ordered(there, A1, face('east', false, lean)), leanTime), A1).lean;
     expect(leans('north')).toBeNull();
@@ -764,7 +773,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
     const kneeling = ordered(lowered, A1, face('east', true, 'north'));
     expect(combatant(after(kneeling, kneelTime + TEST_RIFLE.raise), A1)).toMatchObject({
       kneeling: true,
-      raised: true,
+      carry: 'raised',
       order: { kind: 'face' },
     });
     expect(combatant(after(kneeling, kneelTime + TEST_RIFLE.raise + TICK), A1)).toMatchObject({
@@ -787,7 +796,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
     expect(combatant(after(going, stepping + TICK), A1)).toMatchObject({
       kneeling: false,
       lean: null,
-      raised: false,
+      carry: 'lowered',
       tile: at(0, 0),
       action: { kind: 'step', to: at(1, 0), started: stepping },
     });
@@ -830,9 +839,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(26);
+    expect(state.format).toBe(27);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [25, 24, 27]) {
+    for (const format of [26, 25, 28]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.
@@ -846,7 +855,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
 
 describe('TCOMBAT: Tactical orders', () => {
   const state = begunByHand(started(field(), 2, 1));
-  const raise = { kind: 'raise', started: 0, ends: TEST_RIFLE.raise };
+  const raise = { kind: 'raise', to: 'raised', started: 0, ends: TEST_RIFLE.raise };
 
   it('a Tactical action under way goes on where the new Tactical order would start that same one', () => {
     // A Raise under way for a Face, when the Combatant is given a Shoot at a target in front of it. The second
@@ -867,7 +876,7 @@ describe('TCOMBAT: Tactical orders', () => {
     const raising = after(ordered(state, A1, face('east')), TICK);
     const going = ordered(raising, A1, goTo(at(3, 3)));
     expect(combatant(going, A1).action).toBeNull();
-    expect(combatant(after(going, TEST_RIFLE.raise), A1).raised).toBe(false);
+    expect(combatant(after(going, TEST_RIFLE.raise), A1).carry).toBe('lowered');
   });
 
   it('a Step is never broken off: it takes effect first', () => {

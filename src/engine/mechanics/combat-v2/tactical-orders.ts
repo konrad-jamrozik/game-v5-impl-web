@@ -5,10 +5,11 @@
  * of its side (`pictureOf`).
  */
 import { releaseRefusal } from './blast.ts';
+import { WEAPON_CARRIES, type WeaponCarry } from './bodies.ts';
 import { FACINGS, facingNearest, facingOfStep, inFront, type Facing } from './geometry.ts';
 import { UNREACHED, leanOutAllowed, pathField, pathTo, stepTimeAt, tileAt, tileIndex } from './ground.ts';
 import { madeRaised, type StepType } from './movement.ts';
-import { TICK, aimTime, floorDiv } from './shots.ts';
+import { TICK, aimTime, carryOfShot, carryTime, floorDiv, isFromHip } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { strikeReaches } from './strikes.ts';
 import { lineOfFire, neverBrokenOff, pictureOf, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
@@ -54,9 +55,15 @@ function rotationToward(sim: Sim, from: Facing, to: Facing): Next {
   return start({ kind: 'rotation', ...times(sim, sim.rules.rotationTime), to: next });
 }
 
-const raise = (sim: Sim, unit: Unit): Next => start({ kind: 'raise', ...times(sim, unit.c.handling.raise) });
-
-const lower = (sim: Sim, unit: Unit): Next => start({ kind: 'lower', ...times(sim, unit.c.handling.lower) });
+/**
+ * TCOMBAT, Raise and Lower: the Raise or the Lower that brings the weapon of a Combatant to a height at which they do not
+ * have it.
+ */
+function bring(sim: Sim, unit: Unit, to: WeaponCarry): Next {
+  const { carry, handling } = unit.c;
+  const kind = WEAPON_CARRIES.indexOf(to) > WEAPON_CARRIES.indexOf(carry) ? 'raise' : 'lower';
+  return start({ kind, ...times(sim, carryTime(sim.rules, handling, carry, to)), to });
+}
 
 const kneel = (sim: Sim): Next => start({ kind: 'kneel', ...times(sim, sim.rules.kneelTime) });
 
@@ -109,30 +116,30 @@ export function pathOfGoTo(
 const NO_TIMES = new Int32Array(0);
 
 /**
- * TCOMBAT, Tactical orders: what a Combatant that makes no Tactical action does next for a Tactical order before the
- * last part of it, i.e. before the Steps of a Go to: the Tactical action it starts, or that the order ends or fails;
+ * TCOMBAT, Tactical orders: what a Combatant who makes no Tactical action does next for a Tactical order before the
+ * last part of it, i.e. before the Steps of a Go to: the Tactical action they start, or that the order ends or fails;
  * null when only that last part is left. It reads the state as the Tick found it and changes nothing.
  *
- * - Go to: a Lean back when it has a Lean, a Stand up when it is Kneeling, a Raise when its weapon is lowered and the
- *   Step type is the Cautious step, or a Lower when its weapon is raised and the Step type is another.
- * - Shoot: Rotations the shorter way round until the Tile of the target lies in front of it, a Raise when its
- *   weapon is lowered, then the Aim. Its body stays as it is.
- * - Strike: Rotations the shorter way round until the Tile of the target lies in front of it, then the Blow. It fails
- *   as soon as the Strike does not reach the target.
- * - Face: a Lean back when it has a Lean other than the one named, a Kneel or a Stand up when it is not as named,
- *   Rotations the shorter way round until it has the Facing, a Raise when its weapon is lowered, then a Lean out when
- *   a Lean is named that it has not.
- * - Use explosive: Rotations the shorter way round until the Tile lies in front of it, a Lower when its weapon is raised,
- *   then the Release. Its body stays as it is. It fails as soon as the Release cannot start whatever the Combatant
- *   turns to: it carries none of the Explosive, or the Tile is not as the `delivery` asks.
+ * - Go to: a Lean back when they have a Lean, a Stand up when they are Kneeling, then what brings their weapon to where
+ *   the Step type needs it: a Raise for the Cautious step, or a Lower for another.
+ * - Shoot: Rotations the shorter way round until the Tile of the target lies in front of them, then what brings their
+ *   weapon to the hip for a Hip shot, or up for every other Shot type, then the Aim. Their body stays as it is.
+ * - Strike: Rotations the shorter way round until the Tile of the target lies in front of them, then the Blow. The order
+ *   fails as soon as the Strike does not reach the target.
+ * - Face: a Lean back when they have a Lean other than the one named, a Kneel or a Stand up when they are not as named,
+ *   Rotations the shorter way round until they have the Facing, a Raise when their weapon is not raised, then a Lean out
+ *   when a Lean is named that they have not.
+ * - Use explosive: Rotations the shorter way round until the Tile lies in front of them, a Lower when their weapon is not
+ *   lowered, then the Release. Their body stays as it is. The order fails as soon as the Release cannot start whatever
+ *   they turn to: they carry none of the Explosive, or the Tile is not as the `delivery` asks.
  *
- * A Combatant that is Ducking starts no Stand up but for a Go to, no Lean out, and no Aim (Held back): it waits.
+ * A Combatant who is Ducking starts no Stand up but for a Go to, no Lean out, and no Aim (Held back): they wait.
  */
 function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolean): Next | null {
   const c = unit.c;
   const ducking = isDucking(c);
   switch (order.kind) {
-    case 'goTo':
+    case 'goTo': {
       if (unit.at === tileIndex(sim.ground, order.tile)) {
         return DONE;
       }
@@ -144,10 +151,9 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
         return standUp(sim);
       }
       // Step type: a Step is made with the weapon raised for a Cautious step, and lowered for any other.
-      if (c.raised !== madeRaised(order.stepType)) {
-        return c.raised ? lower(sim, unit) : raise(sim, unit);
-      }
-      return null;
+      const carry = madeRaised(order.stepType) ? 'raised' : 'lowered';
+      return c.carry === carry ? null : bring(sim, unit, carry);
+    }
     case 'face':
       if (c.lean !== null && c.lean !== order.lean) {
         return leanBack(sim);
@@ -158,8 +164,8 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       if (c.facing !== order.facing) {
         return rotationToward(sim, c.facing, order.facing);
       }
-      if (!c.raised) {
-        return raise(sim, unit);
+      if (c.carry !== 'raised') {
+        return bring(sim, unit, 'raised');
       }
       if (order.lean !== null && c.lean !== order.lean) {
         // Face fails when the rules do not allow the Lean out.
@@ -189,14 +195,16 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       if (!inFront(c.tile, c.facing, target.c.tile)) {
         return rotationToward(sim, c.facing, toward);
       }
-      if (!c.raised) {
-        return raise(sim, unit);
+      // Hip shot: it is made from the hip, whether the weapon was lowered or raised, and every other shot with it raised.
+      const carry = carryOfShot(order.shotType);
+      if (c.carry !== carry) {
+        return bring(sim, unit, carry);
       }
       if (ducking) {
         return WAIT;
       }
       // Aim: it starts only while the shooter has a Line of fire to the target; otherwise the Tactical order fails.
-      if (!lineOfFire(sim, unit, target).visible) {
+      if (!lineOfFire(sim, unit, target, isFromHip(order.shotType)).visible) {
         return FAILED;
       }
       const lasts = aimTime(sim.rules, c.handling, order.shotType);
@@ -263,8 +271,8 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       if (!inFront(c.tile, c.facing, order.tile)) {
         return rotationToward(sim, c.facing, facingNearest(order.tile.x - c.tile.x, order.tile.y - c.tile.y));
       }
-      if (c.raised) {
-        return lower(sim, unit);
+      if (c.carry !== 'lowered') {
+        return bring(sim, unit, 'lowered');
       }
       return start({
         kind: 'release',
@@ -461,6 +469,9 @@ function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: Tacti
   switch (action.kind) {
     case 'leanOut':
       return would.kind === 'leanOut' && would.to === action.to;
+    case 'raise':
+    case 'lower':
+      return (would.kind === 'raise' || would.kind === 'lower') && would.to === action.to;
     case 'aim':
       return would.kind === 'aim' && would.target === action.target && would.shotType === action.shotType;
     case 'release':

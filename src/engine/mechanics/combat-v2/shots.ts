@@ -10,6 +10,7 @@
 import { exp2 } from '../../../kernel/index.ts';
 import { SHOT_TYPES, type ShotType, type WeaponHandlingGdr } from '../../../gdr/index.ts';
 import type { AttributeRules } from './attributes.ts';
+import type { WeaponCarry } from './bodies.ts';
 import type { TilePosition } from './map.ts';
 import { stepTypeTimes, type StepRules, type StepType } from './movement.ts';
 
@@ -105,6 +106,8 @@ export interface ShotTypeValues {
  * time a whole number of Ticks.
  */
 export interface ShotRules extends StepRules, AttributeRules {
+  /** TCOMBAT, Raise and Lower: which share of the way from lowered to raised a weapon has come at the hip. */
+  readonly hipRaiseShare: number;
   readonly shotTypes: Readonly<Record<ShotType, ShotTypeValues>>;
   readonly burstInterval: number;
   readonly scopedSightAngle: number;
@@ -153,6 +156,36 @@ export function distanceOf(dx: number, dy: number): number {
 export function floorDiv(value: number, divisor: number): number {
   const rest = ((value % divisor) + divisor) % divisor;
   return (value - rest) / divisor;
+}
+
+/**
+ * TCOMBAT, Shot types, Hip shot: whether a shot of a Shot type is made from the hip. Every other is made with the weapon
+ * raised, and so from higher up.
+ */
+export const isFromHip = (shotType: ShotType): boolean => shotType === 'hipShot';
+
+/** TCOMBAT, Shot types: the height at which a Combatant has their weapon for a Shot type. */
+export const carryOfShot = (shotType: ShotType): WeaponCarry => (isFromHip(shotType) ? 'atHip' : 'raised');
+
+/**
+ * TCOMBAT, Raise and Lower: how long a Raise lasts that brings a weapon from one of its heights up to another, or a
+ * Lower that brings it down: the `raise` or the `lower` of the Weapon handling for the whole way, of which the hip is
+ * `hipRaiseShare` up, rounded up; 0 for a weapon that is there.
+ */
+export function carryTime(
+  rules: ShotRules,
+  handling: WeaponHandling,
+  from: WeaponCarry,
+  to: WeaponCarry,
+): number {
+  if (from === to) {
+    return 0;
+  }
+  const height = { lowered: 0, atHip: rules.hipRaiseShare, raised: 100 };
+  const way = height[to] - height[from];
+  const whole = to === 'raised' || from === 'lowered' ? handling.raise : handling.lower;
+  // A Tactical action that lasts no time would let a Combatant act without end in one Tick.
+  return Math.max(TICK, -floorDiv(-Math.abs(way) * whole, 100));
 }
 
 /** TCOMBAT, Shot types, Time of the Aim: the `aim` of the Shot type × the `aimHalfTime` of the Weapon handling. */

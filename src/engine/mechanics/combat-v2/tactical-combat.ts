@@ -41,7 +41,7 @@ import {
 } from './bodies.ts';
 import { openDetectionChance, showInPlainView } from './detection.ts';
 import { EXPLOSIVES_CARRIED_MAX, explosiveOf, type Explosive } from './explosives.ts';
-import { aimPointOf, hitChanceOf, sightOf } from './fire.ts';
+import { aimPointOf, hitChanceOf, sightOf, type Seen } from './fire.ts';
 import { facingNearest, type Facing } from './geometry.ts';
 import { bodyOn, groundOf, kneelsUpAt, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
 import {
@@ -69,7 +69,9 @@ import {
   TICK,
   aimPace,
   aimTime,
+  carryOfShot,
   fireSpreads,
+  isFromHip,
   narrowed,
   shotTime,
   tileDistance,
@@ -125,6 +127,7 @@ import {
   isStepType,
   isTerror,
   isTime,
+  isWeaponCarry,
   isWhole,
   orderRequestOf,
   pointOfValue,
@@ -577,7 +580,7 @@ function combatantsAtStart(
         facing,
         kneeling: false,
         lean: null,
-        raised: false,
+        carry: 'lowered',
         action: null,
         settled: null,
         lastStep: null,
@@ -1510,11 +1513,12 @@ const bodiesBut = (sim: Sim, one: Unit, other: Unit): Body[] =>
 
 /**
  * TCOMBAT, Tactical combat in the Session API: each shot the Combatant would have from `tile`, with both Combatants as
- * they are but the shooter on `tile`: for each Combatant of the other side of which its side has a Contact and to which
- * it would have a Line of fire, in the order of that side, and each Shot type its Weapon handling offers, in the order
- * of the Shot types. The Spreads are those of an Aim that starts in this Tick at a target that makes no Step, with the
- * weapon settled as it is where `tile` is the Tile of the Combatant, and settled on no target with an Unsteadiness of 1
- * elsewhere. A Combatant that is not Able to fight has none. It draws no random outcome.
+ * they are but the shooter on `tile`: for each opponent of whom the side of the shooter has a Contact, in the order of
+ * their side, and each Shot type of the Weapon handling with which the shooter would have a Line of fire to them, in the
+ * order of the Shot types. The Spreads are those of an Aim that starts in this Tick at a target who makes no Step, with
+ * the weapon settled as it is where `tile` is the Tile of the Combatant and the Shot type needs the weapon where it is,
+ * and settled on no target elsewhere, with an Unsteadiness of 1 on another Tile. A Combatant who is not Able to fight
+ * has none. It draws no random outcome.
  */
 export function tacticalShots(
   build: TacticalBuild,
@@ -1555,21 +1559,17 @@ export function tacticalShots(
       continue;
     }
     const facing = facingNearest(target.c.tile.x - tile.x, target.c.tile.y - tile.y);
-    const seen = seenOf(
-      sim,
-      weaponOn(sim.ground, tile, posture, facing),
-      target,
-      bodiesBut(sim, shooter, target),
-    );
-    if (!seen.visible) {
-      continue;
-    }
+    const between = bodiesBut(sim, shooter, target);
+    const seenFrom = (atHip: boolean): Seen =>
+      seenOf(sim, weaponOn(sim.ground, tile, posture, facing, atHip), target, between);
+    const raised = seenFrom(false);
+    const hip = c.handling.shotTypes.some(isFromHip) ? seenFrom(true) : raised;
     const unseenAttacker = !inFrontOf(sim, target, tile);
     const step = c.action !== null && c.action.kind === 'step' ? c.action : null;
     const conditions: AimConditions = {
       accuracy: shooter.factors.shootingAccuracy,
       kneeling: posture.kneeling,
-      settled: here && c.settled !== null && c.settled.target === target.c.id ? c.settled.spread : null,
+      settled: null,
       lastStep: !here
         ? null
         : step !== null
@@ -1581,13 +1581,19 @@ export function tacticalShots(
       unseenAttacker,
       unspotted: !isSpotted(sim, target),
     };
+    const settled = here && c.settled !== null && c.settled.target === target.c.id ? c.settled.spread : null;
     for (const shotType of c.handling.shotTypes) {
+      const seen = isFromHip(shotType) ? hip : raised;
+      if (!seen.visible) {
+        continue;
+      }
+      const from = { ...conditions, settled: c.carry === carryOfShot(shotType) ? settled : null };
       shots.push({
         target: target.c.id,
         shotType,
         aimTime: aimTime(sim.rules, c.handling, shotType),
         time: shotTime(sim.rules, c.handling, shotType),
-        fires: fireSpreads(sim.rules, c.handling, shotType, conditions).map((spread) => ({
+        fires: fireSpreads(sim.rules, c.handling, shotType, from).map((spread) => ({
           spread,
           hitChance: hitChanceOf(seen, spread),
         })),
@@ -1739,7 +1745,11 @@ export function tacticalBodies(
     const kneelsUp = !isDucking(c) && kneelsUpAt(sim.ground, c.tile);
     const low = liesLow(unit);
     const stance = low ? 'low' : stanceOfBody(c.kneeling, kneelsUp);
-    const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
+    // From an Aim to its Recover the weapon stays where the Shot type has it.
+    const seen =
+      target === undefined || !unit.able || !target.able
+        ? null
+        : lineOfFire(known, unit, target, c.carry === 'atHip');
     const sighted = seen === null || !seen.visible || target === undefined ? null : target;
     const found = sighted === null ? undefined : { facing: sighted.c.facing, action: sighted.c.action };
     // Phases: the rules have made the shot already, so its Spread is on its way to the one it was made with.
@@ -2065,17 +2075,18 @@ export interface BodyVoxels {
   readonly weaponVoxel: BodyVoxel;
 }
 
-/** Whether a value names a figure: a build, a hold, and whether the weapon is raised. */
+/** Whether a value names a figure: a build, a hold, and the height of the weapon. */
 const isBodyFigure = (value: unknown): value is BodyFigure =>
   isRecord(value) &&
   BODY_BUILDS.some((build) => build === value['build']) &&
   BODY_HOLDS.some((hold) => hold === value['hold']) &&
-  typeof value['raised'] === 'boolean';
+  isWeaponCarry(value['carry']);
 
 /**
  * TCOMBAT, Tactical combat in the Session API, `getBodyVoxels`: the Voxels of the body of a Combatant with a Facing
  * that stands, is Kneeling, kneels up, or lies low, with a Lean or none, and is that figure, and the Weapon voxel of
- * that body. They are the Voxels that a Line of fire and a Blast read, so whoever shows a body forms none of them again.
+ * that body: that of a Hip shot for one with the weapon at the hip. They are the Voxels that a Line of fire and a Blast
+ * read, so whoever shows a body forms none of them again.
  */
 export function bodyVoxelsOf(
   facing: unknown,
@@ -2111,7 +2122,7 @@ export function bodyVoxelsOf(
   for (let at = 0; at + 2 < middles.length; at += 3) {
     voxels.push(placed(middles[at] as number, middles[at + 1] as number, middles[at + 2] as number));
   }
-  const weapon = weaponPoint(tile, posture, facing, up);
+  const weapon = weaponPoint(tile, posture, facing, up, figure.carry === 'atHip');
   return { voxels, weaponVoxel: placed(weapon.x, weapon.y, weapon.z) };
 }
 

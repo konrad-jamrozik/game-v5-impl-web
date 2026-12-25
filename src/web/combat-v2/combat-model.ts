@@ -11,6 +11,7 @@
 import {
   BODY_HEIGHTS,
   DIRECTIONS,
+  FACINGS,
   FACING_NAMES,
   SHOT_TYPE_NAMES,
   bodyBuildOf,
@@ -31,6 +32,7 @@ import {
   UPRIGHT,
   facingNearest,
   isDucking,
+  isFromHip,
   otherSide,
   rotatedFacing,
   rulesTimeOf,
@@ -74,6 +76,7 @@ import {
   type TacticalStrain,
   type TilePosition,
   type VoxelPoint,
+  type WeaponCarry,
   type SightTile,
   type SightTilesOf,
 } from '../../engine/index.ts';
@@ -457,9 +460,9 @@ export function doingLine(state: TacticalCombatState, combatant: TacticalCombata
     case 'leanBack':
       return 'Leans back';
     case 'raise':
-      return 'Raises their weapon';
+      return `Raises their weapon${action.to === 'atHip' ? ' to the hip' : ''}`;
     case 'lower':
-      return 'Lowers their weapon';
+      return `Lowers their weapon${action.to === 'atHip' ? ' to the hip' : ''}`;
     case 'aim':
       return `Aims at ${nameOf(state, action.target)}`;
     case 'fire':
@@ -560,9 +563,9 @@ export function orderLine(state: TacticalCombatState, combatant: TacticalCombata
     : `${orderText(state, order)}${order.by === 'input' ? ' by hand' : ''}`;
 }
 
-/** CSIM2, Fight, Selected Combatant: whether its weapon is raised or lowered. */
-export function weaponStateLine(combatant: TacticalCombatant): string {
-  return combatant.raised ? 'weapon raised' : 'weapon lowered';
+/** CSIM2, Fight, Selected Combatant: whether their weapon is lowered, at the hip, or raised. */
+export function weaponStateLine({ carry }: TacticalCombatant): string {
+  return carry === 'atHip' ? 'weapon at the hip' : `weapon ${carry}`;
 }
 
 /** A Lean as a line and a button name it, e.g. "Lean east". */
@@ -596,9 +599,9 @@ export function steadinessLine(combatant: TacticalCombatant, unsteadiness: numbe
 }
 
 /**
- * CSIM2, Symbols: the look of the Task symbol of a Combatant. Its colour tells what the Combatant does with its
- * weapon: Text while its weapon is lowered, Warning while it is raised and the Combatant attacks no one, and Accent
- * while it shoots or strikes, i.e. over its Aim, its Fire, its Recover, and its Blow.
+ * CSIM2, Symbols: the look of the Task symbol of a Combatant. Its colour tells what the Combatant does with their
+ * weapon: Text while it is lowered, Warning while it is raised or at the hip and the Combatant attacks no one, and
+ * Accent while they shoot or strike, i.e. over their Aim, their Fire, their Recover, and their Blow.
  */
 export function taskSymbolLook(combatant: TacticalCombatant): {
   readonly colour: SymbolColour;
@@ -606,7 +609,7 @@ export function taskSymbolLook(combatant: TacticalCombatant): {
   const kind = combatant.action?.kind;
   const attacks = kind === 'aim' || kind === 'fire' || kind === 'recover' || kind === 'blow';
   return {
-    colour: attacks ? 'accent' : combatant.raised ? 'warning' : 'text',
+    colour: attacks ? 'accent' : combatant.carry === 'lowered' ? 'text' : 'warning',
   };
 }
 
@@ -633,7 +636,7 @@ export const SYMBOL_LOOKS: readonly SymbolLook[] = [
     symbol: TASK_SYMBOLS.advancing,
     colour: 'var(--warning)',
     opacity: 1,
-    name: 'Weapon raised',
+    name: 'Weapon raised or at the hip',
   },
   {
     key: 'shoots',
@@ -807,6 +810,10 @@ export const OPENING_STEP_TYPE: StepType = 'standard';
  */
 export const OPENING_SHOT_TYPE: ShotType = 'snapShot';
 
+/** CSIM2, Fight, Selected Combatant: what the button of a Hip shot tells of it, as a Combatant may have none. */
+const FROM_HIP_TOOLTIP =
+  '. It is made with the weapon at the hip, so it leaves lower than every other shot: over a Half-wall a Kneeling Combatant has none';
+
 /**
  * CSIM2, Fight, Selected Combatant: the row of buttons that set the Shot type that a Shoot by pointer names: one for
  * each Shot type that the Weapon handling of the Combatant offers, each named as the Glossary names its Shot type, and
@@ -822,12 +829,13 @@ export function shotTypeButtons(combatant: TacticalCombatant): {
     const name = SHOT_TYPE_NAMES[shotType];
     const cost = shotCosts?.[place];
     const tooltip = `A Shoot given by pointer names the ${name}`;
+    const more = isFromHip(shotType) ? FROM_HIP_TOOLTIP : '';
     return cost === undefined
-      ? { shotType, label: name, tooltip }
+      ? { shotType, label: name, tooltip: `${tooltip}${more}` }
       : {
           shotType,
           label: `${name} · ${timeUnitsText(cost)} TU`,
-          tooltip: `${tooltip}, which takes ${timeUnitsText(cost)} TU of the Combatant's Time left`,
+          tooltip: `${tooltip}, which takes ${timeUnitsText(cost)} TU of the Combatant's Time left${more}`,
         };
   });
 }
@@ -1324,7 +1332,7 @@ export function outlookHeading(side: Side, tile: TilePosition): string {
 
 /** CSIM2, Orders by pointer, Outlook: the tooltip of the heading says what a line holds. */
 export const OUTLOOK_HELP =
-  'Each Combatant of the other side who would have a Line of fire to the selected Combatant on this Tile, or to whom the selected Combatant would have one from it: the share of the body of the selected Combatant that the other would see, "not facing them" where the Tile does not lie in front of the other, and the Hit chance of each shot the selected Combatant would have at the other from the Tile, for a Shot type of several Fires that of its first and of its last. Of one who is not Spotted, the line names the Tile on which their Contact shows them, at which the shots would be, or says that the side of the selected Combatant has no Contact of them. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
+  'Each Combatant of the other side who would have a Line of fire to the selected Combatant on this Tile, or to whom the selected Combatant would have one from it: the share of the body of the selected Combatant that the other would see, "not facing them" where the Tile does not lie in front of the other, and the Hit chance of each shot the selected Combatant would have at the other from the Tile, for a Shot type of several Fires that of its first and of its last. A Hip shot leaves lower than every other shot, so it is missing where cover stops it, e.g. a Half-wall before a Kneeling Combatant. Of one who is not Spotted, the line names the Tile on which their Contact shows them, at which the shots would be, or says that the side of the selected Combatant has no Contact of them. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
 
 /**
  * CSIM2, Orders by pointer, Outlook: the lines of the outlook of a Tile: one for each Combatant of the other side
@@ -1385,7 +1393,7 @@ export const KNOWLEDGE_HELP_LINE =
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
-  'Right-click a Combatant, or their row, and press PoV to see the fight over their weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Spread of their shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
+  'Right-click a Combatant, or their row, and press PoV to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Spread of their shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
 
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =
@@ -1393,7 +1401,7 @@ export const STRAIN_HELP_LINE =
 
 /** CSIM2, Setup, Combat mode, and Fight: the help line of a Turn-based Tactical combat. */
 export const PHASES_HELP_LINE =
-  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of their side each Combatant has the same Time left, and all they do takes of it: each Step, which takes the less the greater their Speed, each change of their body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. They aim as in a Simultaneous one: the Aim narrows the Spread, and a further shot at the same target goes on from where the last one left the weapon, until the shooter moves, kneels, stands up, leans, or lowers the weapon. What they keep is for Reaction shots in the next Phase of the other side: they answer each thing that an opponent does in sight and in front of them with one shot at the most, once their Time left times their Reflexes is clearly more than that of the opponent, and they never answer one who is Ducking. Enough Suppression gets a Combatant down at once, in whichever Phase: they are Ducking, their Time left is gone, and they stay down until they do something in a Phase of their side. That Phase gives them only a part of their time, and their Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while their Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is their Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
+  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of their side each Combatant has the same Time left, and all they do takes of it: each Step, which takes the less the greater their Speed, each change of their body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. They aim as in a Simultaneous one: the Aim narrows the Spread, and a further shot at the same target goes on from where the last one left the weapon, until the shooter moves, kneels, stands up, leans, or brings the weapon to another height, e.g. to the hip for a Hip shot. What they keep is for Reaction shots in the next Phase of the other side: they answer each thing that an opponent does in sight and in front of them with one shot at the most, once their Time left times their Reflexes is clearly more than that of the opponent, and they never answer one who is Ducking. Enough Suppression gets a Combatant down at once, in whichever Phase: they are Ducking, their Time left is gone, and they stay down until they do something in a Phase of their side. That Phase gives them only a part of their time, and their Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while their Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is their Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
 
 /** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -2960,7 +2968,8 @@ export const kneelingDrop = (kneelsUp: boolean, low = false): number =>
  * CSIM2, Combatants on the Map view: the figure of each Combatant at a time, by what it does then.
  *
  * - **Step and Rotation:** it glides over its Step, in the gait of the Step type, and turns over its Rotation.
- * - **Weapon:** its weapon swings up over a Raise and down over a Lower.
+ * - **Weapon:** its weapon swings up over a Raise and down over a Lower, all the way or to the hip, from which it makes
+ *   its Hip shots.
  * - **Kneeling and Lean:** it goes down on one knee over its Kneel and comes up over its Stand up, and it bends out
  *   over its Lean out and comes back over its Lean back.
  * - **Aim:** it turns from its Facing to its target over the Aim, and the line runs from its weapon to the Aim point.
@@ -3033,8 +3042,15 @@ export function figurePoses(
     if (striking !== null) {
       turn = turnBetween(turn, towardPlace(striking.toward) ?? turn, striking.ready);
     }
-    const held =
-      action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0;
+    // Weapon: how much of it is at a height, over a Raise or a Lower that leaves that height or comes to it.
+    const heldAt = (height: WeaponCarry): number => {
+      const before = combatant.carry === height ? 1 : 0;
+      return action?.kind === 'raise' || action?.kind === 'lower'
+        ? lerp(before, action.to === height ? 1 : 0, share)
+        : before;
+    };
+    const raised = heldAt('raised');
+    const atHip = heldAt('atHip');
     // Kneeling: it goes down over its Kneel and comes up over its Stand up.
     const knelt =
       action?.kind === 'kneel' ? share : action?.kind === 'standUp' ? 1 - share : combatant.kneeling ? 1 : 0;
@@ -3056,7 +3072,8 @@ export function figurePoses(
       build: bodyBuildOf(combatant.effectiveArmor),
       shot: shotOf(combatant.weapon) ?? UNKNOWN_SHOT,
       stride: strideOf(combatant, time, covered),
-      raised: striking === null ? held : lerp(held, 1, striking.ready),
+      raised: striking === null ? raised : lerp(raised, 1, striking.ready),
+      ...(atHip === 0 ? {} : { hip: striking === null ? atHip : lerp(atHip, 0, striking.ready) }),
       kick: action?.kind === 'recover' ? 1 - share : 0,
       ...(striking === null ? {} : { thrust: striking.thrust }),
       fallen: 0,
@@ -3112,12 +3129,43 @@ export function contactPose(pose: FigurePose, contact: TacticalContact): FigureP
 // ---------------------------------------------------------------------------------------------------------------
 // Shots
 
+/** How the figure of a shooter held itself at a Fire: how much lower than one that stands, and how far out its Lean had it. */
+interface ShooterHeld {
+  readonly kneel: number;
+  readonly lean: FloorPoint | null;
+}
+
+/** By which `shootersHeld` names the place of a Weapon voxel over the Tile of its Combatant, in Voxels. */
+const overTile = (x: number, y: number, z: number, fromHip: boolean): string => `${x}/${y}/${z}/${fromHip}`;
+
+/**
+ * Every way in which a shooter holds itself, by where its Weapon voxel is then over its Tile: the Tactical log holds of a
+ * Fire only that. A Lean and Kneeling take the Weapon voxel of a Hip shot less far than that of every other shot.
+ */
+const shootersHeld: ReadonlyMap<string, ShooterHeld> = new Map(
+  [false, true].flatMap((fromHip) =>
+    FACINGS.flatMap((facing) =>
+      [null, ...DIRECTIONS].flatMap((lean) =>
+        (['standing', 'kneeling', 'kneelingUp'] as const).map((stance): [string, ShooterHeld] => {
+          const kneeling = stance !== 'standing';
+          const up = stance === 'kneelingUp';
+          const { x, y, z } = weaponPoint(ANY_TILE, { kneeling, lean }, facing, up, fromHip);
+          return [
+            overTile(x, y, z, fromHip),
+            { kneel: kneeling ? kneelingDrop(up) : 0, lean: lean === null ? null : leanReach(lean, facing) },
+          ];
+        }),
+      ),
+    ),
+  ),
+);
+
 /**
  * CSIM2, Combatants on the Map view, Fire: the figure of a shooter as it stood when it made a Fire, of which the
  * Tactical log holds the Tile it stood on, the Tile of its target, and the middle of its Weapon voxel, `weapon`. It
- * is as much lower than a figure that stands as its Weapon voxel was, it holds its weapon as far out from the middle
- * of its Tile as its Weapon voxel was, and it is turned from there toward the Tile of its target, with its weapon
- * raised. So a shot leaves the muzzle of the figure as it is drawn, Kneeling and with a Lean too.
+ * holds itself as a Combatant with that Weapon voxel does, and it is turned from where it holds its weapon toward the
+ * Tile of its target, with its weapon at the hip for a Hip shot and raised for every other. So a shot leaves the muzzle
+ * of the figure as it is drawn, Kneeling and with a Lean too.
  */
 export function firingPose(
   combatant: TacticalCombatant,
@@ -3125,11 +3173,12 @@ export function firingPose(
   toward: TilePosition,
   shot: ShotKind,
   weapon: VoxelPoint,
+  fromHip: boolean,
 ): FigurePose {
-  const upright = weaponPoint(tile, UPRIGHT, combatant.facing, false);
-  const out = { x: (weapon.x - upright.x) / TILE_VOXELS, z: (weapon.y - upright.y) / TILE_VOXELS };
-  const leans = out.x !== 0 || out.z !== 0;
-  const from = { x: tile.x + out.x, z: tile.y + out.z };
+  const { kneel, lean } = shootersHeld.get(
+    overTile(weapon.x - tile.x * TILE_VOXELS, weapon.y - tile.y * TILE_VOXELS, weapon.z, fromHip),
+  ) ?? { kneel: 0, lean: null };
+  const from = { x: tile.x + (lean?.x ?? 0), z: tile.y + (lean?.z ?? 0) };
   return {
     id: combatant.id,
     side: combatant.side,
@@ -3143,11 +3192,12 @@ export function firingPose(
     build: bodyBuildOf(combatant.effectiveArmor),
     shot,
     stride: null,
-    raised: 1,
+    raised: fromHip ? 0 : 1,
+    hip: fromHip ? 1 : 0,
     kick: 0,
     fallen: 0,
-    kneel: heightOfVoxels(Math.max(0, upright.z - weapon.z)),
-    lean: leans ? out : null,
+    kneel,
+    lean,
     aim: null,
   };
 }
@@ -3535,10 +3585,11 @@ export function shotEffectsAt(
     }
     const shooter = byId.get(entry.shooter);
     const kind = shotOf(shooter?.weapon ?? '') ?? UNKNOWN_SHOT;
+    const fromHip = isFromHip(entry.shotType);
     const muzzle =
       shooter === undefined || entry.muzzle === null
         ? null
-        : muzzlePoint(firingPose(shooter, entry.from, entry.to, kind, entry.muzzle));
+        : muzzlePoint(firingPose(shooter, entry.from, entry.to, kind, entry.muzzle, fromHip));
     for (let place = entry.shots.length - 1; place >= 0; place -= 1) {
       const made = entry.shots[place];
       if (made === undefined) {
@@ -3551,6 +3602,7 @@ export function shotEffectsAt(
       shots.push({
         firedAt: entry.time / TIME_UNIT,
         muzzle,
+        ...(fromHip && entry.muzzle !== null ? { hip: scenePointOfVoxels(entry.muzzle) } : {}),
         target: scenePointOfVoxels(made.at),
         shot: kind,
         hit: made.combatant !== null,
@@ -3747,6 +3799,8 @@ export interface ViewReadings {
 /** CSIM2, Sight, Spread cone: the shot of the selected Combatant whose Spread cone is drawn. */
 export interface SpreadConeShot {
   readonly combatant: string;
+  /** Whether it is a Hip shot, which leaves the weapon at the hip. */
+  readonly fromHip: boolean;
   /** The Aim point, in Voxels. */
   readonly aimPoint: VoxelPoint;
   /** The Spread of the shot, in degrees. */
@@ -4270,6 +4324,7 @@ function spreadConeOf(shot: SpreadConeShot | null): SpreadCone | null {
     ? null
     : {
         combatant: shot.combatant,
+        fromHip: shot.fromHip,
         target: scenePointOfVoxels(shot.aimPoint),
         spread: shot.spread,
         label: spreadConeLabel(shot.spread, shot.hitChance),

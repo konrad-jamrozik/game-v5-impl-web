@@ -156,7 +156,7 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
               lean: null,
               healthHundredths: Math.max(1500, item.healthHundredths - 900),
               currentArmor: 0,
-              raised: !item.raised,
+              carry: item.carry === 'raised' ? 'lowered' : 'raised',
               settled: null,
               action: null,
               order: null,
@@ -337,7 +337,7 @@ describe('TAI: how much what a side knows only in part counts for', () => {
       byHand(
         field(),
         [
-          { tile: at(1, 3), values: { facing: 'east', kneeling: true, raised: true } },
+          { tile: at(1, 3), values: { facing: 'east', kneeling: true, carry: 'raised' } },
           { tile: at(8, 3), values: { facing: 'east' } },
         ],
         [{ tile: at(9, 3), values: { facing: 'west' } }],
@@ -357,7 +357,7 @@ describe('TAI: how much what a side knows only in part counts for', () => {
 
 describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', () => {
   const besides: readonly [readonly Placed[], readonly Placed[]] = [
-    [{ tile: at(5, 3), values: { facing: 'east', kneeling: true, raised: true } }],
+    [{ tile: at(5, 3), values: { facing: 'east', kneeling: true, carry: 'raised' } }],
     [{ tile: at(6, 3), values: { facing: 'west' } }],
   ];
 
@@ -388,7 +388,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
           {
             tile: at(0, 3),
             setup: { explosives: { test_stun: 1 } },
-            values: { facing: 'east', kneeling: true, raised: true },
+            values: { facing: 'east', kneeling: true, carry: 'raised' },
           },
         ],
         [{ tile: at(6, 3), values: { facing: 'west' } }],
@@ -445,7 +445,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
       const state = byHand(
         field(),
         [{ tile: at(1, 3), setup: { attributes: { reflexes } }, values: { facing: 'east', kneeling: true } }],
-        [{ tile: at(9, 3), values: { facing: 'west', raised: true } }],
+        [{ tile: at(9, 3), values: { facing: 'west', carry: 'raised' } }],
       );
       const mine = applied(
         spotted(state, E1),
@@ -486,12 +486,12 @@ describe('TSTRAIN and TAI: fire that frightens', () => {
     const support: Placed[] = [21, 22, 23].map((x) => ({
       tile: at(x, 1),
       setup: { invincible: true },
-      values: { facing: 'southWest', raised: true, kneeling: true },
+      values: { facing: 'southWest', carry: 'raised', kneeling: true },
     }));
     const defenders: Placed[] = rows.map((y) => ({
       tile: at(20, y),
       setup: { effectiveArmor: 100_000 },
-      values: { facing: 'west', kneeling: true, raised: true },
+      values: { facing: 'west', kneeling: true, carry: 'raised' },
     }));
     const LEAD = 300;
     const PART = 5;

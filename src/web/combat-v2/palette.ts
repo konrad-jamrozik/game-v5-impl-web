@@ -58,7 +58,7 @@ export interface MapPalette {
     /** Sight: the shade of the Tiles in sight of a Combatant: Sight. */
     readonly sight: string;
     /**
-     * Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. Orders
+     * Symbols: a Task symbol is in Warning while the weapon of its Combatant is not lowered and they shoot at no one. Orders
      * by pointer, Blast: each Tile that the Blast of a Use explosive would set burning is tinted in Warning too.
      */
     readonly warning: string;

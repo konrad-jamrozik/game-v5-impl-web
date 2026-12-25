@@ -996,6 +996,8 @@ export interface TacticalCombatParametersGdr {
   readonly kneelTime: number;
   readonly standUpTime: number;
   readonly leanTime: number;
+  /** The share of a whole Raise, and of a whole Lower, that lies between a lowered weapon and one at the hip, in hundredths. */
+  readonly hipRaiseShare: number;
   /** The six Shot types. */
   readonly shotTypes: Readonly<Record<ShotType, ShotTypeGdr>>;
   /** The time of each Fire of a Shot type after its first. */

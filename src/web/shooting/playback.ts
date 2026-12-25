@@ -9,10 +9,12 @@ import {
   SHOT_PICTURE_SPREADS_MAX,
   TIME_UNIT,
   VOLLEYS_SPAN_MAX,
+  carryOfShot,
   type ShotEnds,
   type ShotType,
   type TacticalCombatState,
   type VoxelPoint,
+  type WeaponCarry,
   type WeaponHandling,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
@@ -25,15 +27,25 @@ import type { ShootingValues } from './options.ts';
 /** SSIM, Volley playback, Time bar: the parts of the time of a Volley, in their order. */
 export const VOLLEY_PARTS = ['raise', 'aim', 'fires', 'recover'] as const;
 export type VolleyPart = (typeof VOLLEY_PARTS)[number];
-export const VOLLEY_PART_NAMES: Readonly<Record<VolleyPart, string>> = {
+const VOLLEY_PART_NAMES: Readonly<Record<VolleyPart, string>> = {
   raise: 'Raise',
   aim: 'Aim',
   fires: 'Fires',
   recover: 'Recover',
 };
 
+/**
+ * SSIM, Volley playback, Time bar: the name of a part of a Volley. A Cautious step is made with the weapon raised, so
+ * before a Hip shot that follows one the weapon comes down to the hip: its first part is a Lower.
+ */
+export const volleyPartName = (play: VolleyPlay, part: VolleyPart): string =>
+  part === 'raise' && play.from === 'raised' ? 'Lower' : VOLLEY_PART_NAMES[part];
+
 /** One Volley as the playback plays it; every time is in Ticks from the start of its Raise. */
 export interface VolleyPlay {
+  /** The height of the weapon before the Raise, and that from which the Volley is fired. */
+  readonly from: WeaponCarry;
+  readonly to: WeaponCarry;
   /** When each part begins. */
   readonly starts: Readonly<Record<VolleyPart, number>>;
   /** When the Recover has taken effect: the last time of the playback. */
@@ -78,6 +90,8 @@ export function volleyPlayOf(
     return {
       ok: true,
       play: {
+        from: controls.lastStep === 'cautious' ? 'raised' : 'lowered',
+        to: carryOfShot(shotType),
         starts: { raise: 0, aim: first.aim, fires: first.fires, recover: first.recover },
         end: first.end,
         spreads: spreads.slice(0, first.end + 1),
@@ -156,6 +170,7 @@ export function playEndsOf(
       target,
       part.map((spread) => Math.min(SPREAD_MOST, spread)),
       aimPoint,
+      play.to === 'atHip',
     );
     if (!result.ok || !result.value.seesTarget || result.value.ends.length !== part.length) {
       return null;
@@ -180,11 +195,16 @@ export const timeUnitsText = (ticks: number): string => (ticks / TIME_UNIT).toFi
 const turnToward = (pose: FigurePose, point: ScenePoint): number =>
   Math.atan2(point.x - (pose.x + 0.5), point.z - (pose.y + 0.5));
 
+/** SSIM, Volley playback, Views: the height of the weapon at a time of the playback: over the Raise the one it comes from. */
+export const carryAt = (play: VolleyPlay, time: number): WeaponCarry =>
+  time >= play.starts.aim ? play.to : play.from;
+
 /**
  * SSIM, Volley playback, Views: the shooter's figure at a time of the playback, as the Combat simulator V2 draws a
- * figure at that time of its Raise, its Aim, its Fires, and its Recover: it raises its weapon over the Raise, turns to
- * the Aim point over the Aim, holds it there through the Fires, and over the Recover its weapon comes forward from the
- * kick and it turns back. The Aim lines show the Spread of the time throughout, with their fill and their half lines.
+ * figure at that time of its Raise, its Aim, its Fires, and its Recover: it raises its weapon over the Raise, for a Hip
+ * shot to the hip, turns to the Aim point over the Aim, holds it there through the Fires, and over the Recover its
+ * weapon comes forward from the kick and it turns back. The Aim lines show the Spread of the time throughout, with their
+ * fill and their half lines.
  */
 export function playedPose(
   pose: FigurePose,
@@ -204,10 +224,15 @@ export function playedPose(
         : part === 'fires'
           ? toward
           : turnBetween(toward, pose.facing, share);
+  // How much of the weapon is at a height: over the Raise it goes from the one to the other.
+  const come = part === 'raise' ? share : 1;
+  const heldAt = (height: WeaponCarry): number =>
+    (play.from === height ? 1 - come : 0) + (play.to === height ? come : 0);
   return {
     ...pose,
     facing,
-    raised: part === 'raise' ? share : 1,
+    raised: heldAt('raised'),
+    hip: heldAt('atHip'),
     kick: part === 'recover' ? 1 - share : 0,
     aim: aim === null ? null : { target: aim, spread, fill: true, half: true },
   };

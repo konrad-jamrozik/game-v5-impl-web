@@ -192,7 +192,7 @@ export function figureTiles(
  * PCAT, Panel, Show, One kind: a standing figure and a Kneeling figure of the Agents' side beside the kind, so that
  * its size is read against a person. Each wears a vest and a helmet and holds a long weapon raised.
  */
-export const CATALOGUE_FIGURE: BodyFigure = { build: 'vest', hold: 'longWeapon', raised: true };
+export const CATALOGUE_FIGURE: BodyFigure = { build: 'vest', hold: 'longWeapon', carry: 'raised' };
 export function catalogueFigures(kind: PieceKind, turns: number): FigurePose[] {
   const tiles = figureTiles(kind, turns);
   return [

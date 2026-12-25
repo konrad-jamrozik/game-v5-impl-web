@@ -15,6 +15,7 @@ import {
   FACINGS,
   facingNearest,
   facingStep,
+  isFromHip,
   tileDistance,
   type CombatMap,
   type CombatSimulatorContent,
@@ -399,7 +400,13 @@ export function aimedSpread(
   distance: number,
 ): { readonly ok: true; readonly spread: number } | { readonly ok: false; readonly message: string } {
   const ticks = aimTime(values.parameters, handling, shotType);
-  const result = tools.getAimSpreads(handling, values.parameters, aimShooterOf(controls, distance), ticks);
+  const result = tools.getAimSpreads(
+    handling,
+    values.parameters,
+    aimShooterOf(controls, distance),
+    ticks,
+    isFromHip(shotType),
+  );
   if (!result.ok) {
     return { ok: false, message: result.error.message };
   }
@@ -412,12 +419,16 @@ export function aimedSpread(
 /** The widest Spread `getShotPicture` is asked about, in degrees. */
 const SPREAD_MOST = 90;
 
-/** SSIM, Spread and Hit chance, Readout: where a shot of the Spread would end, as `getShotPicture` gives it. */
+/**
+ * SSIM, Spread and Hit chance, Readout: where a shot of the Spread would end, as `getShotPicture` gives it, from the hip
+ * for a Hip shot.
+ */
 export function shotPictureOf(
   tools: CombatSimulatorTools,
   combat: PlacedCombat,
   spread: number,
   aimPoint: VoxelPoint | null,
+  fromHip: boolean,
 ): { readonly ok: true; readonly picture: ShotPicture } | { readonly ok: false; readonly message: string } {
   if (!combat.ok) {
     return { ok: false, message: combat.message };
@@ -428,6 +439,7 @@ export function shotPictureOf(
     combat.target,
     [Math.min(SPREAD_MOST, Math.max(0, spread))],
     aimPoint,
+    fromHip,
   );
   return result.ok ? { ok: true, picture: result.value } : { ok: false, message: result.error.message };
 }
@@ -438,8 +450,8 @@ export const distanceToTarget = (tile: TilePosition, target: TilePosition): numb
 
 /**
  * The Hit chance of a shot of each Spread of `spreads`, in thousandths, as `getShotPicture` gives it for the shooter and
- * the target of `state`, asked in as few calls as it permits; null where the shooter sees nothing of the target or the
- * engine refuses.
+ * the target of `state`, from the hip for Hip shots, asked in as few calls as it permits; null where the shooter sees
+ * nothing of the target from there or the engine refuses.
  */
 export function hitChancesOf(
   tools: CombatSimulatorTools,
@@ -448,13 +460,14 @@ export function hitChancesOf(
   target: string,
   spreads: readonly number[],
   aimPoint: VoxelPoint | null,
+  fromHip: boolean,
 ): readonly number[] | null {
   const chances: number[] = [];
   for (let from = 0; from < spreads.length; from += SHOT_PICTURE_SPREADS_MAX) {
     const part = spreads
       .slice(from, from + SHOT_PICTURE_SPREADS_MAX)
       .map((spread) => Math.min(SPREAD_MOST, Math.max(0, spread)));
-    const result = tools.getShotPicture(state, shooter, target, part, aimPoint);
+    const result = tools.getShotPicture(state, shooter, target, part, aimPoint, fromHip);
     if (!result.ok || result.value.ends.length !== part.length) {
       return null;
     }
@@ -574,6 +587,7 @@ export function volleyHitCounts(
       combat.target,
       fires.map((fire) => fire.spread),
       aimPoint,
+      isFromHip(shotType),
     );
     if (chances === null) {
       return null;

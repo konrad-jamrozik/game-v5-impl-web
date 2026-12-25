@@ -85,7 +85,7 @@ const MISSES = fixedShots(false);
 const ENEMIES_BY_HAND = { kind: 'setTacticalAi', side: 'enemies', on: false } as const;
 
 /** What a Combatant that kneels with its weapon raised has. */
-const READY = { kneeling: true, raised: true } as const;
+const READY = { kneeling: true, carry: 'raised' } as const;
 
 /** Fixture values with which a Combatant that holds its position keeps the Tile it stands on. */
 const HOLDING: TacticalContent = { ...CONTENT, ai: { ...AI, holdRadius: 0 } };
@@ -274,7 +274,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     const away = withValues(keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR]), A1, {
       facing: 'west',
     });
-    expect(combatant(away, A1)).toMatchObject({ facing: 'west', raised: true });
+    expect(combatant(away, A1)).toMatchObject({ facing: 'west', carry: 'raised' });
     expect(decisionOf(away, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
     const lead = 3 * RULES.rotationTime + TEST_RIFLE.lower;
     const sent = after(

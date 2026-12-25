@@ -480,7 +480,7 @@ const HELD_BACK_POSES: Readonly<Record<HeldBack, HelpPose>> = {
 
 const LOOK_TEXTS: readonly { readonly pose: HelpPose; readonly caption: string }[] = [
   { pose: 'standing', caption: 'White: their weapon is lowered.' },
-  { pose: 'raised', caption: 'Yellow: their weapon is raised, and they attack no one.' },
+  { pose: 'raised', caption: 'Yellow: their weapon is raised or at the hip, and they attack no one.' },
   {
     pose: 'raised',
     caption: 'Orange: they aim at a target, fire, recover from the shot, or strike an opponent beside them.',

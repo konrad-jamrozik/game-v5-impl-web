@@ -6,7 +6,7 @@
  * Each part is modelled once, as the figure stands at rest, in centimetres: +x is its left, +y is up, and +z is ahead
  * of it. `figure-rig.ts` says where each part is in a pose, and the scene in `map-scene.ts` draws them.
  */
-import type { BodyBuild } from '../../engine/index.ts';
+import type { BodyBuild, WeaponCarry } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
 import {
   IDENTITY,
@@ -628,6 +628,9 @@ export interface Carry {
   readonly pitch: number;
 }
 
+/** One value for each height at which a weapon is held: lowered, at the hip, and raised. */
+export type ByCarry<Value> = Readonly<Record<WeaponCarry, Value>>;
+
 /**
  * CSIM2, Combatants on the Map view, Weapon: a weapon and how a figure holds it. The frame of a weapon has +z along
  * its barrel, +y up, and +x to the left of whoever aims it.
@@ -635,18 +638,20 @@ export interface Carry {
 export interface WeaponHold {
   /** Where the hand that fires it holds it. */
   readonly grip: Vec3;
-  /** Where the other hand holds it while it is lowered and while it is raised; null where that hand is free. */
-  readonly support: { readonly lowered: Vec3 | null; readonly raised: Vec3 | null };
+  /** Where the other hand holds it at each height of the weapon; null where that hand is free. */
+  readonly support: ByCarry<Vec3 | null>;
   /** Where the other hand is while it does not hold the weapon, in the figure: at its side, or up ahead of it. */
-  readonly idle: { readonly lowered: Vec3; readonly raised: Vec3 };
-  /** Which way each elbow bends, while the weapon is lowered and while it is raised. */
-  readonly poles: { readonly lowered: Sided<Vec3>; readonly raised: Sided<Vec3> };
+  readonly idle: ByCarry<Vec3>;
+  /** Which way each elbow bends. */
+  readonly poles: ByCarry<Sided<Vec3>>;
   /** Where its shot leaves it. */
   readonly muzzle: Vec3;
   /** How far ahead of its frame its middle is. */
   readonly middle: number;
-  readonly lowered: Carry;
-  readonly raised: Carry;
+  /** Where it is while it is lowered, at the hip, and raised. */
+  readonly carried: ByCarry<Carry>;
+  /** At the hip: how far the upper body is twisted to the left on the pelvis, in degrees. */
+  readonly twist: number;
   /**
    * Sprint step: how a figure that runs with its arms pumping holds it, in the hand that fires it alone: its turn to
    * the left and its pitch down, in degrees, and how many degrees farther down it pitches while that hand is ahead.
@@ -959,11 +964,19 @@ function weaponBack(shot: ShotKind): number {
 const holds = new Map<string, WeaponHold>();
 
 /**
+ * How high above the floor the frame of a weapon is while a figure that stands holds it at the hip, in centimetres: its
+ * barrel is then as high as the Weapon voxel of a Hip shot.
+ */
+const HIP_HEIGHT = 100;
+
+/**
  * CSIM2, Combatants on the Map view, Weapon: how a figure of a build holds a weapon. While it is lowered a long one
  * is held low across the body in both hands, and a short one or a blade low at the right side in one hand. While it
  * is raised it is level and points along the Facing: a long one with its butt against the right shoulder, and a short
- * one in both hands ahead of the chest. A blade is held out ahead, its point up. In a Sprint step the hand that fires
- * it carries it alone, so that both arms pump.
+ * one in both hands ahead of the chest. A blade is held out ahead, its point up. At the hip it is level beside the right
+ * side of the waist, its elbow drawn back: a long one with its butt under the forearm and the upper body twisted, its
+ * left shoulder ahead, so that the other hand reaches it, and a short one in one hand. In a Sprint step the hand that
+ * fires it carries it alone, so that both arms pump.
  */
 export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
   const key = `${shot}/${build}`;
@@ -975,21 +988,28 @@ export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
     const hangs: Vec3 = add(shoulder.left, [3, -59, 4]);
     const held = {
       grip: weapon.grip,
-      support: weapon.support,
+      // At the hip the other hand holds a long one where it holds it raised, or as near to that as its arm reaches.
+      support: { ...weapon.support, atHip: weapon.carry === 'long' ? weapon.support.raised : null },
       muzzle: weapon.muzzle,
       middle: (weapon.muzzle[2] - weaponBack(shot)) / 2,
     };
     if (weapon.carry === 'long') {
       hold = {
         ...held,
-        idle: { lowered: hangs, raised: hangs },
-        // Lowered, both elbows are out and back; raised, the firing elbow is out and the other one down.
+        idle: { lowered: hangs, atHip: hangs, raised: hangs },
+        // Lowered, both elbows are out and back; raised, the firing elbow is out and the other one down; at the hip, the
+        // firing elbow is back, and the other one down.
         poles: {
           lowered: { right: [-1, -0.35, -0.45], left: [1, -0.35, -0.3] },
+          atHip: { right: [-0.6, 0.1, -1], left: [0.5, -1, 0.1] },
           raised: { right: [-1, -0.75, -0.1], left: [0.35, -1, 0.1] },
         },
-        lowered: { at: [-2, 114, 19 + girth + vest * 0.6], yaw: 68, pitch: 26 },
-        raised: { at: [-(12 + 0.6 * girth), 150.5, 8 + weapon.butt + girth + vest], yaw: 0, pitch: 0 },
+        carried: {
+          lowered: { at: [-2, 114, 19 + girth + vest * 0.6], yaw: 68, pitch: 26 },
+          atHip: { at: [-(20 + girth), HIP_HEIGHT, weapon.butt - 12], yaw: 0, pitch: 0 },
+          raised: { at: [-(12 + 0.6 * girth), 150.5, 8 + weapon.butt + girth + vest], yaw: 0, pitch: 0 },
+        },
+        twist: -28,
         // It trails ahead of the hand, its muzzle a little down and toward the middle.
         trail: { yaw: 6, pitch: 11, swing: 6.5 },
         kickBack: 6,
@@ -998,13 +1018,18 @@ export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
     } else if (weapon.carry === 'short') {
       hold = {
         ...held,
-        idle: { lowered: hangs, raised: hangs },
+        idle: { lowered: hangs, atHip: hangs, raised: hangs },
         poles: {
           lowered: { right: [-0.4, 0, -1], left: [0.4, 0, -1] },
+          atHip: { right: [-0.4, 0, -1], left: [0.4, 0, -1] },
           raised: { right: [-0.8, -1, 0], left: [0.8, -1, 0] },
         },
-        lowered: { at: [-(25.5 + girth), 88, 8], yaw: 0, pitch: 72 },
-        raised: { at: [-3, 149, 46 + girth * 0.5], yaw: 0, pitch: 0 },
+        carried: {
+          lowered: { at: [-(25.5 + girth), 88, 8], yaw: 0, pitch: 72 },
+          atHip: { at: [-(25.5 + girth), HIP_HEIGHT, 17], yaw: 0, pitch: 0 },
+          raised: { at: [-3, 149, 46 + girth * 0.5], yaw: 0, pitch: 0 },
+        },
+        twist: 0,
         // It goes with the forearm: nearly level while the hand is ahead, and down while it is back.
         trail: { yaw: 0, pitch: 30, swing: -25 },
         kickBack: 4,
@@ -1013,14 +1038,19 @@ export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
     } else {
       hold = {
         ...held,
-        // Raised, the empty hand is up ahead of the chest.
-        idle: { lowered: hangs, raised: [16, 120, 26 + girth] },
+        // Raised, the empty hand is up ahead of the chest. Nobody shoots with a blade, so none is held at the hip.
+        idle: { lowered: hangs, atHip: hangs, raised: [16, 120, 26 + girth] },
         poles: {
           lowered: { right: [-0.4, 0, -1], left: [0.4, 0, -1] },
+          atHip: { right: [-0.4, 0, -1], left: [0.4, 0, -1] },
           raised: { right: [-0.8, -1, 0], left: [0.8, -1, 0] },
         },
-        lowered: { at: [-(26 + girth), 86, 6], yaw: 0, pitch: 55 },
-        raised: { at: [-16, 122, 36 + girth * 0.5], yaw: 12, pitch: -25 },
+        carried: {
+          lowered: { at: [-(26 + girth), 86, 6], yaw: 0, pitch: 55 },
+          atHip: { at: [-(26 + girth), 86, 6], yaw: 0, pitch: 55 },
+          raised: { at: [-16, 122, 36 + girth * 0.5], yaw: 12, pitch: -25 },
+        },
+        twist: 0,
         trail: { yaw: 0, pitch: 35, swing: -20 },
         kickBack: 10,
         kickPitch: 20,

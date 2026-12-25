@@ -291,11 +291,11 @@ export function sightsPanned(
  */
 export const CONDITION_TOOLTIPS = {
   shotType:
-    'The Shot type sets how long the Aim lasts, its aim times the aim_half_time of the Weapon handling, and how many Fires follow it. The longer the Aim, the narrower the Spread of the first Fire; each Fire widens the Spread by the kick of the Weapon handling.',
+    'The Shot type sets how long the Aim lasts, its aim times the aim_half_time of the Weapon handling, and how many Fires follow it. The longer the Aim, the narrower the Spread of the first Fire; each Fire widens the Spread by the kick of the Weapon handling. A Hip shot is made with the weapon at the hip, so it leaves lower than every other shot and cover stops it sooner.',
   shootingAccuracy:
     'The shooting_accuracy of the shooter, which counts by its Attribute factor, (shooting_accuracy / reference_attribute) ^ attribute_exponent: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling divided by the Attribute factor, and the Aim narrows the Spread at a pace that the Attribute factor multiplies. With an attribute_exponent of 0.5 a shooter of four times the reference_attribute strays half as far.',
   lastStep:
-    "The Step type of the shooter's last Step, which took effect as their Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim.",
+    "The Step type of the shooter's last Step, which took effect as their Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim, and before a Hip shot the weapon is lowered to the hip.",
   targetCrossing:
     "Steps of the target square to the line from the shooter. The faster the target crosses the shooter's view, the slower the Aim narrows the Spread: a target who crosses at the tracking of the Weapon handling halves the pace. The target never leaves their Tile.",
   targetFacing:

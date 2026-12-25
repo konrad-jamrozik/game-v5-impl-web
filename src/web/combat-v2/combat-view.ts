@@ -131,6 +131,11 @@ export interface FigurePose {
   readonly stride: FigureStride | null;
   /** Weapon: 0 while the figure holds its weapon low, 1 while it holds it level at the height of its shoulders. */
   readonly raised: number;
+  /**
+   * Weapon: 1 while the figure holds its weapon level at its hip, as for a Hip shot, and less while it brings it there
+   * or on from there: what this and `raised` leave of 1 is how far it holds it low. Left out for 0.
+   */
+  readonly hip?: number;
   /** Recover: 1 at the Fire, when the weapon is kicked back, falling to 0 as it comes forward again. */
   readonly kick: number;
   /**
@@ -278,6 +283,8 @@ export function aimLine(pose: FigurePose): AimLines | null {
 export interface SpreadCone {
   /** The Combatant whose figure it opens from. */
   readonly combatant: string;
+  /** Whether the shot is a Hip shot, so that it opens from the weapon at the hip. */
+  readonly fromHip: boolean;
   /** The Aim point. */
   readonly target: ScenePoint;
   /** The Spread of the shot, in degrees. */
@@ -288,13 +295,14 @@ export interface SpreadCone {
 
 /**
  * CSIM2, Sight, Spread cone: the lines of the Spread cone of a figure, drawn as the Shooting simulator draws an Aim on
- * its Map view: from the weapon held level and turned toward the Aim point, whether or not the figure aims, so that
- * the cone opens from where a shot would leave.
+ * its Map view: from the weapon held level, at the hip for a Hip shot and raised for every other, and turned toward the
+ * Aim point, whether or not the figure aims, so that the cone opens from where a shot would leave.
  */
 export function spreadConeLines(pose: FigurePose, cone: SpreadCone): AimLines | null {
   const place = standingPoint(pose);
   const toward = Math.atan2(cone.target.x - place.x, cone.target.z - place.z);
-  return aimLine({ ...pose, facing: toward, raised: 1, aim: { target: cone.target, spread: cone.spread } });
+  const held = { raised: cone.fromHip ? 0 : 1, hip: cone.fromHip ? 1 : 0 };
+  return aimLine({ ...pose, ...held, facing: toward, aim: { target: cone.target, spread: cone.spread } });
 }
 
 /** The same figure moved over the floor, e.g. by the shake of a hit. A rag doll goes where its fall takes it. */

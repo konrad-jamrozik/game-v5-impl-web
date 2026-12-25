@@ -46,7 +46,7 @@ import {
   type Watching,
 } from './plan-ground.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
-import { TIME_UNIT, shotTime } from './shots.ts';
+import { TIME_UNIT, carryTime, shotTime } from './shots.ts';
 import { energyCapacity, stepTimesOf } from './strain.ts';
 import { estimatedRate, plansOf, seenRate, type ShooterPlans } from './tactical-ai.ts';
 import { isSpotted, postureOf, steppingTo, type Sim, type Unit } from './tactical-sim.ts';
@@ -700,9 +700,7 @@ function settlingTime(sim: Sim, { c }: Unit, posture: number, arrives: boolean):
   if (body.kneeling !== kneeling) {
     time += body.kneeling ? rules.kneelTime : rules.standUpTime;
   }
-  if (arrives || !c.raised) {
-    time += c.handling.raise;
-  }
+  time += carryTime(rules, c.handling, arrives ? 'lowered' : c.carry, 'raised');
   if (body.lean !== null && (arrives || c.lean !== body.lean)) {
     time += rules.leanTime;
   }
@@ -757,7 +755,7 @@ function optionOf(
   const hidden = (harm[way[waits] as number] as number) <= QUIET;
   let ready = stays
     ? 0
-    : (unit.c.kneeling ? rules.standUpTime : 0) + (unit.c.raised ? unit.c.handling.lower : 0);
+    : (unit.c.kneeling ? rules.standUpTime : 0) + carryTime(rules, unit.c.handling, unit.c.carry, 'lowered');
   let before = 0;
   for (let at = 1; at <= waits; at += 1) {
     const time = stepTime(ground, steps, way[at - 1] as number, way[at] as number);

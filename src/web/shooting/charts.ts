@@ -7,6 +7,7 @@
 import {
   SHOT_TYPES,
   aimTime,
+  isFromHip,
   tileDistance,
   type ShotType,
   type TacticalCombatState,
@@ -134,7 +135,7 @@ export function placedOnTiles(
 /**
  * SSIM, Charts, Hit chance against distance: each Weapon's Hit chance, in thousandths, after `aim` Ticks of the Aim,
  * with the shooter on the Tile of each distance from 1 to 50 Tiles; null where it may not stand there or sees nothing
- * of the target.
+ * of the target. A shot with no Aim is a Hip shot, so it is made from the hip.
  */
 export function distanceSeries(
   tools: CombatSimulatorTools,
@@ -160,7 +161,7 @@ export function distanceSeries(
     const chances =
       state === null || !combat.ok
         ? null
-        : hitChancesOf(tools, state, combat.shooter, combat.target, asked, null);
+        : hitChancesOf(tools, state, combat.shooter, combat.target, asked, null, aim === 0);
     let next = 0;
     values.handlings.forEach((handling, index) => {
       const has = spreads[index] !== null && spreads[index] !== undefined;
@@ -197,7 +198,7 @@ export function shotAfterShot(
 /**
  * SSIM, Charts, Hits expected in 400 Ticks: for each Weapon and each Shot type it offers, the sum of the Hit chances of
  * the shots of every Fire of `getVolleys` in 400 Ticks, with the shooter in `state`, i.e. at the Distance slider; null
- * where the Weapon does not offer the Shot type or the shooter sees nothing of the target.
+ * where the Weapon does not offer the Shot type or the shooter sees nothing of the target, for a Hip shot from the hip.
  */
 export function hitsExpected(
   tools: CombatSimulatorTools,
@@ -208,7 +209,8 @@ export function hitsExpected(
   distance: number,
 ): ReadonlyMap<string, Readonly<Record<ShotType, number | null>>> {
   const fired = new Map<string, Partial<Record<ShotType, readonly VolleyFire[]>>>();
-  const spreads = new Set<number>();
+  /** The Spreads of the Fires of Hip shots, and those of all others. */
+  const spreads = { hip: new Set<number>(), raised: new Set<number>() };
   for (const handling of values.handlings) {
     const row: Partial<Record<ShotType, readonly VolleyFire[]>> = {};
     for (const shotType of handling.shotTypes) {
@@ -216,19 +218,25 @@ export function hitsExpected(
       if (volleys !== null) {
         row[shotType] = volleys.fires;
         for (const fire of volleys.fires) {
-          spreads.add(fire.spread);
+          spreads[isFromHip(shotType) ? 'hip' : 'raised'].add(fire.spread);
         }
       }
     }
     fired.set(handling.weapon, row);
   }
   // Each Spread is asked about once, however many Fires have it.
-  const asked = [...spreads];
-  const chances =
-    state === null || !combat.ok
+  const chancesOf = (from: 'hip' | 'raised'): ReadonlyMap<number, number> | null => {
+    const asked = [...spreads[from]];
+    const chances =
+      state === null || !combat.ok
+        ? null
+        : hitChancesOf(tools, state, combat.shooter, combat.target, asked, null, from === 'hip');
+    return chances === null
       ? null
-      : hitChancesOf(tools, state, combat.shooter, combat.target, asked, null);
-  const chanceOf = new Map<number, number>(asked.map((spread, index) => [spread, chances?.[index] ?? 0]));
+      : new Map(asked.map((spread, index): [number, number] => [spread, chances[index] ?? 0]));
+  };
+  const hip = chancesOf('hip');
+  const raised = chancesOf('raised');
   const table = new Map<string, Record<ShotType, number | null>>();
   for (const handling of values.handlings) {
     const row = fired.get(handling.weapon) ?? {};
@@ -236,11 +244,12 @@ export function hitsExpected(
     const sums = Object.fromEntries(
       SHOT_TYPES.map((shotType) => {
         const fires = row[shotType];
+        const chances = isFromHip(shotType) ? hip : raised;
         return [
           shotType,
           fires === undefined || chances === null
             ? null
-            : (fires.reduce((sum, fire) => sum + (chanceOf.get(fire.spread) ?? 0), 0) * pellets) / 1000,
+            : (fires.reduce((sum, fire) => sum + (chances.get(fire.spread) ?? 0), 0) * pellets) / 1000,
         ];
       }),
     ) as Record<ShotType, number | null>;

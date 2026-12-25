@@ -8,6 +8,7 @@
  */
 import { attributeFactor, attributeFactorsOf, type AttributeFactors } from './attributes.ts';
 import {
+  WEAPON_CARRIES,
   bodyBuildOf,
   bodyHoldOf,
   directionStep,
@@ -27,6 +28,7 @@ import {
   isOpenTo,
   tileAt,
   tileIndex,
+  weaponNumber,
   weaponOn,
   type Ground,
   type GroundRules,
@@ -147,7 +149,7 @@ export interface Sim {
   readonly trace: TacticalTraceEntry[] | null;
   /**
    * What `lineOfFire` worked out since a body last changed, by the places of the shooter and of the Combatant looked
-   * at. It follows from the state, so the state holds none of it.
+   * at, and by whether it is that of a Hip shot. It follows from the state, so the state holds none of it.
    */
   readonly lines: Map<number, Seen>;
 }
@@ -158,7 +160,7 @@ function loweredFigureOf(build: TacticalBuild, { weapon, effectiveArmor }: Tacti
   return figureIndex({
     build: bodyBuildOf(effectiveArmor),
     hold: shot === undefined ? 'longWeapon' : bodyHoldOf(shot),
-    raised: false,
+    carry: 'lowered',
   });
 }
 
@@ -613,10 +615,10 @@ export const isInSight = (sim: Sim, unit: Unit): boolean =>
   sim.units.some((other) => other.able && other.c.side !== unit.c.side && hasUnitInSight(sim, other, unit));
 
 /**
- * TCOMBAT, Bodies, Bodies of a Game build: the place of the figure a Combatant is: the one after that with its weapon
- * lowered while its weapon is raised.
+ * TCOMBAT, Bodies, Bodies of a Game build: the place of the figure a Combatant is: after that with their weapon lowered
+ * come the one with it at the hip and the one with it raised.
  */
-export const figureOfUnit = (unit: Unit): number => unit.figure + (unit.c.raised ? 1 : 0);
+export const figureOfUnit = (unit: Unit): number => unit.figure + WEAPON_CARRIES.indexOf(unit.c.carry);
 
 /** How a Combatant holds its body: whether it is Kneeling, its Lean, whether it is Ducking, and the figure it is. */
 export const postureOf = (unit: Unit): Posture => ({
@@ -659,26 +661,27 @@ export function seenOf(sim: Sim, weapon: VoxelPoint, target: Unit, others: reado
 }
 
 /**
- * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a shooter that looks or shoots at a Combatant on
- * `toward`: in every Tick of an Aim and of its Fires the shooter has the Facing nearest to the direction from its Tile
- * to the Tile of its target, so its Weapon voxel is where that Facing puts it.
+ * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a shooter who looks or shoots at a Combatant on
+ * `toward`: in every Tick of an Aim and of its Fires the shooter has the Facing nearest to the direction from their Tile
+ * to the Tile of the target, so the Weapon voxel is where that Facing puts it. `fromHip` asks for that of a Hip shot.
  */
-export function weaponOfUnit(sim: Sim, unit: Unit, toward: TilePosition): VoxelPoint {
+export function weaponOfUnit(sim: Sim, unit: Unit, toward: TilePosition, fromHip = false): VoxelPoint {
   const facing = facingNearest(toward.x - unit.c.tile.x, toward.y - unit.c.tile.y);
-  return weaponOn(sim.ground, unit.c.tile, postureOf(unit), facing);
+  return weaponOn(sim.ground, unit.c.tile, postureOf(unit), facing, fromHip);
 }
 
 /**
- * TCOMBAT, Line of fire: what a Combatant sees of another from its Weapon voxel as both stand, with the body of every
- * other Combatant Able to fight in the way, and that of the opponent on the Search Tile never. It has a Line of fire to
- * the other where `visible` holds.
+ * TCOMBAT, Line of fire: what a Combatant sees of another from their Weapon voxel as both stand, with the body of every
+ * other Combatant Able to fight in the way, and that of the opponent on the Search Tile never. They have a Line of fire
+ * to the other where `visible` holds. `fromHip` asks for the Line of fire of a Hip shot, whose Weapon voxel is lower:
+ * over a Half-wall a Kneeling Combatant has one for every other Shot type and none for that.
  */
-export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
-  const key = shooter.place * sim.units.length + target.place;
+export function lineOfFire(sim: Sim, shooter: Unit, target: Unit, fromHip = false): Seen {
+  const key = (shooter.place * sim.units.length + target.place) * 2 + (fromHip ? 1 : 0);
   let seen = sim.lines.get(key);
   if (seen === undefined) {
     const started = probing.on ? probeStart('sight.lineOfFire') : 0;
-    seen = lineAnew(sim, shooter, target);
+    seen = lineAnew(sim, shooter, target, fromHip);
     if (probing.on) {
       probeEnd('sight.lineOfFire', started);
     }
@@ -688,9 +691,10 @@ export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
 }
 
 /**
- * For each state of the ground: the pairs of a shooter and a body between which there is no Line of fire wherever the
- * others stand, e.g. past a Wall, each body by its `bodyNumber`. In a fight of many Combatants a body moves in most
- * Ticks, after which `lines` holds nothing, while the ground changes only as a Door opens or a Voxel column breaks.
+ * For each state of the ground: the pairs of a Weapon voxel and a body between which there is no Line of fire wherever
+ * the others stand, e.g. past a Wall, by their `weaponNumber` and `bodyNumber`. In a fight of many Combatants a body
+ * moves in most Ticks, after which `lines` holds nothing, while the ground changes only as a Door opens or a Voxel
+ * column breaks.
  */
 const hiddenKept = new WeakMap<Ground, Set<number>>();
 /** How many such pairs are kept for a ground; they are let go once there are more. */
@@ -718,7 +722,7 @@ export function clearShareOf(
   }
   const from = shooter.c.tile;
   const pair =
-    bodyNumber(ground, from, postureOf(shooter), facingNearest(to.x - from.x, to.y - from.y)) *
+    weaponNumber(ground, from, postureOf(shooter), facingNearest(to.x - from.x, to.y - from.y)) *
       bodyNumbers(ground) +
     bodyNumber(ground, to, posture, facing);
   let share = kept.get(pair);
@@ -738,11 +742,11 @@ export function clearShareOf(
 }
 
 /** What `lineOfFire` gives, worked out anew. */
-function lineAnew(sim: Sim, shooter: Unit, target: Unit): Seen {
+function lineAnew(sim: Sim, shooter: Unit, target: Unit, fromHip: boolean): Seen {
   const { ground } = sim;
   const from = shooter.c.tile;
   const to = target.c.tile;
-  const weapon = weaponOfUnit(sim, shooter, to);
+  const weapon = weaponOfUnit(sim, shooter, to, fromHip);
   if (!inSightRange(shooter, from, to)) {
     return seenNothing(weapon);
   }
@@ -751,9 +755,9 @@ function lineAnew(sim: Sim, shooter: Unit, target: Unit): Seen {
     hidden = new Set();
     hiddenKept.set(ground, hidden);
   }
+  const facing = facingNearest(to.x - from.x, to.y - from.y);
   const pair =
-    bodyNumber(ground, from, postureOf(shooter), facingNearest(to.x - from.x, to.y - from.y)) *
-      bodyNumbers(ground) +
+    weaponNumber(ground, from, postureOf(shooter), facing, fromHip) * bodyNumbers(ground) +
     bodyNumber(ground, to, postureOf(target), target.c.facing);
   if (hidden.has(pair)) {
     return seenNothing(weapon);

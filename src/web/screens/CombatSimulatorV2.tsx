@@ -27,6 +27,7 @@ import {
   TICK,
   TIME_UNIT,
   aimTargetOf,
+  isFromHip,
   isWaiting,
   mapScoreOf,
   regenerateRectangle,
@@ -1380,6 +1381,8 @@ export function CombatSimulatorV2({
       ? null
       : (coneState.combatants.find((item) => item.id === actorId) ?? null);
   const coneAimsAt = coneActor === null ? null : aimTargetOf(coneActor);
+  // From an Aim to its Recover the weapon stays at the hip for a Hip shot and raised for every other.
+  const coneCarry = coneActor?.carry ?? null;
   // Aiming: the Combatant it aims at, the Aim point of that Aim, and the Spread that a Fire would give a shot in this
   // Tick, from `getTacticalBodies`, with the Hit chance of that Spread at that Aim point.
   const aimingCone = useMemo((): SpreadConeShot | null => {
@@ -1397,12 +1400,19 @@ export function CombatSimulatorV2({
       coneAimsAt,
       [Math.min(body.spread, SHOT_PICTURE_SPREAD_MOST)],
       body.aimPoint,
+      coneCarry === 'atHip',
     );
     const ends = picture.ok ? picture.value.ends[0] : undefined;
     return ends === undefined
       ? null
-      : { combatant: actorId, aimPoint: body.aimPoint, spread: body.spread, hitChance: ends.hitChance };
-  }, [tools, coneState, actorId, coneAimsAt]);
+      : {
+          combatant: actorId,
+          fromHip: coneCarry === 'atHip',
+          aimPoint: body.aimPoint,
+          spread: body.spread,
+          hitChance: ends.hitChance,
+        };
+  }, [tools, coneState, actorId, coneAimsAt, coneCarry]);
   // Not aiming: the shots it would have from its own Tile, from `getTacticalShots`.
   const coneShots = useMemo(() => {
     if (coneState === null || coneActor === null || coneAimsAt !== null) {
@@ -1427,20 +1437,27 @@ export function CombatSimulatorV2({
     if (coneState === null || actorId === null || coneTarget === null || coneFire === null) {
       return null;
     }
-    // The Aim point of a shot with the Spread of that Fire.
-    const picture = tools.getShotPicture(coneState, actorId, coneTarget, [
-      Math.min(coneFire.spread, SHOT_PICTURE_SPREAD_MOST),
-    ]);
+    // The Aim point of a shot of that Shot type with the Spread of that Fire.
+    const fromHip = isFromHip(coneShotType);
+    const picture = tools.getShotPicture(
+      coneState,
+      actorId,
+      coneTarget,
+      [Math.min(coneFire.spread, SHOT_PICTURE_SPREAD_MOST)],
+      null,
+      fromHip,
+    );
     const ends = picture.ok ? picture.value.ends[0] : undefined;
     return ends === undefined
       ? null
       : {
           combatant: actorId,
+          fromHip,
           aimPoint: ends.aimPoint,
           spread: coneFire.spread,
           hitChance: coneFire.hitChance,
         };
-  }, [tools, coneState, actorId, coneTarget, coneFire]);
+  }, [tools, coneState, actorId, coneTarget, coneFire, coneShotType]);
   // Aiming: the Aim point and the Spread follow every state drawn, so that the cone narrows as the Aim does, and the Hit
   // chance the planned state.
   const cone =

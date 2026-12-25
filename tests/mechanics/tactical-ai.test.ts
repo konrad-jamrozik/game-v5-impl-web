@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
+import type { WeaponCarry } from '../../src/engine/mechanics/combat-v2/bodies.ts';
 import { estimateOf, openChance, spreadPlace } from '../../src/engine/mechanics/combat-v2/estimate.ts';
 import { hitChanceOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
 import { postureIndex, tileIndex } from '../../src/engine/mechanics/combat-v2/ground.ts';
@@ -24,7 +25,10 @@ import {
   TICK,
   TIME_UNIT,
   aimTime,
+  carryOfShot,
+  carryTime,
   fireSpreads,
+  isFromHip,
   shotTime,
   type ShotType,
   type WeaponHandling,
@@ -113,7 +117,7 @@ const KNEELING = postureIndex({ kneeling: true, lean: null });
 const leaning = (lean: Direction): number => postureIndex({ kneeling: true, lean });
 
 /** What a Combatant that kneels with its weapon raised has. */
-const READY = { kneeling: true, raised: true } as const;
+const READY = { kneeling: true, carry: 'raised' } as const;
 
 const sameTile = (a: TilePosition, b: TilePosition): boolean => a.x === b.x && a.y === b.y;
 
@@ -220,6 +224,7 @@ describe('TAI: Damage rate', () => {
    * first Fire the first place.
    */
   const plan = (shotType: ShotType): ShotPlan => ({
+    fromHip: isFromHip(shotType),
     time: shotTime(RULES, TEST_RIFLE, shotType),
     places: Float64Array.from({ length: RULES.shotTypes[shotType].fires }, (_, fire) => fire),
   });
@@ -372,14 +377,14 @@ function keeping(
 /**
  * The shot value of each Shot type the Weapon handling of a Combatant offers against a target, without the effective
  * weapon damage and with no own side chance: the sum of the Hit chance of each of its Fires, were its Aim to start
- * now, divided by the time of the Shot type.
+ * now, divided by the time that brings the weapon to where the Shot type needs it and the time of the Shot type.
  */
 function shotValues(state: TacticalCombatState, id: string, target: string): [ShotType, number][] {
   const sim = simOf(state, CONTENT);
   const [unit, foe] = [unitOf(sim, id), unitOf(sim, target)];
-  const seen = lineOfFire(sim, unit, foe);
-  const { handling, kneeling, tile } = unit.c;
+  const { carry, handling, kneeling, tile } = unit.c;
   return handling.shotTypes.map((shotType) => {
+    const seen = lineOfFire(sim, unit, foe, isFromHip(shotType));
     const spreads = fireSpreads(RULES, handling, shotType, {
       ...PLAIN_SHOT,
       accuracy: unit.factors.shootingAccuracy,
@@ -389,7 +394,8 @@ function shotValues(state: TacticalCombatState, id: string, target: string): [Sh
       unseenAttacker: !inFrontOf(sim, foe, tile),
     });
     const hits = spreads.reduce((sum, spread) => sum + hitChanceOf(seen, spread), 0);
-    return [shotType, hits / shotTime(RULES, handling, shotType)];
+    const brought = carryTime(RULES, handling, carry, carryOfShot(shotType));
+    return [shotType, hits / (brought + shotTime(RULES, handling, shotType))];
   });
 }
 
@@ -419,14 +425,21 @@ describe('TAI: Tactical order of a decision', () => {
   it('the Tile it stands on, with a target: the Shoot with the greatest shot value among the Shot types its Weapon handling offers', () => {
     // A Weapon handling as that of the Test rifle, which offers no Burst.
     const single: WeaponHandling = { ...TEST_RIFLE, shotTypes: ['hipShot', 'snapShot', 'aimedShot'] };
-    // Near, a shot from the hip hits often enough, and the further the target, the longer an Aim is worth its time.
-    const chosen = [3, 6, 20].map((distance) => {
+    const chosenAt = (distance: number, carry: WeaponCarry): ShotType | null => {
       const { state, content } = keeping(distance, single);
-      const order = decisionOf(state, A1, content).order;
-      expect(order).toEqual({ kind: 'shoot', target: E1, shotType: bestOf(shotValues(state, A1, E1)) });
+      const held = withValues(state, A1, { carry });
+      const order = decisionOf(held, A1, content).order;
+      expect(order).toEqual({ kind: 'shoot', target: E1, shotType: bestOf(shotValues(held, A1, E1)) });
       return order?.kind === 'shoot' ? order.shotType : null;
-    });
-    expect(chosen).toEqual(['hipShot', 'snapShot', 'aimedShot']);
+    };
+    // Near, a shot from the hip hits often enough, and the further the target, the longer an Aim is worth its time.
+    expect([3, 5, 20].map((distance) => chosenAt(distance, 'lowered'))).toEqual([
+      'hipShot',
+      'snapShot',
+      'aimedShot',
+    ]);
+    // A raised weapon is not worth the time that brings it down to the hip.
+    expect(chosenAt(3, 'raised')).toBe('snapShot');
     // The three Fires of a Burst take little more time than one, so the Test rifle fires a Burst.
     const { state, content } = keeping(9);
     expect(bestOf(shotValues(state, A1, E1))).toBe('burst');
@@ -600,7 +613,7 @@ describe('TAI: Masked opponents', () => {
       field(40),
       [
         { tile: FROM, values: READY },
-        { tile, values: { kneeling, raised: true, effectiveArmor: 20 } },
+        { tile, values: { kneeling, carry: 'raised', effectiveArmor: 20 } },
       ],
       [{ tile: ENEMY, values: { kneeling: enemyKneels } }],
     );

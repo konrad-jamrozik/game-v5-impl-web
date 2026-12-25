@@ -7,7 +7,7 @@
 import { tacticalCombatParametersOfValue, weaponHandlingsOfValues } from '../../../gdr/index.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { attributeFactor } from './attributes.ts';
-import type { VoxelPoint } from './bodies.ts';
+import type { VoxelPoint, WeaponCarry } from './bodies.ts';
 import {
   aimOf,
   aimPointOf,
@@ -28,6 +28,8 @@ import {
   aimStart,
   aimTime,
   bestSpread,
+  carryOfShot,
+  carryTime,
   fireTime,
   kicked,
   narrowed,
@@ -149,7 +151,8 @@ function missedShares(
 /**
  * TCOMBAT, Tactical combat in the Session API, `getShotPicture`: where shots of the Combatant `shooter` at the
  * Combatant `target` would end, with the shooter as it is, turned toward the target as an Aim turns it, and with each
- * Combatant of the other side as the side of the shooter knows it, i.e. by the Line of fire that its Hit chance reads.
+ * Combatant of the other side as the side of the shooter knows it, i.e. by the Line of fire that its Hit chance reads,
+ * which is that of a Hip shot where `fromHip` says so.
  * It returns for each Spread the Aim point, which is `aimPoint` where one is given and otherwise the Aim point of the
  * rules for a shot of that Spread, and the Probability, Round down to thousandths, that a shot ends at the target,
  * which is its Hit chance as a Fire has it, at another Combatant, at a Piece, and at the ground or at the rim. The
@@ -162,6 +165,7 @@ export function shotPicture(
   targetId: unknown,
   spreadsValue: unknown,
   aimPointValue: unknown,
+  fromHip: unknown = false,
 ): ShotPicture | Rejection {
   const state = tacticalCombatStateOf(stateValue, content);
   if (state === null) {
@@ -175,6 +179,9 @@ export function shotPicture(
     return malformed(
       `A shot picture is asked for at most ${SHOT_PICTURE_SPREADS_MAX} Spreads, each from 0 to ${SPREAD_MOST} degrees.`,
     );
+  }
+  if (typeof fromHip !== 'boolean') {
+    return malformed('A shot is made from the hip or not.');
   }
   const spreads = spreadsValue as number[];
   const whole = simOf(state, content);
@@ -196,7 +203,7 @@ export function shotPicture(
   if (target.c.side === side) {
     return reject('not_of_the_other_side', `${shooter.c.name} shoots at a Combatant of the other side.`);
   }
-  const seen = lineOfFire(sim, shooter, target);
+  const seen = lineOfFire(sim, shooter, target, fromHip);
   const distance = tileDistance(shooter.c.tile, target.c.tile);
   let aimed: Seen;
   if (aimPointValue === undefined || aimPointValue === null) {
@@ -260,7 +267,10 @@ export interface AimShooter {
 
 /** TCOMBAT, Tactical combat in the Session API, `getAimSpreads`: the Spreads an Aim gives Tick by Tick. */
 export interface AimSpreads {
-  /** The time of the Raise before the Aim: 0 for a shooter whose Step was a Cautious step, which makes none. */
+  /**
+   * The time of the Raise before the Aim: 0 for a shooter whose Step was a Cautious step, which makes none; before a Hip
+   * shot that of what brings the weapon to the hip, which after a Cautious step is a Lower.
+   */
   readonly raise: number;
   /** For each number of Ticks of the Aim, from 0 on, the Spread of the shot a Fire would then make, in degrees. */
   readonly spreads: readonly number[];
@@ -280,7 +290,7 @@ export interface VolleyFire {
 
 /** TCOMBAT, Tactical combat in the Session API, `getVolleys`: the Volleys a shooter makes one after another. */
 export interface Volleys {
-  /** The time of the first Raise: 0 for a shooter whose Step was a Cautious step, which makes none. */
+  /** The time of the first Raise, as `AimSpreads` gives it. */
   readonly raise: number;
   /** For each time from 0 to the span, the Spread of the weapon times the Unsteadiness of the shooter, in degrees. */
   readonly spreads: readonly number[];
@@ -373,11 +383,16 @@ const NOT_A_SHOOTER =
   'A shooter has a whole shooting accuracy, is Kneeling or not, has the Step type of their last Step or none, and has a target who makes no Step or Steps of a Step type at a distance in Tiles from 1 to 1000.';
 
 /**
- * TCOMBAT, Shots, Raise: the time of the Raise of a shooter whose weapon is lowered: none where the Step that took
- * effect as its Raise began was a Cautious step, which is made with the weapon raised.
+ * TCOMBAT, Raise and Lower: the time in which a shooter whose weapon is lowered brings it to the height `to`. Where the
+ * Step that took effect as that began was a Cautious step, the weapon was raised.
  */
-const raiseOf = (handling: WeaponHandling, lastStepType: StepType | null): number =>
-  lastStepType !== null && madeRaised(lastStepType) ? 0 : handling.raise;
+const raiseOf = (
+  rules: TacticalRules,
+  handling: WeaponHandling,
+  lastStepType: StepType | null,
+  to: WeaponCarry,
+): number =>
+  carryTime(rules, handling, lastStepType !== null && madeRaised(lastStepType) ? 'raised' : 'lowered', to);
 
 /**
  * TCOMBAT, Spread, Crossing: how fast a target that makes Steps of a Step type square to the line from the shooter
@@ -397,7 +412,8 @@ function crossingOfSteps(rules: TacticalRules, steps: AimShooter['targetSteps'])
  * each Tick of an Aim, from 0 to `ticks` Ticks, and the time of the Raise before the Aim. The Aim starts once the
  * Raise has taken effect, from a weapon settled on no target, and narrows it at the pace that the crossing of the
  * target gives; the Fire after `k` Ticks of it takes effect a Tick later, with the Unsteadiness of that time since the
- * Raise began. The shooter is no Unseen attacker and has no Suppression, and its target is Spotted.
+ * Raise began. With `fromHip` the Raise is that before a Hip shot, whose Aim takes no time. The shooter is no Unseen
+ * attacker and has no Suppression, and its target is Spotted.
  */
 export function aimSpreads(
   content: TacticalContent,
@@ -405,6 +421,7 @@ export function aimSpreads(
   parametersValue: unknown,
   shooterValue: unknown,
   ticks: unknown,
+  fromHip: unknown = false,
 ): AimSpreads | Rejection {
   const shooting = shootingOf(content, handlingValue, parametersValue);
   if (isRejected(shooting)) {
@@ -417,10 +434,13 @@ export function aimSpreads(
   if (!isWhole(ticks, 0, AIM_SPREADS_TICKS_MAX)) {
     return malformed(`An Aim is asked about for a whole number of Ticks from 0 to ${AIM_SPREADS_TICKS_MAX}.`);
   }
+  if (typeof fromHip !== 'boolean') {
+    return malformed('A shot is made from the hip or not.');
+  }
   const { handling, rules } = shooting;
   const { kneeling, lastStepType } = shooter;
   const accuracy = attributeFactor(rules, shooter.shootingAccuracy);
-  const raise = raiseOf(handling, lastStepType);
+  const raise = raiseOf(rules, handling, lastStepType, fromHip ? 'atHip' : 'raised');
   const start = startSpread(handling, accuracy);
   const best = bestSpread(handling, accuracy);
   const pace = aimPace(rules, handling, accuracy, kneeling, crossingOfSteps(rules, shooter.targetSteps));
@@ -472,7 +492,8 @@ export function volleys(
   }
   const { kneeling, lastStepType } = shooter;
   const accuracy = attributeFactor(rules, shooter.shootingAccuracy);
-  const raise = raiseOf(handling, lastStepType);
+  const carry = carryOfShot(shotType);
+  const raise = raiseOf(rules, handling, lastStepType, carry);
   const start = startSpread(handling, accuracy);
   const best = bestSpread(handling, accuracy);
   const pace = aimPace(rules, handling, accuracy, kneeling, 0);
@@ -532,7 +553,7 @@ export function volleys(
     reach(now);
     if (lowered) {
       settled = null;
-      now += handling.lower + handling.raise;
+      now += carryTime(rules, handling, carry, 'lowered') + carryTime(rules, handling, 'lowered', carry);
       reach(now);
     }
   }

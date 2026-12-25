@@ -327,7 +327,7 @@ describe('TCOMBAT: Release', () => {
       explosives: {},
       order: null,
       action: null,
-      raised: false,
+      carry: 'lowered',
     });
     expect(released.underWay).toEqual([
       {
@@ -386,15 +386,15 @@ describe('TCOMBAT: Release', () => {
 
   it('a Use explosive turns the Combatant the shorter way round until the Tile lies in front of it, lowers its weapon, and then releases', () => {
     const turnedAway = begunByHand(
-      scene(field(), [{ ...carrier(from, TEST_FRAG), values: { facing: 'west', raised: true } }], [AWAY]),
+      scene(field(), [{ ...carrier(from, TEST_FRAG), values: { facing: 'west', carry: 'raised' } }], [AWAY]),
     );
     const turning = ordered(turnedAway, A1, useExplosive(TEST_FRAG, target));
     // What lies in front reaches 60° to each side of the Facing, so a Tile due east lies in front from the Facing
     // north-east on: three Rotations of 45° from west.
     const turned = after(turning, 3 * RULES.rotationTime);
-    expect(combatant(turned, A1)).toMatchObject({ facing: 'northEast', raised: true });
+    expect(combatant(turned, A1)).toMatchObject({ facing: 'northEast', carry: 'raised' });
     const lowered = after(turned, TEST_RIFLE.lower);
-    expect(combatant(lowered, A1)).toMatchObject({ facing: 'northEast', raised: false });
+    expect(combatant(lowered, A1)).toMatchObject({ facing: 'northEast', carry: 'lowered' });
     expect(entriesOf(lowered, 'release')).toEqual([]);
     const released = after(lowered, TEST_FRAG.releaseTime);
     expect(entriesOf(released, 'release').map((entry) => entry.time)).toEqual([
@@ -892,7 +892,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     const ground = groundOf(map, [], RULES, [], PIECES);
     const { before, burst } = played(map, [{ tile: at(7, 2) }, AWAY]);
     // In plain clothes, with its long weapon lowered.
-    const figure = figureIndex({ build: 'uniform', hold: 'longWeapon', raised: false });
+    const figure = figureIndex({ build: 'uniform', hold: 'longWeapon', carry: 'lowered' });
     const body = bodyOf(
       at(7, 2),
       { kneeling: false, lean: null, figure },

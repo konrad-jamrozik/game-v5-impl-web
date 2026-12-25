@@ -1188,6 +1188,7 @@ const schemas = {
       kneel_time: whole(1),
       stand_up_time: whole(1),
       lean_time: whole(1),
+      hip_raise_share: hundredths(0),
       hip_shot: shotTypeValues,
       snap_shot: shotTypeValues,
       aimed_shot: shotTypeValues,
@@ -1231,6 +1232,7 @@ const schemas = {
       kneelTime: g.kneel_time,
       standUpTime: g.stand_up_time,
       leanTime: g.lean_time,
+      hipRaiseShare: g.hip_raise_share,
       shotTypes: {
         hipShot: g.hip_shot,
         snapShot: g.snap_shot,
@@ -1740,6 +1742,9 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     if (standard < sprint) {
       problems.push(`${owner}: standard_step.${time} must be at least sprint_step.${time}`);
     }
+  }
+  if (parameters.hipRaiseShare > 100) {
+    problems.push(`${owner}: hip_raise_share must be from 0 to 1`);
   }
   if (parameters.scopedSightAngle > 6000) {
     problems.push(`${owner}: scoped_sight_angle must be more than 0 and at most 60`);
@@ -2260,6 +2265,7 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['kneelTime', 'kneel_time', 'whole'],
   ['standUpTime', 'stand_up_time', 'whole'],
   ['leanTime', 'lean_time', 'whole'],
+  ['hipRaiseShare', 'hip_raise_share', 'hundredths'],
   ['burstInterval', 'burst_interval', 'whole'],
   ['scopedSightAngle', 'scoped_sight_angle', 'hundredths'],
   ['sightRange', 'sight_range', 'whole'],

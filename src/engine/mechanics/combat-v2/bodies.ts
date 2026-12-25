@@ -52,6 +52,17 @@ export const WEAPON_VOXELS: Readonly<Record<LookingStance, number>> = {
 };
 
 /**
+ * TCOMBAT, Bodies, Weapon voxel: that of a Hip shot, which is made with the weapon at the hip: the 15th Voxel from the
+ * ground for a standing body, the 7th for a Kneeling one, and the 8th for one that kneels up. It goes down with the
+ * pelvis of the figure, so whatever has a Combatant kneel up stands in its way.
+ */
+export const HIP_VOXELS: Readonly<Record<LookingStance, number>> = {
+  standing: 15,
+  kneeling: 7,
+  kneelingUp: 8,
+};
+
+/**
  * TCOMBAT, Bodies, Kneeling up: a Kneeling Combatant kneels up while some Piece beside its Tile has a Voxel column of
  * which the 12th Voxel from the ground stands and stops a shot, and the 15th does not.
  */
@@ -64,6 +75,10 @@ export const KNEELS_UP_OVER = 15;
  */
 export const WEAPON_LEAN_SHIFT = 10;
 export const WEAPON_FRONT_SHIFT = 4;
+
+/** TCOMBAT, Bodies, Lean: the same of a Hip shot: a Combatant who leans bends at the waist, so their hips come less far. */
+export const HIP_LEAN_SHIFT = 6;
+export const HIP_FRONT_SHIFT = 2;
 
 /**
  * TCOMBAT, Bodies, Bodies of a Game build: what a Combatant wears, from the least effective armor to the most: plain
@@ -110,25 +125,34 @@ const HOLD_OF_SHOT: Readonly<Record<WeaponShot, BodyHold>> = {
 };
 export const bodyHoldOf = (shot: WeaponShot): BodyHold => HOLD_OF_SHOT[shot];
 
+/**
+ * TCOMBAT, Raise and Lower: the three heights at which a Combatant has their weapon, from the lowest up: lowered, as
+ * they carry it on their way; at the hip, from which they make a Hip shot; and raised, i.e. before their eyes, from which
+ * they make every other shot.
+ */
+export const WEAPON_CARRIES = ['lowered', 'atHip', 'raised'] as const;
+export type WeaponCarry = (typeof WEAPON_CARRIES)[number];
+
 /** TCOMBAT, Bodies, Bodies of a Game build: the figure a body is made of: what it wears and how it holds its weapon. */
 export interface BodyFigure {
   readonly build: BodyBuild;
   readonly hold: BodyHold;
-  readonly raised: boolean;
+  readonly carry: WeaponCarry;
 }
 
 /** How many figures there are. */
-export const FIGURE_COUNT = BODY_BUILDS.length * BODY_HOLDS.length * 2;
+export const FIGURE_COUNT = BODY_BUILDS.length * BODY_HOLDS.length * WEAPON_CARRIES.length;
 
-/** The place of a figure among all of them: of each build and hold first the lowered weapon, then the raised one. */
-export const figureIndex = ({ build, hold, raised }: BodyFigure): number =>
-  (BODY_BUILDS.indexOf(build) * BODY_HOLDS.length + BODY_HOLDS.indexOf(hold)) * 2 + (raised ? 1 : 0);
+/** The place of a figure among all of them: of each build and hold the three heights of its weapon from the lowest up. */
+export const figureIndex = ({ build, hold, carry }: BodyFigure): number =>
+  (BODY_BUILDS.indexOf(build) * BODY_HOLDS.length + BODY_HOLDS.indexOf(hold)) * WEAPON_CARRIES.length +
+  WEAPON_CARRIES.indexOf(carry);
 
 /**
  * TAI, Estimated Hit chance: the figure by whose bodies the Tactical AI estimates, whatever a Combatant wears and
  * holds: with a vest and a helmet and a long weapon raised. A `Posture` that names no figure is of this one.
  */
-export const ESTIMATE_FIGURE = figureIndex({ build: 'vest', hold: 'longWeapon', raised: true });
+export const ESTIMATE_FIGURE = figureIndex({ build: 'vest', hold: 'longWeapon', carry: 'raised' });
 
 /**
  * How a Combatant holds its body: whether it is Kneeling, its Lean, if any, whether it is Ducking, and the figure it
@@ -278,7 +302,7 @@ export function bodyShapeOf(text: string, quarters = 0): BodyShape {
 const LEAN_COUNT = 1 + DIRECTIONS.length;
 
 /** How many bodies one figure has: for each of 4 ways it is high and each of 8 Facings, no Lean or one of four. */
-const BODIES_OF_A_FIGURE = BODY_STANCES.length * FACINGS.length * LEAN_COUNT;
+export const BODIES_OF_A_FIGURE = BODY_STANCES.length * FACINGS.length * LEAN_COUNT;
 
 /** How many bodies a Game build holds. */
 export const BODY_COUNT = FIGURE_COUNT * BODIES_OF_A_FIGURE;
@@ -431,11 +455,13 @@ export function frontOf(lean: Direction, facing: Facing): Direction | null {
 
 /**
  * TCOMBAT, Bodies, Lean: how far the Weapon voxel of a body with a Lean stands from the middle of its Tile, in Voxels
- * toward east and toward south: 10 toward the Lean and 4 toward the front. Nothing for a body with no Lean.
+ * toward east and toward south: 10 toward the Lean and 4 toward the front, and 6 and 2 for a Hip shot. Nothing for a
+ * body with no Lean.
  */
 export function weaponReach(
   lean: Direction | null,
   facing: Facing,
+  atHip = false,
 ): { readonly x: number; readonly y: number } {
   if (lean === null) {
     return { x: 0, y: 0 };
@@ -443,27 +469,28 @@ export function weaponReach(
   const toward = DIRECTION_STEPS[lean];
   const front = frontOf(lean, facing);
   const ahead = front === null ? { x: 0, y: 0 } : DIRECTION_STEPS[front];
-  return {
-    x: toward.x * WEAPON_LEAN_SHIFT + ahead.x * WEAPON_FRONT_SHIFT,
-    y: toward.y * WEAPON_LEAN_SHIFT + ahead.y * WEAPON_FRONT_SHIFT,
-  };
+  const out = atHip ? HIP_LEAN_SHIFT : WEAPON_LEAN_SHIFT;
+  const on = atHip ? HIP_FRONT_SHIFT : WEAPON_FRONT_SHIFT;
+  return { x: toward.x * out + ahead.x * on, y: toward.y * out + ahead.y * on };
 }
 
 /**
  * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a Combatant: over the middle of its Tile, the 22nd
  * Voxel from the ground for a standing body, the 12th for a Kneeling one, and the 15th for one that kneels up. A Lean
- * moves it 10 Voxels toward the Lean and 4 Voxels toward the front.
+ * moves it 10 Voxels toward the Lean and 4 Voxels toward the front. `atHip` asks for that of a Hip shot, which is lower
+ * and goes less far with a Lean.
  */
 export function weaponPoint(
   tile: TilePosition,
   posture: Posture,
   facing: Facing,
   kneelsUp: boolean,
+  atHip = false,
 ): VoxelPoint {
-  const reach = weaponReach(posture.lean, facing);
+  const reach = weaponReach(posture.lean, facing, atHip);
   return {
     x: tile.x * TILE_VOXELS + TILE_VOXELS / 2 + reach.x,
     y: tile.y * TILE_VOXELS + TILE_VOXELS / 2 + reach.y,
-    z: WEAPON_VOXELS[stanceOf(posture.kneeling, kneelsUp)] - 0.5,
+    z: (atHip ? HIP_VOXELS : WEAPON_VOXELS)[stanceOf(posture.kneeling, kneelsUp)] - 0.5,
   };
 }

@@ -17,9 +17,11 @@
  *   ground in which the Pieces beside the Tile stand as they did, e.g. after a Voxel column breaks elsewhere. It also
  *   gives, for each direction, the cover heights: the heights at which a level line from over the middle of the Tile
  *   toward that direction meets a Voxel that stops a shot of a Piece beside the Tile. Only the heights at which a
- *   Weapon voxel stands are kept, as the stances of `LOOKING_STANCES` whose Weapon voxel stands at one.
+ *   Weapon voxel stands are kept, as the stances of `LOOKING_STANCES` whose Weapon voxel stands at one, and the same of
+ *   a Hip shot.
  * - The clear weapon is 1 where the Weapon voxel of the shooter stands at none of the cover heights of the Tile from
- *   which it looks, toward the direction from that Tile to the Tile of the target, and 0 otherwise.
+ *   which it looks, toward the direction from that Tile to the Tile of the target, and 0 otherwise. That of a Hip shot
+ *   is lower, and it stays over the Tile of the shooter when they lean, so it is asked for by itself.
  *
  * A direction is measured from the centre of the Tile of the target toward the centre of the Tile from which the
  * shooter looks, and reads the nearest of the set. A body is one of the places of `POSTURES`, Kneeling or not and with
@@ -27,6 +29,7 @@
  */
 import { atan, atan2, cos, exp2, log2, sin } from '../../../kernel/index.ts';
 import {
+  HIP_VOXELS,
   LOOKING_STANCES,
   TILE_VOXELS,
   WEAPON_VOXELS,
@@ -78,7 +81,8 @@ const UNKNOWN = 255;
 const BODIES = POSTURES.length;
 /**
  * Where the cover heights of a Cover table row start, after its shown shares: for each direction, the bit `s` for the
- * stance at the place `s` of `LOOKING_STANCES` whose Weapon voxel stands at one of them.
+ * stance at the place `s` of `LOOKING_STANCES` whose Weapon voxel stands at one of them, and the bit `HIPS + s` for the
+ * one whose Weapon voxel of a Hip shot does.
  */
 const HEIGHTS = COVER_DIRECTIONS * BODIES;
 /** How many entries a Cover table row holds. */
@@ -126,6 +130,8 @@ const isKneeling = (posture: number): boolean => (POSTURES[posture] as (typeof P
 const STANDING = LOOKING_STANCES.indexOf('standing');
 const KNEELING = LOOKING_STANCES.indexOf('kneeling');
 const KNEELING_UP = LOOKING_STANCES.indexOf('kneelingUp');
+/** How many places after the bit of a stance in what `coveredStances` gives its bit for a Hip shot comes. */
+const HIPS = LOOKING_STANCES.length;
 
 /** TAI, Estimated Hit chance: the place of the first body of the one figure by whose bodies it is estimated. */
 const FIRST_BODY = bodyIndex('standing', FACINGS[0] as Facing, null);
@@ -554,7 +560,7 @@ const MIDDLE = (TILE_VOXELS - 1) / 2;
  * TAI, Estimated Hit chance, Cover table: the stances whose Weapon voxel stands at one of the cover heights that the
  * Cover table of a Tile gives for a direction of the set, i.e. at which a level line from over the middle of the Tile
  * toward that direction meets a Voxel that stops a shot of a Piece beside the Tile: the bit `s` for the stance at the
- * place `s` of `LOOKING_STANCES`.
+ * place `s` of `LOOKING_STANCES`, and the bit `HIPS + s` for its Weapon voxel of a Hip shot.
  */
 export function coveredStances(ground: Ground, tile: number, direction: number): number {
   const tables = coverTablesOf(ground);
@@ -576,6 +582,7 @@ export function coveredStances(ground: Ground, tile: number, direction: number):
     LOOKING_STANCES.forEach((name, at) => {
       // The Weapon voxel that is the nth from the ground stands at the height n − 1.
       covered |= ((met >>> (WEAPON_VOXELS[name] - 1)) & 1) << at;
+      covered |= ((met >>> (HIP_VOXELS[name] - 1)) & 1) << (HIPS + at);
     });
     row[place] = covered;
     if (probing.on) {
@@ -585,10 +592,29 @@ export function coveredStances(ground: Ground, tile: number, direction: number):
   return covered;
 }
 
-/** The bit of each stance in what `coveredStances` gives. */
-const STANDING_BIT = 1 << LOOKING_STANCES.indexOf('standing');
-const KNEELING_BIT = 1 << LOOKING_STANCES.indexOf('kneeling');
-const KNEELING_UP_BIT = 1 << LOOKING_STANCES.indexOf('kneelingUp');
+/** Of what `coveredFor` gives: that the Weapon voxel is covered, and that the one of a Hip shot is. */
+const WEAPON_COVERED = 1;
+const HIP_COVERED = 1 << HIPS;
+
+/**
+ * TAI, Estimated Hit chance, Clear weapon: whether the Weapon voxel of a Combatant on the Tile `own` with a body stands
+ * at a cover height of the Tile `tile` toward a direction, and whether that of a Hip shot does, as the sum of
+ * `WEAPON_COVERED` and `HIP_COVERED`.
+ */
+function coveredFor(ground: Ground, tile: number, direction: number, own: number, posture: number): number {
+  const covered = coveredStances(ground, tile, direction);
+  if (covered === 0) {
+    return 0;
+  }
+  const bitsOfStance = (stance: number): number => (covered >> stance) & (WEAPON_COVERED | HIP_COVERED);
+  if (!isKneeling(posture)) {
+    return bitsOfStance(STANDING);
+  }
+  const kneeling = bitsOfStance(KNEELING);
+  const up = bitsOfStance(KNEELING_UP);
+  // Whether it kneels up on its Tile is asked only where that decides it.
+  return kneeling === up || !kneelsUpAt(ground, tileAt(ground, own)) ? kneeling : up;
+}
 
 /** How far one Tile toward a Lean lies, in columns and rows, by the place of the body in `POSTURES`; 0 for no Lean. */
 const LEAN_X = POSTURES.map((posture) => (posture.lean === null ? 0 : directionStep(posture.lean).x));
@@ -608,13 +634,16 @@ export interface Estimate {
    * target, and where the Weapon voxel of the shooter stands at a cover height of the Tile from which it looks.
    */
   readonly shown: number;
+  /** The same for a Hip shot: 0 also where the Weapon voxel of a Hip shot stands at a cover height of its own Tile. */
+  readonly hipShown: number;
 }
 
 /** What `estimateOf` hands back, filled anew by each call, so that weighing a Tile makes no object. */
-const estimate: { table: Uint16Array; length: number; shown: number } = {
+const estimate: { table: Uint16Array; length: number; shown: number; hipShown: number } = {
   table: new Uint16Array(OPEN_SIZE),
   length: 0,
   shown: 0,
+  hipShown: 0,
 };
 
 /**
@@ -625,8 +654,8 @@ const estimate: { table: Uint16Array; length: number; shown: number } = {
  * direction is that from the Tile of the target to the Tile from which the shooter looks, i.e. the Tile toward which
  * its Lean goes, or its own Tile where it has no Lean. The clear weapon is 0, and so is what is handed back as the
  * shown share, where the Weapon voxel of the shooter stands at a cover height of the Tile from which it looks, toward
- * the opposite direction, i.e. that from that Tile to the Tile of the target. `range` is the Sight range of the
- * shooter.
+ * the opposite direction, i.e. that from that Tile to the Tile of the target. A shooter who leans bends at the waist, so
+ * for a Hip shot both are asked from the Tile they stand on. `range` is the Sight range of the shooter.
  *
  * Whether one Tile would have another in sight is asked from `fixed`'s side first, i.e. from the Tile of the shooter
  * where `fixed` is `shooter` and from that of the target otherwise, so that the rows of sight a ground keeps are
@@ -655,6 +684,8 @@ export function estimateOf(
   const lookFrom = from + fromLeanY * width + fromLeanX;
   const leanTo = to + toLeanY * width + toLeanX;
   estimate.length = lengthPlace(toX - fromX, toY - fromY);
+  estimate.shown = 0;
+  estimate.hipShown = 0;
   let dx = fromX + fromLeanX - toX;
   let dy = fromY + fromLeanY - toY;
   let looksFrom = lookFrom;
@@ -665,33 +696,24 @@ export function estimateOf(
     looksFrom = from;
   }
   // Clear weapon: the Weapon voxel of the shooter, with a Lean or none, against the cover heights of the Tile from
-  // which it looks, toward the target. Whether a Kneeling shooter kneels up on its Tile is asked only where that
-  // decides it.
-  const covered = coveredStances(ground, looksFrom, directionOf(-dx, -dy));
-  if (covered !== 0) {
-    const bit = !isKneeling(fromPosture)
-      ? STANDING_BIT
-      : ((covered & KNEELING_BIT) === 0) === ((covered & KNEELING_UP_BIT) === 0) ||
-          !kneelsUpAt(ground, { x: fromX, y: fromY })
-        ? KNEELING_BIT
-        : KNEELING_UP_BIT;
-    if ((covered & bit) !== 0) {
-      estimate.shown = 0;
-      return estimate;
-    }
+  // which it looks, toward the target.
+  const covered = coveredFor(ground, looksFrom, directionOf(-dx, -dy), from, fromPosture);
+  if ((covered & WEAPON_COVERED) !== 0) {
+    return estimate;
   }
   const sees = (a: number, b: number): boolean =>
     fixed === 'shooter' ? hasSight(ground, a, b, range) : hasSight(ground, b, a, range);
-  const seen =
-    sees(from, to) ||
-    (leans && sees(from, leanTo)) ||
-    (looks && (sees(lookFrom, to) || (leans && sees(lookFrom, leanTo))));
-  if (!seen) {
-    estimate.shown = 0;
+  const fromHere = sees(from, to) || (leans && sees(from, leanTo));
+  if (!fromHere && !(looks && (sees(lookFrom, to) || (leans && sees(lookFrom, leanTo))))) {
     return estimate;
   }
   const direction = directionOf(dx, dy);
   estimate.shown = shownShare(ground, to, direction, toPosture);
+  const hips =
+    looksFrom === from
+      ? covered
+      : coveredFor(ground, from, directionOf(toX - fromX, toY - fromY), from, fromPosture);
+  estimate.hipShown = fromHere && (hips & HIP_COVERED) === 0 ? estimate.shown : 0;
   const kneelsUp = isKneeling(toPosture) && kneelsUpAt(ground, { x: toX, y: toY });
   estimate.table = openTable(bodyAt(toPosture, kneelsUp, direction), direction);
   return estimate;
@@ -736,8 +758,8 @@ handOn((from, to, { boxes }) => {
 
 /**
  * TAI, Plans, Places: the share of the body of a target, in hundredths, that a shooter really sees from its Weapon
- * voxel, past every Piece between them, each turned to the other and nobody in the way. The body of the target is a
- * place in `POSTURES`, or `LYING_LOW`.
+ * voxel, or with `fromHip` from that of a Hip shot, past every Piece between them, each turned to the other and nobody
+ * in the way. The body of the target is a place in `POSTURES`, or `LYING_LOW`.
  */
 export function seenShare(
   ground: Ground,
@@ -745,6 +767,7 @@ export function seenShare(
   fromPosture: number,
   to: number,
   toPosture: number,
+  fromHip = false,
 ): number {
   const { width, size } = ground;
   const fromX = from % width;
@@ -758,7 +781,8 @@ export function seenShare(
   }
   const { shares, changes } = looks;
   const changed = changes.length / 4;
-  const key = ((from * BODIES + fromPosture) * size + to) * (BODIES + 1) + toPosture;
+  const key =
+    (((from * BODIES + fromPosture) * size + to) * (BODIES + 1) + toPosture) * 2 + (fromHip ? 1 : 0);
   const kept = shares.get(key);
   if (kept !== undefined) {
     const held = Math.floor(kept / SHARES);
@@ -777,6 +801,7 @@ export function seenShare(
       { x: fromX, y: fromY },
       POSTURES[fromPosture] as Posture,
       facingNearest(toX - fromX, toY - fromY),
+      fromHip,
     ),
     bodyOn(
       ground,
@@ -797,7 +822,8 @@ export function seenShare(
  * TAI, Plans, Places: what `estimateOf` gives, but with the share of the body of the target that
  * the shooter really sees from its Weapon voxel, past every Piece between them, each turned to the other and nobody in
  * the way. It takes far longer than an estimate, so it is for the few places that are weighed last, and it is asked
- * only where one of the Tiles on or toward which the two hold themselves would have the other in sight.
+ * only where one of the Tiles on or toward which the two hold themselves would have the other in sight. What it sees
+ * for a Hip shot is asked only of a shooter that `hasHipShot`.
  */
 export function seenEstimateOf(
   ground: Ground,
@@ -807,6 +833,7 @@ export function seenEstimateOf(
   toPosture: number,
   fixed: 'shooter' | 'target',
   range: number,
+  hasHipShot: boolean,
 ): Estimate {
   const { width } = ground;
   const fromX = from % width;
@@ -814,8 +841,9 @@ export function seenEstimateOf(
   const toX = to % width;
   const toY = (to - toX) / width;
   estimate.length = lengthPlace(toX - fromX, toY - fromY);
+  estimate.shown = 0;
+  estimate.hipShown = 0;
   if (from === to || !withinRange(toX - fromX, toY - fromY, range)) {
-    estimate.shown = 0;
     return estimate;
   }
   const lookFrom = from + (LEAN_Y[fromPosture] as number) * width + (LEAN_X[fromPosture] as number);
@@ -827,12 +855,16 @@ export function seenEstimateOf(
     !(leanTo !== to && sees(from, leanTo)) &&
     !(lookFrom !== from && (sees(lookFrom, to) || (leanTo !== to && sees(lookFrom, leanTo))))
   ) {
-    estimate.shown = 0;
     return estimate;
   }
   const shown = seenShare(ground, from, fromPosture, to, toPosture);
   estimate.shown = shown;
   if (shown > 0) {
+    // Where its own cover is in the way of a Hip shot, nothing is left to look at from there.
+    const toward = directionOf(toX - fromX, toY - fromY);
+    if (hasHipShot && (coveredFor(ground, from, toward, from, fromPosture) & HIP_COVERED) === 0) {
+      estimate.hipShown = seenShare(ground, from, fromPosture, to, toPosture, true);
+    }
     const direction = directionOf(fromX - toX, fromY - toY);
     const kneelsUp = isKneeling(toPosture) && kneelsUpAt(ground, { x: toX, y: toY });
     estimate.table = openTable(bodyAt(toPosture, kneelsUp, direction), direction);

@@ -84,6 +84,7 @@ export const STEP_TYPE_ROWS: readonly {
 
 /** SSIM, Values: the other properties of the TacticalCombatParameters that shooting reads, one row each. */
 export const PARAMETER_FIELDS: readonly ParameterField[] = [
+  { path: 'hipRaiseShare', key: 'hip_raise_share', unit: 'hundredths' },
   { path: 'burstInterval', key: 'burst_interval', unit: 'whole' },
   { path: 'sightRange', key: 'sight_range', unit: 'whole' },
   { path: 'referenceAttribute', key: 'reference_attribute', unit: 'whole' },

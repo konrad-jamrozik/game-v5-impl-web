@@ -72,6 +72,7 @@ import {
   aimStart,
   aimTime,
   bestSpread,
+  isFromHip,
   kicked,
   narrowed,
   shotSpread,
@@ -309,7 +310,8 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
     if (target === undefined || known === undefined) {
       continue;
     }
-    const seen = known.able ? lineOfFire(picture, shooter, known) : null;
+    const fromHip = isFromHip(action.shotType);
+    const seen = known.able ? lineOfFire(picture, shooter, known, fromHip) : null;
     let sighted: Sighted | null = null;
     let held = false;
     if (seen !== null && seen.visible) {
@@ -322,7 +324,7 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
         ? null
         : {
             seen,
-            muzzle: weaponOfUnit(sim, shooter, known.c.tile),
+            muzzle: weaponOfUnit(sim, shooter, known.c.tile, fromHip),
             spread,
             hitChance: hitChanceOf(seen, spread),
             bodies: owners.map((unit) => struckBodyOf(sim, unit)),
@@ -528,7 +530,10 @@ function followTargets(sim: Sim): void {
     const picture = pictureOf(sim, unit.c.side);
     const target = picture.byId.get(action.target);
     const known = target !== undefined && target.able;
-    if (action.kind === 'aim' && (!known || !lineOfFire(picture, unit, target).visible)) {
+    if (
+      action.kind === 'aim' &&
+      (!known || !lineOfFire(picture, unit, target, isFromHip(action.shotType)).visible)
+    ) {
       unit.c.action = null;
       if (unit.c.order !== null && unit.c.order.kind === 'shoot') {
         loseOrder(sim, unit, sim.time, true);
@@ -633,10 +638,10 @@ function markUseExplosive(unit: Unit, byDecision: boolean): void {
 
 /**
  * TCOMBAT, Spread: what the start of a Tactical action does to the weapon of a Combatant. A weapon is settled no more
- * once its Combatant starts a Step, a Kneel, a Stand up, a Lean out, a Lean back, or a Lower. An Aim at the target on
- * which the weapon is settled starts from the Spread the weapon has, and at most from `start`; every other Aim
- * settles the weapon on its target with a Spread of `start`. The Fire of an Aim that lasts no time starts as that Aim
- * does.
+ * once its Combatant starts a Step, a Kneel, a Stand up, a Lean out, a Lean back, a Raise, or a Lower, so a Hip shot
+ * gains nothing from an Aim before it, nor an Aim from a Hip shot. An Aim at the target on which the weapon is settled
+ * starts from the Spread the weapon has, and at most from `start`; every other Aim settles the weapon on its target
+ * with a Spread of `start`. The Fire of an Aim that lasts no time starts as that Aim does.
  */
 export function settleAtStart(unit: Unit, action: TacticalAction): void {
   const c = unit.c;
@@ -646,6 +651,7 @@ export function settleAtStart(unit: Unit, action: TacticalAction): void {
     case 'standUp':
     case 'leanOut':
     case 'leanBack':
+    case 'raise':
     case 'lower':
       c.settled = null;
       break;
@@ -779,7 +785,10 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean, result: Progress)
     order.kind === 'goTo'
       ? unit.at === tileIndex(sim.ground, order.tile)
       : order.kind === 'face'
-        ? c.facing === order.facing && c.kneeling === order.kneeling && c.lean === order.lean && c.raised
+        ? c.facing === order.facing &&
+          c.kneeling === order.kneeling &&
+          c.lean === order.lean &&
+          c.carry === 'raised'
         : order.kind === 'bomb' || order.kind === 'strike'
           ? // Use explosive ends when its Release has taken effect, and Strike after its Blow.
             order.fired
@@ -911,11 +920,8 @@ function progress(
         bodies = true;
         break;
       case 'raise':
-        c.raised = true;
-        bodies = true;
-        break;
       case 'lower':
-        c.raised = false;
+        c.carry = action.to;
         bodies = true;
         break;
       case 'aim':
@@ -1689,7 +1695,7 @@ function wake(sim: Sim, unit: Unit): void {
   }
   unit.c.kneeling = true;
   unit.c.lean = null;
-  unit.c.raised = false;
+  unit.c.carry = 'lowered';
   unit.c.settled = null;
   sim.log.push({ time: sim.time, kind: 'cameTo', combatant: unit.c.id });
   decideBy(unit, sim.time);

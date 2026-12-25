@@ -13,6 +13,7 @@
  * A Tile is named by its index, row × width + column, and a time is a whole number of Ticks.
  */
 import {
+  BODIES_OF_A_FIGURE,
   BODY_COUNT,
   bodyIndex,
   bodyOf,
@@ -923,10 +924,38 @@ export const bodyNumber = (ground: Ground, tile: TilePosition, posture: Posture,
 /** One more than the greatest `bodyNumber` of a ground. */
 export const bodyNumbers = (ground: Ground): number => ground.size * BODY_COUNT;
 
-/** TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of such a Combatant. */
-export function weaponOn(ground: Ground, tile: TilePosition, posture: Posture, facing: Facing): VoxelPoint {
-  return weaponPoint(tile, posture, facing, mayKneelUp(posture) && kneelsUpAt(ground, tile));
+/**
+ * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of such a Combatant; `atHip` asks for that of a Hip
+ * shot.
+ */
+export function weaponOn(
+  ground: Ground,
+  tile: TilePosition,
+  posture: Posture,
+  facing: Facing,
+  atHip = false,
+): VoxelPoint {
+  return weaponPoint(tile, posture, facing, mayKneelUp(posture) && kneelsUpAt(ground, tile), atHip);
 }
+
+/** A whole number for that Weapon voxel, which none on another Tile and none that stands elsewhere on this one has. */
+export const weaponNumber = (
+  ground: Ground,
+  tile: TilePosition,
+  posture: Posture,
+  facing: Facing,
+  atHip = false,
+): number =>
+  // Whatever a Combatant wears and however they hold their weapon, it is there: the figure at place 0 stands for all.
+  (tileIndex(ground, tile) * BODIES_OF_A_FIGURE +
+    bodyIndex(
+      stanceOf(posture.kneeling, mayKneelUp(posture) && kneelsUpAt(ground, tile)),
+      facing,
+      posture.lean,
+      0,
+    )) *
+    2 +
+  (atHip ? 1 : 0);
 
 /** The ten ways a Combatant holds its body, each by its place: not Kneeling or Kneeling, with no Lean or one of four. */
 export const POSTURES: readonly Posture[] = [false, true].flatMap((kneeling) => [

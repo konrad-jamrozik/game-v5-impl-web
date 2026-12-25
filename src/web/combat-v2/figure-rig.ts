@@ -6,8 +6,8 @@
  * - **Step:** it goes in the gait of the Step type: it walks with bent knees in a Cautious step, jogs in a Standard
  *   step, and runs in a Sprint step. Its legs follow the ground it has covered since it stood, each foot planted on
  *   the floor while the figure passes over it and swinging ahead after.
- * - **Weapon:** its hands hold its weapon, low while it is lowered and level at the shoulder while it is raised. In a
- *   Sprint step one hand carries it, and both arms pump.
+ * - **Weapon:** its hands hold its weapon, low while it is lowered, level at the shoulder while it is raised, and level
+ *   beside the waist while it is at the hip. In a Sprint step one hand carries it, and both arms pump.
  * - **Recover:** its weapon is kicked back along itself with its muzzle up, and its arms give with it.
  * - **Kneeling:** it is down on its right knee, its left foot ahead, as much lower as its pose says.
  * - **Lying low:** it is down on both knees, bowed down between them, with its weapon held across it under its chest.
@@ -60,6 +60,7 @@ import {
   weaponMeshKey,
   type BodyPart,
   type BodySide,
+  type ByCarry,
   type FigureBuild,
   type FigureMeshKey,
   type Sided,
@@ -153,6 +154,8 @@ interface Reach {
   readonly lean: number;
   /** Lean: how the upper body is then bent to a side on the pelvis; `IDENTITY` where it is not. */
   readonly tilt: Mat3;
+  /** Weapon at the hip: how far the upper body is twisted to the left on the pelvis, in degrees; the head is not. */
+  readonly twist: number;
   /** How far the head is bowed, in degrees. */
   readonly bowed: number;
 }
@@ -178,7 +181,8 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
 
   // The upper body leans on the pelvis, and the hips stay where they are: they lie on the axis it leans on.
   const forward = reach.lean === 0 ? IDENTITY : turnX(reach.lean);
-  const torso: Frame = { turn: reach.tilt === IDENTITY ? forward : after(reach.tilt, forward), at: ORIGIN };
+  const bent = reach.tilt === IDENTITY ? forward : after(reach.tilt, forward);
+  const torso: Frame = { turn: reach.twist === 0 ? bent : after(bent, turnY(reach.twist)), at: ORIGIN };
   parts.torso = torso;
   const nod = turnX(reach.lean * (1 - HEAD_UP) + reach.bowed);
   const head = {
@@ -493,15 +497,31 @@ const HAND_SLIDE = 16;
  */
 const STRIKING = { reach: 26, bow: 13, hips: 15, foot: 32 } as const;
 
-/** The weapon as a figure that stands holds it: raised this far, kicked this far, and thrust this far ahead. */
-function carriedBy(hold: WeaponHold, raised: number, kick: number, thrust: number): Carried {
-  const yaw = lerp(hold.lowered.yaw, hold.raised.yaw, raised);
-  const pitch = lerp(hold.lowered.pitch, hold.raised.pitch, raised) - hold.kickPitch * kick;
+/** How far a weapon is at each of its heights: the three add up to 1. */
+type Shares = ByCarry<number>;
+const mixed = (of: ByCarry<number>, { lowered, atHip, raised }: Shares): number =>
+  of.lowered * lowered + of.atHip * atHip + of.raised * raised;
+const mixedPoint = (of: ByCarry<Vec3>, { lowered, atHip, raised }: Shares): Vec3 =>
+  atHip === 0
+    ? mix(of.lowered, of.raised, raised)
+    : add(add(times(of.lowered, lowered), times(of.atHip, atHip)), times(of.raised, raised));
+
+/** The weapon as a figure that stands holds it: this far at each height, kicked this far, and thrust this far ahead. */
+function carriedBy(
+  { carried, kickBack, kickPitch }: WeaponHold,
+  shares: Shares,
+  kick: number,
+  thrust: number,
+): Carried {
+  const { lowered, atHip, raised } = carried;
+  const yaw = mixed({ lowered: lowered.yaw, atHip: atHip.yaw, raised: raised.yaw }, shares);
+  const pitch =
+    mixed({ lowered: lowered.pitch, atHip: atHip.pitch, raised: raised.pitch }, shares) - kickPitch * kick;
   const along = turned(after(turnY(yaw), turnX(pitch)), Z);
   return {
     at: add(
-      mix(hold.lowered.at, hold.raised.at, raised),
-      times(along, STRIKING.reach * thrust - hold.kickBack * kick),
+      mixedPoint({ lowered: lowered.at, atHip: atHip.at, raised: raised.at }, shares),
+      times(along, STRIKING.reach * thrust - kickBack * kick),
     ),
     yaw,
     pitch,
@@ -873,6 +893,9 @@ function posedOf(pose: FigurePose): Posed {
   const skeleton = skeletonOf(pose.build);
   const hold = weaponHold(pose.shot, pose.build);
   const raised = eased(clamp01(pose.raised));
+  const atHip = eased(clamp01(pose.hip ?? 0));
+  // What is neither at the shoulder nor at the hip of it is low.
+  const shares: Shares = { lowered: Math.max(0, 1 - raised - atHip), atHip, raised };
   const kick = clamp01(pose.kick);
   const thrust = Math.min(1, Math.max(-1, pose.thrust ?? 0));
 
@@ -908,28 +931,34 @@ function posedOf(pose: FigurePose): Posed {
   const bow = leans + (knelt === null ? 0 : knelt.bow);
   const tilt =
     far <= 0 ? IDENTITY : tiltFor(skeleton, times(out, (LEANING.chest - LEANING.hips) * (1 - lying)));
-  const bent = plain ? lean : after(tilt, turnX(bow));
+  // At the hip: its upper body is twisted on its pelvis, so that its other hand reaches the weapon beside its waist.
+  const twist = hold.twist * atHip * (1 - lying);
+  const untwisted = plain ? lean : after(tilt, turnX(bow));
+  const bent = twist === 0 ? untwisted : after(untwisted, turnY(twist));
   const upper = (point: Vec3): Vec3 =>
-    plain ? borne(point) : add(standing, turned(bent, sub(point, skeleton.root)));
+    plain && twist === 0 ? borne(point) : add(standing, turned(bent, sub(point, skeleton.root)));
   // Its weapon goes with its upper body, and a lowered one rides against the bounce of its hips. Kneeling brings it
   // down as far as the figure is lower, a lowered one only onto the thigh, and a Lean brings it as far out as the
-  // pose says, whatever the upper body does for it.
-  const stood = carriedBy(hold, raised, kick, thrust);
+  // pose says, whatever the upper body does for it. One at the hip goes with the pelvis alone.
+  const stood = carriedBy(hold, shares, kick, thrust);
   const chest: Vec3 = [0, skeleton.shoulder.left[1] - skeleton.root[1], 0];
   const lower = knelt === null ? 0 : knelt.lower;
+  const aloft = 1 - atHip;
   const carry: Vec3 = plain
     ? ORIGIN
     : [
-        out[0] * (1 - LEANING.hips),
-        going.hips - standing[1] - lerp(Math.min(lower, KNEELING.rests), lower, raised),
-        out[2] * (1 - LEANING.hips) + turned(turnX(bow), chest)[2] - turned(lean, chest)[2],
+        out[0] * (1 - LEANING.hips) * aloft,
+        (going.hips - standing[1]) * aloft -
+          Math.min(lower, KNEELING.rests) * shares.lowered -
+          lower * shares.raised,
+        (out[2] * (1 - LEANING.hips) + turned(turnX(bow), chest)[2] - turned(lean, chest)[2]) * aloft,
       ];
   const ridden: Carried = {
     ...stood,
-    at: add(add(borne(stood.at), [0, strength * (1 - raised) * gait.ride * going.wave, 0]), carry),
+    at: add(add(borne(stood.at), [0, strength * shares.lowered * gait.ride * going.wave, 0]), carry),
   };
   // Sprint step: its arms pump, each hand against the foot of its side, and the one that fires its weapon carries it.
-  const pumps = gait.pumps ? strength * (1 - raised) : 0;
+  const pumps = gait.pumps ? strength * shares.lowered : 0;
   const pumped = (side: BodySide): Vec3 =>
     upper(
       add(skeleton.root, [
@@ -963,7 +992,7 @@ function posedOf(pose: FigurePose): Posed {
     };
   }
   const grip = frameOf(held);
-  const free = mix(hold.idle.lowered, hold.idle.raised, raised);
+  const free = mixedPoint(hold.idle, shares);
   // A hand that holds nothing swings against the foot of its side.
   const swung = add(upper(free), [0, 0, -strength * gait.swing * beat]);
   // The other hand holds the weapon where its arm reaches: no farther along it than that.
@@ -985,8 +1014,10 @@ function posedOf(pose: FigurePose): Posed {
     return sub(at, times(along, Math.min(HAND_SLIDE, Math.max(0, back))));
   };
   const low = supported(hold.support.lowered);
-  const high = supported(hold.support.raised);
-  const taken = mix(low, high, raised);
+  const taken = mixedPoint(
+    { lowered: low, atHip: supported(hold.support.atHip), raised: supported(hold.support.raised) },
+    shares,
+  );
   const other =
     lying > 0 ? mix(taken, isLong ? low : add(LYING.palm, times(out, LEANING.hips)), lying) : taken;
   // Release: its left arm throws the Explosive, lifts the tube, or sets the Explosive down, and its right hand keeps
@@ -1043,7 +1074,11 @@ function posedOf(pose: FigurePose): Posed {
       right: local(inFrame(grip, hold.grip)),
     },
     elbow: sided((side) => {
-      const held = mix(hold.poles.lowered[side], hold.poles.raised[side], raised);
+      const { poles } = hold;
+      const held = mixedPoint(
+        { lowered: poles.lowered[side], atHip: poles.atHip[side], raised: poles.raised[side] },
+        shares,
+      );
       const pole = mix(pumps > 0 ? mix(held, PUMP.poles[side], pumps) : held, LYING.poles[side], lying);
       return side === 'left' && releasing !== null ? mix(pole, releasing.pole, releasing.weight) : pole;
     }),
@@ -1055,6 +1090,7 @@ function posedOf(pose: FigurePose): Posed {
     ),
     lean: bow,
     tilt,
+    twist,
     bowed: knelt === null ? 0 : knelt.bowed,
   };
   const body = bodyOf(skeleton, upright);

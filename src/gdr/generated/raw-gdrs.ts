@@ -207818,6 +207818,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "kneel_time": 15,
         "stand_up_time": 20,
         "lean_time": 12,
+        "hip_raise_share": {
+          "$decimal": "0.5"
+        },
         "hip_shot": {
           "$entries": [
             [

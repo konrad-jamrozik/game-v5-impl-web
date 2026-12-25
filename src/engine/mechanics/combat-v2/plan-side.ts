@@ -179,7 +179,7 @@ function areReady(sim: Sim, plan: TacticalPlan, team: readonly Unit[]): boolean 
     return (
       unit.at === job.way[job.waits] &&
       unit.c.action?.kind !== 'step' &&
-      (job.waits < job.way.length - 1 || unit.c.raised)
+      (job.waits < job.way.length - 1 || unit.c.carry === 'raised')
     );
   });
 }
@@ -488,7 +488,7 @@ export function orderOfJob(sim: Sim, unit: Unit): JobOrder {
       : facingNearest(toward.x - c.tile.x, toward.y - c.tile.y));
   const kneeling = !goesOn || job.kneeling;
   const lean = goesOn ? job.lean : null;
-  return c.kneeling === kneeling && c.lean === lean && c.facing === facing && c.raised
+  return c.kneeling === kneeling && c.lean === lean && c.facing === facing && c.carry === 'raised'
     ? { order: null }
     : { order: { kind: 'face', facing, kneeling, lean } };
 }

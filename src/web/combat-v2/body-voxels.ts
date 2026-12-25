@@ -1,8 +1,9 @@
 /**
  * CSIM2, Combatants on the Map view; TCOMBAT, Bodies, Bodies of a Game build: the bodies of the rules, made from the
  * figure by which a Combatant is drawn, so that a shot hits what is seen. For each figure, i.e. what it wears, as what
- * it holds its weapon, and whether the weapon is raised, and for each way it holds itself, i.e. standing, Kneeling,
- * kneeling up, or lying low, with each of the 8 Facings, with no Lean or with one of the four, a body is the Voxels whose middle lies
+ * it holds its weapon, and whether the weapon is lowered, at the hip, or raised, and for each way it holds itself, i.e.
+ * standing, Kneeling, kneeling up, or lying low, with each of the 8 Facings, with no Lean or with one of the four, a
+ * body is the Voxels whose middle lies
  * in the figure as it stands still in that way, without the weapon. The figure is the same from each quarter turn, so
  * the bodies of two Facings are made, and the engine turns them to the others.
  *
@@ -18,6 +19,7 @@ import {
   DATA_FACINGS,
   DIRECTIONS,
   TILE_VOXELS,
+  WEAPON_CARRIES,
   type BodyFigure,
   type BodyHold,
   type BodyStance,
@@ -58,7 +60,8 @@ export function bodyPose(
     build: figure.build,
     shot: SHOT_OF_HOLD[figure.hold],
     stride: null,
-    raised: figure.raised ? 1 : 0,
+    raised: figure.carry === 'raised' ? 1 : 0,
+    hip: figure.carry === 'atHip' ? 1 : 0,
     kick: 0,
     fallen: 0,
     kneel: stance === 'standing' ? 0 : kneelingDrop(stance === 'kneelingUp', stance === 'low'),
@@ -220,13 +223,13 @@ export function bodyOfPose(pose: FigurePose): string {
 
 /**
  * TCOMBAT, Bodies, Bodies of a Game build: the bodies the engine reads, in the order in which it finds one: each build;
- * within each, each hold; within each, the weapon lowered and raised; within each, standing, Kneeling, kneeling up,
- * and lying low; within each the Facings of `DATA_FACINGS`; and within each of those no Lean, and then a Lean toward north, east,
- * south, and west.
+ * within each, each hold; within each, the weapon lowered, at the hip, and raised; within each, standing, Kneeling,
+ * kneeling up, and lying low; within each the Facings of `DATA_FACINGS`; and within each of those no Lean, and then a
+ * Lean toward north, east, south, and west.
  */
 export function bodyData(): string[] {
   const figures = BODY_BUILDS.flatMap((build) =>
-    BODY_HOLDS.flatMap((hold) => [false, true].map((raised): BodyFigure => ({ build, hold, raised }))),
+    BODY_HOLDS.flatMap((hold) => WEAPON_CARRIES.map((carry): BodyFigure => ({ build, hold, carry }))),
   );
   return figures.flatMap((figure) =>
     BODY_STANCES.flatMap((stance) =>

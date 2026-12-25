@@ -25,7 +25,7 @@ import { deepEqual, deepFreezeWhole, isPermittedSeed } from '../../../kernel/ind
 import type { CombatOutcome } from '../../state/types.ts';
 import { damageBounds } from '../combat/combat.ts';
 import { ATTRIBUTES, ATTRIBUTE_MAX, TERROR_MAX, type Attribute, type Attributes } from './attributes.ts';
-import { TILE_VOXELS, type VoxelPoint } from './bodies.ts';
+import { TILE_VOXELS, WEAPON_CARRIES, type VoxelPoint, type WeaponCarry } from './bodies.ts';
 import {
   BLAST_LOOKS,
   DELIVERIES,
@@ -69,7 +69,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 26;
+export const TACTICAL_COMBAT_FORMAT = 27;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -527,7 +527,9 @@ export type TacticalAction =
     })
   /** 45° of a Rotation, to the Facing `to`. */
   | (ActionTimes & { readonly kind: 'rotation'; readonly to: Facing })
-  | (ActionTimes & { readonly kind: 'kneel' | 'standUp' | 'leanBack' | 'raise' | 'lower' | 'recover' })
+  | (ActionTimes & { readonly kind: 'kneel' | 'standUp' | 'leanBack' | 'recover' })
+  /** A Raise or a Lower, which brings the weapon to the height `to`. */
+  | (ActionTimes & { readonly kind: 'raise' | 'lower'; readonly to: WeaponCarry })
   /** A Lean out toward `to`. */
   | (ActionTimes & { readonly kind: 'leanOut'; readonly to: Direction })
   | (ActionTimes & {
@@ -692,8 +694,8 @@ export interface TacticalCombatant {
   readonly kneeling: boolean;
   /** TCOMBAT, Glossary: the Lean it has; null while it has none. */
   readonly lean: Direction | null;
-  /** Whether its weapon is raised; otherwise it is lowered. */
-  readonly raised: boolean;
+  /** TCOMBAT, Raise and Lower: at which of the three heights they have their weapon. */
+  readonly carry: WeaponCarry;
   /** The Tactical action it is making; null while it waits. */
   readonly action: TacticalAction | null;
   /**
@@ -1183,6 +1185,7 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     kneelTime: parameters.kneelTime,
     standUpTime: parameters.standUpTime,
     leanTime: parameters.leanTime,
+    hipRaiseShare: parameters.hipRaiseShare,
     shotTypes: {
       hipShot: shotTypeOf(parameters.shotTypes.hipShot),
       snapShot: shotTypeOf(parameters.shotTypes.snapShot),
@@ -1323,6 +1326,9 @@ export const isFacing = (value: unknown): value is Facing => FACINGS.includes(va
 
 export const isDirection = (value: unknown): value is Direction => DIRECTIONS.includes(value as Direction);
 
+export const isWeaponCarry = (value: unknown): value is WeaponCarry =>
+  WEAPON_CARRIES.includes(value as WeaponCarry);
+
 /** A Lean a value names: a direction, or null for none. */
 export const isLean = (value: unknown): value is Direction | null => value === null || isDirection(value);
 
@@ -1426,7 +1432,8 @@ function rulesOf(value: unknown): TacticalRules | null {
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
   const { burnInterval, burnDamage, doorBurnTime, phaseTime, burnRounds, duckingTimeShare, reactionLead } =
     value;
-  const { burstInterval, scopedSightAngle, sightRange, referenceAttribute, attributeExponent } = value;
+  const { hipRaiseShare, burstInterval, scopedSightAngle, sightRange, referenceAttribute } = value;
+  const { attributeExponent } = value;
   const { incapacitatedHealthShare } = value;
   const { kneelingAimFactor, kneelingKickFactor, unseenAttackerSpread, unspottedSpread } = value;
   const { unsteadinessHalfTime, blowTime, blowDamage, strikeChance, leastStrikeChance } = value;
@@ -1460,6 +1467,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isTime(kneelTime, TICK, SPAN_MAX) ||
     !isTime(standUpTime, TICK, SPAN_MAX) ||
     !isTime(leanTime, TICK, SPAN_MAX) ||
+    !isWhole(hipRaiseShare, 0, 100) ||
     !isTime(burstInterval, TICK, SPAN_MAX) ||
     !isTime(unsteadinessHalfTime, TICK, SPAN_MAX) ||
     !isTime(burnInterval, TICK, SPAN_MAX) ||
@@ -1497,6 +1505,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     kneelTime,
     standUpTime,
     leanTime,
+    hipRaiseShare,
     shotTypes: { hipShot, snapShot, aimedShot, scopedShot, burst, fullAuto },
     burstInterval,
     scopedSightAngle,
@@ -1961,10 +1970,11 @@ function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
     case 'kneel':
     case 'standUp':
     case 'leanBack':
-    case 'raise':
-    case 'lower':
     case 'recover':
       return { kind, started, ends };
+    case 'raise':
+    case 'lower':
+      return isWeaponCarry(value['to']) ? { kind, started, ends, to: value['to'] } : null;
     case 'aim': {
       const { target, shotType } = value;
       // A state kept before the Spread of a shot at the start of an Aim was held has none.
@@ -2184,7 +2194,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     isRecord(leftValue) && leftTile !== null && isTime(leftValue['at'], 0)
       ? { tile: leftTile, at: leftValue['at'] }
       : null;
-  const { id, side, name, weapon, facing, kneeling, lean, raised, stance, stanceChoice, task, ai } = entry;
+  const { id, side, name, weapon, facing, kneeling, lean, carry, stance, stanceChoice, task, ai } = entry;
   const { healthHundredths, exhaustionHundredths, weaponDamage, armor, effectiveArmor } = entry;
   const { currentArmor, fireTeam, invincible, terror, timeLeft, released } = entry;
   const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
@@ -2248,7 +2258,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     !isFacing(facing) ||
     typeof kneeling !== 'boolean' ||
     !isLean(lean) ||
-    typeof raised !== 'boolean' ||
+    !isWeaponCarry(carry) ||
     !isStance(stance) ||
     !isTask(task) ||
     (stanceChoice !== null && !isStance(stanceChoice)) ||
@@ -2301,7 +2311,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     facing,
     kneeling,
     lean,
-    raised,
+    carry,
     action,
     settled,
     lastStep,

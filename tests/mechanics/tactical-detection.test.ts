@@ -404,7 +404,7 @@ describe('TCOMBAT: Contacts', () => {
     const map = field();
     const state = hidden(
       map,
-      [{ tile: at(0, 3), values: { facing: 'east', raised: true } }],
+      [{ tile: at(0, 3), values: { facing: 'east', carry: 'raised' } }],
       [{ tile: at(10, 6), values: { facing: 'west' } }],
       { ...DETECTION, certainDistance: 1, distanceFade: 100 },
     );
@@ -460,7 +460,7 @@ describe('TDETECT: How a Contact ends', () => {
   it('Fallen: the Contact of a Combatant ends as it falls, whether or not anybody sees it', () => {
     const state = hidden(
       field(),
-      [{ tile: at(0, 3), values: { facing: 'east', raised: true } }],
+      [{ tile: at(0, 3), values: { facing: 'east', carry: 'raised' } }],
       [{ tile: at(6, 3), values: { facing: 'east' }, setup: { attributes: { health: 5 } } }],
     );
     const seen = until(state, isSpotted(E1));

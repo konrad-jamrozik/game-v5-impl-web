@@ -39,7 +39,7 @@ const POV_THERE_DEGREES = 0.02;
 const RADIANS = Math.PI / 180;
 const lerp = (from: number, to: number, share: number): number => from + (to - from) * share;
 
-/** The height of the Weapon voxel of a Combatant that stands over the floor, in metres. */
+/** The height of the Weapon voxel of a Combatant that stands with its weapon raised, over the floor, in metres. */
 const WEAPON_HEIGHT = scenePointOfVoxels(weaponPoint({ x: 0, y: 0 }, UPRIGHT, 'north', false)).y;
 
 /**
@@ -55,8 +55,9 @@ export interface PovLook {
 }
 
 /**
- * CSIM2, PoV view: the point its camera stands at: the Weapon voxel of the Combatant, wherever its figure is drawn
- * over a Step, going down over a Kneel, and bent out over a Lean out.
+ * CSIM2, PoV view: the point its camera stands at: the Weapon voxel of the Combatant with their weapon raised, wherever
+ * their figure is drawn over a Step, going down over a Kneel, and bent out over a Lean out. There are their eyes too:
+ * they look over their weapon while that is raised, and make a Hip shot from below their eyes.
  */
 export function povEye(pose: FigurePose): ScenePoint {
   return {
@@ -101,13 +102,15 @@ export interface PovShown {
 /**
  * CSIM2, PoV view, and SSIM, Sights view: what is seen of a Tactical combat from `eye`, the Weapon voxel of a
  * Combatant: everything but the figure of the Combatant. Its own shots are seen to leave its Weapon voxel, as the rules
- * have them leave it, and not the muzzle of a figure that is not drawn.
+ * have them leave it, for a Hip shot the lower one, and not the muzzle of a figure that is not drawn.
  */
 export function seenFrom(view: CombatView, combatant: string, eye: ScenePoint): CombatView {
   return {
     ...view,
     figures: view.figures.filter((figure) => figure.id !== combatant),
-    shots: view.shots.map((shot) => (shot.shooterId === combatant ? { ...shot, muzzle: eye } : shot)),
+    shots: view.shots.map((shot) =>
+      shot.shooterId === combatant ? { ...shot, muzzle: shot.hip ?? eye } : shot,
+    ),
     eye,
   };
 }

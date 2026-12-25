@@ -28,16 +28,15 @@ import { apartOf, isFresh, isLookedFor, posturesAt, type Apart } from './planner
 import { marksOf } from './search.ts';
 import { TIME_UNIT, type ShotType } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
-import { bestExplosiveOf, bestStrikeOf, plansOf, shotChoices, type ShotPlan } from './tactical-ai.ts';
 import {
-  inFrontOf,
-  lineOfFire,
-  pictureOf,
-  postureOf,
-  tilesInUse,
-  type Sim,
-  type Unit,
-} from './tactical-sim.ts';
+  bestExplosiveOf,
+  bestStrikeOf,
+  haveHipShot,
+  plansOf,
+  shotChoices,
+  type ShotPlan,
+} from './tactical-ai.ts';
+import { inFrontOf, pictureOf, postureOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
 import type { JobKind, TacticalJob, TacticalOrderRequest, TacticalPlan } from './tactical-state.ts';
 import { timeLeftOf } from './turn-actions.ts';
 import type { Turns } from './turn-changes.ts';
@@ -557,14 +556,25 @@ function bestRest(
   return most;
 }
 
-/** What one shot of each Shot type does by an estimate, in hundredths of health. */
-function harmsOf(plans: readonly ShotPlan[], damage: number, { table, length, shown }: Estimate): number[] {
-  return plans.map(({ places }) => {
+/**
+ * What one shot of each Shot type does by an estimate, in hundredths of health; null for one that has nothing to shoot
+ * at, e.g. a Hip shot of a Combatant who is Kneeling behind a Half-wall.
+ */
+function harmsOf(
+  plans: readonly ShotPlan[],
+  damage: number,
+  { table, length, shown, hipShown }: Estimate,
+): (number | null)[] {
+  return plans.map(({ places, fromHip }) => {
+    const sees = fromHip ? hipShown : shown;
+    if (sees === 0) {
+      return null;
+    }
     let hits = 0;
     for (let fire = 0; fire < places.length; fire += 1) {
       hits += openChance(table, (places[fire] as number) + length);
     }
-    return (hits * shown * damage) / 1000;
+    return (hits * sees * damage) / 1000;
   });
 }
 
@@ -618,15 +628,16 @@ function stuckOn(weighing: Weighing, tile: number, harm: number): number {
 
 /**
  * The best that the Combatant does with shots at one opponent from a Tile with a body, where `harms` is what one shot of
- * each Shot type does to it as it is, `low` what of that is left once it is Ducking, and `left` the Time left once the
- * Combatant is ready to shoot there. `exposes` tells whether it leans out or stands up for that, which opponents answer.
+ * each Shot type does to that opponent as they are, null for one that cannot be made, `low` what of that is left once
+ * the opponent is Ducking, and `left` the Time left once the Combatant is ready to shoot there. `exposes` tells whether
+ * the Combatant leans out or stands up for that, which opponents answer.
  */
 function bestShots(
   weighing: Weighing,
   tile: number,
   posture: number,
   foe: TurnFoe,
-  harms: readonly number[],
+  harms: readonly (number | null)[],
   low: number,
   plans: readonly ShotPlan[],
   left: number,
@@ -674,11 +685,12 @@ function bestShots(
     const plan = plans[shot] as ShotPlan;
     const { time } = plan;
     const own = owns === null ? 0 : (owns[shot] as number);
-    if (own > OWN_MOST) {
+    const does = harms[shot] as number | null;
+    if (does === null || own > OWN_MOST) {
       continue;
     }
     const ownHarm = (OWN_COUNTS * own * unit.c.weaponDamage * 100) / (1000 * weighing.tough);
-    const each = (harms[shot] as number) * TURN_AI.deals;
+    const each = does * TURN_AI.deals;
     const press = pressOf(picture, unit, plan, foe.unit, off);
     const most = Math.min(5, Math.floor(left / time));
     let dealt = 0;
@@ -1302,12 +1314,14 @@ export function bestPlay(weighing: Weighing): Play {
   const visible = foes.filter((foe) => !foe.unit.standIn);
   if (left >= least) {
     const shoots = here >= KNEELING ? plans.kneeling : plans.standing;
+    const { shotTypes } = c.handling;
     for (const foe of visible) {
-      const seen = lineOfFire(picture, unit, foe.unit);
-      if (!seen.visible) {
+      const offered = shotChoices(picture, unit, foe.unit, false);
+      if (offered.length === 0) {
         continue;
       }
-      const choices = shotChoices(picture, unit, foe.unit, seen, false);
+      // One for each plan, in their order.
+      const choices = shotTypes.map((each) => offered.find(({ shotType }) => shotType === each) ?? null);
       const turning =
         rules.rotationTime *
         turnsToward(c.facing, foe.x - (unit.at % width), foe.y - Math.floor(unit.at / width));
@@ -1317,14 +1331,14 @@ export function bestPlay(weighing: Weighing): Play {
         unit.at,
         here,
         foe,
-        choices.map((choice) => Math.max(0, choice.worth * 100) / foe.certainty),
+        choices.map((choice) => (choice === null ? null : Math.max(0, choice.worth * 100) / foe.certainty)),
         shown === 0 ? 0 : Math.min(1, seenShare(ground, unit.at, here, foe.at, LYING_LOW) / shown),
         shoots,
         left - turning,
         1,
         0,
         false,
-        choices.map((choice) => choice.own),
+        choices.map((choice) => choice?.own ?? 0),
       );
       if (shots !== null) {
         consider({
@@ -1332,7 +1346,7 @@ export function bestPlay(weighing: Weighing): Play {
           tile: unit.at,
           posture: here,
           foe,
-          shotType: choices[shots.shot]?.shotType ?? null,
+          shotType: shotTypes[shots.shot] ?? null,
           runs: false,
           order: null,
         });
@@ -1376,6 +1390,7 @@ function weighShotsElsewhere(
   const { ways, time, runs, ran, hurt, stopped, stuck } = kept;
   const plans = plansOf(picture, unit);
   const range = unit.sightRange;
+  const hips = haveHipShot(plans.standing);
   const longest = plans.standing.reduce(
     (time, plan, place) =>
       plan.places.length > (plans.standing[time] as ShotPlan).places.length ? place : time,
@@ -1464,7 +1479,7 @@ function weighShotsElsewhere(
       break;
     }
     const lies = seenShare(ground, tile, posture, foe.at, LYING_LOW);
-    const estimate = seenEstimateOf(ground, tile, posture, foe.at, foe.posture, 'target', range);
+    const estimate = seenEstimateOf(ground, tile, posture, foe.at, foe.posture, 'target', range, hips);
     const { shown } = estimate;
     if (shown === 0 || (foe.down && lies === 0)) {
       // From there it would see nothing of it, e.g. since that one keeps its head down behind its cover.
@@ -1508,12 +1523,8 @@ export function isClear(turns: Turns, unit: Unit, foe: Unit, shotType: ShotType)
   if (known === undefined || !known.able) {
     return false;
   }
-  const seen = lineOfFire(picture, unit, known);
-  return (
-    seen.visible &&
-    shotChoices(picture, unit, known, seen, false).some(
-      (choice) => choice.shotType === shotType && choice.own <= OWN_MOST,
-    )
+  return shotChoices(picture, unit, known, false).some(
+    (choice) => choice.shotType === shotType && choice.own <= OWN_MOST,
   );
 }
 

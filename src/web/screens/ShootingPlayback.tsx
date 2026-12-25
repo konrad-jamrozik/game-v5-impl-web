@@ -7,9 +7,9 @@ import { useRef } from 'react';
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../shooting/options.ts';
 import {
   VOLLEY_PARTS,
-  VOLLEY_PART_NAMES,
   partLength,
   timeUnitsText,
+  volleyPartName,
   type VolleyPlay,
 } from '../shooting/playback.ts';
 import { Button } from '../ui.tsx';
@@ -147,7 +147,7 @@ export function VolleyPlayback(props: {
               {VOLLEY_PARTS.map((part) => (
                 <span key={part} className="ssim-time-legend-item">
                   <span className={`ssim-time-swatch ssim-time-${part}`} aria-hidden="true" />
-                  {VOLLEY_PART_NAMES[part]}{' '}
+                  {volleyPartName(play, part)}{' '}
                   <span className="figure" data-testid={`ssim-time-${part}`}>
                     {timeUnitsText(partLength(play, part))}
                   </span>

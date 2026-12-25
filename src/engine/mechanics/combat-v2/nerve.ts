@@ -7,7 +7,7 @@ import { ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { areaOf, pathField, tileAt } from './ground.ts';
 import type { TilePosition } from './map.ts';
-import { aimTime, floorDiv, type ShotType } from './shots.ts';
+import { aimTime, floorDiv, isFromHip, type ShotType } from './shots.ts';
 import { maximumMorale, stepTimesOf } from './strain.ts';
 import { breakOff, decideBy, giveOrder, stepTypeNow } from './tactical-orders.ts';
 import { bodiesChanged, lineOfFire, pictureOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
@@ -98,25 +98,29 @@ function wayHome(sim: Sim, unit: Unit): TilePosition | null {
 }
 
 /**
- * TSTRAIN, Firing wildly: the Shot type of the Weapon handling of a Combatant with the most Fires, of several the one
- * with the shortest Aim, and of those the first it names.
+ * TSTRAIN, Firing wildly: the shot that a Combatant makes. Its target is the nearest opponent known to their side to whom
+ * they have a Line of fire with a Shot type of their Weapon handling. Of those Shot types it has the one with the most
+ * Fires, of several the one with the shortest Aim, and of those the first that the Weapon handling names. Undefined
+ * where there is none.
  */
-function wildShotType(sim: Sim, unit: Unit): ShotType | undefined {
+function wildShot(sim: Sim, unit: Unit): { readonly target: Unit; readonly shotType: ShotType } | undefined {
   const { handling } = unit.c;
-  const fires = (shotType: ShotType): number => sim.rules.shotTypes[shotType].fires;
-  const aim = (shotType: ShotType): number => aimTime(sim.rules, handling, shotType);
-  return [...handling.shotTypes].sort((a, b) => fires(b) - fires(a) || aim(a) - aim(b))[0];
-}
-
-/** TSTRAIN, Firing wildly: the nearest opponent its side knows of to which a Combatant has a Line of fire. */
-function wildTarget(sim: Sim, unit: Unit): Unit | undefined {
   const picture = pictureOf(sim, unit.c.side);
   const far = (other: Unit): number =>
     (other.c.tile.x - unit.c.tile.x) ** 2 + (other.c.tile.y - unit.c.tile.y) ** 2;
-  return picture.units
+  const fires = (shotType: ShotType): number => sim.rules.shotTypes[shotType].fires;
+  const aim = (shotType: ShotType): number => aimTime(sim.rules, handling, shotType);
+  const shotTypes = [...handling.shotTypes].sort((a, b) => fires(b) - fires(a) || aim(a) - aim(b));
+  const targets = picture.units
     .filter((other) => other.able && !other.standIn && other.c.side !== unit.c.side)
-    .sort((a, b) => far(a) - far(b) || a.place - b.place)
-    .find((other) => lineOfFire(picture, unit, other).visible);
+    .sort((a, b) => far(a) - far(b) || a.place - b.place);
+  for (const target of targets) {
+    const shotType = shotTypes.find((each) => lineOfFire(picture, unit, target, isFromHip(each)).visible);
+    if (shotType !== undefined) {
+      return { target, shotType };
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -141,10 +145,9 @@ export function actOnNerve(sim: Sim, units: readonly Unit[] = sim.units): void {
       }
       continue;
     }
-    const target = order === null ? wildTarget(sim, unit) : undefined;
-    const shotType = wildShotType(sim, unit);
-    if (target !== undefined && shotType !== undefined) {
-      giveOrder(sim, unit, { kind: 'shoot', target: target.c.id, shotType }, 'nerve');
+    const shot = order === null ? wildShot(sim, unit) : undefined;
+    if (shot !== undefined) {
+      giveOrder(sim, unit, { kind: 'shoot', target: shot.target.c.id, shotType: shot.shotType }, 'nerve');
     }
   }
 }

@@ -15,6 +15,7 @@ import {
   type TacticalBody,
   type TacticalCombatant,
   type TilePosition,
+  type WeaponCarry,
 } from '../../engine/index.ts';
 import { ableToFight, type ShotOf } from './combat-model.ts';
 import type { CombatView } from './combat-view.ts';
@@ -42,13 +43,13 @@ export interface BodyOutline {
 
 /**
  * The body of a Combatant as the rules hold it, on the Tile it stands on, which during a Step is the one it leaves.
- * `bodies` is what `getTacticalBodies` returns, and `raised` whether its weapon is.
+ * `bodies` is what `getTacticalBodies` returns, and `carry` the height of its weapon.
  */
 export function outlinedBody(
   combatant: TacticalCombatant,
   bodies: readonly TacticalBody[],
   shotOf: ShotOf,
-  raised: boolean = combatant.raised,
+  carry: WeaponCarry = combatant.carry,
 ): OutlinedBody {
   const shot = shotOf(combatant.weapon);
   const body = bodies.find((item) => item.combatant === combatant.id);
@@ -62,7 +63,7 @@ export function outlinedBody(
     figure: {
       build: bodyBuildOf(combatant.effectiveArmor),
       hold: shot === null ? 'longWeapon' : bodyHoldOf(shot),
-      raised,
+      carry,
     },
   };
 }

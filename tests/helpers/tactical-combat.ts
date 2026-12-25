@@ -86,6 +86,7 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   kneelTime: 15,
   standUpTime: 20,
   leanTime: 12,
+  hipRaiseShare: 30,
   shotTypes: {
     hipShot: { aim: 0, fires: 1 },
     snapShot: { aim: 1, fires: 1 },

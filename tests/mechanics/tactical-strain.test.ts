@@ -80,7 +80,7 @@ const strained = (
     }),
   );
 
-const FIRST: Placed = { tile: at(0, 3), values: { facing: 'east', raised: true } };
+const FIRST: Placed = { tile: at(0, 3), values: { facing: 'east', carry: 'raised' } };
 const OPPONENT: Placed = { tile: at(10, 3), values: { facing: 'west' } };
 
 /** Values with which no strain goes by itself, so that a test sees what one event did. */
@@ -208,7 +208,7 @@ describe('TSTRAIN: Exhaustion of a fight', () => {
     // A Weapon of 4 alone is a Relative Load of 0.1, so a Sprint step takes 2.2: 0.22 exhaustion, and 0.01 each Time
     // Unit.
     const run = after(
-      ordered(withValues(state, A1, { raised: false }), A1, goTo(at(1, 3), 'sprint')),
+      ordered(withValues(state, A1, { carry: 'lowered' }), A1, goTo(at(1, 3), 'sprint')),
       3 * TIME_UNIT,
     );
     expect(combatant(run, A1).exhaustionHundredths).toBe(22 + 3);
@@ -346,14 +346,14 @@ describe('TSTRAIN: Suppression', () => {
     expect(strainOf(state, A1)).toMatchObject({ spreadFactor: 1.4, stepFactor: 1.2 });
     // The Spread of the first worked example of Spread is 7.75, and the Standard step lasts 40 Ticks.
     expect(firesOf(afterFire(state, A1, E1, PASSING))[0]!.spread).toBeCloseTo(7.75 * 1.4, 9);
-    const going = ordered(withValues(state, A1, { raised: false }), A1, goTo(at(1, 3)));
+    const going = ordered(withValues(state, A1, { carry: 'lowered' }), A1, goTo(at(1, 3)));
     expect(combatant(after(going, 48 - TICK), A1).tile).toEqual(at(0, 3));
     expect(combatant(after(going, 48), A1).tile).toEqual(at(1, 3));
     // Opening a Door takes no longer.
     const map = withPiece(field(), at(0, 3), 'east', 'door');
     const door = withValues(strained([FIRST], [OPPONENT], STEADY, map), A1, {
       suppressionHundredths: 4000,
-      raised: false,
+      carry: 'lowered',
     });
     const opening = ordered(door, A1, goTo(at(1, 3)));
     expect(combatant(after(opening, 48 + 40 - TICK), A1).tile).toEqual(at(0, 3));
@@ -383,13 +383,13 @@ describe('TSTRAIN and TCOMBAT: Ducking', () => {
 
   it('the Combatant does not kneel up, takes its Lean back, and kneels, where it has no Go to', () => {
     const map = withPiece(field(), at(0, 3), 'east', 'half_wall');
-    const kneeling: Placed = { tile: at(0, 3), values: { facing: 'east', raised: true, kneeling: true } };
+    const kneeling: Placed = { tile: at(0, 3), values: { facing: 'east', carry: 'raised', kneeling: true } };
     const state = strained([kneeling], [OPPONENT], STEADY, map);
     const upOf = (now: TacticalCombatState) => bodiesOf(now).find((body) => body.combatant === A1)!.kneelsUp;
     expect(upOf(state)).toBe(true);
     expect(upOf(ducked(state))).toBe(false);
     const leaning = strained(
-      [{ tile: at(2, 5), values: { facing: 'east', raised: true, lean: 'south' } }],
+      [{ tile: at(2, 5), values: { facing: 'east', carry: 'raised', lean: 'south' } }],
       [OPPONENT],
       STEADY,
     );
@@ -402,7 +402,7 @@ describe('TSTRAIN and TCOMBAT: Ducking', () => {
 
   it('a Kneeling one lies low: hardly a shot over a Half-wall hits it, and one past the end of the Half-wall does', () => {
     const map = withPiece(field(), at(6, 3), 'west', 'half_wall');
-    const behind: Placed = { tile: at(6, 3), values: { facing: 'west', kneeling: true, raised: true } };
+    const behind: Placed = { tile: at(6, 3), values: { facing: 'west', kneeling: true, carry: 'raised' } };
     const hitChances = (from: Placed['tile'], ducks: boolean) => {
       const asked = { strainParameters: { ...STRAIN, ...STEADY } };
       const state = begunByHand(scene(map, [{ ...FIRST, tile: from }], [behind], SEED, STRAINING, asked));
@@ -413,8 +413,8 @@ describe('TSTRAIN and TCOMBAT: Ducking', () => {
     };
     const front = at(0, 3);
     const aside = at(6, 7);
-    // Hit chances are in thousandths.
-    expect(Math.min(...hitChances(front, false))).toBeGreaterThan(30);
+    // Hit chances are in thousandths. The least is that of the Hip shot, to which the Half-wall hides the most.
+    expect(Math.min(...hitChances(front, false))).toBeGreaterThan(20);
     expect(Math.max(...hitChances(front, true))).toBeLessThan(10);
     expect(Math.min(...hitChances(aside, true))).toBeGreaterThan(200);
   });
@@ -435,11 +435,11 @@ describe('TSTRAIN and TCOMBAT: Ducking', () => {
 
   it('a Go to stands the Combatant up and takes it on, and a Face waits for a Lean out and for a Stand up', () => {
     const state = ducked(strained([FIRST], [OPPONENT], STEADY));
-    const kneeling = withValues(state, A1, { kneeling: true, raised: false, action: null });
+    const kneeling = withValues(state, A1, { kneeling: true, carry: 'lowered', action: null });
     const going = after(ordered(kneeling, A1, goTo(at(1, 3))), RULES.standUpTime + 48 + 10);
     expect(combatant(going, A1)).toMatchObject({ tile: at(1, 3), kneeling: false, ducking: true });
     const facing = after(
-      ordered(withValues(kneeling, A1, { raised: true }), A1, face('north')),
+      ordered(withValues(kneeling, A1, { carry: 'raised' }), A1, face('north')),
       10 * TIME_UNIT,
     );
     expect(combatant(facing, A1)).toMatchObject({ kneeling: true, order: { kind: 'face' } });
@@ -472,7 +472,7 @@ describe('TSTRAIN: Morale', () => {
       withValues(state, A1, { healthHundredths: 500 }),
     );
     const fell = after(
-      ordered(withValues(low, E1, { raised: true }), E1, shootAt(A1)),
+      ordered(withValues(low, E1, { carry: 'raised' }), E1, shootAt(A1)),
       TEST_RIFLE.aimHalfTime + TICK,
       fixedShots(true, 5),
     );
@@ -576,7 +576,7 @@ describe('TSTRAIN: Losing one’s nerve', () => {
   it('Freezing: no Tactical order, Ducking whatever its Suppression, and no Order input, until unnerved_time has passed', () => {
     const state = strained(
       [FIRST, { tile: at(0, 0) }],
-      [{ ...OPPONENT, values: { facing: 'west', raised: true } }],
+      [{ ...OPPONENT, values: { facing: 'west', carry: 'raised' } }],
       { ...STEADY, ...only('freezing'), woundMorale: 6000 },
     );
     const busy = ordered(withValues(state, E1, { moraleHundredths: 2000 }), E1, goTo(at(10, 0)));
@@ -648,7 +648,7 @@ describe('TSTRAIN: Stun', () => {
     });
 
   it('the worked example: with a current health of 20 and a Stun of 24 a Combatant is Unconscious for 140 Time Units', () => {
-    const hit = after(stunned({ stunHundredths: 2410, raised: true }), TICK);
+    const hit = after(stunned({ stunHundredths: 2410, carry: 'raised' }), TICK);
     // In the Tick that leaves it so it is out of the fight, with no Tactical order, and no opponent sees it stand.
     expect(combatant(hit, E1)).toMatchObject({ condition: 'incapacitated', unconscious: true, order: null });
     expect(entriesOf(hit, 'unconscious')).toEqual([{ time: TICK, kind: 'unconscious', combatant: E1 }]);
@@ -662,7 +662,7 @@ describe('TSTRAIN: Stun', () => {
       stunHundredths: 1000,
       kneeling: true,
       lean: null,
-      raised: false,
+      carry: 'lowered',
       order: null,
       spotted: true,
     });
