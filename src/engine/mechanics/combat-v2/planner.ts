@@ -2029,6 +2029,7 @@ function finished(
       health,
       ducking,
       trail: [],
+      busy: 0,
     };
   });
   const { was } = about;
@@ -2335,6 +2336,7 @@ function goalPlan(
       health: one.unit.c.healthHundredths,
       ducking: one.unit.c.ducking,
       trail: [],
+      busy: 0,
     };
   });
   return {
@@ -2387,6 +2389,7 @@ function retreatPlan(
       health: unit.c.healthHundredths,
       ducking: unit.c.ducking,
       trail: [],
+      busy: 0,
     };
   });
   return {

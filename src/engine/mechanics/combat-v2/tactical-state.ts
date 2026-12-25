@@ -69,7 +69,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 29;
+export const TACTICAL_COMBAT_FORMAT = 30;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -345,6 +345,11 @@ export interface TacticalJob {
    * the latest first, so that it does not go back on itself; empty in a Simultaneous Tactical combat.
    */
   readonly trail: readonly number[];
+  /**
+   * TAI, Phases: when it last had something to do, i.e. made a Step, had a known opponent in sight, or was under fire, so
+   * that nobody waits behind cover while the others fight; 0 in a Simultaneous Tactical combat.
+   */
+  readonly busy: number;
 }
 
 /** How many Tiles `TacticalJob.trail` holds at the most. */
@@ -2401,7 +2406,8 @@ function jobsOfValue(value: unknown, map: CombatMap): readonly TacticalJob[] | n
     if (!isRecord(one)) {
       return null;
     }
-    const { combatant, kind, against, kneeling, lean, facing, waits, after, health, ducking, trail } = one;
+    const { combatant, kind, against, kneeling, lean, facing, waits, after, health, ducking, trail, busy } =
+      one;
     const tile = tileOf(one['tile'], map);
     const way = wayOfValue(one['way'], map);
     if (
@@ -2420,7 +2426,8 @@ function jobsOfValue(value: unknown, map: CombatMap): readonly TacticalJob[] | n
       typeof ducking !== 'boolean' ||
       !Array.isArray(trail) ||
       trail.length > TRAIL ||
-      !trail.every((each) => isWhole(each, 0, map.width * map.height - 1))
+      !trail.every((each) => isWhole(each, 0, map.width * map.height - 1)) ||
+      !isTime(busy, 0)
     ) {
       return null;
     }
@@ -2438,6 +2445,7 @@ function jobsOfValue(value: unknown, map: CombatMap): readonly TacticalJob[] | n
       health,
       ducking,
       trail: [...trail],
+      busy,
     });
   }
   return jobs;

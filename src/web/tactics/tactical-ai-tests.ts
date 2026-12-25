@@ -128,6 +128,11 @@ export const NONSENSE: Readonly<Record<NonsenseKind, NonsenseLimit>> = {
     of: 'fights',
     most: 0,
   },
+  leftOut: {
+    text: 'Does nothing for 4 Combat rounds in a row, though their side is not the weaker one: does not shoot, reload, or go anywhere, is not shot at, and has no known opponent in sight or within 8 Tiles to wait for',
+    of: 'fights',
+    most: 0,
+  },
   bystander: {
     text: 'Takes no part in a fight of more than 3 Combat rounds: never shoots, is never hit, never covers an opponent, and stays within 3 Tiles',
     of: 'fights',
@@ -139,10 +144,11 @@ export const NONSENSE: Readonly<Record<NonsenseKind, NonsenseLimit>> = {
 
 /**
  * What passes where a side has a whole Fire team or more, i.e. some five times as many Combatants as in the small fights:
- * more of them stand between each other and the opponents, and where they go turns out to be wrong more often, since
- * what their side knows changes meanwhile.
+ * more of them stand between each other and the opponents, where they go turns out to be wrong more often, since what
+ * their side knows changes meanwhile, and now and then one has to wait until others have dealt with whoever watches the
+ * ground ahead.
  */
-const LARGE_SIDES = { friendlyFire: 0.3, walksIntoFire: 0.3, bystander: 0.1, wanders: 0.2 };
+const LARGE_SIDES = { friendlyFire: 0.3, walksIntoFire: 0.3, bystander: 0.1, wanders: 0.2, leftOut: 0.2 };
 /** The same on a CombatMap with many corners, where one that looks round some of them comes over a Tile more than twice. */
 const MANY_CORNERS = { ...LARGE_SIDES, toAndFro: 0.1 };
 
@@ -175,6 +181,29 @@ const losing = (most: number, share: number): TestExpectation => ({
       : `At most ${most} ${most === 1 ? 'Agent is' : 'Agents are'} out of the fight`,
   share,
   holds: (fight) => count(fight, 'agents') <= most,
+});
+
+/**
+ * Of the Combatants of a side, most have something to do all the time. The last Combat round does not count, since the
+ * fight may end in it before the side has acted.
+ */
+const allAtWork = (side: 'agents' | 'enemies', share: number): TestExpectation => ({
+  text: `In no Combat round but the last do more than a third of the ${side === 'agents' ? 'Agents' : 'Enemies'} who are still in the fight do nothing`,
+  share,
+  holds: (fight) => {
+    for (let round = 1; round < fight.rounds; round += 1) {
+      const able = fight.combatants.filter(
+        (each) => each.side === side && (each.out === null || each.out.round > round),
+      ).length;
+      const idle = fight.stops.filter(
+        (stop) => stop.side === side && stop.round === round && stop.idle,
+      ).length;
+      if (3 * idle > able) {
+        return false;
+      }
+    }
+    return true;
+  },
 });
 
 /** The first Step of an Agent from outside an area into it. */
@@ -852,6 +881,54 @@ export const TACTICAL_AI_TESTS: readonly TacticalAiTest[] = [
         .edges(HALF_WALL, at(37, 6), at(40, 6), 'south')
         .objects(CRATE, at(20, 24))
         .objects(CRATE, at(40, 25)),
+  ),
+  test(
+    {
+      id: 'two_houses',
+      name: 'Attack on two houses',
+      shows:
+        'Sixteen Enemies come from far away and attack six Agents, whom they first have to find, in two houses. All of the Enemies must take part: whoever stays behind cover while others fight helps nobody.',
+      tier: 5,
+      rounds: 24,
+      plainView: false,
+      ai: STAYS,
+      agents: [
+        ...squad(RIFLE, 'south', [at(9, 11), at(22, 10)], kneels),
+        ...squad(RIFLE, 'east', [at(13, 8), at(26, 7)], kneels),
+        ...squad(RIFLE, 'west', [at(6, 8), at(19, 7)], kneels),
+      ],
+      enemies: squad(RIFLE, 'north', [
+        ...Array.from({ length: 8 }, (_, place) => at(20 + 3 * place, 36)),
+        ...Array.from({ length: 8 }, (_, place) => at(21 + 3 * place, 38)),
+      ]),
+      expects: [
+        allAtWork('enemies', 0.8),
+        {
+          text: 'Every Agent is out of the fight within 24 Combat rounds',
+          share: 0.8,
+          holds: (fight) => allOut(fight, 'agents', 24),
+        },
+      ],
+      allows: LARGE_SIDES,
+    },
+    { width: 48, height: 42 },
+    (ground) =>
+      ground
+        .house(at(6, 6), at(13, 11), 'north')
+        .house(at(19, 5), at(26, 10), 'north')
+        .objects(HEDGE, at(4, 17), at(9, 17))
+        .objects(HEDGE, at(20, 16), at(25, 16))
+        .objects(HEDGE, at(33, 6), at(33, 13))
+        .objects(CRATE, at(15, 14))
+        .objects(CRATE, at(30, 15))
+        .objects(CRATE, at(17, 21))
+        .objects(CRATE, at(29, 22))
+        .edges(HALF_WALL, at(8, 25), at(13, 25), 'north')
+        .edges(HALF_WALL, at(20, 26), at(27, 26), 'north')
+        .edges(HALF_WALL, at(34, 24), at(39, 24), 'north')
+        .objects(SANDBAGS, at(22, 33), at(24, 33))
+        .objects(SANDBAGS, at(30, 32), at(32, 32))
+        .objects(SANDBAGS, at(38, 33), at(40, 33)),
   ),
   test(
     {

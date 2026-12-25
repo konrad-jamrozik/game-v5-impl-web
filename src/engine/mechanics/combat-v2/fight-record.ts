@@ -78,6 +78,8 @@ export interface RecordedStop {
   readonly backTurned: boolean;
   /** How far off the nearest of their own side stood, in Tiles; null where nobody was left. */
   readonly nearest: number | null;
+  /** Whether they did nothing in the Phase that ends there, though nobody told them to wait; see `leftOut`. */
+  readonly idle: boolean;
 }
 
 /** What no Tactical AI may do in any fight, whatever the test; `NONSENSE` says what each is. */
@@ -90,6 +92,7 @@ export type NonsenseKind =
   | 'backTurned'
   | 'bunched'
   | 'idle'
+  | 'leftOut'
   | 'bystander'
   | 'friendlyFire'
   | 'atTheFallen';
@@ -144,9 +147,14 @@ const PLAIN = 0.6;
 const SHELTERED = 0.35;
 /** How many Steps away cover counts as near. */
 const NEAR_STEPS = 4;
-/** An attack from this near, in Tiles, on somebody that is being shot at is worth standing in plain sight for. */
+/**
+ * An attack from this near, in Tiles, on somebody that is being shot at is worth standing in plain sight for, and an
+ * opponent this near is worth waiting for.
+ */
 const CLOSE = 8;
 const IDLE_ROUNDS = 5;
+/** For how many Phases of their side in a row a Combatant may do nothing. */
+const IDLE_PHASES = 4;
 /** How many Steps in 3 Phases of their side are a long way, and how near where they were, in Tiles, a Combatant ends for nothing. */
 const LONG_WAY = 24;
 const BACK_AGAIN = 6;
@@ -204,6 +212,12 @@ interface Track {
   /** Where they stopped at the ends of their Phases, whether they had shot in them, and how many Steps they had made. */
   ends: { readonly tile: TilePosition; readonly shot: boolean; readonly steps: number }[];
   steps: number;
+  /**
+   * Whether they have made a Step, shot, or refilled their Magazine in this Phase, or have been shot at; and for how many
+   * Phases before it they have done nothing.
+   */
+  busy: boolean;
+  idles: number;
 }
 
 /**
@@ -252,6 +266,8 @@ export function recordFight(
         furthest: 0,
         ends: [],
         steps: 0,
+        busy: false,
+        idles: 0,
       },
     ]),
   );
@@ -338,6 +354,7 @@ export function recordFight(
           for (const who of [entry.shooter, entry.target]) {
             const combatant = now.combatants.find((each) => each.id === who) as TacticalCombatant;
             anew(tracks.get(who) as Track, combatant);
+            (tracks.get(who) as Track).busy = true;
           }
         }
         for (const one of entry.shots) {
@@ -347,6 +364,7 @@ export function recordFight(
           shot.hits = [...shot.hits, one.combatant];
           const hit = tracks.get(one.combatant) as Track;
           hit.hit = true;
+          hit.busy = true;
           if (hit.side === side) {
             const shooter = now.combatants.find((each) => each.id === entry.shooter) as TacticalCombatant;
             note(
@@ -365,6 +383,7 @@ export function recordFight(
       } else if (entry.kind === 'blow') {
         const track = tracks.get(entry.striker) as Track;
         track.shotInPhase = true;
+        track.busy = true;
         track.shots += 1;
         lastShot = round;
         const fell = entry.harm?.fell === true ? [entry.target] : [];
@@ -390,6 +409,7 @@ export function recordFight(
         if (by !== undefined) {
           const track = tracks.get(by.id) as Track;
           track.shotInPhase = true;
+          track.busy = true;
           track.shots += 1;
           anew(track, by);
         }
@@ -405,6 +425,16 @@ export function recordFight(
         }
       }
     }
+  };
+
+  /** Notes who refills their Magazine from one state to the next. */
+  const noteRefills = (before: TacticalCombatState, after: TacticalCombatState): void => {
+    after.combatants.forEach((is, place) => {
+      const was = before.combatants[place] as TacticalCombatant;
+      if (is.action?.kind === 'refill' || is.refilled !== was.refilled || is.magazine > was.magazine) {
+        (tracks.get(is.id) as Track).busy = true;
+      }
+    });
   };
 
   /** Compares two states of one Combatant. */
@@ -437,6 +467,7 @@ export function recordFight(
         to: after.tile,
       });
       track.steppedInPhase = true;
+      track.busy = true;
       track.steps += 1;
       track.furthest = Math.max(track.furthest, far(after.tile, starts.get(after.id) as TilePosition));
       track.bodies = [bodyText(after)];
@@ -469,21 +500,67 @@ export function recordFight(
     }
   };
 
+  /** What a side has left to fight with. */
+  const strengthOf = (now: TacticalCombatState, side: Side): number =>
+    now.combatants.reduce(
+      (sum, each) => sum + (each.side === side && isAble(each) ? each.healthHundredths : 0),
+      0,
+    );
+  /** Whether a side is the weaker one, which may well wait for the other. */
+  const isWeaker = (now: TacticalCombatState, side: Side): boolean =>
+    strengthOf(now, side) < strengthOf(now, side === 'agents' ? 'enemies' : 'agents');
+
+  /**
+   * Whether a Combatant did nothing in the Phase that ends, though nobody told them to wait and their side is not the
+   * weaker one. Notes whoever has done nothing for long.
+   */
+  const idles = (
+    now: TacticalCombatState,
+    each: TacticalCombatant,
+    waitsForOne: boolean,
+    round: number,
+  ): boolean => {
+    const track = tracks.get(each.id) as Track;
+    const does =
+      track.busy ||
+      waitsForOne ||
+      isDucking(each) ||
+      each.unnerved !== null ||
+      each.stance === 'holdPosition' ||
+      each.stance === 'fallBack' ||
+      still.has(each.side) ||
+      isWeaker(now, each.side);
+    track.idles = does ? 0 : track.idles + 1;
+    if (track.idles === IDLE_PHASES) {
+      track.idles = 0;
+      note('leftOut', each, `does nothing on ${tileText(each.tile)} for ${IDLE_PHASES} Combat rounds`, round);
+    }
+    return !does;
+  };
+
   /** Writes down where the Combatants of a side stop, by the state at the end of their Phase. */
   const stop = (now: TacticalCombatState, side: Side, ground: Ground, round = roundOf(now)): void => {
     const own = now.combatants.filter((each) => each.side === side && isAble(each));
     const known = now.combatants.filter((each) => each.side !== side && isKnown(each));
     const taken = new Set(now.combatants.filter(isAble).map((each) => each.tile.y * width + each.tile.x));
+    const watchers = known.map((foe) => {
+      const tile = foe.spotted ? foe.tile : (foe.contact?.tile ?? foe.tile);
+      return { foe, tile, at: tile.y * width + tile.x, range: rules.sightRange };
+    });
     for (const each of own) {
       const track = tracks.get(each.id) as Track;
+      const at = each.tile.y * width + each.tile.x;
+      const seesIt = watchers
+        .filter((watcher) => hasSight(ground, watcher.at, at, watcher.range))
+        .sort((a, b) => far(a.tile, each.tile) - far(b.tile, each.tile));
+      // Whoever has a known opponent in sight, or so near that they may come at any moment, does well to wait for them.
+      const waitsForOne = watchers.some(
+        (watcher) => seesIt.includes(watcher) || far(watcher.tile, each.tile) <= CLOSE,
+      );
+      const idle = idles(now, each, waitsForOne, round);
       if (!turnBased && each.lastStep !== null && each.lastStep.at > 0 && now.time - each.lastStep.at < 100) {
         continue;
       }
-      const at = each.tile.y * width + each.tile.x;
-      const watchers = known.map((foe) => {
-        const tile = foe.spotted ? foe.tile : (foe.contact?.tile ?? foe.tile);
-        return { foe, tile, at: tile.y * width + tile.x, range: rules.sightRange };
-      });
       const posture = postureIndex({ kneeling: each.kneeling, lean: each.lean, ducking: false, figure: 0 });
       const shown = watchers.length === 0 ? null : shownOn(ground, at, posture, watchers);
       let shelter: number | null = null;
@@ -506,9 +583,6 @@ export function recordFight(
           edge = next;
         }
       }
-      const seesIt = watchers
-        .filter((watcher) => hasSight(ground, watcher.at, at, watcher.range))
-        .sort((a, b) => far(a.tile, each.tile) - far(b.tile, each.tile));
       const [nearest] = seesIt;
       track.covers ||=
         nearest !== undefined && (!turnBased || (each.timeLeft ?? 0) >= TIME_TO_SHOOT * phaseTime);
@@ -542,6 +616,7 @@ export function recordFight(
         shelter,
         backTurned: backTurned && !attacks,
         nearest: others.length === 0 ? null : Math.min(...others),
+        idle,
       });
       track.ends.push({ tile: each.tile, shot: track.shotInPhase, steps: track.steps });
       track.steps = 0;
@@ -605,6 +680,7 @@ export function recordFight(
         const track = tracks.get(each.id) as Track;
         track.shotInPhase = false;
         track.steppedInPhase = false;
+        track.busy = false;
         track.duckedAtStart = isDucking(each);
         anew(track, each);
       }
@@ -623,17 +699,7 @@ export function recordFight(
     for (const side of ['agents', 'enemies'] as const) {
       const own = now.combatants.filter((each) => each.side === side && isAble(each));
       const moved = own.some((each) => far(each.tile, before.get(each.id) as TilePosition) >= 3);
-      // The weaker side may well wait for the other.
-      const strengthOf = (of: Side): number =>
-        now.combatants.reduce(
-          (sum, each) => sum + (each.side === of && isAble(each) ? each.healthHundredths : 0),
-          0,
-        );
-      if (
-        strengthOf(side) >= strengthOf(side === 'agents' ? 'enemies' : 'agents') &&
-        !moved &&
-        !still.has(side)
-      ) {
+      if (!isWeaker(now, side) && !moved && !still.has(side)) {
         nonsense.push({
           kind: 'idle',
           round,
@@ -659,6 +725,7 @@ export function recordFight(
     const before = state;
     // In a Turn-based Tactical combat a Phase ends between two Ticks, and in the other nothing takes under 10 of them.
     state = advance(state, turnBased ? 1 : 5);
+    noteRefills(before, state);
     if (state.openDoors.length !== opened) {
       opened = state.openDoors.length;
       ground = groundOf(state);

@@ -9,7 +9,7 @@
  * decides by itself (`turn-play.ts`).
  */
 import { LYING_LOW, directionOf, seenShare, shownShare } from './estimate.ts';
-import { hasSight, tileAt, waysFrom } from './ground.ts';
+import { hasSight, pathField, tileAt, waysFrom } from './ground.ts';
 import { openRatesOf } from './plan-ground.ts';
 import { TIME_UNIT } from './shots.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
@@ -49,8 +49,12 @@ const LEADER = {
   pins: 3,
   /** What it counts for that a Combatant pinned the same opponent before, where one more on it counts for 1.2. */
   samePin: 1,
-  /** How far off an opponent may be to be pinned, in Tiles beyond how far the Combatant sees. */
-  beyond: 6,
+  /**
+   * How long a Combatant may go, in Phases, to have whom it pins in sight, i.e. so long that it still shoots in the same
+   * Phase, and what each Phase of that counts for.
+   */
+  toPost: 0.6,
+  postOff: 1.6,
   /** How much farther off than another whom it attacks already may be, in Tiles. */
   sameTarget: 8,
 };
@@ -114,7 +118,32 @@ export function jobOf(
     health: Math.max(0, unit.c.healthHundredths),
     ducking: unit.c.ducking,
     trail: [],
+    busy: 0,
   };
+}
+
+/**
+ * How long a Combatant goes until it has each of some opponents in sight, in Phases; ∞ for one that it does not have in
+ * sight from anywhere near.
+ */
+function toPosts({ ground, rules }: Sim, unit: Unit, foes: readonly TurnFoe[]): number[] {
+  const least = foes.map((foe) =>
+    hasSight(ground, foe.at, unit.at, unit.sightRange) ? 0 : Number.POSITIVE_INFINITY,
+  );
+  if (least.every((time) => time === 0)) {
+    return least;
+  }
+  const limit = LEADER.toPost * rules.phaseTime;
+  const { reached, time } = pathField(ground, ground.steps.standard, unit.at, null, limit);
+  for (const tile of reached) {
+    const phases = (time[tile] as number) / rules.phaseTime;
+    foes.forEach((foe, k) => {
+      if (phases < (least[k] as number) && hasSight(ground, foe.at, tile, unit.sightRange)) {
+        least[k] = phases;
+      }
+    });
+  }
+  return least;
 }
 
 /** Whom each of those that do not go round pins: first the one that others go round to, and then each some. */
@@ -127,22 +156,22 @@ function pinsOf(
 ): Map<Unit, TurnFoe | null> {
   const counts = new Map<TurnFoe, number>();
   const pins = new Map<Unit, TurnFoe | null>();
-  const { ground } = picture;
   const waiting = [...pinning];
+  const posts = new Map(waiting.map((unit) => [unit, toPosts(picture, unit, foes)]));
   while (waiting.length > 0) {
     let best: { readonly unit: Unit; readonly foe: TurnFoe; readonly score: number } | null = null;
     for (const unit of waiting) {
-      for (const foe of foes) {
+      const off = posts.get(unit) as readonly number[];
+      for (const [k, foe] of foes.entries()) {
         const count = counts.get(foe) ?? 0;
-        const off = Math.sqrt(squareOf(unit, foe.unit));
-        if (count >= LEADER.pins || off > unit.sightRange + LEADER.beyond) {
+        const phases = off[k] as number;
+        if (count >= LEADER.pins || phases === Number.POSITIVE_INFINITY) {
           continue;
         }
-        const sees = hasSight(ground, foe.at, unit.at, unit.sightRange);
         const score =
           count * 1.2 +
-          off / 15 -
-          (sees ? 0.8 : 0) -
+          Math.sqrt(squareOf(unit, foe.unit)) / 15 +
+          LEADER.postOff * phases -
           (was.get(unit.c.id)?.against === foe.unit.c.id ? LEADER.samePin : 0) -
           (foe === first ? 1 : 0) +
           (foe.unit.standIn ? 3 : 0);
@@ -190,11 +219,14 @@ function fightingJobs(
 ): TacticalJob[] {
   const jobs: TacticalJob[] = [];
   const was = new Map(plan.jobs.map((job) => [job.combatant, job]));
-  // Whoever is hurt far more than the others stays where it is and covers them from there.
+  // Whoever is hurt far more than the others stays where it is and covers them from there. Where it has nobody in sight it
+  // covers nobody, so there it goes on with them.
   const fitness = new Map(ready.map((unit) => [unit, toughnessOf(picture, unit)]));
   const fittest = Math.max(1, ...fitness.values());
   const healthiest = Math.max(0, ...ready.map(healthOf));
-  const isFit = (unit: Unit): boolean => healthOf(unit) >= LEADER.fit * healthiest;
+  const isFit = (unit: Unit): boolean =>
+    healthOf(unit) >= LEADER.fit * healthiest ||
+    !known.some((foe) => hasSight(picture.ground, foe.at, unit.at, unit.sightRange));
   const free = ready.filter(isFit);
   const holding = [...staying, ...ready.filter((unit) => !isFit(unit))];
   const about = free[0] ?? holding[0];

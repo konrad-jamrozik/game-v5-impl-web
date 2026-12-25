@@ -5,6 +5,7 @@
  * What each Combatant of a Fire team does for that is up to its leader (`turn-team.ts`).
  */
 import { hypot } from '../../../kernel/index.ts';
+import { hasSight } from './ground.ts';
 import { goalTile } from './plan-goal.ts';
 import { watchedGround } from './plan-ground.ts';
 import { isInFight, isLookedFor } from './planner.ts';
@@ -182,6 +183,23 @@ function trailOf(
     : [from, ...before.trail.filter((tile) => tile !== from)].slice(0, TRAIL);
 }
 
+/** When a Combatant last had something to do, by where it is at the start of a Phase. */
+function busyOf(
+  { ground }: Sim,
+  unit: Unit | undefined,
+  was: TacticalPlan | undefined,
+  start: number,
+  known: readonly Unit[],
+): number {
+  const before = was?.jobs.find(({ combatant }) => combatant === unit?.c.id);
+  return unit === undefined ||
+    before === undefined ||
+    unit.c.ducking ||
+    known.some((foe) => hasSight(ground, foe.at, unit.at, unit.sightRange))
+    ? start
+    : Math.max(before.busy, unit.c.lastStep?.at ?? 0);
+}
+
 /** What tells whether the Jobs of a Fire team are others than those it had. */
 const jobsText = ({ jobs }: TacticalPlan): string =>
   jobs.map(({ combatant, kind, against }) => `${combatant} ${kind} ${against ?? ''}`).join(',');
@@ -275,10 +293,14 @@ export function settleSide(turns: Turns): void {
         round: mine?.round ?? null,
       },
       known,
-    ).map((job) => ({
-      ...job,
-      trail: trailOf(job, was, start, sim.byId.get(job.combatant)?.c.lastStep?.at ?? -1),
-    }));
+    ).map((job) => {
+      const unit = sim.byId.get(job.combatant);
+      return {
+        ...job,
+        trail: trailOf(job, was, start, unit?.c.lastStep?.at ?? -1),
+        busy: busyOf(picture, unit, was, start, known),
+      };
+    });
     const goes = jobs.find((job) => job.kind === 'goRound' || job.kind === 'goIn');
     const settled: TacticalPlan = {
       ...plan,

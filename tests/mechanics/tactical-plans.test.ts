@@ -182,6 +182,7 @@ describe('TAI: Plans', () => {
       health: 3000,
       ducking: false,
       trail: [],
+      busy: 0,
     });
     const plan: TacticalPlan = {
       fireTeam: 0,

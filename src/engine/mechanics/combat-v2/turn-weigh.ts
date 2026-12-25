@@ -44,7 +44,7 @@ export const TURN_AI = {
   begins: 0.6,
   /** How many Phases a place counts for, and what a Phase on the way to a better one costs. */
   ahead: 1.6,
-  way: 0.16,
+  way: 0.22,
   /** What a Phase nearer to the Goal Tile is worth, or for one that falls back, to the Starting area of its side. */
   goes: 0.256,
   /** The same for one that falls back, and what its shots count for besides that they keep opponents from shooting at it. */

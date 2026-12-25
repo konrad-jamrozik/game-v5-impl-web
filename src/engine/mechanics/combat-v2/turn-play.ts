@@ -97,6 +97,8 @@ const LESS_LEAD = 0.05;
 const leadOf = ({ rules }: Sim): number => rules.reactionLead / 100 - LESS_LEAD;
 /** The Job kinds that lead a Combatant somewhere. */
 const GOES: ReadonlySet<JobKind> = new Set(['goRound', 'goIn', 'moveUp', 'search', 'fallBack']);
+/** The Job kinds that do so only for a Combatant who has had nothing to do. */
+const LEAVES: ReadonlySet<JobKind> = new Set(['attack', 'pin']);
 /** The Job kinds that have a Combatant face the opponents and draw their fire. */
 const FACES: ReadonlySet<JobKind> = new Set(['attack', 'pin', 'hold', 'watch']);
 /** What it costs to be Ducking, besides the harm: half of the next Phase. */
@@ -216,6 +218,14 @@ function careOf({ sim, side, quiet }: Turns): number {
   return begins * Math.max(TURN_AI.boldest, pow(TURN_AI.bolder, long));
 }
 
+/** For how many Phases a Combatant has had nothing to do, those of both sides counted, as `quiet` counts them. */
+const idlesOf = ({ sim, number }: Turns, job: TacticalJob | null): number => {
+  const { phaseTime } = sim.rules;
+  return job === null
+    ? 0
+    : 2 * Math.max(0, Math.ceil(((number - 1) * phaseTime - job.busy) / (2 * phaseTime)) - 1);
+};
+
 /** Whether a side that knows of no opponent has lost sight of one a few Phases ago. */
 export const isGone = ({ sim, side, quiet }: Turns): boolean =>
   sim.tacticians[side].lost !== null && quiet <= 2 * TURN_AI.patience;
@@ -318,7 +328,10 @@ export interface Weighing {
   readonly edges: Float32Array | null;
   /** The weights of `hidden` added up. */
   readonly unknown: number;
-  /** Null for a Combatant whose Job does not lead it on, and for one that neither sets out nor goes on after a look. */
+  /**
+   * Null for a Combatant whom neither its Job nor that it has had nothing to do leads on, and for one that neither sets
+   * out nor goes on after a look.
+   */
   ahead: Ahead | null;
   readonly care: number;
   /** What Time left is worth here once it is no longer spent, up to `reserve`: a Reaction shot and a Rotation. */
@@ -890,7 +903,11 @@ function drawOf(
     case 'moveUp':
     case 'search': {
       const goal = plan?.goal ?? null;
-      return goal === null ? toFight(TURN_AI.ahead) : toward([goal]);
+      if (goal === null) {
+        return toFight(TURN_AI.ahead);
+      }
+      // Whoever looks for somebody need not go to where they may be: to look in there, e.g. by a window, does as well.
+      return toward(job.kind === 'moveUp' ? [goal] : [goal, ...viewsOf(ground, goal)]);
     }
     case 'fallBack':
       return toward(homeOf(ground, unit), TURN_AI.home);
@@ -901,6 +918,10 @@ function drawOf(
       return toFight(TURN_AI.ahead);
   }
 }
+
+/** The Tiles near a Tile from which it is in sight. */
+const viewsOf = (ground: Ground, tile: number): number[] =>
+  [...seenFrom(ground, seerOn(ground, tile, IN_VIEW))].filter((from) => ground.open[from] === 1);
 
 /** Where a Combatant falls back to: the Tile that its Stance names, or the Starting area of its side. */
 export function homeOf(ground: Ground, { at, c }: Unit): readonly number[] {
@@ -972,7 +993,9 @@ export function weighingOf(
   const { ground, rules } = picture;
   const { c } = unit;
   const kept = listsFor(ground.size);
-  const care = careOf(turns);
+  // Whoever has had nothing to do takes the less care, the longer it was so, whatever the others of its side do.
+  const idles = idlesOf(turns, job);
+  const care = Math.max(TURN_AI.boldest, careOf(turns) * pow(TURN_AI.bolder, idles));
   const caution = TURN_AI.caution * care;
   const all = foesOf(picture, side);
   const near = nearFoesOf(unit, all);
@@ -1060,7 +1083,7 @@ export function weighingOf(
     ducking,
   };
   reachOf(weighing);
-  if (hidden !== null && job !== null && GOES.has(job.kind)) {
+  if (hidden !== null && job !== null && (GOES.has(job.kind) || (idles > 0 && LEAVES.has(job.kind)))) {
     weighing.ahead = ahead === undefined ? aheadOf(weighing) : ahead;
   }
   answersOf(weighing);
