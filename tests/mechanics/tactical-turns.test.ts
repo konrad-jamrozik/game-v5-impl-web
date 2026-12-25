@@ -226,6 +226,23 @@ describe('TCOMBAT: Phases', () => {
     });
   });
 
+  it('Ducking: whoever does something in their Phase is shown to be up from the start of it, e.g. of the Aim', () => {
+    const down = { ducking: true, kneeling: true, timeLeft: PHASE } as const;
+    const start = firstPhase([on(4, 2, {}, down)], [on(10, 2, {}, LOOKS_AWAY)]);
+    for (const order of [shootAt(E1, 'snapShot'), goTo(at(4, 3))]) {
+      let state = ordered(start, A1, order);
+      const seen: boolean[] = [];
+      for (let ticks = 0; ticks < PHASE; ticks += 1) {
+        state = after(state, TICK);
+        const { action, ducking } = combatant(state, A1);
+        if (action !== null) {
+          seen.push(ducking);
+        }
+      }
+      expect(new Set(seen)).toEqual(new Set([false]));
+    }
+  });
+
   it('Ducking: comes at once in the Phase of its own side as well, and nobody answers one that is Ducking', () => {
     const { duckingStart } = CONTENT.strain;
     const start = firstPhase([on(4, 2, {}, { suppressionHundredths: duckingStart })], [on(12, 2)]);

@@ -46,6 +46,7 @@ import {
 import {
   isDucking,
   type TacticalAction,
+  type TacticalCombatant,
   type TacticalOrder,
   type TacticalOrderRequest,
   type TacticalSource,
@@ -244,6 +245,17 @@ function viewFreeFrom(turns: Turns, unit: Unit, tile: number, from: number): num
   return free;
 }
 
+/**
+ * How a Combatant is shown from the start of whatever they do. One who was Ducking is up from then on, as they already
+ * are by the rules, e.g. over their whole Aim, and not only once what they do takes effect.
+ */
+const doing = (unit: Unit, now: Partial<TacticalCombatant> & { readonly action: TacticalAction }): Made =>
+  drawn(unit, { ...now, ducking: false });
+
+/** Adds to a moment that a Combatant is done with what they did, and whether they are Ducking after it. */
+const drawDone = (made: Made, unit: Unit, now: Partial<TacticalCombatant> = {}): void =>
+  drawAlso(made, unit, { action: null, order: null, ducking: unit.c.ducking, ...now });
+
 /** A Step, or another Tactical action of the body: a Rotation, a Kneel, a Stand up, a Lean out, or a Lean back. */
 function makeMove(
   turns: Turns,
@@ -293,11 +305,11 @@ function makeMove(
   show(
     turns,
     starts,
-    drawn(unit, { action: shown, order, carry: unit.c.carry, ...(facing === null ? {} : { facing }) }),
+    doing(unit, { action: shown, order, carry: unit.c.carry, ...(facing === null ? {} : { facing }) }),
     [unit.place],
     [],
   );
-  drawAlso(made, unit, { action: null, order: null });
+  drawDone(made, unit);
   show(turns, ends, made, [unit.place, ...opponentsShown(turns, unit, made)], [from, to]);
 }
 
@@ -457,12 +469,12 @@ export function shoot(
       ends: starts + raise,
       to: carry,
     };
-    show(turns, starts, drawn(unit, { action: raising, order, facing }), [unit.place], []);
+    show(turns, starts, doing(unit, { action: raising, order, facing }), [unit.place], []);
   }
   show(
     turns,
     starts + raise,
-    drawn(unit, { action: aimed, order, facing, carry, settled }),
+    doing(unit, { action: aimed, order, facing, carry, settled }),
     [unit.place],
     [],
   );
@@ -485,7 +497,7 @@ export function shoot(
     show(turns, at, made, concerned[place] as Set<number>, passed[place] as Set<number>);
   }
   // What was drawn is the Spread of the shot. From here on the weapon has its own again, with which the rules go on.
-  drawAlso(paid, unit, { action: null, order: null, settled: c.settled });
+  drawDone(paid, unit, { settled: c.settled });
   show(turns, first + last * rules.burstInterval + recover, paid, [unit.place], []);
 }
 
@@ -509,8 +521,8 @@ function makeBlow(
   const made = madeSince(turns);
   const ends = Math.max(freeFrom(turns, unit) + lasts, freeFrom(turns, target) + TICK);
   const shown: TacticalAction = { ...action, started: ends - lasts, ends };
-  show(turns, ends - lasts, drawn(unit, { action: shown, order }), [unit.place], []);
-  drawAlso(made, unit, { action: null, order: null });
+  show(turns, ends - lasts, doing(unit, { action: shown, order }), [unit.place], []);
+  drawDone(made, unit);
   show(
     turns,
     ends,
@@ -576,7 +588,7 @@ function makeRelease(
   show(
     turns,
     released - lasts,
-    drawn(unit, {
+    doing(unit, {
       action: { ...action, started: released - lasts, ends: released },
       order,
       facing: unit.c.facing,
@@ -585,7 +597,7 @@ function makeRelease(
     [unit.place],
     [],
   );
-  drawAlso(sent, unit, { action: null, order: null });
+  drawDone(sent, unit);
   const log = sent.log.map((entry) => (entry.kind === 'release' ? { ...entry, bursts } : entry));
   show(
     turns,
