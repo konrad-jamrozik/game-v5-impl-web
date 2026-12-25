@@ -7,6 +7,7 @@ import type { CombatMode } from '../../engine/index.ts';
 import { SUITE_STEPS, TEST_SEEDS, type SuiteTest } from './tactical-ai-tests.ts';
 import { FIGHTS_AT_ONCE, verdictOf, type TestFight, type TestResult } from './test-fights.ts';
 import type { JudgedAnswer } from './test-worker.ts';
+import { workerFailure } from '../worker-failure.ts';
 
 /** A Test run made on the screen: the step of `SUITE_STEPS` it is at, or at which it ended. */
 export interface SuiteRun {
@@ -69,6 +70,10 @@ export class TestJudges {
   /** Judges the fights of a test that are not judged yet, before whatever else waits. */
   judge(test: SuiteTest, mode: CombatMode): void {
     const wanted = fightsOf(test, mode).filter((fight) => resultIn(this.known, fight) === null);
+    if (wanted.length > 0 && this.known.failure !== null) {
+      // They are tried anew, so what kept others from being played may no longer hold.
+      this.change({ failure: null });
+    }
     const keys = new Set(wanted.map(keyOf));
     this.waiting = [...wanted, ...this.waiting.filter((fight) => !keys.has(keyOf(fight)))];
     this.give();
@@ -188,7 +193,10 @@ export class TestJudges {
       this.give();
     });
     worker.addEventListener('error', (event) => {
-      this.fail(event.message);
+      // It answers no more, so it neither keeps its fight nor is given another.
+      worker.terminate();
+      this.workers.delete(worker);
+      this.fail(workerFailure(event));
     });
     return worker;
   }

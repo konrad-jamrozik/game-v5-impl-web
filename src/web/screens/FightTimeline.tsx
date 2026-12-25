@@ -96,6 +96,8 @@ export function FightTimeline(props: {
   fight: TestFight;
   /** What came of the fight, its shots, and what happened in it; null and none while it is still played out. */
   result: TestResult | null;
+  /** What is said in place of the result while there is none. */
+  unwatchable: string | null;
   shots: FightRecord['shots'];
   events: readonly FightEvent[];
   course: FightCourse;
@@ -114,7 +116,7 @@ export function FightTimeline(props: {
       <div className="fight-timeline-head">
         <strong data-testid="suite-watched">{fightName(props.fight)}</strong>
         <span className="secondary" data-testid="suite-watched-outcome">
-          {result === null ? 'The fight is being played out' : outcomeText(result)}
+          {result === null ? props.unwatchable : outcomeText(result)}
         </span>
         {result === null ? null : (
           <span

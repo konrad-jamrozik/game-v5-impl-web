@@ -4,6 +4,7 @@
  */
 import { generateCombatMap, type GenerationRequest, type PieceKinds } from '../../engine/index.ts';
 import type { GenerationAnswer, GenerationAsk } from './map-generation.ts';
+import { workerFailure } from '../worker-failure.ts';
 
 export class MapGenerationRun {
   private readonly worker: Worker | null;
@@ -39,7 +40,7 @@ export class MapGenerationRun {
       tell(event.data);
     });
     this.worker.addEventListener('error', (event: ErrorEvent) => {
-      tell({ kind: 'failed', message: event.message });
+      tell({ kind: 'failed', message: workerFailure(event) });
     });
     this.worker.postMessage({ request } satisfies GenerationAsk);
   }

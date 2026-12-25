@@ -85,6 +85,20 @@ test('a reload takes the files of the Game build from the service worker', async
   expect(cached.names.every((name) => name.startsWith('game-v5-impl-web-'))).toBe(true);
 });
 
+test('a page left open still gets the files of its Game build once a newer one is out', async ({ page }) => {
+  await controlledPage(page);
+  const old = await page.evaluate(async () => {
+    const url = new URL('assets/worker-of-an-older-build.js', location.href).href;
+    const [name = ''] = (await caches.keys()).filter((each) => each.endsWith('-build'));
+    await (await caches.open(name)).put(url, new Response('older'));
+    await (await navigator.serviceWorker.ready).unregister();
+    return url;
+  });
+  // The service worker is installed anew, as that of a newer Game build is.
+  await controlledPage(page);
+  expect(await page.evaluate(async (url) => await (await fetch(url)).text(), old)).toBe('older');
+});
+
 test('music asked for in parts is kept whole and answered in parts from the cache', async ({ page }) => {
   await controlledPage(page);
   const track = (await buildFiles(page)).find((file) => /\.(opus|mp3)$/.test(file));

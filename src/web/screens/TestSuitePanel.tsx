@@ -328,6 +328,8 @@ export const TestsTab = memo(function TestsTab(props: {
 export const FightOutcome = memo(function FightOutcome(props: {
   /** What came of the fight; null while it is still played out. */
   result: TestResult | null;
+  /** What is said in place of the result while there is none. */
+  unwatchable: string | null;
   /** The shots and the hits of the sides, in one line. */
   shots: string;
   events: readonly FightEvent[];
@@ -337,7 +339,7 @@ export const FightOutcome = memo(function FightOutcome(props: {
   if (result === null) {
     return (
       <section className="combat-panel-part" aria-label="Combat outcome" data-testid="suite-outcome">
-        <p className="combat-panel-line muted">The fight is being played out</p>
+        <p className="combat-panel-line muted">{props.unwatchable}</p>
       </section>
     );
   }

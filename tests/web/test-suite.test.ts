@@ -4,7 +4,8 @@
  * fights as the command is checked in `e2e/test-suite.spec.ts`.
  */
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { NonsenseKind } from '../../src/engine/index.ts';
+import { createTacticalTools, type NonsenseKind } from '../../src/engine/index.ts';
+import { TacticalRunner } from '../../src/web/combat-v2/tactical-runner.ts';
 import {
   NONSENSE,
   SUITE_STEPS,
@@ -13,6 +14,10 @@ import {
   type SuiteTest,
 } from '../../src/web/tactics/tactical-ai-tests.ts';
 import {
+  begunFight,
+  openArena,
+  playFight,
+  playOptionsOf,
   suiteTestOf,
   verdictOf,
   type TestFight,
@@ -115,6 +120,31 @@ describe('TAITEST: Test run', () => {
     expect(await runOf()).toEqual({ mode: 'turnBased', step: SUITE_STEPS.length - 1, state: 'passed' });
     expect(played.sort()).toEqual(fightsOf(TEST_SUITE));
     judges.close();
+  });
+
+  it('plays a fight out on the page when its Worker fails', async () => {
+    /** A Worker whose file is gone from the server: it tells so after it was asked, and never answers. */
+    class Gone {
+      private tell: () => void = () => {};
+      addEventListener(kind: string, listener: () => void): void {
+        if (kind === 'error') {
+          this.tell = listener;
+        }
+      }
+      postMessage(): void {
+        queueMicrotask(() => {
+          this.tell();
+        });
+      }
+      terminate(): void {}
+    }
+    vi.stubGlobal('Worker', Gone);
+    const fight: TestFight = { id: 'nearest_cover', mode: 'simultaneous', seed: TEST_SEEDS[0]! };
+    const arena = await openArena();
+    const runner = new TacticalRunner(createTacticalTools());
+    const options = playOptionsOf(suiteTestOf(fight.id));
+    const played = await runner.record(begunFight(arena, fight), options, 1);
+    expect(played.ok && played.value.record).toEqual(playFight(arena, fight).record);
   });
 
   it('plays a fight the same whatever its thread has played before', async () => {

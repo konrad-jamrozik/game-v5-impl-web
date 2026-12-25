@@ -500,6 +500,8 @@ interface Watched {
   readonly fight: TestFight;
   readonly record: FightRecord | null;
   readonly result: TestResult | null;
+  /** Why the fight could not be played out, which leaves it without a result for good; null otherwise. */
+  readonly failure: string | null;
 }
 
 /** TSUITE: how long before something happened its replay starts when it is asked for, in Ticks. */
@@ -507,6 +509,8 @@ const BEFORE_EVENT = 2 * TIME_UNIT;
 
 /** TSUITE: why the run controls are disabled until the fight has been played out. */
 const PLAYING_OUT = 'The fight is being played out';
+/** TSUITE: the same, and what is said in place of a result, for a fight that could not be played out. */
+const notPlayed = (failure: string): string => `The fight could not be played: ${failure}`;
 
 const NO_EVENTS: readonly FightEvent[] = [];
 const NO_SHOTS: FightRecord['shots'] = [];
@@ -1063,8 +1067,9 @@ export function CombatSimulatorV2({
   /** TSUITE: a fight of the suite is over where the Test run stopped it, also when it has not ended. */
   const isOver = (combat: TacticalCombatState): boolean => testsOn || combat.stage === 'ended';
   const watched = watchedFight !== null && watchedFight.number === fight?.number ? watchedFight : null;
-  /** TSUITE: whether the fight is still played out, before which none of it can be watched. */
-  const playingOut = testsOn && (watched?.result ?? null) === null;
+  /** TSUITE: why nothing of the fight can be watched, i.e. that it is still played out or could not be; null otherwise. */
+  const unwatchable =
+    !testsOn || (watched?.result ?? null) !== null ? null : (watched?.failure ?? PLAYING_OUT);
   /** The state shown: the Tactical combat as it stands, or as it stood at the time of the slider. */
   const shownState = fight === null ? null : shownOf(fight);
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
@@ -1992,7 +1997,7 @@ export function CombatSimulatorV2({
    */
   const togglePlay = () => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage === 'placement' || playingOut) {
+    if (now === null || now.combat.stage === 'placement' || unwatchable !== null) {
       return;
     }
     if (running) {
@@ -2370,7 +2375,7 @@ export function CombatSimulatorV2({
     fights.current += 1;
     const number = fights.current;
     showFight({ number, combat: begun, replay: null, extra: 0 });
-    setWatchedFight({ number, fight: next, record: null, result: null });
+    setWatchedFight({ number, fight: next, record: null, result: null, failure: null });
     playedOut.current = number;
     void runner.current?.record(begun, playOptionsOf(suiteTestOf(id)), course.current).then((played) => {
       if (playedOut.current !== number) {
@@ -2378,14 +2383,16 @@ export function CombatSimulatorV2({
       }
       playedOut.current = null;
       if (!played.ok || played.value.record === null) {
-        testJudges.fail(played.ok ? 'The Worker gave no record of the fight.' : played.error.message);
+        const message = played.ok ? 'The Worker gave no record of the fight.' : played.error.message;
+        testJudges.fail(message);
+        setWatchedFight({ number, fight: next, record: null, result: null, failure: notPlayed(message) });
         return;
       }
       inWorker(played.value.milliseconds, played.value.probes);
       const { state, record } = played.value;
       const result = resultOf(next, record);
       testJudges.add(result);
-      setWatchedFight({ number, fight: next, record, result });
+      setWatchedFight({ number, fight: next, record, result, failure: null });
       showFight({ number, combat: state, replay: begun, extra: 0 });
       if (at === null) {
         setRun(true);
@@ -3470,7 +3477,7 @@ export function CombatSimulatorV2({
                 kind="primary"
                 testId="combat-play"
                 keyHint="Space"
-                disabledReason={playingOut ? PLAYING_OUT : null}
+                disabledReason={unwatchable}
                 onClick={togglePlay}
               >
                 {running ? 'Pause' : 'Play'}
@@ -3566,11 +3573,8 @@ export function CombatSimulatorV2({
                   keyHint={BACK_PHASE_KEY}
                   tooltip="Back to the start of this Phase, or at its start to that of the Phase before it"
                   disabledReason={
-                    playingOut
-                      ? PLAYING_OUT
-                      : phaseBack(tactical, shownState.time) === null
-                        ? 'This is the start of the fight'
-                        : null
+                    unwatchable ??
+                    (phaseBack(tactical, shownState.time) === null ? 'This is the start of the fight' : null)
                   }
                   onClick={backPhase}
                 >
@@ -3585,7 +3589,7 @@ export function CombatSimulatorV2({
                     testId={`combat-replay-step-${step.by < 0 ? 'back' : 'on'}-${Math.abs(step.by)}${step.unit === 'tick' ? '-tick' : ''}`}
                     sound="select"
                     {...(step.by === 1 && step.unit === 'timeUnit' ? { keyHint: STEP_KEY } : {})}
-                    disabledReason={playingOut ? PLAYING_OUT : offer.kind === 'none' ? offer.reason : null}
+                    disabledReason={unwatchable ?? (offer.kind === 'none' ? offer.reason : null)}
                     onClick={() => {
                       takeStep(step);
                     }}
@@ -3602,11 +3606,8 @@ export function CombatSimulatorV2({
                     keyHint={FINISH_ACTION_KEY}
                     tooltip={`Finish at once what ${actor?.name ?? 'the selected Combatant'} does next: all of their way, or one Fire, Blow, or Release`}
                     disabledReason={
-                      playingOut
-                        ? PLAYING_OUT
-                        : finishing
-                          ? FINISHING
-                          : finishActionDisabledReason(tactical, shownState, actor, ended)
+                      unwatchable ??
+                      (finishing ? FINISHING : finishActionDisabledReason(tactical, shownState, actor, ended))
                     }
                     onClick={() => {
                       if (actorId !== null) {
@@ -3623,11 +3624,8 @@ export function CombatSimulatorV2({
                     keyHint={FINISH_PHASE_KEY}
                     tooltip="Finish this Phase at once"
                     disabledReason={
-                      playingOut
-                        ? PLAYING_OUT
-                        : finishing
-                          ? FINISHING
-                          : finishDisabledReason(tactical, shownState, ended)
+                      unwatchable ??
+                      (finishing ? FINISHING : finishDisabledReason(tactical, shownState, ended))
                     }
                     onClick={() => {
                       finish({ kind: 'phase' });
@@ -4102,6 +4100,7 @@ export function CombatSimulatorV2({
             <FightTimeline
               fight={watched.fight}
               result={watched.result}
+              unwatchable={unwatchable}
               shots={watched.record?.shots ?? NO_SHOTS}
               events={events}
               course={fightCourse}
@@ -4420,6 +4419,7 @@ export function CombatSimulatorV2({
                     watched: (
                       <FightOutcome
                         result={watched?.result ?? null}
+                        unwatchable={unwatchable}
                         shots={watchedShots}
                         events={events}
                         onEvent={pressEvent}

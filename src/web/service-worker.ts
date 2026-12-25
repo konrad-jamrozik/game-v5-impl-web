@@ -6,6 +6,8 @@
  * - A file of this build, whose name carries a hash of its content, never changes, so it is answered from the cache
  *   and fetched only the first time it is used. A deploy that changes a file gives it a new name, which is fetched
  *   in turn; a deploy also changes this worker, whose activation deletes the files the new build no longer has.
+ * - It deletes them only `RETIRED_FOR` after a newer build came out. A page of an older build may still be open, e.g.
+ *   in another tab, and starts its Web Workers and plays its music from files that are gone from the server.
  * - The globe's maps keep their names across deploys, so they are answered from the cache and fetched again behind
  *   it, and a changed map shows from the next load on.
  * - Everything else, e.g. the page itself, goes to the network as without a worker, so a deploy reaches the Player
@@ -50,7 +52,13 @@ const GLOBE_CACHE = `${PREFIX}globe-full`;
 
 const scope = worker.registration.scope;
 const buildFiles = new Set(__GAME_BUILD_FILES__.map((path) => new URL(path, scope).href));
+const assetsBase = new URL('assets/', scope).href;
 const globeBase = new URL('globe/', scope).href;
+
+/** How long the files of an older build are kept, in milliseconds. */
+const RETIRED_FOR = 2 * 24 * 60 * 60 * 1000;
+/** The entry of the build cache that tells since when, as a time in milliseconds, each file is one of an older build. */
+const RETIRED = new URL('retired-files.json', scope).href;
 
 /** The whole files being fetched for the cache, by address, so that two parts asked for at once fetch one file. */
 const filling = new Map<string, Promise<void>>();
@@ -67,12 +75,7 @@ worker.addEventListener('activate', (event) => {
           await caches.delete(name);
         }
       }
-      const cache = await caches.open(BUILD_CACHE);
-      for (const request of await cache.keys()) {
-        if (!buildFiles.has(request.url)) {
-          await cache.delete(request);
-        }
-      }
+      await retire(await caches.open(BUILD_CACHE));
       await worker.clients.claim();
     })(),
   );
@@ -88,10 +91,41 @@ worker.addEventListener('fetch', (event) => {
   url.search = '';
   if (buildFiles.has(url.href)) {
     event.respondWith(fromBuildCache(event, url.href));
+  } else if (url.href.startsWith(assetsBase)) {
+    event.respondWith(fromOlderBuild(event.request, url.href));
   } else if (url.href.startsWith(globeBase)) {
     event.respondWith(fromGlobeCache(event, url.href));
   }
 });
+
+/** Deletes the files that have been of an older build for `RETIRED_FOR`, and notes since when the others are. */
+async function retire(cache: Cache): Promise<void> {
+  const noted = (await (await cache.match(RETIRED))?.json()) as Record<string, number> | undefined;
+  const now = Date.now();
+  const kept: Record<string, number> = {};
+  for (const { url } of await cache.keys()) {
+    if (url === RETIRED || buildFiles.has(url)) {
+      continue;
+    }
+    const since = noted?.[url] ?? now;
+    if (now - since > RETIRED_FOR) {
+      await cache.delete(url);
+    } else {
+      kept[url] = since;
+    }
+  }
+  await cache.put(RETIRED, new Response(JSON.stringify(kept)));
+}
+
+/** A file of an older build, which only a page of that build asks for: from the cache as long as it is kept there. */
+async function fromOlderBuild(request: Request, address: string): Promise<Response> {
+  const cached = await (await caches.open(BUILD_CACHE)).match(address);
+  const range = request.headers.get('range');
+  if (cached === undefined) {
+    return await fetch(request);
+  }
+  return range === null ? cached : await partOf(cached, range);
+}
 
 /** A file of this build: from the cache, or from the network once and then from the cache. */
 async function fromBuildCache(event: FetchEvent, address: string): Promise<Response> {

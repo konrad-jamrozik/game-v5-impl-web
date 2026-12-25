@@ -676,14 +676,37 @@ export class TacticalRecording {
   }
 }
 
+/** What the Worker answers where it did what was asked. */
+type Answered = Extract<TacticalAnswer, { readonly ok: true }>;
+
+/** A request the Worker has not answered yet. */
+interface Awaited {
+  readonly answer: (answer: TacticalAnswer) => void;
+  /** Works the request out on the page instead, once the Worker has failed. */
+  readonly onPage: () => void;
+}
+
+const refused = (message: string): Extract<Result<never>, { readonly ok: false }> => ({
+  ok: false,
+  error: { code: 'rejected', message, reason: null },
+});
+
+const done = <T>(value: T): Result<T> => ({ ok: true, value, autosaveFailures: [] });
+
+/** A state played on, or a refusal where the rules gave none. */
+const playedOnResult = (state: TacticalCombatState | null): Result<TacticalCombatState> =>
+  state === null ? refused('The Tactical combat cannot be played on.') : done(state);
+
 /**
  * The Worker the screen works a Tactical combat out in, or, where the browser offers none, the operations of the
- * Session in its place, answered in the same way.
+ * Session in its place, answered in the same way. A Worker that fails, e.g. since its file is gone from the server once
+ * a newer Game build is out, tells of no request that it will not answer, so every request it left open is then worked
+ * out on the page, as is all that is asked for afterwards.
  */
 export class TacticalRunner {
-  private readonly worker: Worker | null;
+  private worker: Worker | null;
   private next = 1;
-  private readonly waiting = new Map<number, (answer: TacticalAnswer) => void>();
+  private readonly waiting = new Map<number, Awaited>();
   /** The states the Worker handed out, by the number it gave each, and the greatest number it gave. */
   private readonly numbers = new WeakMap<TacticalCombatState, number>();
   private newest = 0;
@@ -697,9 +720,18 @@ export class TacticalRunner {
         : new Worker(new URL('./tactical-worker.ts', import.meta.url), { type: 'module' });
     this.worker?.addEventListener('message', (event: MessageEvent<TacticalAnswer>) => {
       const answer = event.data;
-      const resolve = this.waiting.get(answer.id);
+      const awaited = this.waiting.get(answer.id);
       this.waiting.delete(answer.id);
-      resolve?.(answer);
+      awaited?.answer(answer);
+    });
+    this.worker?.addEventListener('error', () => {
+      this.worker?.terminate();
+      this.worker = null;
+      const left = [...this.waiting.values()];
+      this.waiting.clear();
+      for (const { onPage } of left) {
+        onPage();
+      }
     });
   }
 
@@ -710,10 +742,11 @@ export class TacticalRunner {
 
   /** The Tactical combat `from`, of the course `course`, taken on by `ticks` Ticks. */
   advance(from: TacticalCombatState, ticks: number, course: number): Promise<Result<Worked>> {
-    if (this.worker === null) {
-      return Promise.resolve(this.local(() => this.session.advanceTacticalCombat(from, ticks)));
-    }
-    return this.ask(from, { id: this.next++, kind: 'advance', from: this.refOf(from), ticks, course });
+    return this.askState(
+      from,
+      { id: this.next++, kind: 'advance', from: this.refOf(from), ticks, course },
+      () => this.session.advanceTacticalCombat(from, ticks),
+    );
   }
 
   /**
@@ -726,17 +759,11 @@ export class TacticalRunner {
     target: number,
     course: number,
   ): Promise<Result<Worked>> {
-    if (this.worker === null) {
-      return this.localState(() => playedOn(this.session, inputs, from, target));
-    }
-    return this.ask(from, {
-      id: this.next++,
-      kind: 'playOn',
-      from: this.refOf(from),
-      inputs,
-      target,
-      course,
-    });
+    return this.askState(
+      from,
+      { id: this.next++, kind: 'playOn', from: this.refOf(from), inputs, target, course },
+      () => playedOnResult(playedOn(this.session, inputs, from, target)),
+    );
   }
 
   /**
@@ -750,20 +777,14 @@ export class TacticalRunner {
     what: FinishWhat,
     course: number,
   ): Promise<Result<Worked>> {
-    if (this.worker === null) {
-      return this.localState(() =>
-        finished(from, latest, what, (state) => playedOn(this.session, inputs, state, state.time + TICK)),
-      );
-    }
-    return this.ask(from, {
-      id: this.next++,
-      kind: 'finish',
-      from: this.refOf(from),
-      inputs,
-      latest,
-      what,
-      course,
-    });
+    return this.askState(
+      from,
+      { id: this.next++, kind: 'finish', from: this.refOf(from), inputs, latest, what, course },
+      () =>
+        playedOnResult(
+          finished(from, latest, what, (state) => playedOn(this.session, inputs, state, state.time + TICK)),
+        ),
+    );
   }
 
   /**
@@ -771,54 +792,39 @@ export class TacticalRunner {
    * until it is over, and what came of it; see `recordTacticalFight`. The Worker keeps its states for the replay.
    */
   record(begun: TacticalCombatState, options: RecordOptions, course: number): Promise<Result<Worked>> {
-    if (this.worker === null) {
-      const started = performance.now();
-      const played = recordTacticalFight(this.session, begun, options);
-      return Promise.resolve(
-        played.ok
-          ? {
-              ok: true,
-              value: { ...played.value, milliseconds: performance.now() - started, probes: null },
-              autosaveFailures: [],
-            }
-          : played,
-      );
-    }
-    return this.ask(begun, { id: this.next++, kind: 'record', from: this.refOf(begun), options, course });
+    return this.ask(
+      { id: this.next++, kind: 'record', from: this.refOf(begun), options, course },
+      (answer) => this.stateIn(begun, answer),
+      () => {
+        const started = performance.now();
+        const played = recordTacticalFight(this.session, begun, options);
+        return played.ok
+          ? done({ ...played.value, milliseconds: performance.now() - started, probes: null })
+          : played;
+      },
+    );
   }
 
   /** The Exposures of the Combatants of `state`, as `session.combatSimulator.getExposures` gives them. */
   exposures(state: TacticalCombatState): Promise<Result<ExposuresRead>> {
-    if (this.worker === null) {
-      const started = performance.now();
-      const result = this.session.getExposures(state);
-      return Promise.resolve(
-        result.ok
-          ? {
-              ok: true,
-              value: { exposures: result.value, milliseconds: performance.now() - started, probes: null },
-              autosaveFailures: [],
-            }
-          : result,
-      );
-    }
-    const worker = this.worker;
-    const request: TacticalRequest = { id: this.next++, kind: 'exposures', from: this.refOf(state) };
-    return new Promise((resolve) => {
-      this.waiting.set(request.id, (answer) => {
-        if (!answer.ok || answer.kind !== 'exposures') {
-          const message = answer.ok ? 'The Worker gave no Exposures.' : answer.message;
-          resolve({ ok: false, error: { code: 'rejected', message, reason: null } });
-          return;
-        }
-        resolve({
-          ok: true,
-          value: { exposures: answer.exposures, milliseconds: answer.milliseconds, probes: answer.probes },
-          autosaveFailures: [],
-        });
-      });
-      worker.postMessage(request);
-    });
+    return this.ask(
+      { id: this.next++, kind: 'exposures', from: this.refOf(state) },
+      (answer) =>
+        answer.kind === 'exposures'
+          ? done({
+              exposures: answer.exposures,
+              milliseconds: answer.milliseconds,
+              probes: answer.probes,
+            })
+          : refused('The Worker gave no Exposures.'),
+      () => {
+        const started = performance.now();
+        const result = this.session.getExposures(state);
+        return result.ok
+          ? done({ exposures: result.value, milliseconds: performance.now() - started, probes: null })
+          : result;
+      },
+    );
   }
 
   /**
@@ -826,36 +832,20 @@ export class TacticalRunner {
    * drawing, so that the Line of sight of a side of a hundred Combatants holds up no frame.
    */
   sightTiles(state: TacticalCombatState, who: SightTilesOf): Promise<Result<SightTilesRead>> {
-    if (this.worker === null) {
-      const started = performance.now();
-      const result = this.session.getSightTiles(state, who);
-      return Promise.resolve(
-        result.ok
-          ? {
-              ok: true,
-              value: { tiles: result.value, milliseconds: performance.now() - started, probes: null },
-              autosaveFailures: [],
-            }
-          : result,
-      );
-    }
-    const worker = this.worker;
-    const request: TacticalRequest = { id: this.next++, kind: 'sightTiles', from: this.refOf(state), who };
-    return new Promise((resolve) => {
-      this.waiting.set(request.id, (answer) => {
-        if (!answer.ok || answer.kind !== 'sightTiles') {
-          const message = answer.ok ? 'The Worker gave no Line of sight.' : answer.message;
-          resolve({ ok: false, error: { code: 'rejected', message, reason: null } });
-          return;
-        }
-        resolve({
-          ok: true,
-          value: { tiles: answer.tiles, milliseconds: answer.milliseconds, probes: answer.probes },
-          autosaveFailures: [],
-        });
-      });
-      worker.postMessage(request);
-    });
+    return this.ask(
+      { id: this.next++, kind: 'sightTiles', from: this.refOf(state), who },
+      (answer) =>
+        answer.kind === 'sightTiles'
+          ? done({ tiles: answer.tiles, milliseconds: answer.milliseconds, probes: answer.probes })
+          : refused('The Worker gave no Line of sight.'),
+      () => {
+        const started = performance.now();
+        const result = this.session.getSightTiles(state, who);
+        return result.ok
+          ? done({ tiles: result.value, milliseconds: performance.now() - started, probes: null })
+          : result;
+      },
+    );
   }
 
   /**
@@ -863,28 +853,14 @@ export class TacticalRunner {
    * hundred Volleys are fired; or the engine's message where it refuses a Tactical input.
    */
   fire(order: FireOrder): Promise<Result<readonly FiredVolley[]>> {
-    const failed = (message: string): Result<readonly FiredVolley[]> => ({
-      ok: false,
-      error: { code: 'rejected', message, reason: null },
-    });
-    if (this.worker === null) {
-      const fired = fireVolleys(this.session, order);
-      return Promise.resolve(
-        fired.ok ? { ok: true, value: fired.volleys, autosaveFailures: [] } : failed(fired.message),
-      );
-    }
-    const worker = this.worker;
-    const request: TacticalRequest = { id: this.next++, kind: 'fire', order };
-    return new Promise((resolve) => {
-      this.waiting.set(request.id, (answer) => {
-        if (!answer.ok || answer.kind !== 'fired') {
-          resolve(failed(answer.ok ? 'The Worker fired no Volley.' : answer.message));
-          return;
-        }
-        resolve({ ok: true, value: answer.volleys, autosaveFailures: [] });
-      });
-      worker.postMessage(request);
-    });
+    return this.ask(
+      { id: this.next++, kind: 'fire', order },
+      (answer) => (answer.kind === 'fired' ? done(answer.volleys) : refused('The Worker fired no Volley.')),
+      () => {
+        const fired = fireVolleys(this.session, order);
+        return fired.ok ? done(fired.volleys) : refused(fired.message);
+      },
+    );
   }
 
   /** Ends the Worker; every answer still awaited is dropped. */
@@ -900,73 +876,84 @@ export class TacticalRunner {
       : { kind: 'given', state };
   }
 
-  private local(run: () => Result<TacticalCombatState>): Result<Worked> {
-    const started = performance.now();
-    const result = run();
-    return result.ok
-      ? {
-          ok: true,
-          value: {
-            state: result.value,
-            record: null,
-            milliseconds: performance.now() - started,
-            probes: null,
-          },
-          autosaveFailures: [],
+  /**
+   * Has the Worker work `request` out and reads its answer with `read`. Without a Worker, or once it has failed, the
+   * page works it out with `onPage`; what goes wrong there is answered as a refusal, so that every request is answered.
+   */
+  private ask<T>(
+    request: TacticalRequest,
+    read: (answer: Answered) => Result<T>,
+    onPage: () => Result<T>,
+  ): Promise<Result<T>> {
+    return new Promise((resolve) => {
+      const workOut = (): void => {
+        try {
+          resolve(onPage());
+        } catch (error) {
+          console.error(error);
+          resolve(refused(error instanceof Error ? error.message : String(error)));
         }
-      : result;
+      };
+      if (this.worker === null) {
+        workOut();
+        return;
+      }
+      this.waiting.set(request.id, {
+        answer: (answer) => {
+          resolve(answer.ok ? read(answer) : refused(answer.message));
+        },
+        onPage: workOut,
+      });
+      this.worker.postMessage(request);
+    });
   }
 
-  /** The same for a state played on, or null where the rules refuse it. */
-  private localState(run: () => TacticalCombatState | null): Promise<Result<Worked>> {
-    return Promise.resolve(
-      this.local(() => {
-        const state = run();
-        return state === null
-          ? {
-              ok: false,
-              error: { code: 'rejected', message: 'The Tactical combat cannot be played on.', reason: null },
-            }
-          : { ok: true, value: state, autosaveFailures: [] };
-      }),
+  /** The same for a state worked out from the state `from`, which `request` names. */
+  private askState(
+    from: TacticalCombatState,
+    request: TacticalRequest,
+    onPage: () => Result<TacticalCombatState>,
+  ): Promise<Result<Worked>> {
+    return this.ask(
+      request,
+      (answer) => this.stateIn(from, answer),
+      () => {
+        const started = performance.now();
+        const result = onPage();
+        return result.ok
+          ? done({
+              state: result.value,
+              record: null,
+              milliseconds: performance.now() - started,
+              probes: null,
+            })
+          : result;
+      },
     );
   }
 
-  /** Asks the Worker for a state worked out from the state `from`, which `request` names. */
-  private ask(from: TacticalCombatState, request: TacticalRequest): Promise<Result<Worked>> {
-    const worker = this.worker as Worker;
-    return new Promise((resolve) => {
-      this.waiting.set(request.id, (answer) => {
-        if (!answer.ok || answer.kind !== 'state') {
-          const message = answer.ok ? 'The Worker gave no state.' : answer.message;
-          resolve({ ok: false, error: { code: 'rejected', message, reason: null } });
-          return;
-        }
-        // The state is handed to the Session once, so that every other operation takes it with no copy and no check.
-        // No one but the screen holds what crossed, and what it shares with `from` is frozen already, so it is frozen
-        // first, and the Session checks it without copying it again. The screen hands on only the whole state, so only
-        // the whole state is kept as frozen, and not each of the thousand or so values within it at every Tick.
-        const adopted = inEngine(() =>
-          this.session.advanceTacticalCombat(deepFreezeWhole(withChanges(from, answer.changes)), 0),
-        );
-        if (!adopted.ok) {
-          resolve(adopted);
-          return;
-        }
-        this.numbers.set(adopted.value, answer.number);
-        this.newest = Math.max(this.newest, answer.number);
-        resolve({
-          ok: true,
-          value: {
-            state: adopted.value,
-            record: answer.record,
-            milliseconds: answer.milliseconds,
-            probes: answer.probes,
-          },
-          autosaveFailures: [],
-        });
-      });
-      worker.postMessage(request);
+  /** The state in an answer of the Worker, which it gives as its changes from the state `from`. */
+  private stateIn(from: TacticalCombatState, answer: Answered): Result<Worked> {
+    if (answer.kind !== 'state') {
+      return refused('The Worker gave no state.');
+    }
+    // The state is handed to the Session once, so that every other operation takes it with no copy and no check.
+    // No one but the screen holds what crossed, and what it shares with `from` is frozen already, so it is frozen
+    // first, and the Session checks it without copying it again. The screen hands on only the whole state, so only
+    // the whole state is kept as frozen, and not each of the thousand or so values within it at every Tick.
+    const adopted = inEngine(() =>
+      this.session.advanceTacticalCombat(deepFreezeWhole(withChanges(from, answer.changes)), 0),
+    );
+    if (!adopted.ok) {
+      return adopted;
+    }
+    this.numbers.set(adopted.value, answer.number);
+    this.newest = Math.max(this.newest, answer.number);
+    return done({
+      state: adopted.value,
+      record: answer.record,
+      milliseconds: answer.milliseconds,
+      probes: answer.probes,
     });
   }
 }
