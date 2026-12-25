@@ -1477,10 +1477,9 @@ export function CombatSimulatorV2({
         sightLines,
         // In a Turn-based Tactical combat: the part of the Path that the Time left of the Combatant suffices for.
         path: path === null || path.within === 0 ? null : path.tiles.slice(0, path.within),
-        outlook:
-          outlook === null || outlookX === null || outlookY === null
-            ? null
-            : { tile: { x: outlookX, y: outlookY }, sides: outlook.sides },
+        // Only the Tile under the pointer has its sides marked. While the pointer is over none, the readout goes on
+        // about the Tile of the selected Combatant, but on the Map view bars there would seem to mean something.
+        outlook: outlook === null || hover === null ? null : { tile: hover, sides: outlook.sides },
         taskSymbols: taskSymbolsOn,
         healthBars: healthBarsOn,
         strain: strainBarsOn ? strain : null,
