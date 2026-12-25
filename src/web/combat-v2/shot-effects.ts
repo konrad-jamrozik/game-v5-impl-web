@@ -56,18 +56,21 @@ export interface ShotHarm {
   readonly share: number;
 }
 
-/** CSIM2, Combatants on the Map view, Fire: how long each part of a shot is seen, in Time Units. */
+/**
+ * CSIM2, Combatants on the Map view, Fire: how long each part of a shot is seen, in Time Units. The parts up to the
+ * landing go by the pace of a Volley: a round lands about one and a half `burst_interval`s after its Fire.
+ */
 export const SHOT_TIMES = {
   /** The flash at the muzzle, and the light it throws on the floor around it. */
-  flash: 1,
-  light: 1.6,
+  flash: 2,
+  light: 3.2,
   /** A round crosses from the muzzle to the point at which it ends in this time, however far that is. */
-  flight: 0.6,
+  flight: 1.2,
   /** The faint line a round leaves behind, from the Fire on. */
-  trail: 0.8,
+  trail: 1.6,
   /** A beam holds for this long from the Fire, and then fades for this long. */
-  beamHold: 0.5,
-  beamFade: 1.8,
+  beamHold: 1,
+  beamFade: 3.6,
   /** From the moment the shot lands: the glow of a hit, its sparks or embers, and the shake of its target. */
   glow: 1.2,
   sparks: 2.6,

@@ -13,7 +13,13 @@
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
-import { SUITE_STEPS, TEST_SEEDS, TEST_SUITE, type SuiteTest } from '../src/web/tactics/tactical-ai-tests.ts';
+import {
+  SUITE_STEPS,
+  TEST_SEEDS,
+  TEST_SUITE,
+  isWatchedSeed,
+  type SuiteTest,
+} from '../src/web/tactics/tactical-ai-tests.ts';
 import { testFightAddress } from '../src/web/tactics/test-address.ts';
 import { FIGHTS_AT_ONCE, verdictOf, type TestResult } from '../src/web/tactics/test-fights.ts';
 import type { TestJob } from './ai-test-fight.ts';
@@ -44,8 +50,8 @@ const threads = openThreads<TestResult>(
   Math.min(availableParallelism(), FIGHTS_AT_ONCE),
 );
 const seeds = values.seed === undefined ? TEST_SEEDS : [values.seed];
-/** Whether the game shows these fights: it plays the seeds of the suite, with the values of its Game build. */
-const isShown = tried.length === 0 && seeds.every((seed) => TEST_SEEDS.includes(seed));
+/** Whether the game shows these fights: it plays them with the values of its Game build alone. */
+const isShown = tried.length === 0 && seeds.every(isWatchedSeed);
 
 /** One line for each thing that is wrong with the fights of a test, and where the game shows one of them. */
 function wrongLines(test: SuiteTest, results: readonly TestResult[]): readonly string[] {

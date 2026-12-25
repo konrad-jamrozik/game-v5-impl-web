@@ -3,7 +3,16 @@
  * Search Tile, and the side acts as if one opponent stood there (`setStandIn`), so that whatever its Combatants weigh
  * draws them to where they would see that Tile.
  */
-import { areaTiles, nearestByWay, seenFrom, seerOn, tileAt, tileIndex, type Ground } from './ground.ts';
+import {
+  UNREACHED,
+  areaTiles,
+  seenFrom,
+  seerOn,
+  tileAt,
+  tileIndex,
+  waysFrom,
+  type Ground,
+} from './ground.ts';
 import { farFromMiddle, otherSide, type Side } from './map.ts';
 import { endsTimeUnit } from './strain.ts';
 import {
@@ -91,11 +100,30 @@ function middleOfArea(ground: Ground, side: Side): number {
 }
 
 /**
- * TAI, Search, Search Tile: of the Tiles not marked in `seen`, the one at the least way from where the search started,
- * the northernmost of several, and the westernmost of those; -1 where no Tile is left.
+ * TAI, Search, Search Tile: of the Tiles not marked in `seen`, the one whose ways from where the search started and
+ * from the nearest of `own` are the shortest together, so that the side does not go to and fro between two places that
+ * are about as near to where the search started. The northernmost of several, and the westernmost of those; -1 where
+ * no Tile is left.
  */
-const unseenNearest = (ground: Ground, from: number, seen: Uint8Array): number =>
-  nearestByWay(ground, from, (tile) => seen[tile] === 0);
+function unseenNearest(ground: Ground, from: number, own: readonly Unit[], seen: Uint8Array): number {
+  const fromStart = waysFrom(ground, [from]);
+  const fromOwn = waysFrom(
+    ground,
+    own.map(({ at }) => at),
+  );
+  let nearest = -1;
+  let least = Infinity;
+  for (let tile = 0; tile < ground.size; tile += 1) {
+    if (seen[tile] === 0 && fromStart.at(tile) < UNREACHED) {
+      const way = fromStart.at(tile) + fromOwn.at(tile);
+      if (way < least) {
+        least = way;
+        nearest = tile;
+      }
+    }
+  }
+  return nearest;
+}
 
 /** TAI, Search: a side searches no more: it has a Contact, or its Tactical AI is turned off. */
 export function endSearch(sim: Sim, side: Side): void {
@@ -140,7 +168,8 @@ export function keepSearch(sim: Sim, side: Side, own: readonly Unit[], looked = 
     tactician.search = { ...search, seen: seenOf(seen) };
     return;
   }
-  const next = unseenNearest(ground, tileIndex(ground, search.from), seen);
+  const ready = sim.units.filter((unit) => unit.able && !unit.standIn && unit.c.side === side);
+  const next = unseenNearest(ground, tileIndex(ground, search.from), ready, seen);
   if (next < 0) {
     // Searched in vain: the search starts anew.
     seen.fill(0);

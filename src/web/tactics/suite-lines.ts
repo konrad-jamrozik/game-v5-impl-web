@@ -74,11 +74,18 @@ export function aboutText(test: SuiteTest, { content, maps }: Pick<Arena, 'conte
 /** A fight of the suite by its name, e.g. "Two rooms · seed 7". */
 export const fightName = ({ id, seed }: TestFight): string => `${suiteTestOf(id).name} · seed ${seed}`;
 
-/** The fight that comes so many places after another in the suite, or before it; null past either end. */
-export function fightAfter(fight: TestFight, by: number): TestFight | null {
+/**
+ * The fight right after another in the suite, or right before it; null past either end. One on a seed of no Test run
+ * stands after all fights of its test.
+ */
+export function fightAfter(fight: TestFight, by: -1 | 1): TestFight | null {
   const fights = TEST_SUITE.flatMap((test) => fightsOf(test, fight.mode));
   const place = fights.findIndex((each) => each.id === fight.id && each.seed === fight.seed);
-  return fights[place + by] ?? null;
+  if (place >= 0) {
+    return fights[place + by] ?? null;
+  }
+  const last = fights.findLastIndex((each) => each.id === fight.id);
+  return fights[by < 0 ? last : last + 1] ?? null;
 }
 
 /** How a fight came out, e.g. "Won in Combat round 6". */

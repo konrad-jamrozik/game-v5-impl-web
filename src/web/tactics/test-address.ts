@@ -5,7 +5,7 @@
  */
 import { COMBAT_MODES, TIME_UNIT } from '../../engine/index.ts';
 import { TEST_SUITE_QUERY } from '../simulators.ts';
-import { TEST_SEEDS, TEST_SUITE } from './tactical-ai-tests.ts';
+import { TEST_SEEDS, TEST_SUITE, isWatchedSeed } from './tactical-ai-tests.ts';
 import type { TestFight } from './test-fights.ts';
 
 /** The query of the address of a fight, which opens it at the time given, in Ticks, or else plays it from its start. */
@@ -24,8 +24,8 @@ export function testFightOfAddress(
   const named = new URLSearchParams(search);
   const mode = COMBAT_MODES.find((each) => each === (named.get('mode') ?? 'turnBased'));
   const test = TEST_SUITE.find((each) => each.id === named.get('test'));
-  const seed = TEST_SEEDS.find((each) => each === (named.get('seed') ?? TEST_SEEDS[0]));
-  if (!named.has(TEST_SUITE_QUERY) || mode === undefined || test === undefined || seed === undefined) {
+  const seed = named.get('seed') ?? TEST_SEEDS[0];
+  if (!named.has(TEST_SUITE_QUERY) || mode === undefined || test === undefined || !isWatchedSeed(seed)) {
     return null;
   }
   const at = Number(named.get('at') ?? Number.NaN);

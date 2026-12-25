@@ -1330,45 +1330,6 @@ export function seenFrom(ground: Ground, seer: number): Int32Array {
   return list;
 }
 
-/**
- * TAI, Search: of the Tiles for which `isTarget` holds, the one at the least way by Standard steps from the Tile
- * `from`, of several at that way the one of the least index; -1 where none is reached. The search stops at that Tile,
- * since it takes the Tiles in the order of their ways and then of their indices, so it asks about no Tile further away.
- */
-export function nearestByWay(ground: Ground, from: number, isTarget: (tile: number) => boolean): number {
-  const times = new Int32Array(ground.size).fill(UNREACHED);
-  const heap: number[] = [];
-  times[from] = 0;
-  push(heap, from);
-  const steps = standardStepsOf(ground);
-  const { stepTo } = ground;
-  while (heap.length > 0) {
-    const key = pop(heap);
-    const tile = key % KEY;
-    const time = (key - tile) / KEY;
-    if (time > (times[tile] as number)) {
-      continue;
-    }
-    if (isTarget(tile)) {
-      return tile;
-    }
-    for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
-      const step = steps[place] as number;
-      if (step === 0) {
-        continue;
-      }
-      const next = stepTo[place] as number;
-      const arrival = time + step;
-      if (arrival >= (times[next] as number)) {
-        continue;
-      }
-      times[next] = arrival;
-      push(heap, arrival * KEY + next);
-    }
-  }
-  return -1;
-}
-
 /** The Tiles of the Starting area of a side, in the order of their indices. */
 export function areaTiles(ground: Ground, side: Side): number[] {
   const wanted = 1 + SIDES.indexOf(side);

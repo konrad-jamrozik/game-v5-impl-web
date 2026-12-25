@@ -19,7 +19,7 @@ export const TACTICS_HELP_PARTS: readonly { readonly heading: string; readonly t
 ];
 
 const SUITE_RUN_HELP =
-  'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period, Right arrow: +1 TU. Left arrow: −1 TU. In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of their way, or one Fire, Blow, or Release. Page Up, Page Down: the fight before this one, and the next.';
+  'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period, Right arrow: +1 TU. Left arrow: −1 TU. In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of their way, or one Fire, Blow, or Release. Page Up, Page Down: the fight before this one, and the next. Restart with new seed: the same test on a seed that is drawn at random, on which its fight is judged as any other but counts for no test.';
 
 /** What only whoever places Combatants or gives orders needs. */
 const STEERING_PARTS: ReadonlySet<string> = new Set(['Placement', 'Fight', 'Explosives', 'Run']);

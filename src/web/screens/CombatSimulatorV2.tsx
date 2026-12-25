@@ -379,6 +379,7 @@ import {
   type SuiteOptions,
   type TacticsOptions,
 } from '../tactics/options.ts';
+import { TEST_SEEDS } from '../tactics/tactical-ai-tests.ts';
 import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
 import { effectsOn, phaseNotes } from '../combat-v2/combatant-notes.ts';
 import { CombatantMenu } from './CombatantMenu.tsx';
@@ -2013,9 +2014,19 @@ export function CombatSimulatorV2({
   /**
    * CSIM2, Layout, Run controls, Restart combat and Restart with new seed: shows the Tactical combat again as it stood
    * right after Begin, paused at the time 0, with the seed it had or with another, which the Seed field then holds.
-   * Every Tactical input made since Begin is lost.
+   * Every Tactical input made since Begin is lost. TSUITE, The fight that is watched: a fight of the suite plays at once,
+   * as each does that is chosen there, since nobody has an order to give it first.
    */
   const restart = (reseeded: boolean) => {
+    if (testsOn) {
+      if (reseeded) {
+        watchFight({ ...suiteFight, seed: newSeed(Math.random(), suiteFight.seed) }, null);
+      } else {
+        seek(0);
+        setRun(true);
+      }
+      return;
+    }
     const now = fightNow.current;
     const begun = keyframes.current[0];
     if (now === null || begun === undefined) {
@@ -2442,7 +2453,8 @@ export function CombatSimulatorV2({
     watchNow.current(next, null);
   }, []);
   const chooseTest = useCallback((id: string) => {
-    const { mode, seed: same } = tacticsNow.current.suite;
+    const { mode, seed: last } = tacticsNow.current.suite;
+    const same = TEST_SEEDS.find((each) => each === last) ?? OPENING_TACTICS_OPTIONS.suite.seed;
     watchNow.current({ id, mode, seed: same }, 0);
   }, []);
   const chooseMode = useCallback((mode: CombatMode) => {
@@ -3535,31 +3547,33 @@ export function CombatSimulatorV2({
                     <span>Play on</span>
                   </label>
                 </>
-              ) : (
-                <>
-                  {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
-                  <Button
-                    testId="combat-restart"
-                    sound="select"
-                    tooltip={`The same fight from its start, with the same seed, ${tactical.seed}`}
-                    onClick={() => {
-                      restart(false);
-                    }}
-                  >
-                    Restart combat
-                  </Button>
-                  <Button
-                    testId="combat-restart-new-seed"
-                    sound="select"
-                    tooltip={`The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`}
-                    onClick={() => {
-                      restart(true);
-                    }}
-                  >
-                    Restart with new seed
-                  </Button>
-                </>
-              )}
+              ) : null}
+              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
+              <Button
+                testId="combat-restart"
+                sound="select"
+                tooltip={`The same fight from its start, with the same seed, ${tactical.seed}`}
+                disabledReason={unwatchable}
+                onClick={() => {
+                  restart(false);
+                }}
+              >
+                Restart combat
+              </Button>
+              <Button
+                testId="combat-restart-new-seed"
+                sound="select"
+                tooltip={
+                  testsOn
+                    ? `The same test on a new random seed in place of ${tactical.seed}. Its fight counts for no test.`
+                    : `The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`
+                }
+                onClick={() => {
+                  restart(true);
+                }}
+              >
+                Restart with new seed
+              </Button>
             </div>
             {/* Run controls: in the fight and at its end, also while it runs, a button for each step moves the slider of
                 the replay, and at the latest moment of the fight the two smallest let the fight go on. */}

@@ -18,6 +18,7 @@ import {
   postureIndex,
   seenFrom,
   seerOn,
+  tileIndex,
   type Ground,
 } from './ground.ts';
 import type { StepTimes } from './movement.ts';
@@ -26,7 +27,7 @@ import { TIME_UNIT } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { plansOf, type ShooterPlans, type ShotPlan } from './tactical-ai.ts';
 import { inFrontOf, isSpotted, postureOf, type Sim, type Unit } from './tactical-sim.ts';
-import { isDucking, type FlankSide, type TacticalRules } from './tactical-state.ts';
+import { isDucking, type FlankSide, type PhaseAction, type TacticalRules } from './tactical-state.ts';
 
 /** The numbers the Tactical AI weighs a Phase by; each worth is a share of one Combatant. */
 export const TURN_AI = {
@@ -72,10 +73,12 @@ export const TURN_AI = {
   /** What of the threat of an opponent it is worth to have it Ducking. */
   pins: 0.6,
   /**
-   * What an opponent does from a Tile to which it first has to go counts for, and what of that is left for one that has
-   * stayed where it is for so many Phases; and what one that is not Spotted does.
+   * What an opponent does from a Tile to which it first has to go counts for, and what it does from the one from which it
+   * shot in its last Phase before it went back out of sight; what of both is left for one that has stayed where it is for
+   * so many Phases; and what one that is not Spotted does.
    */
   comes: 0.55,
+  again: 1,
   stays: 0.35,
   stayed: 3,
   thought: 0.6,
@@ -292,8 +295,48 @@ export function shownFrom(
     : Math.max(share, seenShare(ground, from, 0, tile, posture));
 }
 
-/** Where an opponent may shoot from in its next Phase, where `comes` is what counts of its shots from other Tiles. */
-function threatOf(sim: Sim, unit: Unit, steps: StepTimes, least: number, comes: number): Threat {
+/**
+ * The Tile from which an opponent shot last in the last Phase of its side, where it went elsewhere afterwards, by what the
+ * Combatants made in their last Phases; -1 where there is none. Whoever has come out from behind a corner, shot, and gone
+ * back will most likely do so again.
+ */
+function shotFrom({ ground }: Sim, { c, at }: Unit, made: readonly PhaseAction[]): number {
+  let on = -1;
+  let from = -1;
+  /** Whether it has shot from where its Phase began, and how many Steps it has made since. */
+  let started = false;
+  let since = 0;
+  for (const { combatant, action, reaction } of made) {
+    if (combatant !== c.id || reaction) {
+      continue;
+    }
+    if (action.kind === 'step') {
+      on = tileIndex(ground, action.to);
+      since += 1;
+    } else if (action.kind === 'aim') {
+      from = on;
+      started = on < 0;
+      since = 0;
+    }
+  }
+  if (started && since === 1 && c.left !== null) {
+    from = tileIndex(ground, c.left.tile);
+  }
+  return from === at ? -1 : from;
+}
+
+/**
+ * Where an opponent may shoot from in its next Phase, where `comes` is what counts of its shots from other Tiles, and
+ * `again` the Tile from which it shot last and to which it may come again, or -1.
+ */
+function threatOf(
+  sim: Sim,
+  unit: Unit,
+  steps: StepTimes,
+  least: number,
+  comes: number,
+  again: number,
+): Threat {
   const { ground } = sim;
   const { width } = ground;
   const { phaseTime } = sim.rules;
@@ -330,15 +373,30 @@ function threatOf(sim: Sim, unit: Unit, steps: StepTimes, least: number, comes: 
       });
     }
   }
+  if (again >= 0 && field.time[again] !== undefined && field.reached.includes(again)) {
+    // It goes there and back.
+    const time = 2 * field.time[again];
+    posts.push({
+      at: again,
+      x: again % width,
+      y: Math.floor(again / width),
+      share: ((comes / TURN_AI.comes) * TURN_AI.again * Math.max(least, phaseTime - time)) / phaseTime,
+    });
+  }
   return { posts, harm: new Map() };
 }
 
 /**
  * The opponents that a side knows of and that are Able to fight, as `sim`, the picture of the side, has them. The one
  * on the Search Tile counts as armed as the first of the side is, and for more where `gone`, i.e. where the side has just
- * lost sight of one.
+ * lost sight of one. `made` is what the Combatants made in their last Phases.
  */
-export function turnFoesOf(sim: Sim, foes: readonly Unit[], gone = false): TurnFoe[] {
+export function turnFoesOf(
+  sim: Sim,
+  foes: readonly Unit[],
+  gone = false,
+  made: readonly PhaseAction[] = [],
+): TurnFoe[] {
   const { ground, rules } = sim;
   const { width } = ground;
   const { threats, onces } = keptOn(ground);
@@ -359,8 +417,9 @@ export function turnFoesOf(sim: Sim, foes: readonly Unit[], gone = false): TurnF
     const comes = down
       ? 0
       : TURN_AI.comes * (spotted && since > TURN_AI.stayed * rules.phaseTime ? TURN_AI.stays : 1);
-    const threat = remembered(threats, `${at} ${who} ${steps.straight} ${comes}`, () =>
-      threatOf(sim, unit, steps, least, comes),
+    const again = unit.standIn ? -1 : shotFrom(sim, unit, made);
+    const threat = remembered(threats, `${at} ${who} ${steps.straight} ${comes} ${again}`, () =>
+      threatOf(sim, unit, steps, least, comes, again),
     );
     const reacts = !unit.standIn && c.unnerved === null && !isDucking(c);
     const left = reacts ? (spotted ? (c.timeLeft ?? 0) : rules.phaseTime) : 0;
@@ -406,32 +465,50 @@ export function turnFoesOf(sim: Sim, foes: readonly Unit[], gone = false): TurnF
  * a body, a place in `POSTURES`: from the best of the Tiles it may shoot from, past what cover the Tile has.
  */
 export function threatAt(ground: Ground, time: number, foe: TurnFoe, tile: number, posture: number): number {
-  const { harm, posts } = foe.threat;
+  const { harm } = foe.threat;
   const key = tile * 10 + posture;
   let most = harm.get(key);
   if (most === undefined) {
-    most = 0;
-    const x = tile % ground.width;
-    const y = Math.floor(tile / ground.width);
-    const over = leansOver(ground, tile, posture);
-    for (const post of posts) {
-      if (post.at === tile) {
-        continue;
-      }
-      const dx = post.x - x;
-      const dy = post.y - y;
-      const could = (foe.open[squareAt(dx, dy)] as number) * post.share;
-      if (
-        could > most &&
-        (hasSight(ground, post.at, tile, foe.range) ||
-          (over !== tile && hasSight(ground, post.at, over, foe.range)))
-      ) {
-        most = Math.max(most, (could * shownFrom(ground, post.at, tile, dx, dy, posture)) / 100);
-      }
-    }
+    most = worstPost(ground, foe, tile, posture).rate;
     harm.set(key, most);
   }
   return (most * foe.fit * time) / TIME_UNIT;
+}
+
+/**
+ * The Tile from which an opponent would do the most harm in its next Phase to a Combatant on a Tile with a body, and the
+ * Damage rate from there; a Tile of -1 where it does none from any.
+ */
+export function worstPost(
+  ground: Ground,
+  { open, range, threat }: TurnFoe,
+  tile: number,
+  posture: number,
+): { readonly at: number; readonly rate: number } {
+  const x = tile % ground.width;
+  const y = Math.floor(tile / ground.width);
+  const over = leansOver(ground, tile, posture);
+  let at = -1;
+  let rate = 0;
+  for (const post of threat.posts) {
+    if (post.at === tile) {
+      continue;
+    }
+    const dx = post.x - x;
+    const dy = post.y - y;
+    const could = (open[squareAt(dx, dy)] as number) * post.share;
+    if (
+      could > rate &&
+      (hasSight(ground, post.at, tile, range) || (over !== tile && hasSight(ground, post.at, over, range)))
+    ) {
+      const does = (could * shownFrom(ground, post.at, tile, dx, dy, posture)) / 100;
+      if (does > rate) {
+        at = post.at;
+        rate = does;
+      }
+    }
+  }
+  return { at, rate };
 }
 
 /** What of a body on a Tile shows to the opponent that sees the most of it from where it stands, from 0 to 1. */

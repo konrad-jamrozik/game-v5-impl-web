@@ -56,6 +56,7 @@ import {
   reactionAt,
   reactionCost,
   threatAt,
+  worstPost,
   toughnessOf,
   turnFoesOf,
   worthOf,
@@ -890,7 +891,7 @@ export function weighingOf(
   const caution = TURN_AI.caution * care;
   const all = foesOf(picture, side);
   const near = nearFoesOf(unit, all);
-  const foes = turnFoesOf(picture, near, isGone(turns));
+  const foes = turnFoesOf(picture, near, isGone(turns), turns.made);
   const own = ownOf(sim, side);
   const others = own.filter((other) => other !== unit);
   const shared = new Float64Array(foes.length);
@@ -1537,26 +1538,35 @@ function worthHere(weighing: Weighing, posture: number): number {
       ? (kept.harm[place] as number)
       : harmOn(weighing, unit.at, posture);
   if (weighing.ducking) {
-    // It keeps its head down, so that only those who see behind its cover do it any harm, but it answers nobody.
+    // It keeps its head down, so that only those who shoot from behind its cover do it any harm, but it answers nobody.
     harm *= shelteredShare(picture, weighing.foes, unit);
     return restWorth(weighing, place, harm);
   }
   return restWorth(weighing, place, harm) + watchWorth(weighing, left);
 }
 
-/** What of the harm at one Kneeling is left once it lies low behind its cover: that of those who see it all the same. */
+/**
+ * What of the harm at one Kneeling is left once it lies low behind its cover: that of those who hit it all the same from
+ * where they would shoot, which need not be where they stand. One who has stepped back behind a corner comes out again.
+ */
 function shelteredShare(picture: Sim, foes: readonly TurnFoe[], unit: Unit): number {
   const { ground } = picture;
-  let shown = 0;
+  let harm = 0;
   let low = 0;
   for (const foe of foes) {
-    const body = seenShare(ground, foe.at, foe.posture, unit.at, KNEELING);
+    const { at, rate } = worstPost(ground, foe, unit.at, KNEELING);
+    if (at < 0) {
+      continue;
+    }
+    const posture = at === foe.at ? foe.posture : UPRIGHT;
+    const body = seenShare(ground, at, posture, unit.at, KNEELING);
     if (body > 0) {
-      shown += body;
-      low += seenShare(ground, foe.at, foe.posture, unit.at, LYING_LOW);
+      const does = rate * foe.fit * foe.certainty;
+      harm += does;
+      low += does * Math.min(1, seenShare(ground, at, posture, unit.at, LYING_LOW) / body);
     }
   }
-  return shown === 0 ? LOW_COVERED : Math.min(1, Math.max(LOW_COVERED, low / shown));
+  return harm === 0 ? LOW_COVERED : Math.max(LOW_COVERED, low / harm);
 }
 
 /** How many Steps a way has. */

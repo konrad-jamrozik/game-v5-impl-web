@@ -257,7 +257,7 @@ function lookOut(turns: Turns, unit: Unit): void {
   }
   const picture = pictureOf(sim, side);
   const { ground } = picture;
-  const foes = turnFoesOf(picture, nearFoesOf(unit, foesOf(picture, side)), isGone(turns));
+  const foes = turnFoesOf(picture, nearFoesOf(unit, foesOf(picture, side)), isGone(turns), turns.made);
   let toward: { readonly x: number; readonly y: number } | null = null;
   let most = 0;
   let nearest: { readonly x: number; readonly y: number; readonly at: number } | null = null;

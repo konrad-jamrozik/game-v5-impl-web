@@ -85,8 +85,8 @@ export const TURN_PAUSE = 25;
  * The Aim of a Reaction shot as it is shown: at most this long, since whoever it answers waits for it. No Aim is shown
  * shorter than the least one, so that a Hip shot, whose Aim takes no time, is seen to come.
  */
-const REACTION_AIM = 35;
-const LEAST_AIM = 8;
+const REACTION_AIM = 70;
+const LEAST_AIM = 16;
 
 /** What a Combatant has left of the time of its last Phase. */
 export const timeLeftOf = (unit: Unit): number => unit.c.timeLeft ?? 0;

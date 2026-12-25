@@ -1048,8 +1048,8 @@ export interface TacticalCombatState {
   /**
    * TCOMBAT, Phases: what each Combatant has made since the last Phase of their own side started, i.e. of the Time left
    * that it gave them, in the order the rules made it, whether it has been shown yet or not; empty in a Simultaneous
-   * Tactical combat. No rule reads it. It stands beside `turn`, which is another one at every Tick, so that it crosses
-   * from the Worker to the screen only when it has changed.
+   * Tactical combat. Only the Tactical AI reads it, for the Tile from which an opponent shot last. It stands beside
+   * `turn`, which is another one at every Tick, so that it crosses from the Worker to the screen only when it has changed.
    */
   readonly made: readonly PhaseAction[];
   /** The Combat map as it was at the start: a Door on it that is an Open Door is listed in `openDoors`. */

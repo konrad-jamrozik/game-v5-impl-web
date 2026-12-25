@@ -290,12 +290,21 @@ function fightingJobs(
       jobs.push(jobOf(picture, unit, kind, foe.unit.c.id, wayBy(approach, unit.at)));
     }
   }
+  /** Whether it stands where it stood when it was last told what to do and has nobody in sight there: it helps nobody. */
+  const isUseless = ({ c, at, sightRange }: Unit): boolean => {
+    const before = was.get(c.id);
+    return (
+      (before?.kind === 'pin' || before?.kind === 'attack') &&
+      before.way[0] === at &&
+      !foes.some((foe) => hasSight(picture.ground, foe.at, at, sightRange))
+    );
+  };
   const pinning = free.filter((unit) => !goes.has(unit));
   const pins = pinsOf(picture, pinning, hard.length > 0 ? hard : foes, target?.foe ?? null, was);
   for (const unit of pinning) {
     const pinned = pins.get(unit) ?? null;
-    // Where nobody goes round, everybody fights as it sees best.
-    const attacks = pinned === null || (goes.size === 0 && !helped);
+    // Where nobody goes round, everybody fights as it sees best, and so does whoever found no place to pin anybody from.
+    const attacks = pinned === null || (goes.size === 0 && !helped) || isUseless(unit);
     const foe = pinned ?? attackedBy(unit, foes, was.get(unit.c.id));
     jobs.push(jobOf(picture, unit, attacks ? 'attack' : 'pin', foe?.unit.c.id ?? null));
   }

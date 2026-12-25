@@ -75,4 +75,12 @@ test('TSUITE: the address opens a fight at a time, an event takes the replay to 
   await expect(id(page, 'suite-slider')).not.toHaveValue('0');
   await page.keyboard.press('PageDown');
   await expect(id(page, 'suite-watched')).toHaveText(fightName({ ...fight, seed: '9' }));
+
+  // On another seed than those of the Test run it is judged as well.
+  await expect(id(page, 'suite-watched-held')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'combat-restart-new-seed').click();
+  await expect(id(page, 'suite-watched')).not.toHaveText(fightName({ ...fight, seed: '9' }));
+  await expect(id(page, 'suite-watched')).toHaveText(/^Two rooms · seed \d+$/);
+  await expect(id(page, 'suite-watched-held')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
 });

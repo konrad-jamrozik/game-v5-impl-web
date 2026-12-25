@@ -120,13 +120,16 @@ describe('SOUNDS: Tactical combat Sounds, as the Tactical combat plays', () => {
   });
 
   it('plays each Sound it hears with the place of its Fire, which shifts its pitch', () => {
+    // The laser pistol fires once the round of the rifle has landed.
+    const landed = 5 + landsAfter('rifle');
     const shots = [
       heardShot({ firedAt: 5, index: 7 }),
-      heardShot({ firedAt: 5.5, index: 8, shot: 'laser_pistol' }),
+      heardShot({ firedAt: landed + 0.1, index: 8, shot: 'laser_pistol' }),
     ];
+    const until = landed + 1;
     const played: [string, number][] = [];
-    playShotSounds(shots, 4, 6, (sound, place) => played.push([sound, place]));
-    expect(played).toEqual(shotSoundsBetween(shots, 4, 6).map((heard) => [heard.sound, heard.attack]));
+    playShotSounds(shots, 4, until, (sound, place) => played.push([sound, place]));
+    expect(played).toEqual(shotSoundsBetween(shots, 4, until).map((heard) => [heard.sound, heard.attack]));
     expect(played).toEqual([
       ['shot-rifle', 7],
       ['hit-kinetic', 7],
@@ -134,7 +137,7 @@ describe('SOUNDS: Tactical combat Sounds, as the Tactical combat plays', () => {
       ['hit-energy', 8],
     ]);
     // Nothing is played while the time stands still.
-    playShotSounds(shots, 6, 6, () => {
+    playShotSounds(shots, until, until, () => {
       throw new Error('no Sound may play');
     });
   });

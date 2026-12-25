@@ -32,6 +32,13 @@ import {
 /** The seeds on which each test is fought. */
 export const TEST_SEEDS: readonly string[] = Array.from({ length: 20 }, (_, place) => String(place + 1));
 
+/**
+ * TSUITE, The fight that is watched: whether the Test suite screen plays a test on a seed: on one of a Test run, or on
+ * any other that Restart with new seed draws, on which a fight counts for no test.
+ */
+export const isWatchedSeed = (seed: unknown): seed is string =>
+  typeof seed === 'string' && /^[1-9]\d{0,5}$/.test(seed);
+
 /** TSUITE, Glossary: one thing that must come of a test. */
 export interface TestExpectation {
   /** What it is, for whoever reads the report or watches the test. */

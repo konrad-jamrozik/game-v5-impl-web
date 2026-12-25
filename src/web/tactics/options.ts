@@ -14,7 +14,7 @@ import {
 } from '../combat-v2/view-options.ts';
 import { COMBAT_MODES, type TacticalParametersKind } from '../../engine/index.ts';
 import { OPENING_DRILL, drillOf } from './drills.ts';
-import { TEST_SEEDS, TEST_SUITE } from './tactical-ai-tests.ts';
+import { TEST_SEEDS, TEST_SUITE, isWatchedSeed } from './tactical-ai-tests.ts';
 import type { TestFight } from './test-fights.ts';
 import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
 
@@ -108,7 +108,7 @@ function suiteOf(value: unknown): SuiteOptions {
   return {
     id: TEST_SUITE.find((test) => test.id === held['id'])?.id ?? opening.id,
     mode: COMBAT_MODES.find((mode) => mode === held['mode']) ?? opening.mode,
-    seed: TEST_SEEDS.find((seed) => seed === held['seed']) ?? opening.seed,
+    seed: isWatchedSeed(held['seed']) ? held['seed'] : opening.seed,
     tab: SUITE_TABS.find((item) => item.tab === held['tab'])?.tab ?? opening.tab,
     playsOn: held['playsOn'] === true,
   };
