@@ -201,6 +201,8 @@ export interface TurnFoe {
   /** How much hitting it counts: 1 where it is Spotted. */
   readonly certainty: number;
   readonly tough: number;
+  /** What tells how it shoots and how far it sees: its Weapon, its accuracy, its damage, and its sight range. */
+  readonly who: string;
   readonly plans: ShooterPlans;
   /** The Damage rates of a Kneeling shooter like it against one in the open, by the square of the distance. */
   readonly open: Int32Array;
@@ -220,12 +222,16 @@ export interface TurnFoe {
   readonly once: Map<number, number>;
 }
 
-/** What was worked out for opponents on a ground, by what tells one apart. */
+/**
+ * What was worked out for opponents on a ground, by what tells one apart. A ground outlasts a fight, so each value must
+ * follow from its key alone: whatever it is worked out from is in the key, and what the key rounds is rounded the same way
+ * for the value. Otherwise a fight would go differently after another one on the same Combat map.
+ */
 interface Kept {
   readonly threats: Map<string, Threat>;
   readonly onces: Map<string, Map<number, number>>;
   readonly draws: Map<string, Draw>;
-  readonly approaches: Map<string, Approach | null>;
+  readonly approaches: Map<string, Field | null>;
 }
 const kept = new WeakMap<Ground, Kept>();
 const KEPT = 600;
@@ -373,6 +379,7 @@ export function turnFoesOf(sim: Sim, foes: readonly Unit[], gone = false): TurnF
       posture: postureIndex(postureOf(unit)),
       certainty: spotted ? 1 : unit.standIn ? (gone ? TURN_AI.gone : TURN_AI.sought) : TURN_AI.thought,
       tough: toughnessOf(sim, unit),
+      who,
       plans,
       open: openRatesOf(sim, armed),
       range: unit.sightRange,
@@ -647,13 +654,15 @@ export function comesIntoView(ground: Ground, from: number, tile: number): reado
   return comes;
 }
 
+/** How tough a Combatant is as far as ways and places go, so that a scratch changes none of them. */
+const roughly = (tough: number): number => Math.max(1000, 1000 * Math.round(tough / 1000));
+
 /** What tells an opponent apart for what is worked out of the ways to it. */
 const stateOf = (foe: TurnFoe): string =>
-  `${foe.unit.place}:${foe.at}:${foe.posture}:${Math.round(4 * foe.certainty)}:${Math.round(4 * foe.fit)}:${Math.round(foe.tough / 1000)}`;
+  `${foe.unit.place}:${foe.at}:${foe.posture}:${foe.certainty}:${foe.fit}:${roughly(foe.tough)}:${foe.who}`;
 
-/** How tough a Combatant is as far as ways and places go, so that a scratch changes none of them. */
-const roughly = (sim: Sim, unit: Unit): number =>
-  Math.max(1000, 1000 * Math.round(toughnessOf(sim, unit) / 1000));
+/** How careful a Combatant is as far as ways and places go, in twentieths. */
+const roughCaution = (caution: number): number => Math.round(20 * caution) / 20;
 
 /** TAI, Plans, Flank: the side on which to go round some opponents, as seen from where the others are. */
 export interface Round {
@@ -664,6 +673,14 @@ export interface Round {
   /** From how far on that side on, in Tiles, a Tile lies round them, and not in front of them. */
   readonly least: number;
 }
+
+/** A `Round` in whole Tiles, so that a Step of one of many changes no way. */
+const roughRound = ({ side, from, middle, least }: Round): Round => ({
+  side,
+  from: { x: Math.round(from.x), y: Math.round(from.y) },
+  middle: { x: Math.round(middle.x), y: Math.round(middle.y) },
+  least: Math.round(least),
+});
 
 /** How far a Tile lies on the side on which to go round, in Tiles; less than 0 on the other. */
 export function asideOf({ side, from, middle }: Omit<Round, 'least'>, x: number, y: number): number {
@@ -707,27 +724,29 @@ export function approachTo(
   unit: Unit,
   foe: TurnFoe,
   foes: readonly TurnFoe[],
-  round: Round | null,
+  exactRound: Round | null,
   kept: readonly number[] = [],
 ): Approach | null {
   const { ground } = sim;
+  const round = exactRound === null ? null : roughRound(exactRound);
   const { width, size } = ground;
   const plans = plansOf(sim, unit);
-  const tough = roughly(sim, unit);
+  const tough = roughly(toughnessOf(sim, unit));
   const key = [
     unit.c.handling.weapon,
     plans.accuracy,
     plans.damage,
+    unit.sightRange,
     tough,
     foe.unit.place,
     round === null
       ? ''
-      : `${round.side} ${Math.round(round.least)} ${Math.round(round.from.x)} ${Math.round(round.from.y)} ${Math.round(round.middle.x)} ${Math.round(round.middle.y)}`,
+      : `${round.side} ${round.least} ${round.from.x} ${round.from.y} ${round.middle.x} ${round.middle.y}`,
     ...foes.map(stateOf),
     'by',
     ...kept,
   ].join(' ');
-  return remembered(
+  const field = remembered(
     keptOn(ground).approaches,
     key,
     () => {
@@ -773,7 +792,8 @@ export function approachTo(
           continue;
         }
         const deals = ((open[squareAt(dx, dy)] as number) * turn * OPEN_SIDE.time * shows) / 100;
-        const gain = foe.certainty * worthOf(deals / foe.tough) - worthOf(0.5 * (harm[tile] as number));
+        const gain =
+          foe.certainty * worthOf(deals / roughly(foe.tough)) - worthOf(0.5 * (harm[tile] as number));
         found.push({ tile, gain });
         best = Math.max(best, gain);
       }
@@ -796,10 +816,11 @@ export function approachTo(
           tile,
           at: Math.round(((best - gain) / OPEN_SIDE.less) * sim.rules.phaseTime),
         }));
-      return { ...fieldTo(ground, starts, slow), foe };
+      return fieldTo(ground, starts, slow);
     },
     60,
   );
+  return field === null ? null : { ...field, foe };
 }
 
 /** How far beside a way a Tile still counts as on it, in Tiles. */
@@ -854,13 +875,14 @@ export function drawToPin(
   unit: Unit,
   foe: TurnFoe,
   foes: readonly TurnFoe[],
-  caution: number,
+  exactCaution: number,
   together: number,
 ): Draw {
   const { ground } = sim;
+  const caution = roughCaution(exactCaution);
   const { width, size } = ground;
   const plans = plansOf(sim, unit);
-  const tough = roughly(sim, unit);
+  const tough = roughly(toughnessOf(sim, unit));
   const key = [
     'pin',
     unit.c.handling.weapon,
@@ -868,9 +890,12 @@ export function drawToPin(
     plans.damage,
     unit.sightRange,
     tough,
-    Math.round(20 * caution),
+    caution,
     together,
     foe.unit.place,
+    foe.unit.factors.composure,
+    sim.strain.shotSuppression,
+    sim.strain.duckingStart,
     ...foes.map(stateOf),
   ].join(' ');
   return remembered(
@@ -931,20 +956,21 @@ export function drawToFight(
   unit: Unit,
   foes: readonly TurnFoe[],
   about: TurnFoe | undefined,
-  caution: number,
+  exactCaution: number,
   together: number,
 ): Draw {
   const { ground } = sim;
+  const caution = roughCaution(exactCaution);
   const { width, size } = ground;
   const plans = plansOf(sim, unit);
-  const tough = roughly(sim, unit);
+  const tough = roughly(toughnessOf(sim, unit));
   const key = [
     unit.c.handling.weapon,
     plans.accuracy,
     plans.damage,
     unit.sightRange,
     tough,
-    Math.round(20 * caution),
+    caution,
     together,
     about?.unit.place ?? -1,
     ...foes.map(stateOf),
@@ -982,7 +1008,7 @@ export function drawToFight(
                 : shownFrom(ground, tile, foe.at, dx, dy, foe.posture)) /
                 100) *
               TURN_AI.deals;
-            const worth = counts * foe.certainty * worthOf(deals / foe.tough);
+            const worth = counts * foe.certainty * worthOf(deals / roughly(foe.tough));
             sum[tile] = (sum[tile] as number) + worth;
             if (worth > (best[tile] as number)) {
               best[tile] = worth;

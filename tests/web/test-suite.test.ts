@@ -116,4 +116,21 @@ describe('TAITEST: Test run', () => {
     expect(played.sort()).toEqual(fightsOf(TEST_SUITE));
     judges.close();
   });
+
+  it('plays a fight the same whatever its thread has played before', async () => {
+    const fightsBy = async (seeds: readonly string[]) => {
+      // As a thread that has played nothing yet.
+      vi.resetModules();
+      const { openArena, playFight } = await import('../../src/web/tactics/test-fights.ts');
+      const arena = await openArena();
+      return new Map(
+        seeds.map((seed) => {
+          const { state } = playFight(arena, { id: 'nearest_cover', mode: 'turnBased', seed });
+          return [seed, state.log];
+        }),
+      );
+    };
+    const seeds = TEST_SEEDS.slice(0, 4);
+    expect(await fightsBy(seeds.toReversed())).toEqual(await fightsBy(seeds));
+  });
 });
