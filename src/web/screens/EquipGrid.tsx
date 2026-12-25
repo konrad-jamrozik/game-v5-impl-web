@@ -360,12 +360,12 @@ export function EquipViewControls(props: { layout: AgentsViewLayout }) {
 const SHARED_HELP_PARTS: readonly HelpPart[] = [
   {
     heading: 'Select',
-    text: 'a click on an Equip badge adds its Agent to the selection, or removes it when it is selected; a Ctrl-click opens its Agent details; a drag from the empty Equip grid draws a rectangle that adds every Equip badge it touches; a group name adds every Agent of its group. Escape, or a click on the empty Equip grid, clears the selection.',
+    text: 'a click on an Equip badge adds its Agent to the selection, or removes them when they are selected; a Ctrl-click opens its Agent details; a drag from the empty Equip grid draws a rectangle that adds every Equip badge it touches; a group name adds every Agent of its group. Escape, or a click on the empty Equip grid, clears the selection.',
   },
   { heading: 'Equip one Agent', text: 'drag an Item rack onto its Equip badge.' },
   {
     heading: 'Equip many at once',
-    text: 'select their Equip badges, then press an Item rack, or drag it onto any selected Equip badge. Each selected Agent gets one, as far as the count lasts, skipping those that already wear it; the line under the title row then says how many got one and how many went without.',
+    text: 'select their Equip badges, then press an Item rack, or drag it onto any selected Equip badge. Each selected Agent gets one, as far as the count lasts, skipping those who already wear it; the line under the title row then says how many got one and how many went without.',
   },
   {
     heading: 'While dragging',
@@ -373,7 +373,7 @@ const SHARED_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Pointer on an Item rack',
-    text: 'outlines the Equip badge of every Agent that wears its Item.',
+    text: 'outlines the Equip badge of every Agent who wears its Item.',
   },
   {
     heading: 'Order',
@@ -404,7 +404,7 @@ export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Best kit',
-    text: 'gives each team member, from the highest effective skill down, the best Weapon and Armor available to the team, where it beats what it wears.',
+    text: 'gives each team member, from the highest effective skill down, the best Weapon and Armor available to the team, where it beats what they wear.',
   },
   { heading: 'Undo Action', text: 'takes back each equipping.' },
 ];
@@ -545,7 +545,7 @@ export function equipHelpSymbols(
     ),
     line(
       'Hatching',
-      'In transit; the Agent cannot take orders until it arrives.',
+      'In transit; the Agent cannot take orders until they arrive.',
       <EquipBadgeSteps levels={levels} steps={[{ label: 'In transit', look: { inTransit: true } }]} />,
     ),
     line(

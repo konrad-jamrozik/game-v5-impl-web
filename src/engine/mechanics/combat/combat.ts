@@ -728,7 +728,7 @@ function fight(
     const candidates = opponents.filter(able);
     const [only] = candidates;
     if (only === undefined) {
-      throw new EngineDefect(`${attacker.id} has no opponent able to fight on its Combat turn`);
+      throw new EngineDefect(`${attacker.id} has no opponent able to fight on their Combat turn`);
     }
     if (candidates.length === 1) {
       return only;

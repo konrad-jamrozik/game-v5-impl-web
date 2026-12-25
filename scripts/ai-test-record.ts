@@ -1,5 +1,5 @@
 /**
- * TBENCH, Benchmark run: plays one fight of a Tactical AI benchmark, or of a Normal map, and writes down what whoever
+ * TAITEST, Test run: plays one fight of a Tactical AI test, or of a Normal map, and writes down what whoever
  * judges a Tactical AI reads of it: who shot at whom, who went where, where each stopped and with what cover, and every
  * bit of nonsense. It looks at the fight from outside, through the Session API, so it judges any Tactical AI in either
  * Combat mode.
@@ -413,7 +413,7 @@ export function recordFight(
       track.bodies.push(body);
       if (again >= 2 && !track.told && after.unnerved === null) {
         track.told = true;
-        note('fidget', after, `changes its body to and fro on ${tileText(after.tile)}`);
+        note('fidget', after, `changes their body to and fro on ${tileText(after.tile)}`);
       }
     }
     if (after.facing !== track.facings.at(-1)) {

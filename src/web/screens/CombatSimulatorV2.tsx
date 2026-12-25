@@ -3268,7 +3268,7 @@ export function CombatSimulatorV2({
                     testId="combat-finish-action"
                     sound="select"
                     keyHint={FINISH_ACTION_KEY}
-                    tooltip={`Finish at once what ${actor?.name ?? 'the selected Combatant'} does next: all of its way, or one Fire, Blow, or Release`}
+                    tooltip={`Finish at once what ${actor?.name ?? 'the selected Combatant'} does next: all of their way, or one Fire, Blow, or Release`}
                     disabledReason={
                       finishing ? FINISHING : finishActionDisabledReason(tactical, shownState, actor)
                     }
@@ -3408,7 +3408,7 @@ export function CombatSimulatorV2({
             title={
               cataloguing
                 ? 'The Piece catalogue has its own Voxel outlines checkbox'
-                : 'Outline every Voxel of each Piece and of the body of each Combatant, in its Side colour'
+                : 'Outline every Voxel of each Piece and of the body of each Combatant, in their Side colour'
             }
           >
             <input
@@ -4101,7 +4101,7 @@ export function CombatSimulatorV2({
                   id: 'pov',
                   label: 'PoV',
                   tooltip:
-                    'Show the fight over the weapon of this Combatant, with the Spread of its shot as it aims',
+                    'Show the fight over the weapon of this Combatant, with the Spread of their shot as they aim',
                   press: () => {
                     select(menuOf.id);
                     setOptions({ povOn: true });

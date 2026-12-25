@@ -1,5 +1,5 @@
 /**
- * TAI, How a Combatant does its Job: what one Combatant does with its Time left. It weighs every Tile that its Time
+ * TAI, How a Combatant does their Job: what one Combatant does with its Time left. It weighs every Tile that its Time
  * left reaches with every body that it may have there: what its shots from there come to, i.e. what they do to an
  * opponent and that they have it Ducking, where it is once they are made, i.e. there or a Step back behind cover, what
  * the Reaction shots on the way and at its shots cost it, what the opponents may do to it in their next Phase, and how

@@ -1,40 +1,40 @@
 /**
- * TBENCH, The benchmarks in pictures: draws every Tactical AI benchmark and every Normal map for the documentation in
+ * TAITEST, The tests in pictures: draws every Tactical AI test and every Normal map for the documentation in
  * the Spec repo, each with the ways that its Combatants went in one fight.
  *
- * Usage: npm run ai:benchmark:draw [-- --out <folder>]
+ * Usage: npm run ai:test:draw [-- --out <folder>]
  *
- * It writes two files to the folder, by default `../game-v5/docs`: the page `tactical-ai-benchmarks.html`, which needs no
- * other file and also tells what must come of each fight, and the picture `images/tactical-ai-benchmarks.svg` of all
- * the benchmarks at a glance. What they say is read from `benchmarks.ts`, so they are generated again whenever that
+ * It writes two files to the folder, by default `../game-v5/docs`: the page `tactical-ai-tests.html`, which needs no
+ * other file and also tells what must come of each fight, and the picture `images/tactical-ai-tests.svg` of all
+ * the tests at a glance. What they say is read from `tactical-ai-tests.ts`, so they are generated again whenever that
  * changes, and nobody edits them. The same code writes the same files.
  *
- * The page does not tell whether a benchmark is passed: that is what `ai-benchmark.ts` finds, and it is kept nowhere.
+ * The page does not tell whether a test is passed: that is what `ai-test.ts` finds, and it is kept nowhere.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
 import {
-  BENCHMARK_SEEDS,
-  BENCHMARK_TIERS,
+  TEST_SEEDS,
+  TEST_TIERS,
   NONSENSE,
   NORMAL_MAPS,
-  TACTICAL_AI_BENCHMARKS,
+  TACTICAL_AI_TESTS,
   expectationText,
   type NonsenseLimit,
   type NormalMap,
-  type TacticalAiBenchmark,
-} from '../src/web/tactics/benchmarks.ts';
+  type TacticalAiTest,
+} from '../src/web/tactics/tactical-ai-tests.ts';
 import type { FightRecord, NonsenseKind } from '../src/web/tactics/fight-record.ts';
 import { drillMap } from '../src/web/tactics/drills.ts';
-import { DRAWING, DRAWING_STYLE, drawnFight } from './ai-benchmark-drawing.ts';
-import { play } from './ai-benchmark-fight.ts';
-import { openArena } from './ai-benchmark-record.ts';
+import { DRAWING, DRAWING_STYLE, drawnFight } from './ai-test-drawing.ts';
+import { play } from './ai-test-fight.ts';
+import { openArena } from './ai-test-record.ts';
 
-/** The fights that are drawn: those of the Combat mode whose Tactical AI passes the benchmarks, on the first seed. */
+/** The fights that are drawn: those of the Combat mode whose Tactical AI passes the tests, on the first seed. */
 const MODE: CombatMode = 'turnBased';
-const SEED = BENCHMARK_SEEDS[0] as string;
+const SEED = TEST_SEEDS[0] as string;
 
 const { values } = parseArgs({ options: { out: { type: 'string', default: '../game-v5/docs' } } });
 const out = resolve(import.meta.dirname, '..', values.out);
@@ -44,12 +44,12 @@ const escaped = (text: string): string =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 interface Drawn {
-  readonly spec: TacticalAiBenchmark | NormalMap;
+  readonly spec: TacticalAiTest | NormalMap;
   readonly fight: FightRecord;
   readonly marks: string;
 }
 
-function drawn(spec: TacticalAiBenchmark | NormalMap): Drawn {
+function drawn(spec: TacticalAiTest | NormalMap): Drawn {
   const map =
     'tier' in spec
       ? drillMap(spec, arena.pieces, arena.maps)
@@ -68,7 +68,7 @@ function limitText({ of }: NonsenseLimit, most: number): string {
   }
   return of === 'stops'
     ? `At most ${Math.round(100 * most)}% of the ends of a Phase`
-    : `At most ${Math.round(most * BENCHMARK_SEEDS.length)} times in ${BENCHMARK_SEEDS.length} fights`;
+    : `At most ${Math.round(most * TEST_SEEDS.length)} times in ${TEST_SEEDS.length} fights`;
 }
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
@@ -86,7 +86,7 @@ function figure({ spec, fight, marks }: Drawn): string {
       `<li>${escaped(`${NONSENSE[kind].text}: ${limitText(NONSENSE[kind], most).toLowerCase()}`)}</li>`,
   );
   lines.push(
-    `<li>In all ${BENCHMARK_SEEDS.length} fights together: no more <a href="#nonsense">Nonsense</a> than is allowed${
+    `<li>In all ${TEST_SEEDS.length} fights together: no more <a href="#nonsense">Nonsense</a> than is allowed${
       allowed.length === 0 ? '' : `, with these higher limits here:\n<ul>\n${allowed.join('\n')}\n</ul>\n`
     }</li>`,
   );
@@ -113,9 +113,9 @@ ${own.map(figure).join('\n')}
 </div>
 </section>`;
 
-const tiers = BENCHMARK_TIERS.map((asks, place) => ({
-  heading: `Benchmark tier ${place + 1}: ${asks}`,
-  own: TACTICAL_AI_BENCHMARKS.filter(({ tier }) => tier === place + 1).map(drawn),
+const tiers = TEST_TIERS.map((asks, place) => ({
+  heading: `Test tier ${place + 1}: ${asks}`,
+  own: TACTICAL_AI_TESTS.filter(({ tier }) => tier === place + 1).map(drawn),
 }));
 
 /** The form of the page with what it holds in place of its marks. */
@@ -132,10 +132,10 @@ const page = Object.entries({
     .join('\n'),
 }).reduce(
   (text, [mark, content]) => text.replace(mark, () => content),
-  readFileSync(join(import.meta.dirname, 'ai-benchmark-page.html'), 'utf8'),
+  readFileSync(join(import.meta.dirname, 'ai-test-page.html'), 'utf8'),
 );
 
-/** All the benchmarks at a glance, a row for each Benchmark tier. */
+/** All the tests at a glance, a row for each Test tier. */
 function overview(): string {
   const gap = 16;
   const row = { heading: 34, name: 30, after: 14 };
@@ -156,8 +156,8 @@ ${marks}
   });
   const height = 2 * gap + tiers.length * high - row.after;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-<!-- Generated by \`npm run ai:benchmark:draw\` in the Implementation repo. Do not edit by hand. -->
-<title>The Tactical AI benchmarks by Benchmark tier, each seen from above</title>
+<!-- Generated by \`npm run ai:test:draw\` in the Implementation repo. Do not edit by hand. -->
+<title>The Tactical AI tests by Test tier, each seen from above</title>
 <style>${DRAWING_STYLE}
 .page { fill: #17191c; }
 .card { fill: #25282d; }
@@ -172,8 +172,8 @@ ${rows.join('\n')}
 }
 
 for (const [file, content] of [
-  ['tactical-ai-benchmarks.html', page],
-  ['images/tactical-ai-benchmarks.svg', overview()],
+  ['tactical-ai-tests.html', page],
+  ['images/tactical-ai-tests.svg', overview()],
 ] as const) {
   writeFileSync(join(out, file), content);
   console.log(`Wrote ${join(out, file)}`);

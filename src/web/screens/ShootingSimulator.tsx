@@ -155,11 +155,11 @@ const HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Second Agent',
-    text: 'Turn it on in the Shot tab to see how its body stands in the way of the shot. It stays next to the shooter, toward the target, until you drag it to another Tile. The Voxels checkbox outlines its body, and the readout says how many shots hit it.',
+    text: 'Turn the Second Agent on in the Shot tab to see how their body stands in the way of the shot. They stay next to the shooter, toward the target, until you drag them to another Tile. The Voxels checkbox outlines their body, and the readout says how many shots hit them.',
   },
   {
     heading: 'Target',
-    text: 'Drag the target on the Map view to move it to another Tile; the ground is built round it again. Press Q or E to turn it by 45° to the left or to the right.',
+    text: 'Drag the target on the Map view to move them to another Tile; the ground is built round them again. Press Q or E to turn them by 45° to the left or to the right.',
   },
   {
     heading: 'Aim point',
@@ -1228,7 +1228,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           {/* SSIM, Layout, Voxels: draws the outline of every Voxel of the Pieces and of the bodies. */}
           <label
             className="inline"
-            title="Outline every Voxel of each Piece and of the body of each Combatant, in its Side colour"
+            title="Outline every Voxel of each Piece and of the body of each Combatant, in their Side colour"
           >
             <input
               type="checkbox"
@@ -1554,7 +1554,7 @@ function Readout(props: {
             </span>
           </div>
           <p className="secondary" data-testid="ssim-no-shot">
-            The shooter sees nothing of the target, so it has no shot.
+            The shooter sees nothing of the target, so the shooter has no shot.
           </p>
         </>
       )}

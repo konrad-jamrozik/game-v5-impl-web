@@ -295,18 +295,18 @@ export const CONDITION_TOOLTIPS = {
   shootingAccuracy:
     'The shooting_accuracy of the shooter, which counts by its Attribute factor, (shooting_accuracy / reference_attribute) ^ attribute_exponent: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling divided by the Attribute factor, and the Aim narrows the Spread at a pace that the Attribute factor multiplies. With an attribute_exponent of 0.5 a shooter of four times the reference_attribute strays half as far.',
   lastStep:
-    "The Step type of the shooter's last Step, which took effect as its Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim.",
+    "The Step type of the shooter's last Step, which took effect as their Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim.",
   targetCrossing:
-    "Steps of the target square to the line from the shooter. The faster the target crosses the shooter's view, the slower the Aim narrows the Spread: a target that crosses at the tracking of the Weapon handling halves the pace. The target itself never leaves its Tile.",
+    "Steps of the target square to the line from the shooter. The faster the target crosses the shooter's view, the slower the Aim narrows the Spread: a target who crosses at the tracking of the Weapon handling halves the pace. The target never leaves their Tile.",
   targetFacing:
-    "The target's Facing. A shooter whose Tile does not lie in front of the target is an Unseen attacker, and the Spread of each shot it fires is multiplied by unseen_attacker_spread.",
+    "The target's Facing. A shooter whose Tile does not lie in front of the target is an Unseen attacker, and the Spread of each shot they fire is multiplied by unseen_attacker_spread.",
   shooterKneeling:
     'A Kneeling shooter aims kneeling_aim_factor times as fast, so the Aim narrows the Spread sooner, and each Fire widens the Spread by the kick of the Weapon handling times kneeling_kick_factor.',
   targetKneeling:
     'A Kneeling target has a lower body. It does not change the Spread, only what a shot reaches.',
   secondAgent:
-    'Puts a second Agent on the ground, whose body stands in the way of the shot. It stays next to the shooter, toward the target, until it is dragged to another Tile of the Map view. It does not change the Spread.',
+    'Puts a second Agent on the ground, whose body stands in the way of the shot. They stay next to the shooter, toward the target, until they are dragged to another Tile of the Map view. It does not change the Spread.',
   secondKneeling:
-    'While the Second Agent is Kneeling its body is lower, so that a shooter who is not Kneeling shoots over it.',
-  lean: 'A Lean bends the Combatant out past one Edge of its Tile, so that it sees and shoots past a Piece beside it. It does not change the Spread, only where a shot leaves the weapon or what it reaches.',
+    'While the Second Agent is Kneeling their body is lower, so that a shooter who is not Kneeling shoots over it.',
+  lean: 'A Lean bends the Combatant out past one Edge of their Tile, so that they see and shoot past a Piece beside them. It does not change the Spread, only where a shot leaves the weapon or what it reaches.',
 } as const;

@@ -296,13 +296,13 @@ function TeamSide(props: {
               <th>Combatant archetype</th>
               <th>Weapon</th>
               <th>Armor</th>
-              <th title="Current health, over the health of its Combatant archetype">Health</th>
+              <th title="Current health, over the health of their Combatant archetype">Health</th>
               <th title="Exhaustion">Exh.</th>
               {content.explosives.map((explosive) => (
                 <th
                   key={explosive.id}
                   className="combat-setup-explosive"
-                  title={`How many of the ${explosive.name} it carries`}
+                  title={`How many of the ${explosive.name} they carry`}
                 >
                   {explosive.name}
                 </th>

@@ -18,12 +18,12 @@ const words = (title: string, text: string): readonly HelpSection[] => [
 
 const TASK_SYMBOLS_HELP = words(
   'Which Task a Combatant has',
-  'Its Task tells how far a Combatant is with its Job: Advancing or Flanking on its way, and Overwatching or Holding on its Tile. The Job itself is shown by the button Jobs.',
+  'Their Task tells how far a Combatant is with their Job: Advancing or Flanking on their way, and Overwatching or Holding on their Tile. The Job itself is shown by the button Jobs.',
 );
 
 const JOBS_HELP = words(
   'Who decides what',
-  'The Tactician of a side says what each Fire team does: Search, Move up, Hold, Attack, Flank, or Fall back. Then each Combatant of the Fire team has a Job, e.g. to pin an opponent or to go round it: in a Turn-based fight the Team leader gives it, and in a Simultaneous one the Tactician does. How it does its Job, each Combatant decides by itself, e.g. from which Tile it shoots, whether it looks past a Doorway before it goes through, and when it steps back behind its cover.',
+  'The Tactician of a side says what each Fire team does: Search, Move up, Hold, Attack, Flank, or Fall back. Then each Combatant of the Fire team has a Job, e.g. to pin an opponent or to go round them: in a Turn-based fight the Team leader gives it, and in a Simultaneous one the Tactician does. How they do their Job, each Combatant decides by themselves, e.g. from which Tile they shoot, whether they look past a Doorway before they go through, and when they step back behind their cover.',
 );
 
 /** CSIM2, Help of one View switch: the sections of words of one View switch, in their order; none for most. */

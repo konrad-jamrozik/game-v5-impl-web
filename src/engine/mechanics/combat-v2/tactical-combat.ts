@@ -370,35 +370,38 @@ function suppliedOf(
     if (attributes === null) {
       return reject(
         'value_out_of_range',
-        `${where} needs its health, and each Attribute it is given is one of the twelve and a whole number from 1 to ${ATTRIBUTE_MAX}.`,
+        `${where} needs their health, and each Attribute they are given is one of the twelve and a whole number from 1 to ${ATTRIBUTE_MAX}.`,
       );
     }
     const terror = entry['terror'] ?? 0;
     if (!isTerror(terror)) {
-      return reject('value_out_of_range', `${where}: its terror is a whole number from 0 to ${TERROR_MAX}.`);
+      return reject(
+        'value_out_of_range',
+        `${where}: their terror is a whole number from 0 to ${TERROR_MAX}.`,
+      );
     }
     // Combatants, A Weapon and An Armor: what its GDR gives, unless another is supplied.
     const handling = handlings.find((item) => item.weapon === entry['weapon']);
     if (handling === undefined) {
       return reject(
         'no_weapon_handling',
-        `${where}: its Weapon must be one that has a Weapon handling, because any other makes no shot.`,
+        `${where}: their Weapon must be one that has a Weapon handling, because any other makes no shot.`,
       );
     }
     const weaponDamage = entry['effectiveWeaponDamage'] ?? content.weapons.get(handling.weapon)?.damage;
     if (!isWhole(weaponDamage, 1, VALUE_MAX)) {
       return reject(
         'value_out_of_range',
-        `${where}: its effective weapon damage is a whole number of at least 1.`,
+        `${where}: their effective weapon damage is a whole number of at least 1.`,
       );
     }
     const armor = typeof entry['armor'] === 'string' ? content.armors.get(entry['armor']) : undefined;
     if (armor === undefined) {
-      return reject('value_out_of_range', `${where}: its Armor must be one of the Game build.`);
+      return reject('value_out_of_range', `${where}: their Armor must be one of the Game build.`);
     }
     const effectiveArmor = entry['effectiveArmor'] ?? armor.armor;
     if (!isWhole(effectiveArmor, 0, VALUE_MAX)) {
-      return reject('value_out_of_range', `${where}: its effective armor is a whole number of at least 0.`);
+      return reject('value_out_of_range', `${where}: their effective armor is a whole number of at least 0.`);
     }
     // Combatants, Current health and exhaustion: its `health` and 0, unless others are supplied.
     const healthHundredths =
@@ -406,14 +409,14 @@ function suppliedOf(
     if (healthHundredths === null || healthHundredths > attributes.health * 100) {
       return reject(
         'value_out_of_range',
-        `${where}: its current health is from 0 to its health, with at most two digits after the decimal point.`,
+        `${where}: their current health is from 0 to their health, with at most two digits after the decimal point.`,
       );
     }
     const exhaustionHundredths = entry['exhaustion'] === undefined ? 0 : hundredthsOf(entry['exhaustion']);
     if (exhaustionHundredths === null || exhaustionHundredths > VALUE_MAX) {
       return reject(
         'value_out_of_range',
-        `${where}: its exhaustion is at least 0, with at most two digits after the decimal point.`,
+        `${where}: their exhaustion is at least 0, with at most two digits after the decimal point.`,
       );
     }
     // Combatants, Explosives: how many of each Explosive it carries, and none of one that is not named.
@@ -422,13 +425,13 @@ function suppliedOf(
     if (carried === null) {
       return reject(
         'value_out_of_range',
-        `${where}: it carries a whole number from 0 to ${EXPLOSIVES_CARRIED_MAX} of each Explosive, each named by its identifier.`,
+        `${where}: they carry a whole number from 0 to ${EXPLOSIVES_CARRIED_MAX} of each Explosive, each named by its identifier.`,
       );
     }
     // Combatants, Invincible: only where whoever starts the Tactical combat says so.
     const invincible = entry['invincible'];
     if (invincible !== undefined && typeof invincible !== 'boolean') {
-      return malformed(`${where}: whether it is invincible is true or false.`);
+      return malformed(`${where}: whether they are invincible is true or false.`);
     }
     combatants.push({
       ...(invincible === true ? { invincible } : {}),
@@ -1096,7 +1099,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
 const notCarriedOut = (unit: Unit, stopped: Stopped): Rejection =>
   stopped === 'time'
     ? reject('time_left_not_enough', `${unit.c.name} has too little Time left for it.`)
-    : reject('order_not_carried_out', `${unit.c.name} cannot do that from where it stands.`);
+    : reject('order_not_carried_out', `${unit.c.name} cannot do that from where they stand.`);
 
 /**
  * TCOMBAT, Phases: applies a Tactical input to a Turn-based Tactical combat in the fight. The Combatant that an

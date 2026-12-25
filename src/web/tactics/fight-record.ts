@@ -1,6 +1,6 @@
 /**
- * TBENCH, Benchmark expectations: what a fight of a Tactical AI benchmark came to, as these read it, whichever Combat
- * mode it was fought in. `scripts/ai-benchmark-record.ts` writes one while the fight is played. Nothing here reads a
+ * TAITEST, Test expectations: what a fight of a Tactical AI test came to, as these read it, whichever Combat
+ * mode it was fought in. `scripts/ai-test-record.ts` writes one while the fight is played. Nothing here reads a
  * browser.
  *
  * A Combat round is one of the Turn-based Tactical combat; in a Simultaneous one, as much time as a Phase has counts as
@@ -63,7 +63,7 @@ export interface RecordedStop {
   readonly nearest: number | null;
 }
 
-/** What no Tactical AI may do in any fight, whatever the benchmark; `NONSENSE` says what each is. */
+/** What no Tactical AI may do in any fight, whatever the test; `NONSENSE` says what each is. */
 export type NonsenseKind =
   | 'fidget'
   | 'toAndFro'

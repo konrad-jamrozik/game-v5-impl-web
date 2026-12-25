@@ -22697,7 +22697,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "lightweight_scout_archetype",
         "type": "CombatantArchetype",
         "name": "Lightweight scout",
-        "description": "Sees first and goes unseen, and runs far as long as it carries little.",
+        "description": "Sees first and goes unseen, and runs far as long as they carry little.",
         "side": "agents",
         "health": 26,
         "strength": 70,
@@ -22826,7 +22826,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "grenadier_archetype",
         "type": "CombatantArchetype",
         "name": "Grenadier",
-        "description": "Throws far and to where it means to, and carries a rocket for a wall.",
+        "description": "Throws far and to where they mean to, and carries a rocket for a wall.",
         "side": "agents",
         "health": 30,
         "strength": 160,
@@ -22942,7 +22942,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "zealot_archetype",
         "type": "CombatantArchetype",
         "name": "Zealot",
-        "description": "Shoots badly and comes on through any fire, because no loss shakes it.",
+        "description": "Shoots badly and comes on through any fire, because no loss shakes them.",
         "side": "enemies",
         "health": 30,
         "strength": 110,
@@ -23001,7 +23001,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "gunner_archetype",
         "type": "CombatantArchetype",
         "name": "Gunner",
-        "description": "Holds the ground in front of a machine gun, and is slow to leave its place.",
+        "description": "Holds the ground in front of a machine gun, and is slow to leave their place.",
         "side": "enemies",
         "health": 34,
         "strength": 180,
@@ -23065,7 +23065,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "lieutenant_archetype",
         "type": "CombatantArchetype",
         "name": "Lieutenant",
-        "description": "Leads soldiers, and keeps its head when they lose theirs.",
+        "description": "Leads soldiers, and keeps their head when the soldiers lose theirs.",
         "side": "enemies",
         "health": 32,
         "strength": 110,
@@ -23188,7 +23188,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "cult_leader_archetype",
         "type": "CombatantArchetype",
         "name": "Cult leader",
-        "description": "Thinks that nothing can happen to it, and the sight of it shakes everybody else.",
+        "description": "Thinks that nothing can happen to them, and the sight of them shakes everybody else.",
         "side": "enemies",
         "health": 60,
         "strength": 200,
@@ -24700,7 +24700,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Field agent",
           "Field agents"
         ],
-        "body": "The backbone of the Agency: a trained operative who can investigate, earn money on contract, train, or fight. Every Agent you hire starts as a Field agent and grows through Training and the Missions it survives."
+        "body": "The backbone of the Agency: a trained operative who can investigate, earn money on contract, train, or fight. Every Agent you hire starts as a Field agent and grows through Training and the Missions they survive."
       }
     ]
   },
@@ -24894,7 +24894,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "CompendiumArticle",
         "category": "guide",
         "title": "Putting Agents to work",
-        "body": "Every Agent has one Assignment at a time. On Standby it rests and waits for orders, Contracting earns money, Training raises skill, an Investigation follows a Lead, and a Mission fights at a Mission site. Wounded Agents go to Recovery until they have healed. Sending an Agent away from base or calling it back costs a turn in transit, so change Assignments with care, and let Agents rest before their exhaustion builds up.",
+        "body": "Every Agent has one Assignment at a time. On Standby they rest and wait for orders, Contracting earns money, Training raises skill, an Investigation follows a Lead, and a Mission fights at a Mission site. Wounded Agents go to Recovery until they have healed. Sending an Agent away from base or calling them back costs a turn in transit, so change Assignments with care, and let Agents rest before their exhaustion builds up.",
         "see_also": [
           "mechanics_assignments",
           "mechanics_transit",
@@ -25627,7 +25627,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "able to fight",
           "unable to fight"
         ],
-        "body": "A Combatant able to fight is alive and not Incapacitated: it still attacks on its Combat turn, and it can still be attacked. A side that has no Combatant able to fight has lost the Combat. An Incapacitated Combatant is alive, so an Incapacitated Agent survives the Combat.",
+        "body": "A Combatant able to fight is alive and not Incapacitated: they still attack on their Combat turn, and they can still be attacked. A side that has no Combatant able to fight has lost the Combat. An Incapacitated Combatant is alive, so an Incapacitated Agent survives the Combat.",
         "formulas": [
           {
             "$entries": [
@@ -25724,7 +25724,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Agent target selection",
           "selection weight"
         ],
-        "body": "An Agent picks its target at random, but it is drawn to an Enemy it is likely but not certain to hit, and away from an Enemy with so little health and armor left that much of a hit would be wasted on it. So it neither wastes attacks on long shots nor spends them all finishing off the weakest Enemy. Every Enemy able to fight can still be its target.",
+        "body": "An Agent picks their target at random, but is drawn to an Enemy they are likely but not certain to hit, and away from an Enemy with so little health and armor left that much of a hit would be wasted on them. So the Agent neither wastes attacks on long shots nor spends them all finishing off the weakest Enemy. Every Enemy able to fight can still be the Agent's target.",
         "formulas": [
           {
             "$entries": [
@@ -25855,7 +25855,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The Agent is gone for good, and its skill with it"
+                "The Agent is gone for good, and their skill with them"
               ]
             ]
           }
@@ -25891,7 +25891,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "run out of ammo",
           "runs out of ammo"
         ],
-        "body": "Your Agents fight with the rounds of ammo the Agency has in Storage. An Agent whose rounds run out fights on with its knife until the Combat ends. Enemies never run out.",
+        "body": "Your Agents fight with the rounds of ammo the Agency has in Storage. An Agent whose rounds run out fights on with their knife until the Combat ends. Enemies never run out.",
         "formulas": [
           {
             "$entries": [
@@ -25901,7 +25901,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Spends one round of the ammo its weapon uses, hit or miss"
+                "Spends one round of the ammo their weapon uses, hit or miss"
               ]
             ]
           },
@@ -25925,7 +25925,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The Agent's weapon damage becomes that of its knife, in its attacks and in its Combat rating"
+                "The Agent's weapon damage becomes that of their knife, in their attacks and in their Combat rating"
               ]
             ]
           },
@@ -26047,7 +26047,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Only an Agent on Standby that is not in transit"
+                "Only an Agent on Standby who is not in transit"
               ]
             ]
           }
@@ -26076,7 +26076,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Away Agent",
           "Away Agents"
         ],
-        "body": "An Away Agent is not at your Agency's base, whatever its health and exhaustion. Every serving Agent is either an Away Agent or an In base Agent.",
+        "body": "An Away Agent is not at your Agency's base, whatever their health and exhaustion. Every serving Agent is either an Away Agent or an In base Agent.",
         "formulas": [
           {
             "$entries": [
@@ -26303,7 +26303,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Enemies' phase",
           "phase order"
         ],
-        "body": "Each Combat round has two phases: the Agents' phase, in which every Agent takes its Combat turn, and then the Enemies' phase, in which every Enemy does. Within a phase the most skilled Combatant goes first, so a strong Agent often strikes before a weaker one is put at risk.",
+        "body": "Each Combat round has two phases: the Agents' phase, in which every Agent takes their Combat turn, and then the Enemies' phase, in which every Enemy does. Within a phase the most skilled Combatant goes first, so a strong Agent often strikes before a weaker one is put at risk.",
         "formulas": [
           {
             "$entries": [
@@ -26349,7 +26349,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The Combatant listed earlier in its side goes first"
+                "The Combatant listed earlier in their side goes first"
               ]
             ]
           },
@@ -26387,7 +26387,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Combat rating",
           "Combat ratings"
         ],
-        "body": "A Combat rating measures how strong a side is in a Combat, so that you can weigh your team against the Enemies before you deploy it. Effective skill carries most of it, and a rating factor adjusts it for how hard a Combatant hits, how much harm it can take, and how much its armor absorbs. Your team also weighs it during a Combat, to decide whether to retreat.",
+        "body": "A Combat rating measures how strong a side is in a Combat, so that you can weigh your team against the Enemies before you deploy it. Effective skill carries most of it, and a rating factor adjusts it for how hard a Combatant hits, how much harm they can take, and how much their armor absorbs. Your team also weighs it during a Combat, to decide whether to retreat.",
         "formulas": [
           {
             "$entries": [
@@ -26433,7 +26433,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Its effective skill × its rating factor × its exhaustion factor, rounded down"
+                "Their effective skill × their rating factor × their exhaustion factor, rounded down"
               ]
             ]
           },
@@ -26493,7 +26493,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "An Agent's effective skill alone, shown beside its Combat rating so that you can see how much its equipment and Upgrades add"
+                "An Agent's effective skill alone, shown beside their Combat rating so that you can see how much their equipment and Upgrades add"
               ]
             ]
           }
@@ -26546,7 +26546,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Each with its values at the start and at the end, the damage it dealt and took, and, for an Agent, what it learned"
+                "Each with their values at the start and at the end, the damage they dealt and took, and, for an Agent, what they learned"
               ]
             ]
           },
@@ -26705,7 +26705,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Combat turn",
           "Combat turns"
         ],
-        "body": "A Combat turn is one Combatant's part in a phase: it picks a target and attacks it once. A Combat turn is not a turn of the Campaign: a whole Combat, with all its rounds, is fought within one turn.",
+        "body": "A Combat turn is one Combatant's part in a phase: they pick a target and attack that target once. A Combat turn is not a turn of the Campaign: a whole Combat, with all its rounds, is fought within one turn.",
         "formulas": [
           {
             "$entries": [
@@ -26715,7 +26715,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Selects a target among the Combatants of the other side able to fight, and attacks it once"
+                "Selects a target among the Combatants of the other side able to fight, and attacks them once"
               ]
             ]
           },
@@ -26785,11 +26785,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "What it fights with"
+                "What they fight with"
               ],
               [
                 "text",
-                "Its effective skill, its health, the weapon damage of its weapon, and the armor it wears"
+                "Their effective skill, their health, the weapon damage of their weapon, and the armor they wear"
               ]
             ]
           },
@@ -26801,7 +26801,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Falls as it loses health and tires, so a worn-down Combatant hits less often and is hit more often"
+                "Falls as they lose health and tire, so a worn-down Combatant hits less often and is hit more often"
               ]
             ]
           },
@@ -26813,7 +26813,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Starts each Combat whole and absorbs the damage of hits before its health does"
+                "Starts each Combat whole and absorbs the damage of hits before their health does"
               ]
             ]
           },
@@ -26825,7 +26825,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Killed when its health reaches 0, or Incapacitated while still alive"
+                "Killed when their health reaches 0, or Incapacitated while still alive"
               ]
             ]
           },
@@ -26837,7 +26837,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Belongs to its Mission site, never runs out of ammo, and never recovers"
+                "Belongs to their Mission site, never runs out of ammo, and never recovers"
               ]
             ]
           }
@@ -26874,7 +26874,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Contracting",
           "Contracting cap"
         ],
-        "body": "Contracting sends an Agent out to work for money. It is your steady income beside funding, and it pays a little more for a skilled Agent and a little less for a tired one. An Agent on Contracting is away from base, so getting it back for a Mission takes a turn. Only as many Agents can contract at once as the Contracting cap allows.",
+        "body": "Contracting sends an Agent out to work for money. It is your steady income beside funding, and it pays a little more for a skilled Agent and a little less for a tired one. An Agent on Contracting is away from base, so getting them back for a Mission takes a turn. Only as many Agents can contract at once as the Contracting cap allows.",
         "formulas": [
           {
             "$entries": [
@@ -26972,7 +26972,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "weapon damage",
           "armor"
         ],
-        "body": "A hit deals damage to its target. How much depends on the weapon of the attacker, with some luck either way. The armor of the target absorbs the damage first, and only what armor does not absorb removes health. The weapon and the armor an Agent wears decide both, and an Agent whose rounds run out hits with its knife.",
+        "body": "A hit deals damage to its target. How much depends on the weapon of the attacker, with some luck either way. The armor of the target absorbs the damage first, and only what armor does not absorb removes health. The weapon and the armor an Agent wears decide both, and an Agent whose rounds run out hits with their knife.",
         "formulas": [
           {
             "$entries": [
@@ -26994,7 +26994,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "That of the weapon it wears, or of its knife once its rounds run out"
+                "That of the weapon they wear, or of their knife once their rounds run out"
               ]
             ]
           },
@@ -27006,7 +27006,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "That of the armor it wears"
+                "That of the armor they wear"
               ]
             ]
           },
@@ -27018,7 +27018,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "That of the armor it wears"
+                "That of the armor they wear"
               ]
             ]
           },
@@ -27095,7 +27095,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Where it is"
+                "Where they are"
               ],
               [
                 "text",
@@ -27107,11 +27107,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "How worn down it may be"
+                "How worn down they may be"
               ],
               [
                 "text",
-                "Not so worn down that it would be incapacitated the moment the Combat starts"
+                "Not so worn down that they would be incapacitated the moment the Combat starts"
               ]
             ]
           },
@@ -27148,7 +27148,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Enemy target selection"
         ],
-        "body": "Enemies have no such judgement as your Agents: an Enemy strikes at whichever Agent is in reach, so its attacks spread evenly over your team. A larger team shares the Enemies' attacks among more Agents.",
+        "body": "Enemies have no such judgement as your Agents: an Enemy strikes at whichever Agent is in reach, so the Enemy's attacks spread evenly over your team. A larger team shares the Enemies' attacks among more Agents.",
         "formulas": [
           {
             "$entries": [
@@ -27200,7 +27200,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "rounds",
           "spoils of war"
         ],
-        "body": "The Agency keeps its weapons, armor, and rounds in Storage. Each Agent wears one weapon and one armor from it, and you can swap them at any time. Every attack an Agent makes with a gun spends one round from Storage, and every Mission of a turn draws on the same rounds, in the order you deployed them. An Agent whose rounds run out fights on with its knife. A won Mission brings back the weapons of the Enemies and a few of their rounds; a lost one can cost your Agents their gear.",
+        "body": "The Agency keeps its weapons, armor, and rounds in Storage. Each Agent wears one weapon and one armor from it, and you can swap them at any time. Every attack an Agent makes with a gun spends one round from Storage, and every Mission of a turn draws on the same rounds, in the order you deployed them. An Agent whose rounds run out fights on with their knife. A won Mission brings back the weapons of the Enemies and a few of their rounds; a lost one can cost your Agents their gear.",
         "formulas": [
           {
             "$entries": [
@@ -27234,7 +27234,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "An Agent with no round left attacks with its {combat_parameters.fallback_weapon} until the Combat ends"
+                "An Agent with no round left attacks with their {combat_parameters.fallback_weapon} until the Combat ends"
               ]
             ]
           },
@@ -27246,7 +27246,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "An Agent with no other weapon fights with its {combat_parameters.fallback_weapon}, and one with no other armor wears its {equipment.fallback_armor}"
+                "An Agent with no other weapon fights with their {combat_parameters.fallback_weapon}, and one with no other armor wears their {equipment.fallback_armor}"
               ]
             ]
           },
@@ -27324,7 +27324,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "exhausted",
           "tired"
         ],
-        "body": "Exhaustion measures how tired an Agent is. Work and fighting raise it, and only rest on Standby or Recovery lowers it. A tired Agent works and fights worse, one that is too tired cannot start new work, and one that works on regardless is sent back to rest.",
+        "body": "Exhaustion measures how tired an Agent is. Work and fighting raise it, and only rest on Standby or Recovery lowers it. A tired Agent works and fights worse, one who is too tired cannot start new work, and one who works on regardless is sent back to rest.",
         "formulas": [
           {
             "$entries": [
@@ -27493,7 +27493,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Experience"
         ],
-        "body": "Agents gain Experience by living through Missions. In a Combat an Agent earns Experience from every attack it makes and from every attack made on it, and it earns more for surviving the Mission, most of all the first few times. An Agent killed in the Combat keeps nothing. Every point of Experience an Agent gains raises its skill by one point; see Skill gain.",
+        "body": "Agents gain Experience by living through Missions. In a Combat an Agent earns Experience from every attack they make and from every attack made on them, and they earn more for surviving the Mission, most of all the first few times. An Agent killed in the Combat keeps nothing. Every point of Experience an Agent gains raises their skill by one point; see Skill gain.",
         "formulas": [
           {
             "$entries": [
@@ -27830,7 +27830,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Fit to start work"
         ],
-        "body": "An Agent that is Fit to start work is rested and healthy enough to begin Contracting, Training, or an Investigation. An Agent already at work keeps working until it is too tired, even once it is no longer fit to start.",
+        "body": "An Agent who is Fit to start work is rested and healthy enough to begin Contracting, Training, or an Investigation. An Agent already at work keeps working until they are too tired, even once they are no longer fit to start.",
         "formulas": [
           {
             "$entries": [
@@ -27892,7 +27892,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "health",
           "max health"
         ],
-        "body": "Health is how much harm an Agent or an Enemy can still take. Hits in a Combat remove it once armor stops absorbing them, and an Agent whose health reaches zero is killed for good. An Agent that has lost health also fights worse until it has healed.",
+        "body": "Health is how much harm an Agent or an Enemy can still take. Hits in a Combat remove it once armor stops absorbing them, and an Agent whose health reaches zero is killed for good. An Agent who has lost health also fights worse until they have healed.",
         "formulas": [
           {
             "$entries": [
@@ -27938,7 +27938,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Only on Recovery, where every Agent that survives a Mission below max health is sent"
+                "Only on Recovery, where every Agent who survives a Mission below max health is sent"
               ]
             ]
           }
@@ -27972,7 +27972,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "dismiss",
           "dismissed"
         ],
-        "body": "Hiring adds an Agent to your Agency for a one-time cost, and every Agent you keep costs upkeep each turn, whatever it is doing. The Agent cap limits how many Agents you can have. Dismissing an Agent ends its upkeep and frees its place, with no refund.",
+        "body": "Hiring adds an Agent to your Agency for a one-time cost, and every Agent you keep costs upkeep each turn, whatever they are doing. The Agent cap limits how many Agents you can have. Dismissing an Agent ends their upkeep and frees their place, with no refund.",
         "formulas": [
           {
             "$entries": [
@@ -28030,7 +28030,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Only an Agent on Standby that is not in transit; it never returns"
+                "Only an Agent on Standby who is not in transit; they never return"
               ]
             ]
           }
@@ -28130,7 +28130,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "In base Agents",
           "in base"
         ],
-        "body": "An In base Agent is at your Agency's base, whatever its health and exhaustion. Every serving Agent is either an In base Agent or an Away Agent.",
+        "body": "An In base Agent is at your Agency's base, whatever their health and exhaustion. Every serving Agent is either an In base Agent or an Away Agent.",
         "formulas": [
           {
             "$entries": [
@@ -28179,7 +28179,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Incapacitated Agents",
           "incapacitated"
         ],
-        "body": "An Incapacitated Agent is alive but too weakened or too worn down to fight on in a Combat. It takes no further part in it and is no longer attacked. An Agent that would be incapacitated the moment a Combat starts cannot be deployed.",
+        "body": "An Incapacitated Agent is alive but too weakened or too worn down to fight on in a Combat. They take no further part in it and are no longer attacked. An Agent who would be incapacitated the moment a Combat starts cannot be deployed.",
         "formulas": [
           {
             "$entries": [
@@ -28846,7 +28846,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Recovering Agent",
           "Recovering Agents"
         ],
-        "body": "A Recovering Agent has come home wounded from a Mission and has arrived on Recovery, where it heals and rests. It is in base, but it cannot be given orders until it is back at max health.",
+        "body": "A Recovering Agent has come home wounded from a Mission and has arrived on Recovery, where they heal and rest. They are in base, but they cannot be given orders until they are back at max health.",
         "formulas": [
           {
             "$entries": [
@@ -28868,7 +28868,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "None: it cannot be deployed, sent away, trained, or dismissed"
+                "None: they cannot be deployed, sent away, trained, or dismissed"
               ]
             ]
           },
@@ -28880,7 +28880,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Back on Standby at once when its health is full"
+                "Back on Standby at once when their health is full"
               ]
             ]
           }
@@ -28908,7 +28908,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "recovering",
           "wounded"
         ],
-        "body": "An Agent that comes back from a Mission with lost health goes to Recovery and stays there until it is back at max health. You cannot send an Agent to Recovery or take it off early. A recovering Agent also rests, so its exhaustion falls.",
+        "body": "An Agent who comes back from a Mission with lost health goes to Recovery and stays there until they are back at max health. You cannot send an Agent to Recovery or take them off early. A recovering Agent also rests, so their exhaustion falls.",
         "formulas": [
           {
             "$entries": [
@@ -28994,7 +28994,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Rested Agents",
           "Rested"
         ],
-        "body": "A Rested Agent has no exhaustion left, so more rest cannot make it any fresher. Its health may still be low.",
+        "body": "A Rested Agent has no exhaustion left, so more rest cannot make them any fresher. Their health may still be low.",
         "formulas": [
           {
             "$entries": [
@@ -29028,7 +29028,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The combat rating the Agent would have if it were Rested and had lost no health"
+                "The combat rating the Agent would have if they were Rested and had lost no health"
               ]
             ]
           }
@@ -29128,7 +29128,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "skill",
           "effective skill"
         ],
-        "body": "Skill is how good an Agent is at everything it does: earning money, investigating, and fighting. Training and Missions raise it for good, and nothing lowers it. Lost health and exhaustion reduce how much of its skill an Agent can use, until it has healed and rested; what is left is its effective skill.",
+        "body": "Skill is how good an Agent is at everything they do: earning money, investigating, and fighting. Training and Missions raise it for good, and nothing lowers it. Lost health and exhaustion reduce how much of their skill an Agent can use, until they have healed and rested; what is left is their effective skill.",
         "formulas": [
           {
             "$entries": [
@@ -29200,7 +29200,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "skill gain"
         ],
-        "body": "An Agent's skill rises in two ways: by Training, and by the Experience it gains from the Missions it survives. Every point of Experience becomes one point of skill.",
+        "body": "An Agent's skill rises in two ways: by Training, and by the Experience they gain from the Missions they survive. Every point of Experience becomes one point of skill.",
         "formulas": [
           {
             "$entries": [
@@ -29250,7 +29250,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "team size factor",
           "skill evenness factor"
         ],
-        "body": "A side is worth more than the sum of its Combatants, because more Combatants share the other side's attacks. Your team is also worth less when a few skilled Agents carry it, because every Agent dies to the same harm whatever its skill, so such a team loses most of its strength with its first few dead. The Team Combat rating adjustment multiplies the Combat rating of a side by both.",
+        "body": "A side is worth more than the sum of its Combatants, because more Combatants share the other side's attacks. Your team is also worth less when a few skilled Agents carry it, because every Agent dies to the same harm whatever their skill, so such a team loses most of its strength with its first few dead. The Team Combat rating adjustment multiplies the Combat rating of a side by both.",
         "formulas": [
           {
             "$entries": [
@@ -29421,7 +29421,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "transit",
           "in transit"
         ],
-        "body": "Agents need time to travel. An Agent sent away from base, recalled to it, newly hired, or returning from a Mission is in transit for one turn. In transit it does nothing and cannot be given orders, but it still costs upkeep.",
+        "body": "Agents need time to travel. An Agent sent away from base, recalled to it, newly hired, or returning from a Mission is in transit for one turn. In transit they do nothing and cannot be given orders, but they still cost upkeep.",
         "formulas": [
           {
             "$entries": [
@@ -29633,7 +29633,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Agents that were in transit when the turn was advanced arrive"
+                "Agents who were in transit when the turn was advanced arrive"
               ]
             ]
           },
@@ -30106,7 +30106,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Standard uniform",
           "Standard uniforms"
         ],
-        "body": "The uniform the Agency issues to every Agent, with an armor of {subject.base_armor}. An Agent wears it whenever it wears no other armor, and nobody can take it away. In a Combat, a hit wears down armor before it removes any health, and armor is whole again for the next Combat."
+        "body": "The uniform the Agency issues to every Agent, with an armor of {subject.base_armor}. An Agent wears it whenever they wear no other armor, and nobody can take it away. In a Combat, a hit wears down armor before it removes any health, and armor is whole again for the next Combat."
       }
     ]
   },

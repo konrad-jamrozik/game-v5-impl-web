@@ -824,8 +824,8 @@ export function AgentsView(props: {
                           type="button"
                           className={on ? 'btn filter-toggle chip-on' : 'btn filter-toggle'}
                           aria-pressed={on}
-                          aria-label={`Allow selecting only the Agents that can be assigned to ${assignment}`}
-                          title={`Allow selecting only the Agents that can be assigned to ${assignment}`}
+                          aria-label={`Allow selecting only the Agents who can be assigned to ${assignment}`}
+                          title={`Allow selecting only the Agents who can be assigned to ${assignment}`}
                           data-testid={`filter-to-${assignment.toLowerCase()}`}
                           data-sound="select"
                           onClick={() => {

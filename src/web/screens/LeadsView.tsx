@@ -447,7 +447,7 @@ function Team(props: {
         <span className="figure secondary">{groupDigits(team.length)} checked</span>
       </div>
       {candidates.length === 0 ? (
-        <p className="muted small">No Agent that is Fit to start work can take orders now.</p>
+        <p className="muted small">No Agent who is Fit to start work can take orders now.</p>
       ) : (
         <>
           {/* LVIEW, Team, Agents to add: the note above the table says which Agents it lists. */}

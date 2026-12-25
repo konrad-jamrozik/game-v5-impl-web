@@ -619,7 +619,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Whose Line of sight is shaded: the Tiles it has in sight (${LINE_OF_SIGHT_KEY})`}
+            title={`Whose Line of sight is shaded: the Tiles they have in sight (${LINE_OF_SIGHT_KEY})`}
           >
             <span>Line of sight</span>
             <kbd>{LINE_OF_SIGHT_KEY}</kbd>
@@ -672,7 +672,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Draw the Spread cone of the selected Combatant, with the Spread and the Hit chance of its shot (${SPREAD_CONE_KEY})`}
+            title={`Draw the Spread cone of the selected Combatant, with the Spread and the Hit chance of their shot (${SPREAD_CONE_KEY})`}
           >
             <input
               type="checkbox"
@@ -688,7 +688,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Show the fight over the weapon of the selected Combatant, with the Spread of its shot as it aims (${POV_KEY})`}
+            title={`Show the fight over the weapon of the selected Combatant, with the Spread of their shot as they aim (${POV_KEY})`}
           >
             <input
               type="checkbox"
@@ -708,7 +708,7 @@ function SightPart({ sight }: { sight: SightControls }) {
         <div className="combat-panel-fields">
           <label
             className="inline"
-            title={`Show over each Combatant the symbol of its Task, or of what holds it back (${TASK_SYMBOLS_KEY})`}
+            title={`Show over each Combatant the symbol of their Task, or of what holds them back (${TASK_SYMBOLS_KEY})`}
           >
             <input
               type="checkbox"
@@ -756,7 +756,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Show under each Combatant a bar for its Energy, its Morale, its Suppression, and its Stun, each while it tells something (${STRAIN_BARS_KEY})`}
+            title={`Show under each Combatant a bar for their Energy, their Morale, their Suppression, and their Stun, each while it tells something (${STRAIN_BARS_KEY})`}
           >
             <input
               type="checkbox"
@@ -770,7 +770,7 @@ function SightPart({ sight }: { sight: SightControls }) {
             <span>Strain bars</span>
             <kbd>{STRAIN_BARS_KEY}</kbd>
           </label>
-          <label className="inline" title={`Show the name of every Combatant under it (${NAMES_KEY})`}>
+          <label className="inline" title={`Show the name of every Combatant under them (${NAMES_KEY})`}>
             <input
               type="checkbox"
               data-testid="combat-names"
@@ -785,7 +785,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Mark the Tile that every Combatant goes to, and draw its Path to it (${GO_TO_MARKS_KEY})`}
+            title={`Mark the Tile that every Combatant goes to, and draw their Path to it (${GO_TO_MARKS_KEY})`}
           >
             <input
               type="checkbox"
@@ -801,7 +801,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Show under each Combatant its Job, and under each Team leader the Plan of its Fire team (${JOBS_KEY})`}
+            title={`Show under each Combatant their Job, and under each Team leader the Plan of their Fire team (${JOBS_KEY})`}
           >
             <input
               type="checkbox"
@@ -817,7 +817,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Draw a line from each Combatant to the Team leader of its Fire team (${FIRE_TEAMS_KEY})`}
+            title={`Draw a line from each Combatant to the Team leader of their Fire team (${FIRE_TEAMS_KEY})`}
           >
             <input
               type="checkbox"
@@ -849,7 +849,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Outline every Combatant in a colour of its side, seen through walls and trees (${OUTLINES_KEY})`}
+            title={`Outline every Combatant in a colour of their side, seen through walls and trees (${OUTLINES_KEY})`}
           >
             <input
               type="checkbox"

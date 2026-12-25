@@ -1,10 +1,10 @@
 /**
- * TBENCH, Tactical AI benchmarks: small fights, each about one thing that a Tactical AI must do right, in their Benchmark
- * tiers. Each is a Drill, so that whatever `npm run ai:benchmark` reports is looked at in the Tactics simulator with the
+ * TAITEST, Tactical AI tests: small fights, each about one thing that a Tactical AI must do right, in their Test
+ * tiers. Each is a Drill, so that whatever `npm run ai:test` reports is looked at in the Tactics simulator with the
  * same seed. Nothing here reads a browser.
  *
- * To add one, write its ground and its sides, put it into the Benchmark tier of what it needs, and say what must come of
- * it by Benchmark expectations. A benchmark is written before the Tactical AI is changed, and fails until it is.
+ * To add one, write its ground and its sides, put it into the Test tier of what it needs, and say what must come of
+ * it by Test expectations. A test is written before the Tactical AI is changed, and fails until it is.
  */
 import type { CombatMode, TilePosition } from '../../engine/index.ts';
 import {
@@ -24,12 +24,12 @@ import {
 } from './drill-ground.ts';
 import type { FightRecord, NonsenseKind, RecordedShot } from './fight-record.ts';
 
-/** The seeds on which each benchmark is fought. */
-export const BENCHMARK_SEEDS: readonly string[] = Array.from({ length: 20 }, (_, place) => String(place + 1));
+/** The seeds on which each test is fought. */
+export const TEST_SEEDS: readonly string[] = Array.from({ length: 20 }, (_, place) => String(place + 1));
 
-/** TBENCH, Glossary: one thing that must come of a benchmark. */
-export interface BenchmarkExpectation {
-  /** What it is, for whoever reads the report or watches the benchmark. */
+/** TAITEST, Glossary: one thing that must come of a test. */
+export interface TestExpectation {
+  /** What it is, for whoever reads the report or watches the test. */
   readonly text: string;
   /** In what share of the fights it must hold: less than all where chance has a say. */
   readonly share: number;
@@ -38,26 +38,26 @@ export interface BenchmarkExpectation {
   readonly mode?: CombatMode;
 }
 
-/** In how many of so many fights a Benchmark expectation must hold. */
+/** In how many of so many fights a Test expectation must hold. */
 export const fightsNeeded = (share: number, fights: number): number => Math.ceil(share * fights - 1e-9);
 
-/** One line of the pass condition of a benchmark, e.g. "In at least 14 of 20 fights: No Agent is out of the fight". */
-export const expectationText = ({ text, share }: Pick<BenchmarkExpectation, 'text' | 'share'>): string =>
-  `In ${share === 1 ? 'all' : `at least ${fightsNeeded(share, BENCHMARK_SEEDS.length)} of`} ${BENCHMARK_SEEDS.length} fights: ${text}`;
+/** One line of the pass condition of a test, e.g. "In at least 14 of 20 fights: No Agent is out of the fight". */
+export const expectationText = ({ text, share }: Pick<TestExpectation, 'text' | 'share'>): string =>
+  `In ${share === 1 ? 'all' : `at least ${fightsNeeded(share, TEST_SEEDS.length)} of`} ${TEST_SEEDS.length} fights: ${text}`;
 
-/** TBENCH, Glossary: one small fight with what must come of it. */
-export interface TacticalAiBenchmark extends Drill {
-  /** Its Benchmark tier, a place in `BENCHMARK_TIERS` counted from 1. */
+/** TAITEST, Glossary: one small fight with what must come of it. */
+export interface TacticalAiTest extends Drill {
+  /** Its Test tier, a place in `TEST_TIERS` counted from 1. */
   readonly tier: number;
   /** After how many Combat rounds the fight is stopped, if it has not ended before. */
   readonly rounds: number;
-  readonly expects: readonly BenchmarkExpectation[];
+  readonly expects: readonly TestExpectation[];
   /** Where more of a kind of nonsense is allowed than `NONSENSE` says, e.g. in narrow rooms, and why. */
   readonly allows?: Partial<Record<NonsenseKind, number>>;
 }
 
-/** TBENCH, Benchmark tiers: what each asks for. A Tactical AI goes on to the next only once it passes one whole. */
-export const BENCHMARK_TIERS: readonly string[] = [
+/** TAITEST, Test tiers: what each asks for. A Tactical AI goes on to the next only once it passes one whole. */
+export const TEST_TIERS: readonly string[] = [
   'What the shooting rules allow',
   'One Combatant’s sense',
   'One pins, one goes round',
@@ -65,7 +65,7 @@ export const BENCHMARK_TIERS: readonly string[] = [
   'About twenty Combatants',
 ];
 
-/** TBENCH, Nonsense: what no Tactical AI may do, and how much of it passes. */
+/** TAITEST, Nonsense: what no Tactical AI may do, and how much of it passes. */
 export interface NonsenseLimit {
   readonly text: string;
   /** Whether `most` is a share of the stops, i.e. of the ends of the Phases of each Combatant, or how often in a fight. */
@@ -139,14 +139,14 @@ const within =
 type Area = (tile: TilePosition) => boolean;
 
 /** Every Enemy is out within so many Combat rounds. */
-const beaten = (rounds: number, share: number): BenchmarkExpectation => ({
+const beaten = (rounds: number, share: number): TestExpectation => ({
   text: `Every Enemy is out of the fight within ${rounds} Combat rounds`,
   share,
   holds: (fight) => allOut(fight, 'enemies', rounds),
 });
 
 /** At most so many Agents are out at the end. */
-const losing = (most: number, share: number): BenchmarkExpectation => ({
+const losing = (most: number, share: number): TestExpectation => ({
   text:
     most === 0
       ? 'No Agent is out of the fight'
@@ -160,7 +160,7 @@ const entry = (fight: FightRecord, area: Area) =>
   fight.steps.find((step) => step.side === 'agents' && area(step.to) && !area(step.from));
 
 /** An Agent comes into a building while an Enemy in it is still in the fight. */
-const comesIn = (area: Area, share: number, text: string): BenchmarkExpectation => ({
+const comesIn = (area: Area, share: number, text: string): TestExpectation => ({
   text,
   share,
   holds: (fight) => {
@@ -178,7 +178,7 @@ const comesIn = (area: Area, share: number, text: string): BenchmarkExpectation 
  * While the first Agent to come into an area is on its way there, another shoots at an Enemy in every other Combat round.
  * Where none comes there is nothing to say about it: that is what `comesIn` is for.
  */
-const pinsMeanwhile = (area: Area, share: number): BenchmarkExpectation => ({
+const pinsMeanwhile = (area: Area, share: number): TestExpectation => ({
   text: 'While the first Agent to get round is on the way, another Agent shoots in at least half of the Combat rounds',
   share,
   holds: (fight) => {
@@ -218,21 +218,21 @@ const nobodyFallsUnfired = (fight: FightRecord, area: Area): boolean =>
     return shot || !area(last?.to ?? each.start);
   });
 
-/** An Enemy that keeps to its Tile, and so is where the benchmark needs it. */
+/** An Enemy that keeps to its Tile, and so is where the test needs it. */
 const STAYS = { holdRadius: 0 };
 const holds = () => ({ stance: 'holdPosition' as const });
 const kneels = () => ({ stance: 'holdPosition' as const, kneeling: true });
 const FALLS_BACK = { stance: 'fallBack', kneeling: true } as const;
 
 /**
- * A benchmark on ground that it builds itself: in Plain view, unless it is about not knowing where somebody is. Until the
+ * A test on ground that it builds itself: in Plain view, unless it is about not knowing where somebody is. Until the
  * first shot nothing in a fight is left to chance, so whoever may go where it wants starts elsewhere on each seed.
  */
-function benchmark(
-  spec: Omit<TacticalAiBenchmark, 'map' | 'toTheEnd' | 'strays'>,
+function test(
+  spec: Omit<TacticalAiTest, 'map' | 'toTheEnd' | 'strays'>,
   size: { readonly width: number; readonly height: number },
   build: Parameters<typeof built>[4],
-): TacticalAiBenchmark {
+): TacticalAiTest {
   return {
     plainView: true,
     ...spec,
@@ -248,8 +248,8 @@ const WINDOWS = within(at(5, 5), at(16, 9));
 const HOUSE = within(at(4, 6), at(18, 11));
 const BLOCK = within(at(24, 10), at(35, 16));
 
-export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
-  benchmark(
+export const TACTICAL_AI_TESTS: readonly TacticalAiTest[] = [
+  test(
     {
       id: 'exchange_of_fire',
       name: 'Exchange of fire',
@@ -277,7 +277,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
     (ground) =>
       ground.edges(HALF_WALL, at(4, 19), at(11, 19), 'north').edges(HALF_WALL, at(4, 4), at(11, 4), 'south'),
   ),
-  benchmark(
+  test(
     {
       id: 'pinned_down',
       name: 'Pinned down',
@@ -310,7 +310,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edge(DOOR, at(8, 3), 'north')
         .objects(SANDBAGS, at(4, 18), at(11, 18)),
   ),
-  benchmark(
+  test(
     {
       id: 'from_behind',
       name: 'From behind',
@@ -331,7 +331,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edge(DOORWAY, at(7, 3), 'north'),
   ),
 
-  benchmark(
+  test(
     {
       id: 'nearest_cover',
       name: 'Nearest cover',
@@ -366,7 +366,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edges(HALF_WALL, at(2, 11), at(4, 11), 'north')
         .objects(CRATE, at(13, 11)),
   ),
-  benchmark(
+  test(
     {
       id: 'nobody_in_sight',
       name: 'Nobody in sight',
@@ -401,7 +401,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
     { width: 20, height: 16 },
     (ground) => ground.edges(WALL, at(0, 8), at(19, 8), 'north').edge(DOORWAY, at(0, 8), 'north'),
   ),
-  benchmark(
+  test(
     {
       id: 'watched_doorway',
       name: 'Watched Doorway',
@@ -433,7 +433,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edges(HALF_WALL, at(6, 3), at(10, 3), 'south')
         .objects(SANDBAGS, at(6, 19), at(10, 19)),
   ),
-  benchmark(
+  test(
     {
       id: 'behind_the_door',
       name: 'Behind the Door',
@@ -458,7 +458,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
     { width: 15, height: 20 },
     (ground) => ground.room(at(4, 4), at(9, 8)).edge(DOOR, at(7, 8), 'south'),
   ),
-  benchmark(
+  test(
     {
       id: 'told_to_fall_back',
       name: 'Told to fall back',
@@ -500,7 +500,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edges(WALL, at(10, 34), at(14, 34), 'north'),
   ),
 
-  benchmark(
+  test(
     {
       id: 'one_room',
       name: 'One room',
@@ -528,7 +528,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .objects(SANDBAGS, at(6, 18), at(11, 18))
         .objects(HEDGE, at(14, 8), at(14, 17)),
   ),
-  benchmark(
+  test(
     {
       id: 'two_rooms',
       name: 'Two rooms',
@@ -558,7 +558,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .objects(SANDBAGS, at(5, 22), at(10, 22))
         .objects(HEDGE, at(14, 11), at(14, 21)),
   ),
-  benchmark(
+  test(
     {
       id: 'round_the_wall',
       name: 'Round the Wall',
@@ -598,7 +598,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edges(WALL, at(17, 6), at(17, 19), 'west'),
   ),
 
-  benchmark(
+  test(
     {
       id: 'two_windows',
       name: 'Two windows',
@@ -633,7 +633,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .objects(HEDGE, at(2, 9), at(2, 20))
         .objects(HEDGE, at(20, 9), at(20, 20)),
   ),
-  benchmark(
+  test(
     {
       id: 'clear_the_house',
       name: 'Clear the house',
@@ -688,7 +688,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edge(DOOR, at(6, 11), 'south')
         .edge(DOOR, at(16, 6), 'north'),
   ),
-  benchmark(
+  test(
     {
       id: 'hold_the_house',
       name: 'Hold the house',
@@ -757,7 +757,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .edges(HALF_WALL, at(9, 6), at(12, 6), 'north'),
   ),
 
-  benchmark(
+  test(
     {
       id: 'both_sides',
       name: 'From both sides',
@@ -831,7 +831,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         .objects(CRATE, at(20, 24))
         .objects(CRATE, at(40, 25)),
   ),
-  benchmark(
+  test(
     {
       id: 'meeting',
       name: 'Meeting in the field',
@@ -879,7 +879,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
   ),
 ];
 
-/** TBENCH, Normal maps: a fight between two TacticalCombatTeams on a CombatMap of the Game build. */
+/** TAITEST, Normal maps: a fight between two TacticalCombatTeams on a CombatMap of the Game build. */
 export interface NormalMap {
   readonly id: string;
   readonly name: string;
@@ -887,11 +887,11 @@ export interface NormalMap {
   readonly agents: string;
   readonly enemies: string;
   readonly rounds: number;
-  readonly expects: readonly BenchmarkExpectation[];
+  readonly expects: readonly TestExpectation[];
   readonly allows?: Partial<Record<NonsenseKind, number>>;
 }
 
-const decided = (rounds: number, share: number): BenchmarkExpectation => ({
+const decided = (rounds: number, share: number): TestExpectation => ({
   text: `The fight is over within ${rounds} Combat rounds`,
   share,
   holds: (fight) => fight.ended,

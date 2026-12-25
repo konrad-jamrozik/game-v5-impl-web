@@ -457,9 +457,9 @@ export function doingLine(state: TacticalCombatState, combatant: TacticalCombata
     case 'leanBack':
       return 'Leans back';
     case 'raise':
-      return 'Raises its weapon';
+      return 'Raises their weapon';
     case 'lower':
-      return 'Lowers its weapon';
+      return 'Lowers their weapon';
     case 'aim':
       return `Aims at ${nameOf(state, action.target)}`;
     case 'fire':
@@ -827,7 +827,7 @@ export function shotTypeButtons(combatant: TacticalCombatant): {
       : {
           shotType,
           label: `${name} · ${timeUnitsText(cost)} TU`,
-          tooltip: `${tooltip}, which takes ${timeUnitsText(cost)} TU of its Time left`,
+          tooltip: `${tooltip}, which takes ${timeUnitsText(cost)} TU of the Combatant's Time left`,
         };
   });
 }
@@ -891,7 +891,7 @@ export function bodyButtons(
 ): BodyButton[] {
   // In a Turn-based Tactical combat, whose rules are `costs`: what of its Time left it takes.
   const taking = (time: number | undefined): string =>
-    time === undefined ? '' : `, which takes ${timeUnitsText(time)} TU of its Time left`;
+    time === undefined ? '' : `, which takes ${timeUnitsText(time)} TU of their Time left`;
   const unable = ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`;
   const rest = faceInForce(combatant);
   const face = (kneeling: boolean, lean: Direction | null): TacticalInput => ({
@@ -906,8 +906,8 @@ export function bodyButtons(
       marked: combatant.kneeling,
       disabledReason: unable,
       tooltip: combatant.kneeling
-        ? `Give the Combatant the Face in which it is not Kneeling, with its Facing and its Lean as they are${taking(costs?.standUpTime)}`
-        : `Give the Combatant the Face in which it is Kneeling, with its Facing and its Lean as they are${taking(costs?.kneelTime)}`,
+        ? `Give the Combatant the Face in which they are not Kneeling, with their Facing and their Lean as they are${taking(costs?.standUpTime)}`
+        : `Give the Combatant the Face in which they are Kneeling, with their Facing and their Lean as they are${taking(costs?.kneelTime)}`,
       input: face(!combatant.kneeling, rest.lean),
     },
     ...DIRECTIONS.map((direction): BodyButton => {
@@ -921,8 +921,8 @@ export function bodyButtons(
           unable ?? (allowed ? null : `The rules allow no Lean out to the ${direction} from this Tile`),
         tooltip: `${
           has
-            ? 'Give the Combatant the Face without a Lean, with its Facing as it is'
-            : `Give the Combatant the Face with the Lean to the ${direction}, with its Facing as it is`
+            ? 'Give the Combatant the Face without a Lean, with their Facing as it is'
+            : `Give the Combatant the Face with the Lean to the ${direction}, with their Facing as it is`
         }${taking(costs?.leanTime)}`,
         input: face(rest.kneeling, has ? null : direction),
       };
@@ -932,7 +932,7 @@ export function bodyButtons(
 
 /** CSIM2, Fight, Selected Combatant: the tooltip of Strike, in a Turn-based Tactical combat with what a Blow takes. */
 export const strikeTooltip = ({ turn, rules }: TacticalCombatState): string =>
-  `A click that would give a Shoot gives a Strike, which reaches an opponent beside the Combatant${turn === null ? '' : ` and takes ${timeUnitsText(rules.blowTime)} TU of its Time left`}`;
+  `A click that would give a Shoot gives a Strike, which reaches an opponent beside the Combatant${turn === null ? '' : ` and takes ${timeUnitsText(rules.blowTime)} TU of the Combatant's Time left`}`;
 
 /** CSIM2, Fight, Selected Combatant: one button of the last row: an Explosive the Combatant carries. */
 export interface ExplosiveButton {
@@ -979,7 +979,7 @@ export function explosiveButtons(
         : `. Its Release takes ${timeUnitsText(explosive.releaseTime)} TU of the Time left of the Combatant, which makes at most one in a Phase`;
     // Set: the Explosive is set on the Tile the Combatant stands on, so a click on another Tile sends it there first.
     const click = set
-      ? 'a click on the Tile the Combatant stands on gives it the Use explosive with it there, and a click on another Tile gives it the Go to that Tile and then the Use explosive'
+      ? 'a click on the Tile the Combatant stands on gives them the Use explosive with it there, and a click on another Tile gives them the Go to that Tile and then the Use explosive'
       : 'a click on a Tile gives the Combatant the Use explosive with it at that Tile';
     return [
       {
@@ -1136,7 +1136,7 @@ export interface BlastReadout {
 
 /** CSIM2, Orders by pointer, Blast: the tooltip of the readout says what it holds and what the Map view shows. */
 export const BLAST_HELP =
-  'What the Blast of the marked Explosive would do at the Tile under the pointer, or at the Tile the selected Combatant stands on: the Pieces that would fall or break, each Combatant it would harm with its damage outcome and its Stun, and the Tiles that would burn. A thrown Explosive may come down on another Tile near it, the further off the longer the throw and the lower the throwing accuracy. On the Map view, the ring in Accent marks how far the Blast would break Voxel columns and the thinner ring in Danger how far it would harm Combatants; each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Where the rules would not let the Explosive be sent there, the readout says why.';
+  'What the Blast of the marked Explosive would do at the Tile under the pointer, or at the Tile the selected Combatant stands on: the Pieces that would fall or break, each Combatant it would harm with their damage outcome and their Stun, and the Tiles that would burn. A thrown Explosive may come down on another Tile near it, the further off the longer the throw and the lower the throwing accuracy. On the Map view, the ring in Accent marks how far the Blast would break Voxel columns and the thinner ring in Danger how far it would harm Combatants; each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Where the rules would not let the Explosive be sent there, the readout says why.';
 
 /**
  * CSIM2, Orders by pointer, Blast: the readout names the Explosive and the Tile, and says what the Blast would do,
@@ -1294,7 +1294,7 @@ export function sightingLine(
   costs = false,
 ): string {
   const share = sighting === null ? 0 : Math.round(sighting.share * 100);
-  const outside = sighting !== null && !sighting.inFrontOfIt ? ', not facing it' : '';
+  const outside = sighting !== null && !sighting.inFrontOfIt ? ', not facing them' : '';
   const chances = shots.map((shot) => ` · ${shotChances(shot, costs)}`);
   return `${name}: sees ${share}% of ${selectedName}${outside}${known === null ? '' : ` · ${known}`}${chances.join('')}`;
 }
@@ -1324,7 +1324,7 @@ export function outlookHeading(side: Side, tile: TilePosition): string {
 
 /** CSIM2, Orders by pointer, Outlook: the tooltip of the heading says what a line holds. */
 export const OUTLOOK_HELP =
-  'Each Combatant of the other side that would have a Line of fire to the selected Combatant on this Tile, or to which the selected Combatant would have one from it: the share of the body of the selected Combatant that it would see, "not facing it" where the Tile does not lie in front of it, and the Hit chance of each shot the selected Combatant would have at it from the Tile, for a Shot type of several Fires that of its first and of its last. Of one that is not Spotted, the line names the Tile on which its Contact shows it, at which the shots would be, or says that the side of the selected Combatant has no Contact of it. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
+  'Each Combatant of the other side who would have a Line of fire to the selected Combatant on this Tile, or to whom the selected Combatant would have one from it: the share of the body of the selected Combatant that the other would see, "not facing them" where the Tile does not lie in front of the other, and the Hit chance of each shot the selected Combatant would have at the other from the Tile, for a Shot type of several Fires that of its first and of its last. Of one who is not Spotted, the line names the Tile on which their Contact shows them, at which the shots would be, or says that the side of the selected Combatant has no Contact of them. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
 
 /**
  * CSIM2, Orders by pointer, Outlook: the lines of the outlook of a Tile: one for each Combatant of the other side
@@ -1358,15 +1358,15 @@ export function outlookLines(
 
 /** CSIM2, Placement: the help line of the part. */
 export const PLACEMENT_HELP_LINE =
-  'Drag a Combatant to a Tile of the Starting area of its side. Right-click a Tile to face it.';
+  'Drag a Combatant to a Tile of the Starting area of their side. Right-click a Tile to face it.';
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there, or, while Strike is marked, strike at it where it stands beside them. The Stance buttons and Cancel order act for each Combatant of the Selection. Advance to…, Hold position at…, and Fall back to… mark a Stance, and a click on a Tile gives the Selection that Stance with that Tile and takes the mark away, whether or not Orders by pointer is on; the Tactician then plans for the others around what the Selection was told, and the Go to marks show the way of each at once, also while the fight is paused. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
+  "Click a Combatant to make them the Selection alone. Shift-click a Combatant, or their row, to add them to the Selection or take them out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with their body as it is, or a Combatant of the other side to have each shoot at that opponent, by the Shot type whose button is marked there, or, while Strike is marked, strike at that opponent where that opponent stands beside them. The Stance buttons and Cancel order act for each Combatant of the Selection. Advance to…, Hold position at…, and Fall back to… mark a Stance, and a click on a Tile gives the Selection that Stance with that Tile and takes the mark away, whether or not Orders by pointer is on; the Tactician then plans for the others around what the Selection was told, and the Go to marks show the way of each at once, also while the fight is paused. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with their Facing as it is; the button of the Lean they have takes that Lean away.";
 
 /** CSIM2, Orders by pointer, Use explosive and Blast: the help line of the Explosive buttons and of the Use explosive by pointer. */
 export const EXPLOSIVES_HELP_LINE =
-  'The last row of buttons in the Selected Combatant part has one for each Explosive the selected Combatant carries, with how many it carries. Each button marks its Explosive: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Use explosive with it at that Tile and takes the mark away, whether or not Orders by pointer is on. An Explosive that is set, e.g. a C4 charge, is set on the Tile the Combatant stands on: a click on another Tile sends the Combatant there first, its Blast is shown as though it stood there, and the Combatant sets it once it stands on that Tile; another order drops that Use explosive. The ring in Accent marks how far the Blast would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Pressing the button again, or Escape, takes the mark away.';
+  'The last row of buttons in the Selected Combatant part has one for each Explosive the selected Combatant carries, with how many they carry. Each button marks its Explosive: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Use explosive with it at that Tile and takes the mark away, whether or not Orders by pointer is on. An Explosive that is set, e.g. a C4 charge, is set on the Tile the Combatant stands on: a click on another Tile sends the Combatant there first, its Blast is shown as though the Combatant stood there, and the Combatant sets it once they stand on that Tile; another order drops that Use explosive. The ring in Accent marks how far the Blast would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Pressing the button again, or Escape, takes the mark away.';
 
 /**
  * CSIM2, Drawing of the Pieces and Blasts on the Map view: the help line of what a Blast leaves on the Map view: the
@@ -1377,23 +1377,23 @@ export const BLAST_HELP_LINE =
 
 /** CSIM2, Sight: the help line of the shade of the Line of sight select. */
 export const SIGHT_HELP_LINE =
-  'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of it, as far as its Sight range, that no Piece hides from it. The stronger the purple, the likelier it notices an opponent with a stealth of 100 that makes a Standard step there in the open. What lies behind it has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
+  'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of them, as far as their Sight range, that no Piece hides from them. The stronger the purple, the likelier they notice an opponent with a stealth of 100 who makes a Standard step there in the open. What lies behind them has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
 
 /** CSIM2, What each side knows: the help line of the Show select and of the Contacts checkbox. */
 export const KNOWLEDGE_HELP_LINE =
-  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while it is Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of it. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact. Whether a Combatant notices an opponent that it has in sight is a Detection roll: one for each Tile that the opponent enters, and while the opponent stays there another only from a better place, or after a throw. The Detection chance falls with the distance, toward the side, and with how much of the body is hidden, and it is greater the faster the opponent moves.';
+  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while they are Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of them. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact. Whether a Combatant notices an opponent whom they have in sight is a Detection roll: one for each Tile that the opponent enters, and while the opponent stays there another only from a better place, or after a throw. The Detection chance falls with the distance, toward the side, and with how much of the body is hidden, and it is greater the faster the opponent moves.';
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
-  'Right-click a Combatant, or its row, and press PoV to see the fight over its weapon, with walls and roofs as they stand and the other side as its own side knows it. From the start of its Aim to the end of its Recover a circle shows the Spread of its shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as it aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and its row opens the menu.';
+  'Right-click a Combatant, or their row, and press PoV to see the fight over their weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Spread of their shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
 
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =
-  'Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils its shots and slows its steps until it fades, and at its worst has it Ducking. Wounds, the fall of others of its side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose its nerve: it freezes, flees, or fires wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches its current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.';
+  "Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils a Combatant's shots and slows their steps until it fades, and at its worst has them Ducking. Wounds, the fall of others of their side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose their nerve: they freeze, flee, or fire wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches their current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.";
 
 /** CSIM2, Setup, Combat mode, and Fight: the help line of a Turn-based Tactical combat. */
 export const PHASES_HELP_LINE =
-  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Phase of the other side: it answers each thing that an opponent does in sight and in front of it with one shot at the most, once its Time left times its Reflexes is clearly more than that of the opponent, and it never answers one that is Ducking. Enough Suppression gets a Combatant down at once, in whichever Phase: it is Ducking, its Time left is gone, and it stays down until it does something in a Phase of its side. That Phase gives it only a part of its time, and its Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
+  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of their side each Combatant has the same Time left, and all they do takes of it: each Step, which takes the less the greater their Speed, each change of their body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What they keep is for Reaction shots in the next Phase of the other side: they answer each thing that an opponent does in sight and in front of them with one shot at the most, once their Time left times their Reflexes is clearly more than that of the opponent, and they never answer one who is Ducking. Enough Suppression gets a Combatant down at once, in whichever Phase: they are Ducking, their Time left is gone, and they stay down until they do something in a Phase of their side. That Phase gives them only a part of their time, and their Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while their Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is their Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
 
 /** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -1416,7 +1416,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
-    text: 'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period: +1 TU. In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of its way, or one Fire, Blow, or Release; Backspace: End Phase. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
+    text: 'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period: +1 TU. In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of their way, or one Fire, Blow, or Release; Backspace: End Phase. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
   },
   VIEW_HELP_PART,
 ];
@@ -1634,7 +1634,7 @@ export function logText(state: TacticalCombatState, pieces: PieceCatalog, entry:
         ? `The ${SIDE_NAMES[entry.side]} ${entry.by === 'saw' ? 'sees' : 'hears'} ${nameOf(state, entry.combatant)} at ${tileName(entry.tile)}`
         : `${nameOf(state, entry.noticed.combatant)} notices ${nameOf(state, entry.combatant)} at ${tileName(entry.tile)}, ${entry.noticed.chance}%`;
     case 'nerve':
-      return `${nameOf(state, entry.combatant)} ${entry.outcome === null ? 'keeps' : 'loses'} its nerve, ${thousandthsText(entry.probability)}${entry.outcome === null ? '' : `: ${UNNERVED_NAMES[entry.outcome]}`}`;
+      return `${nameOf(state, entry.combatant)} ${entry.outcome === null ? 'keeps' : 'loses'} their nerve, ${thousandthsText(entry.probability)}${entry.outcome === null ? '' : `: ${UNNERVED_NAMES[entry.outcome]}`}`;
     case 'unconscious':
       return `${nameOf(state, entry.combatant)} falls ${HELD_BACK_NAMES.unconscious}`;
     case 'cameTo':

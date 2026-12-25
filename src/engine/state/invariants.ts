@@ -125,7 +125,7 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
       fail(`${where}: skill or health is outside its range`);
     }
     if (isServing(s) && s.assignment?.kind !== 'Recovery' && s.healthLostHundredths !== 0) {
-      fail(`${where}: Serving and not on Recovery with current health below its effective max health`);
+      fail(`${where}: Serving and not on Recovery with current health below their effective max health`);
     }
     if (s.exactExhaustionHundredths < 0) {
       fail(`${where}: exhaustion is outside its range`);
@@ -163,7 +163,7 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
         mission?.state.lifecycle !== 'Deployed' ||
         !mission.state.currentTeam.includes(agent.id)
       ) {
-        fail(`${where}: Deployed without a Deployed Mission whose Current team contains it`);
+        fail(`${where}: Deployed without a Deployed Mission whose Current team contains them`);
       }
     }
     if (s.assignment?.kind === 'Investigation') {
@@ -172,7 +172,7 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
         investigation?.state.lifecycle !== 'Active' ||
         !investigation.state.currentTeam.includes(agent.id)
       ) {
-        fail(`${where}: on an Investigation that is not Active or whose Current team lacks it`);
+        fail(`${where}: on an Investigation that is not Active or whose Current team lacks them`);
       }
     }
   }

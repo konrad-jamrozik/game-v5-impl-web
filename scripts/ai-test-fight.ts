@@ -1,10 +1,10 @@
 /**
- * TBENCH, Benchmark run: the worker thread that `ai-benchmark.ts` hands each fight to. It plays one benchmark or one
- * Normal map on one seed, and returns which Benchmark expectations held and what nonsense there was, i.e. all that the report
+ * TAITEST, Test run: the worker thread that `ai-test.ts` hands each fight to. It plays one test or one
+ * Normal map on one seed, and returns which Test expectations held and what nonsense there was, i.e. all that the report
  * needs of the fight.
  */
 import type { CombatMode, Side } from '../src/engine/index.ts';
-import { NORMAL_MAPS, TACTICAL_AI_BENCHMARKS } from '../src/web/tactics/benchmarks.ts';
+import { NORMAL_MAPS, TACTICAL_AI_TESTS } from '../src/web/tactics/tactical-ai-tests.ts';
 import type { NonsenseKind, RecordedNonsense } from '../src/web/tactics/fight-record.ts';
 import {
   beginDrill,
@@ -14,12 +14,12 @@ import {
   openArena,
   recordFight,
   type Arena,
-} from './ai-benchmark-record.ts';
+} from './ai-test-record.ts';
 import { serveJobs } from './side-by-side.ts';
 
 /** One fight to play. */
-export interface BenchmarkJob {
-  /** The `id` of a Tactical AI benchmark or of a Normal map. */
+export interface TestJob {
+  /** The `id` of a Tactical AI test or of a Normal map. */
   readonly id: string;
   readonly mode: CombatMode;
   readonly seed: string;
@@ -32,8 +32,8 @@ export interface BenchmarkJob {
 }
 
 /** What the report needs of a fight. */
-export interface BenchmarkResult extends BenchmarkJob {
-  /** For each Benchmark expectation of it: whether it held; null for one about the other Combat mode. */
+export interface TestResult extends TestJob {
+  /** For each Test expectation of it: whether it held; null for one about the other Combat mode. */
   readonly held: readonly (boolean | null)[];
   readonly won: Side | null;
   readonly rounds: number;
@@ -48,16 +48,16 @@ export interface BenchmarkResult extends BenchmarkJob {
 
 /** The sides whose Combatants all have Hold position, of which nobody expects that they go anywhere. */
 export const stillSides = (id: string): Side[] => {
-  const benchmark = TACTICAL_AI_BENCHMARKS.find((each) => each.id === id);
-  return benchmark === undefined
+  const test = TACTICAL_AI_TESTS.find((each) => each.id === id);
+  return test === undefined
     ? []
     : (['agents', 'enemies'] as const).filter((side) =>
-        benchmark[side].every((each) => each.stance === 'holdPosition'),
+        test[side].every((each) => each.stance === 'holdPosition'),
       );
 };
 
 /** Plays the fight of a job. */
-export function play(opened: Arena, job: BenchmarkJob) {
+export function play(opened: Arena, job: TestJob) {
   const { id, mode, seed, tried = [] } = job;
   const values = { ...opened.values };
   for (const { of, property, value } of tried) {
@@ -67,16 +67,16 @@ export function play(opened: Arena, job: BenchmarkJob) {
     values[of] = { ...values[of], [property]: value } as never;
   }
   const arena: Arena = { ...opened, values };
-  const benchmark = TACTICAL_AI_BENCHMARKS.find((each) => each.id === id);
+  const test = TACTICAL_AI_TESTS.find((each) => each.id === id);
   const map = NORMAL_MAPS.find((each) => each.id === id);
-  const spec = benchmark ?? map;
+  const spec = test ?? map;
   if (spec === undefined) {
-    throw new Error(`There is no benchmark or Normal map ${id}.`);
+    throw new Error(`There is no test or Normal map ${id}.`);
   }
   const begun =
-    benchmark === undefined
+    test === undefined
       ? beginOnMap(arena, map as (typeof NORMAL_MAPS)[number], mode, seed)
-      : beginDrill(arena, benchmark, mode, seed);
+      : beginDrill(arena, test, mode, seed);
   return {
     spec,
     fight: recordFight(arena, begun, { seed, rounds: spec.rounds, still: stillSides(id) }),
@@ -85,7 +85,7 @@ export function play(opened: Arena, job: BenchmarkJob) {
 
 let opened: Promise<Arena> | null = null;
 
-serveJobs(async (job: BenchmarkJob): Promise<BenchmarkResult> => {
+serveJobs(async (job: TestJob): Promise<TestResult> => {
   const { spec, fight } = play(await (opened ??= openArena()), job);
   const still = stillSides(job.id);
   const stops = fight.stops.filter((stop) => !still.includes(stop.side));

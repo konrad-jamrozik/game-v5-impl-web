@@ -19,18 +19,18 @@ import { gdrCopyText } from '../shooting/values.ts';
 
 /** What each Attribute tells of a Combatant, as every tooltip of it says. */
 export const ATTRIBUTE_NOTES: Readonly<Record<Attribute, string>> = {
-  health: 'How much harm it takes before it falls, and how much it takes to knock it out.',
-  strength: 'How much it carries with ease, and how far it throws.',
-  speed: 'How fast it goes.',
-  endurance: 'How long it keeps up hard exertion, and how soon it has its breath back.',
-  shootingAccuracy: 'How near to where it aims its shots go, and how fast it settles its weapon.',
-  throwingAccuracy: 'How near to where it throws something that comes down.',
-  meleeSkill: 'How well it strikes hand to hand, and how well it wards off such a strike.',
-  stealth: 'How long it goes unnoticed.',
-  composure: 'How little the fire of its opponents holds it down.',
-  willpower: 'How little its own wounds and the fall of others shake its will to fight on.',
-  reflexes: 'How soon it reacts to what happens around it.',
-  perception: 'How soon it notices an opponent.',
+  health: 'How much harm they take before they fall, and how much it takes to knock them out.',
+  strength: 'How much they carry with ease, and how far they throw.',
+  speed: 'How fast they go.',
+  endurance: 'How long they keep up hard exertion, and how soon they have their breath back.',
+  shootingAccuracy: 'How near to where they aim their shots go, and how fast they settle their weapon.',
+  throwingAccuracy: 'How near to where they throw something that comes down.',
+  meleeSkill: 'How well they strike hand to hand, and how well they ward off such a strike.',
+  stealth: 'How long they go unnoticed.',
+  composure: 'How little the fire of their opponents holds them down.',
+  willpower: 'How little their own wounds and the fall of others shake their will to fight on.',
+  reflexes: 'How soon they react to what happens around them.',
+  perception: 'How soon they notice an opponent.',
 };
 
 /** CSIM2, Combatant archetypes: what a field of the table holds: an Attribute or the `terror`. */
@@ -77,7 +77,7 @@ export const ARCHETYPE_COLUMNS: readonly ArchetypeColumn[] = [
     key: 'terror',
     head: 'Terror',
     name: 'Terror',
-    note: 'How much the first sight of it frightens each opponent.',
+    note: 'How much the first sight of them frightens each opponent.',
   },
 ];
 

@@ -300,14 +300,14 @@ export const GRID_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Click',
-    text: 'adds the Agent to the selection; a click on a selected Agent removes it.',
+    text: 'adds the Agent to the selection; a click on a selected Agent removes them.',
   },
   { heading: 'Ctrl-click', text: 'opens the Agent details.' },
   {
     heading: 'Drag from the empty grid',
     text: 'draws a rectangle that adds every Agent badge it touches.',
   },
-  { heading: 'Group name', text: 'selects every Agent of that Assignment group that can take orders.' },
+  { heading: 'Group name', text: 'selects every Agent of that Assignment group who can take orders.' },
   {
     heading: 'Order',
     text: 'Skill, Exh., and in Recovery Turns order the badges; pressed again, the order reverses. The button of three level bars holds the order, so that no badge moves until it or an order is pressed again.',
@@ -391,7 +391,7 @@ export function gridHelpSymbols(levels: ExhaustionLevels, ranks: readonly RankTh
     ),
     line(
       'Hatching',
-      'In transit; the Agent cannot take orders until it arrives.',
+      'In transit; the Agent cannot take orders until they arrive.',
       <BadgeSteps levels={levels} steps={[{ label: 'In transit', look: { inTransit: true } }]} />,
     ),
     line(
@@ -899,7 +899,7 @@ export function AgentGrid(props: {
             type="button"
             className="assignment-group-name"
             data-testid={`pick-${group}`}
-            title="Select every Agent here that can take orders"
+            title="Select every Agent here who can take orders"
             onClick={() => {
               playSound(SOUND.select);
               const pickable = members.filter((agent) => agent.canTakeOrders).map((agent) => agent.id);

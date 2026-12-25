@@ -15,10 +15,12 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Values, and Combata
   // Layout: a Drill brings its Combat map, so neither the Combat map select nor the Map editor is shown.
   await expect(id(page, 'sim2-map')).toHaveCount(0);
   await expect(id(page, 'sim2-edit-map')).toHaveCount(0);
-  // The Drills, and after them the Tactical AI benchmarks by their Benchmark tiers, each with what must come of it.
+  // The Drills, and after them the Tactical AI tests by their Test tiers, each with what must come of it.
   await expect(id(page, 'tsim-drill').locator('optgroup')).toHaveCount(6);
   await id(page, 'tsim-drill').selectOption('one_room');
-  await expect(id(page, 'tsim-expected')).toContainText('Every Enemy is out within 14 Combat rounds');
+  await expect(id(page, 'tsim-expected')).toContainText(
+    'Every Enemy is out of the fight within 14 Combat rounds',
+  );
   // Setup: the Plain view checkbox opens at what the Drill says, and the line of a Combatant names its Combatant
   // archetype.
   await id(page, 'tsim-drill').selectOption('nerve');

@@ -21,7 +21,7 @@ import {
 import { hash } from '../combat-replay-shots.ts';
 import { placeInputs, type PlaceInput } from '../combat-v2/placing.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
-import { TACTICAL_AI_BENCHMARKS } from './benchmarks.ts';
+import { TACTICAL_AI_TESTS } from './tactical-ai-tests.ts';
 import {
   COMBAT_PISTOL,
   CRATE,
@@ -179,7 +179,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'open_ground',
     name: 'Open ground',
     shows:
-      'Advancing with no cover, Fire teams that spread out, and Combatants that keep their distance from one another.',
+      'Advancing with no cover, Fire teams that spread out, and Combatants who keep their distance from one another.',
     plainView: true,
     map: built('open_ground', 'Open ground', OPEN_SIZE, OPEN_SIDES),
     ...OPEN_SIDES,
@@ -306,7 +306,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
   {
     id: 'ambush',
     name: 'Ambush',
-    shows: 'What a side does not know: Enemies beside the way that no Agent has noticed before they shoot.',
+    shows: 'What a side does not know: Enemies beside the way whom no Agent has noticed before they shoot.',
     map: built('ambush', 'Ambush', { width: 28, height: 46 }, AMBUSH_SIDES, (ground) =>
       ground
         // The lane, with a gap in its eastern Wall across from the Enemies, who kneel behind Sandbags.
@@ -355,7 +355,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
   {
     id: 'close_quarters',
     name: 'Close quarters',
-    shows: 'Blows: Enemies made for hand-to-hand fighting that wait round the corners of a house.',
+    shows: 'Blows: Enemies made for hand-to-hand fighting who wait round the corners of a house.',
     map: built(
       'close_quarters',
       'Close quarters',
@@ -421,9 +421,9 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
 /** TSIM, Tactics panel, Setup: the Drill select opens at the first Drill. */
 export const OPENING_DRILL = DRILLS[0].id;
 
-/** The Drill of an identifier, a Tactical AI benchmark among them, or the first one where no Drill has it. */
+/** The Drill of an identifier, a Tactical AI test among them, or the first one where no Drill has it. */
 export const drillOf = (id: string): Drill =>
-  [...DRILLS, ...TACTICAL_AI_BENCHMARKS].find((drill) => drill.id === id) ?? DRILLS[0];
+  [...DRILLS, ...TACTICAL_AI_TESTS].find((drill) => drill.id === id) ?? DRILLS[0];
 
 /** The Combat map of a Drill: the one it builds, or the CombatMap of the Game build it names; null where none has it. */
 export function drillMap(drill: Drill, kinds: PieceKinds, builtIn: readonly CombatMap[]): CombatMap | null {
@@ -534,7 +534,7 @@ export function drillSetup(
 }
 
 /**
- * TBENCH: where the Combatants of a side start: each on its Tile, and in a Drill that `strays`, one that may go where it
+ * TAITEST: where the Combatants of a side start: each on its Tile, and in a Drill that `strays`, one that may go where it
  * wants on that Tile or on one of its Starting area beside it, by the seed.
  */
 function drillTiles(

@@ -1,5 +1,5 @@
 /**
- * TBENCH, The benchmarks in pictures: draws one fight from above as SVG, i.e. what stands on its ground, the way that
+ * TAITEST, The tests in pictures: draws one fight from above as SVG, i.e. what stands on its ground, the way that
  * each Combatant went, whom it shot at, and who fell. The ground is turned so that the Agents come from the left.
  */
 import {

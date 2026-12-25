@@ -59,7 +59,7 @@ const SPAN_TEXT: Readonly<Record<string, string>> = {
   'tick.tactician': 'The Tacticians',
   'tai.plan': 'Plans made anew',
   'tai.adjust': 'Plans kept to and adjusted',
-  'tai.job': 'What each Combatant does for its Plan',
+  'tai.job': 'What each Combatant does for their Plan',
   'tai.openTable': 'Open Hit chances, worked out once and kept',
   'tai.coverTable': 'Cover tables, worked out once and kept',
   'tai.useExplosive': 'Whether to use an Explosive',

@@ -15,7 +15,7 @@ import {
 } from '../../engine/index.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
-import { BENCHMARK_TIERS, TACTICAL_AI_BENCHMARKS, expectationText } from '../tactics/benchmarks.ts';
+import { TEST_TIERS, TACTICAL_AI_TESTS, expectationText } from '../tactics/tactical-ai-tests.ts';
 import type { Drill } from '../tactics/drill-ground.ts';
 import { DRILLS, drillLines } from '../tactics/drills.ts';
 import { tacticianBlock, tacticianEntries, tacticianEntryLine } from '../tactics/lines.ts';
@@ -34,23 +34,23 @@ import {
 import { Button, letGo } from '../ui.tsx';
 import { SetupFoot } from './CombatSetup.tsx';
 
-/** TSIM, Drills: the Drills as the select lists them: those that show a behaviour, and the benchmarks of each tier. */
+/** TSIM, Drills: the Drills as the select lists them: those that show a behaviour, and the tests of each tier. */
 const DRILL_GROUPS: readonly { readonly label: string; readonly drills: readonly Drill[] }[] = [
   { label: 'Drills', drills: DRILLS },
-  ...BENCHMARK_TIERS.map((tier, place) => ({
-    label: `Benchmark tier ${place + 1}: ${tier}`,
-    drills: TACTICAL_AI_BENCHMARKS.filter((benchmark) => benchmark.tier === place + 1),
+  ...TEST_TIERS.map((tier, place) => ({
+    label: `Test tier ${place + 1}: ${tier}`,
+    drills: TACTICAL_AI_TESTS.filter((test) => test.tier === place + 1),
   })),
 ];
 
-/** TBENCH: what must come of a benchmark in a Combat mode, under its name; nothing for another Drill. */
+/** TAITEST: what must come of a test in a Combat mode, under its name; nothing for another Drill. */
 function Expected({ drill, mode }: { drill: Drill; mode: CombatMode }) {
-  const benchmark = TACTICAL_AI_BENCHMARKS.find((item) => item.id === drill.id);
-  return benchmark === undefined ? null : (
+  const test = TACTICAL_AI_TESTS.find((item) => item.id === drill.id);
+  return test === undefined ? null : (
     <>
       <h3 className="label">Passes when all of these hold</h3>
       <ul className="tsim-expected" data-testid="tsim-expected">
-        {benchmark.expects
+        {test.expects
           .filter((expectation) => expectation.mode === undefined || expectation.mode === mode)
           .map((expectation) => (
             <li key={expectation.text}>{expectationText(expectation)}</li>

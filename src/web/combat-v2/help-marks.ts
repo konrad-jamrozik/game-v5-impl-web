@@ -224,7 +224,7 @@ const AROUND_GROUP: HelpGroup = {
     {
       heading: 'Combatant outlines',
       shownBy: 'outlinesOn',
-      text: 'where every Combatant Able to fight is, and whose side it is on. The outline is seen through walls, roofs, and trees, and is as wide however far out the camera is.',
+      text: 'where every Combatant Able to fight is, and whose side they are on. The outline is seen through walls, roofs, and trees, and is as wide however far out the camera is.',
       pictures: (['agents', 'enemies'] as const).map((side) => ({
         key: side,
         caption: `${side === 'agents' ? 'Cyan' : 'Magenta'}: ${SIDE_NAMES[side]}.`,
@@ -244,16 +244,16 @@ const FLOOR_GROUP: HelpGroup = {
       pictures: [
         contactPicture(
           'enemies',
-          "Red: the Agents' side thinks that this Combatant is at the question mark. The dashed line leads to where it really is.",
+          "Red: the Agents' side thinks that this Combatant is at the question mark. The dashed line leads to where they really are.",
         ),
         contactPicture(
           'agents',
-          "Green: the Enemies' side thinks that this Combatant is at the question mark. The dashed line leads to where it really is.",
+          "Green: the Enemies' side thinks that this Combatant is at the question mark. The dashed line leads to where they really are.",
         ),
         {
           key: 'known',
           caption:
-            'When the Map view shows only what one side knows, a half see-through figure stands where that side thinks the opponent is. Where it really is stays hidden.',
+            'When the Map view shows only what one side knows, a half see-through figure stands where that side thinks the opponent is. Where they really are stays hidden.',
           shows: {
             wide: 4,
             deep: 2,
@@ -268,12 +268,12 @@ const FLOOR_GROUP: HelpGroup = {
     {
       heading: 'Line of sight',
       shownBy: 'sightOf',
-      text: 'the Tiles that a Combatant sees, from where it stands and the way it faces.',
+      text: 'the Tiles that a Combatant sees, from where they stand and the way they face.',
       pictures: [
         {
           key: 'one',
           caption:
-            'The selected Combatant, or the one under the pointer: the stronger the purple, the likelier it notices an opponent that steps there in the open. On the strongest it always does, and on the palest never.',
+            'The selected Combatant, or the one under the pointer: the stronger the purple, the likelier they notice an opponent who steps there in the open. On the strongest they always do, and on the palest never.',
           shows: {
             wide: 6,
             deep: 3,
@@ -307,7 +307,7 @@ const FLOOR_GROUP: HelpGroup = {
     {
       heading: 'Go to marks',
       shownBy: 'goToMarksOn',
-      text: 'the Tile a Combatant goes to, and a thin line along its Path to that Tile. A Tile outlined on the way is where it waits for the others of its Plan.',
+      text: 'the Tile a Combatant goes to, and a thin line along their Path to that Tile. A Tile outlined on the way is where they wait for the others of their Plan.',
       pictures: [
         goToPicture(
           'agents',
@@ -328,7 +328,7 @@ const FLOOR_GROUP: HelpGroup = {
           'agents',
           ACCENT,
           true,
-          'Orange: the Go to of a Combatant of the Selection, whichever its side.',
+          'Orange: the Go to of a Combatant of the Selection, whichever their side.',
         ),
       ],
     },
@@ -395,20 +395,20 @@ const LINES_GROUP: HelpGroup = {
     {
       heading: 'Sight lines',
       shownBy: 'sightLinesOn',
-      text: 'who has whom in sight: a line from the selected Combatant to each Combatant of the other side that it has in sight, or that has it in sight.',
+      text: 'who has whom in sight: a line from the selected Combatant to each Combatant of the other side whom they have in sight, or who has them in sight.',
       pictures: [
         sightPicture('each', 'Thick white: each has the other in sight.'),
         sightPicture('selectedOnly', 'Thin green: only the selected Combatant has the other in sight.'),
         sightPicture(
           'otherOnly',
-          'Thin dashed red: only the other has the selected Combatant in sight, so it may be shot at from where it does not look.',
+          'Thin dashed red: only the other has the selected Combatant in sight, so the selected Combatant may be shot at from where they do not look.',
         ),
       ],
     },
     {
       heading: 'Aim lines',
       shownBy: 'aimLinesOn',
-      text: 'at what each Combatant aims: a line from its weapon to its Aim point, for as long as it aims. The line to either side of it shows the Spread of its weapon, i.e. how far the shot may go astray.',
+      text: 'at what each Combatant aims: a line from their weapon to their Aim point, for as long as they aim. The line to either side of it shows the Spread of their weapon, i.e. how far the shot may go astray.',
       pictures: [
         aimPicture('start', 0.95, 'As the Aim starts: the Spread is wide.'),
         aimPicture('end', 0.3, 'As the Aim ends: aiming has narrowed the Spread.'),
@@ -417,7 +417,7 @@ const LINES_GROUP: HelpGroup = {
     {
       heading: 'Spread cone',
       shownBy: 'spreadConeOn',
-      text: 'where the next shot of the selected Combatant may go. While it aims, that is the shot it aims. Otherwise it is a shot at the Combatant under the pointer, at the target of its Tactical order, or at the nearest one to which it has a Line of fire.',
+      text: 'where the next shot of the selected Combatant may go. While they aim, that is the shot they aim. Otherwise it is a shot at the Combatant under the pointer, at the target of their Tactical order, or at the nearest one to whom they have a Line of fire.',
       pictures: [
         {
           key: 'cone',
@@ -450,24 +450,24 @@ const LINES_GROUP: HelpGroup = {
 /** What each Task is and when a Combatant has it, by the values of the Tactical AI in force. */
 const taskTexts = (ai: TacticalAiRules): Readonly<Record<Task, string>> => ({
   advancing:
-    'the Combatant goes toward the other side, together with the others of its Fire team. When: it is on its way to the Tile of its Job.',
+    'the Combatant goes toward the other side, together with the others of their Fire team. When: they are on their way to the Tile of their Job.',
   overwatching:
-    'the Combatant keeps its Tile with its weapon raised, and shoots at whom it can. When: it is on the Tile of its Job.',
+    'the Combatant keeps their Tile with their weapon raised, and shoots at whom they can. When: they are on the Tile of their Job.',
   flanking:
-    'the Combatant goes round the side of an opponent, to where the cover of that opponent does not shelter it. When: it goes round by its Job, or by the Stance Flank.',
-  holding: `the Combatant stays within ${ai.holdRadius} Tiles of the Tile that it was told to hold, or on which it came to have this Task. When: it was given the Stance Hold position, or the Plan of its Fire team is Hold and it is on its Tile.`,
+    'the Combatant goes round the side of an opponent, to where the cover of that opponent does not shelter them. When: the Combatant goes round by their Job, or by the Stance Flank.',
+  holding: `the Combatant stays within ${ai.holdRadius} Tiles of the Tile that they were told to hold, or on which they came to have this Task. When: they were given the Stance Hold position, or the Plan of their Fire team is Hold and they are on their Tile.`,
   fallingBack:
-    "the Combatant goes toward the Starting area of its side, or to the Tile that it was told to fall back to. When: it was given the Stance Fall back, or the Agents' side is retreating.",
+    "the Combatant goes toward the Starting area of their side, or to the Tile that they were told to fall back to. When: they were given the Stance Fall back, or the Agents' side is retreating.",
 });
 
 const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
   ducking:
-    'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. In a Turn-based Tactical combat it stays down until it does something in a Phase of its side: its Time left is gone, so it makes no Reaction shot, and that Phase gives it less time. This symbol and the four after it stand in place of the Task symbol.',
-  freezing: 'the Combatant lost its nerve: it stays where it is with its head down.',
-  fleeing: 'the Combatant lost its nerve: it runs back to the Starting area of its side.',
-  firingWildly: 'the Combatant lost its nerve: it shoots at the nearest opponent as fast as it can.',
+    'the fire of their opponents holds the Combatant down: they kneel, keep their head down, and neither aim nor lean out until their Suppression has fallen. In a Turn-based Tactical combat they stay down until they do something in a Phase of their side: their Time left is gone, so they make no Reaction shot, and that Phase gives them less time. This symbol and the four after it stand in place of the Task symbol.',
+  freezing: 'the Combatant lost their nerve: they stay where they are with their head down.',
+  fleeing: 'the Combatant lost their nerve: they run back to the Starting area of their side.',
+  firingWildly: 'the Combatant lost their nerve: they shoot at the nearest opponent as fast as they can.',
   unconscious:
-    'its Stun reached its current health: the Combatant lies there, out of the fight, until it comes to.',
+    'their Stun reached their current health: the Combatant lies there, out of the fight, until they come to.',
 };
 
 const HELD_BACK_POSES: Readonly<Record<HeldBack, HelpPose>> = {
@@ -479,11 +479,11 @@ const HELD_BACK_POSES: Readonly<Record<HeldBack, HelpPose>> = {
 };
 
 const LOOK_TEXTS: readonly { readonly pose: HelpPose; readonly caption: string }[] = [
-  { pose: 'standing', caption: 'White: its weapon is lowered.' },
-  { pose: 'raised', caption: 'Yellow: its weapon is raised, and it attacks no one.' },
+  { pose: 'standing', caption: 'White: their weapon is lowered.' },
+  { pose: 'raised', caption: 'Yellow: their weapon is raised, and they attack no one.' },
   {
     pose: 'raised',
-    caption: 'Orange: it aims at a target, fires, recovers from the shot, or strikes an opponent beside it.',
+    caption: 'Orange: they aim at a target, fire, recover from the shot, or strike an opponent beside them.',
   },
 ];
 
@@ -493,7 +493,7 @@ const symbolGroup = (ai: TacticalAiRules): HelpGroup => ({
     {
       heading: 'Colour of a Task symbol',
       shownBy: 'taskSymbolsOn',
-      text: 'what the Combatant does with its weapon, whatever its Task.',
+      text: 'what the Combatant does with their weapon, whatever their Task.',
       pictures: SYMBOL_LOOKS.slice(0, LOOK_TEXTS.length).map((look, index) => ({
         key: look.key,
         caption: LOOK_TEXTS[index]?.caption ?? look.name,
@@ -525,7 +525,7 @@ const symbolGroup = (ai: TacticalAiRules): HelpGroup => ({
     {
       heading: 'Exposure',
       shownBy: 'exposureSymbolsOn',
-      text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent that its side knows of and that has a Line of fire to it shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them, and one that is Ducking does not count, since it shoots at nobody for a while. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
+      text: 'the share of their current health that the Combatant would lose in 20 Time Units on their Tile, on average. It is counted as if every opponent whom their side knows of and who has a Line of fire to them shot at them without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent who sees several Combatants of that side counts as dividing their shots among them, and one who is Ducking does not count, since they shoot at nobody for a while. Which way an opponent faces, whether their weapon is raised, and whom they really shoot at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
       pictures: HELP_VALUES.map((severity) => ({
         key: String(severity),
         caption: `${severity}%`,
@@ -537,13 +537,13 @@ const symbolGroup = (ai: TacticalAiRules): HelpGroup => ({
 
 /** What each Strain bar is the share of, by the key of its look, and how full its picture shows it. */
 const STRAIN_TEXTS: Readonly<Record<string, { readonly share: number; readonly caption: string }>> = {
-  energy: { share: 0.6, caption: 'Blue: its Energy, while below 90% of its Energy capacity.' },
-  winded: { share: 0.12, caption: 'Red: its Energy, while it is Winded.' },
-  morale: { share: 0.5, caption: 'White: its Morale, while below its Maximum Morale.' },
-  suppression: { share: 0.7, caption: 'Yellow: its Suppression.' },
+  energy: { share: 0.6, caption: 'Blue: their Energy, while below 90% of their Energy capacity.' },
+  winded: { share: 0.12, caption: 'Red: their Energy, while they are Winded.' },
+  morale: { share: 0.5, caption: 'White: their Morale, while below their Maximum Morale.' },
+  suppression: { share: 0.7, caption: 'Yellow: their Suppression.' },
   stun: {
     share: 0.4,
-    caption: 'Orange: its Stun, which knocks it out once the bar is full.',
+    caption: 'Orange: their Stun, which knocks them out once the bar is full.',
   },
 };
 
@@ -553,7 +553,7 @@ const UNDER_GROUP: HelpGroup = {
     {
       heading: 'Health bar',
       shownBy: 'healthBarsOn',
-      text: 'how much of its health the Combatant has left. The thin white bar over it is how much of its armor is left.',
+      text: 'how much of their health the Combatant has left. The thin white bar over it is how much of their armor is left.',
       pictures: HELP_VALUES.map((health) => ({
         key: String(health),
         caption: `${health}%`,
@@ -566,7 +566,7 @@ const UNDER_GROUP: HelpGroup = {
     {
       heading: TIME_LEFT_LOOK.name,
       shownBy: 'healthBarsOn',
-      text: 'in a Turn-based Tactical combat, a thin green bar below the Health bar: how much of a Phase the Combatant has left, to act with in its own Phase, and for Reaction shots in that of the other side.',
+      text: 'in a Turn-based Tactical combat, a thin green bar below the Health bar: how much of a Phase the Combatant has left, to act with in their own Phase, and for Reaction shots in that of the other side.',
       pictures: HELP_VALUES.map((left) => ({
         key: String(left),
         caption: `${left}%`,
@@ -592,7 +592,7 @@ const UNDER_GROUP: HelpGroup = {
     {
       heading: 'Names',
       shownBy: 'namesOn',
-      text: 'who each Combatant Able to fight is. While the button is off, only the selected Combatant, the one under the pointer, and those that a pressed line of the Tactical log names have their names.',
+      text: 'who each Combatant Able to fight is. While the button is off, only the selected Combatant, the one under the pointer, and those whom a pressed line of the Tactical log names have their names.',
       pictures: [
         {
           key: 'name',
@@ -621,23 +621,23 @@ const CORNER_GROUP: HelpGroup = {
     {
       heading: 'PoV view',
       shownBy: 'povOn',
-      text: 'the fight as the selected Combatant sees it over its weapon: how much of its target stands out of cover, and how much of that its Spread covers.',
+      text: 'the fight as the selected Combatant sees it over their weapon: how much of their target stands out of cover, and how much of that their Spread covers.',
       pictures: [
         {
           key: 'aiming',
           caption:
-            'While it aims: the circle is the Spread of its shot, the dashed circle half of it, within which half the shots fall, and the cross the Aim point.',
+            'While they aim: the circle is the Spread of their shot, the dashed circle half of it, within which half the shots fall, and the cross the Aim point.',
           shows: { aiming: true },
         },
         {
           key: 'circles',
           caption:
-            'While it aims with Aim circles on: the outer circle is the Spread as the Aim started, and the inner one the Spread that its first Fire will have.',
+            'While they aim with Aim circles on: the outer circle is the Spread as the Aim started, and the inner one the Spread that its first Fire will have.',
           shows: { aiming: true, circles: true },
         },
         {
           key: 'turned',
-          caption: 'While it does not aim: what lies ahead of it, with no circle.',
+          caption: 'While they do not aim: what lies ahead of them, with no circle.',
           shows: { aiming: false },
         },
       ],
@@ -685,7 +685,7 @@ const LINE_GROUP: HelpGroup = {
         { key: 'flank', caption: 'The side is Flanking.', shows: command('enemies', 'flank') },
         {
           key: 'hold',
-          caption: 'Each Combatant stays near its Tile.',
+          caption: 'Each Combatant stays near their Tile.',
           shows: command('enemies', 'holdPosition'),
         },
         {
@@ -710,7 +710,7 @@ const COMMANDS_GROUP: HelpGroup = {
     {
       heading: 'Jobs',
       shownBy: 'jobsOn',
-      text: 'what each Combatant is there for, under it, and under the Team leader of a Fire team, after a star, what the whole Fire team does. A dashed line leads from one that pins an opponent to that opponent, and a line from one that goes round an opponent along its way to the Tile outlined at its end.',
+      text: 'what each Combatant is there for, under them, and under the Team leader of a Fire team, after a star, what the whole Fire team does. A dashed line leads from one who pins an opponent to that opponent, and a line from one who goes round an opponent along their way to the Tile outlined at its end.',
       pictures: [
         {
           key: 'pins',
@@ -733,7 +733,7 @@ const COMMANDS_GROUP: HelpGroup = {
         },
         {
           key: 'goesRound',
-          caption: 'One that goes round an opponent, with the way it still has before it.',
+          caption: 'One who goes round an opponent, with the way they still have before them.',
           shows: {
             wide: 4,
             deep: 3,
@@ -753,7 +753,7 @@ const COMMANDS_GROUP: HelpGroup = {
     {
       heading: 'Fire teams',
       shownBy: 'fireTeamsOn',
-      text: 'a line from each Combatant to the Team leader of its Fire team, in the colour of its side. The Tactician divides a side into Fire teams, and makes a Plan for each.',
+      text: 'a line from each Combatant to the Team leader of their Fire team, in the colour of their side. The Tactician divides a side into Fire teams, and makes a Plan for each.',
       pictures: (['agents', 'enemies'] as const).map((side) => ({
         key: side,
         caption: `${side === 'agents' ? 'Green' : 'Red'}: a Fire team of the ${SIDE_NAMES[side]}.`,

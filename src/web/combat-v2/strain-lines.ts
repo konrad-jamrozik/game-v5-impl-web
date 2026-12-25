@@ -56,7 +56,7 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       key: 'energy',
       name: 'Energy',
       value: besideMost(combatant.energyHundredths, strain.energyCapacityHundredths),
-      explain: `Energy: what it has left for hard exertion right now, beside its Energy capacity. Steps, throws, and Blows take it, and it regains ${hundredthsText(strain.energyRecoveryHundredths)} ${turnBased ? 'for each Time Unit of a Phase once that has ended' : 'in each Time Unit'}.${combatant.winded ? ' It is Winded, so it makes no Sprint step.' : ''}`,
+      explain: `Energy: what they have left for hard exertion right now, beside their Energy capacity. Steps, throws, and Blows take it, and they regain ${hundredthsText(strain.energyRecoveryHundredths)} ${turnBased ? 'for each Time Unit of a Phase once that has ended' : 'in each Time Unit'}.${combatant.winded ? ' They are Winded, so they make no Sprint step.' : ''}`,
       width: percentOf(combatant.energyHundredths, strain.energyCapacityHundredths),
       colour: combatant.winded ? 'var(--danger)' : 'var(--beam)',
     },
@@ -65,7 +65,7 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       name: 'Morale',
       value: besideMost(combatant.moraleHundredths, strain.maximumMoraleHundredths),
       explain:
-        'Morale: how willing it is to fight on, beside its Maximum Morale. Its wounds, the fall of others of its side, and the first sight of a terrible opponent take it. Once a loss leaves it low, each further loss may have it lose its nerve.',
+        'Morale: how willing they are to fight on, beside their Maximum Morale. Their wounds, the fall of others of their side, and the first sight of a terrible opponent take it. Once a loss leaves it low, each further loss may have them lose their nerve.',
       width: percentOf(combatant.moraleHundredths, 10_000),
       colour: 'var(--text)',
     },
@@ -74,8 +74,8 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       name: 'Suppression',
       value: tenthsText(combatant.suppressionHundredths),
       explain: turnBased
-        ? 'Suppression: how much the fire of its opponents has pressed on it since the last Phase of its side started, from 0 to 100. Much of it has it Ducking at once: it loses its Time left, makes no Reaction shot, and has less time in the next Phase of its side. It is gone once that starts.'
-        : 'Suppression: how much the fire of its opponents presses on it at the moment, from 0 to 100. It spoils its shots and slows its steps, at its worst has it Ducking, and fades once no fire comes near.',
+        ? 'Suppression: how much the fire of their opponents has pressed on them since the last Phase of their side started, from 0 to 100. Much of it has them Ducking at once: they lose their Time left, make no Reaction shot, and have less time in the next Phase of their side. It is gone once that starts.'
+        : 'Suppression: how much the fire of their opponents presses on them at the moment, from 0 to 100. It spoils their shots and slows their steps, at its worst has them Ducking, and fades once no fire comes near.',
       width: percentOf(combatant.suppressionHundredths, 10_000),
       colour: 'var(--warning)',
     },
@@ -84,7 +84,7 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       name: 'Stun',
       value: besideMost(combatant.stunHundredths, combatant.healthHundredths),
       explain:
-        'Stun: the harm that dazes and does not wound, beside its current health. It falls Unconscious once its Stun is as much as its current health.',
+        'Stun: the harm that dazes and does not wound, beside their current health. They fall Unconscious once their Stun is as much as their current health.',
       width: 100 * stunShare(combatant),
       colour: 'var(--accent)',
     },
@@ -101,26 +101,26 @@ export function strainValues(combatant: TacticalCombatant, strain: TacticalStrai
       key: 'relative-load',
       name: 'Relative Load',
       value: hundredthsText(strain.relativeLoadHundredths),
-      explain: `Relative Load: how much of what it can carry with ease it carries, which makes every exertion take more Energy. It carries ${tenthsText(strain.weightHundredths)} kg: its Weapon, its armor, and its Explosives.`,
+      explain: `Relative Load: how much of what they can carry with ease they carry, which makes every exertion take more Energy. They carry ${tenthsText(strain.weightHundredths)} kg: their Weapon, their armor, and their Explosives.`,
     },
     {
       key: 'exhaustion',
       name: 'Exhaustion',
       value: tenthsText(combatant.exhaustionHundredths),
       explain:
-        'Exhaustion: what the whole fight has taken out of it, which no rest in the fight brings back. Above what costs it nothing, it lowers its Energy recovery and its Maximum Morale.',
+        'Exhaustion: what the whole fight has taken out of them, which no rest in the fight brings back. Above what costs them nothing, it lowers their Energy recovery and their Maximum Morale.',
     },
     {
       key: 'spread-factor',
       name: 'Spread factor',
       value: factorText(strain.spreadFactor),
-      explain: 'Spread factor: what its Suppression multiplies the Spread of its shots by.',
+      explain: 'Spread factor: what their Suppression multiplies the Spread of their shots by.',
     },
     {
       key: 'step-factor',
       name: 'Step factor',
       value: factorText(strain.stepFactor),
-      explain: 'Step factor: what its Suppression multiplies the time of its Steps by.',
+      explain: 'Step factor: what their Suppression multiplies the time of their Steps by.',
     },
     ...(combatant.terror === 0
       ? []
@@ -129,7 +129,7 @@ export function strainValues(combatant: TacticalCombatant, strain: TacticalStrai
             key: 'terror',
             name: 'Terror',
             value: String(combatant.terror),
-            explain: 'Terror: the Morale that its first sight takes from each opponent.',
+            explain: 'Terror: the Morale that the first sight of them takes from each opponent.',
           },
         ]),
   ];
@@ -166,5 +166,5 @@ export function knownLine(state: TacticalCombatState, combatant: TacticalCombata
     ? state.plainView
       ? `Spotted by the ${other}, in Plain view`
       : `Spotted by the ${other}`
-    : `The ${other} has no Contact of it`;
+    : `The ${other} has no Contact of them`;
 }

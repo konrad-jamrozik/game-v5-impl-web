@@ -370,7 +370,7 @@ function aimShooterOf(value: unknown): AimShooter | null {
 }
 
 const NOT_A_SHOOTER =
-  'A shooter has a whole shooting accuracy, is Kneeling or not, has the Step type of its last Step or none, and has a target that makes no Step or Steps of a Step type at a distance in Tiles from 1 to 1000.';
+  'A shooter has a whole shooting accuracy, is Kneeling or not, has the Step type of their last Step or none, and has a target who makes no Step or Steps of a Step type at a distance in Tiles from 1 to 1000.';
 
 /**
  * TCOMBAT, Shots, Raise: the time of the Raise of a shooter whose weapon is lowered: none where the Step that took

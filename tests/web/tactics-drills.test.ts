@@ -1,5 +1,5 @@
 /**
- * Tests of TSIM, Drills, on the module that decides them without a browser: each Drill, and each Tactical AI benchmark,
+ * Tests of TSIM, Drills, on the module that decides them without a browser: each Drill, and each Tactical AI test,
  * which is one, gives a valid Combat map on which its Combatants are placed where it says and Begin gives each the
  * Stance it sets.
  */
@@ -8,7 +8,7 @@ import { mapChecks } from '../../src/web/combat-v2/map-editor.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
 import { placeInputs, placesOf } from '../../src/web/combat-v2/placing.ts';
 import { setupContentOf } from '../../src/web/combat-v2/team-rows.ts';
-import { TACTICAL_AI_BENCHMARKS } from '../../src/web/tactics/benchmarks.ts';
+import { TACTICAL_AI_TESTS } from '../../src/web/tactics/tactical-ai-tests.ts';
 import {
   DRILLS,
   drillBeginInputs,
@@ -22,7 +22,7 @@ import { ok, startEngine } from '../helpers/engine.ts';
 
 type Tools = Engine['session']['combatSimulator'];
 
-const ALL = [...DRILLS, ...TACTICAL_AI_BENCHMARKS];
+const ALL = [...DRILLS, ...TACTICAL_AI_TESTS];
 
 /** The Tactics values of the Game build. */
 const valuesOfTools = (tools: Tools): TacticsValues => ({
@@ -123,7 +123,7 @@ describe('TSIM: Drills', () => {
           if (combatant.tile !== undefined) {
             const { x, y } = placed[index]!.tile;
             const off = Math.max(Math.abs(x - combatant.tile.x), Math.abs(y - combatant.tile.y));
-            // In a benchmark the seed has each start up to a Tile beside its own.
+            // In a test the seed has each start up to a Tile beside its own.
             expect(off, `${drill.id} seed ${seed} ${index}`).toBeLessThanOrEqual(
               drill.strays === true ? 1 : 0,
             );

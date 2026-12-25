@@ -158,12 +158,12 @@ fixed window of 1408 × 784, the Reference window of Visual Design, a fixed cloc
 still, no CSS animations or transitions, and every font and image loaded before each picture. Where play alone would
 take long, the scenario uses Dev mode, e.g. Random outcome overrides under which one Agent is Killed for the Memorial.
 
-## Tactical AI benchmarks
+## Tactical AI tests
 
-`npm run ai:benchmark -- --mode turnBased` judges the Tactical AI as Tactical AI Benchmarks in the Spec repo describes.
-`npm run ai:benchmark:draw` draws every benchmark for that specification: it writes the page
-`tactical-ai-benchmarks.html` and the picture `images/tactical-ai-benchmarks.svg` to the Spec repo's `docs/`, or to the
-folder that `--out <dir>` names. Run it again whenever a benchmark, a Normal map, or a limit of Nonsense changes, and
+`npm run ai:test -- --mode turnBased` judges the Tactical AI as Tactical AI Tests in the Spec repo describes.
+`npm run ai:test:draw` draws every test for that specification: it writes the page
+`tactical-ai-tests.html` and the picture `images/tactical-ai-tests.svg` to the Spec repo's `docs/`, or to the
+folder that `--out <dir>` names. Run it again whenever a test, a Normal map, or a limit of Nonsense changes, and
 never edit what it writes by hand.
 
 ## The terminal CLI

@@ -1,28 +1,28 @@
 /**
- * TBENCH, Benchmark run: judges the Tactical AI of one Combat mode by the Tactical AI benchmarks, always in the same way.
- * It plays the Benchmark tiers in their order, each benchmark on the same seeds, and stops after the first tier that
+ * TAITEST, Test run: judges the Tactical AI of one Combat mode by the Tactical AI tests, always in the same way.
+ * It plays the Test tiers in their order, each test on the same seeds, and stops after the first tier that
  * is not passed whole: what fails there is what the Tactical AI has to learn first. Only once every tier is passed does
  * it play the Normal maps.
  *
- * Usage: npm run ai:benchmark -- --mode turnBased
- * While a Tactical AI or a value is being changed: --only <id> plays one benchmark, or several between commas, --seed <n>
+ * Usage: npm run ai:test -- --mode turnBased
+ * While a Tactical AI or a value is being changed: --only <id> plays one test, or several between commas, --seed <n>
  * one seed of it, --tiers <n> stops after so many tiers, and --set strain.shotSuppression=240 plays with another value
  * than that of the content. A run with any of these judges nothing.
  */
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
 import {
-  BENCHMARK_SEEDS,
-  BENCHMARK_TIERS,
+  TEST_SEEDS,
+  TEST_TIERS,
   NONSENSE,
   NORMAL_MAPS,
-  TACTICAL_AI_BENCHMARKS,
+  TACTICAL_AI_TESTS,
   fightsNeeded,
   type NormalMap,
-  type TacticalAiBenchmark,
-} from '../src/web/tactics/benchmarks.ts';
+  type TacticalAiTest,
+} from '../src/web/tactics/tactical-ai-tests.ts';
 import type { NonsenseKind } from '../src/web/tactics/fight-record.ts';
-import type { BenchmarkJob, BenchmarkResult } from './ai-benchmark-fight.ts';
+import type { TestJob, TestResult } from './ai-test-fight.ts';
 import { openThreads } from './side-by-side.ts';
 
 const { values } = parseArgs({
@@ -45,12 +45,12 @@ const tried = values.set.map((each) => {
   }
   return { of: of as 'ai' | 'strain' | 'detection', property, value: Number(value) };
 });
-const threads = openThreads<BenchmarkResult>(new URL('./ai-benchmark-fight.ts', import.meta.url));
-const seeds = values.seed === undefined ? BENCHMARK_SEEDS : [values.seed];
-type Judged = TacticalAiBenchmark | NormalMap;
+const threads = openThreads<TestResult>(new URL('./ai-test-fight.ts', import.meta.url));
+const seeds = values.seed === undefined ? TEST_SEEDS : [values.seed];
+type Judged = TacticalAiTest | NormalMap;
 
-/** Whether a benchmark is passed, and one line for each thing that is wrong. */
-function judge(spec: Judged, results: readonly BenchmarkResult[]): readonly string[] {
+/** Whether a test is passed, and one line for each thing that is wrong. */
+function judge(spec: Judged, results: readonly TestResult[]): readonly string[] {
   const wrong: string[] = [];
   spec.expects.forEach(({ text, share }, place) => {
     const counted = results.filter((each) => each.held[place] !== null);
@@ -88,15 +88,15 @@ function judge(spec: Judged, results: readonly BenchmarkResult[]): readonly stri
   return wrong;
 }
 
-/** Plays some benchmarks or Normal maps on every seed and reports each; returns whether all of them are passed. */
+/** Plays some tests or Normal maps on every seed and reports each; returns whether all of them are passed. */
 async function run(specs: readonly Judged[]): Promise<boolean> {
-  const jobs: BenchmarkJob[] = specs.flatMap(({ id }) => seeds.map((seed) => ({ id, mode, seed, tried })));
+  const jobs: TestJob[] = specs.flatMap(({ id }) => seeds.map((seed) => ({ id, mode, seed, tried })));
   const results = await threads.run(jobs);
   let passed = true;
   for (const spec of specs) {
     const own = results.filter((each) => each.id === spec.id);
     const wrong = judge(spec, own);
-    const mean = (of: (each: BenchmarkResult) => number): string =>
+    const mean = (of: (each: TestResult) => number): string =>
       (own.reduce((sum, each) => sum + of(each), 0) / own.length).toFixed(1);
     console.log(
       `  ${wrong.length === 0 ? '✓' : '✗'} ${spec.name} (${spec.id}) · out on average: ${mean((each) => each.out.agents)} Agents, ${mean((each) => each.out.enemies)} Enemies in ${mean((each) => each.rounds)} Combat rounds`,
@@ -112,23 +112,23 @@ async function run(specs: readonly Judged[]): Promise<boolean> {
 const started = performance.now();
 const partial =
   values.only !== undefined || values.seed !== undefined || values.tiers !== undefined || tried.length > 0;
-console.log(`Benchmark run · ${COMBAT_MODE_NAMES[mode]}${partial ? ' · a part, which judges nothing' : ''}`);
+console.log(`Test run · ${COMBAT_MODE_NAMES[mode]}${partial ? ' · a part, which judges nothing' : ''}`);
 let ok = true;
 if (values.only !== undefined) {
-  const specs = [...TACTICAL_AI_BENCHMARKS, ...NORMAL_MAPS].filter((each) =>
+  const specs = [...TACTICAL_AI_TESTS, ...NORMAL_MAPS].filter((each) =>
     (values.only as string).split(',').includes(each.id),
   );
   if (specs.length === 0) {
-    throw new Error(`There is no benchmark or Normal map ${values.only}.`);
+    throw new Error(`There is no test or Normal map ${values.only}.`);
   }
   ok = await run(specs);
 } else {
-  const last = values.tiers === undefined ? BENCHMARK_TIERS.length : Number(values.tiers);
+  const last = values.tiers === undefined ? TEST_TIERS.length : Number(values.tiers);
   for (let tier = 1; tier <= last && ok; tier += 1) {
-    console.log(`Benchmark tier ${tier}: ${BENCHMARK_TIERS[tier - 1]}`);
-    ok = await run(TACTICAL_AI_BENCHMARKS.filter((each) => each.tier === tier));
+    console.log(`Test tier ${tier}: ${TEST_TIERS[tier - 1]}`);
+    ok = await run(TACTICAL_AI_TESTS.filter((each) => each.tier === tier));
     if (!ok) {
-      console.log(`Not passed. Nothing after Benchmark tier ${tier} was played.`);
+      console.log(`Not passed. Nothing after Test tier ${tier} was played.`);
     }
   }
   if (ok && values.tiers === undefined) {
@@ -138,7 +138,7 @@ if (values.only !== undefined) {
 }
 await threads.close();
 if (!partial) {
-  console.log(ok ? 'Passed: every Benchmark tier and every Normal map.' : 'Failed.');
+  console.log(ok ? 'Passed: every Test tier and every Normal map.' : 'Failed.');
 }
 console.log(`${((performance.now() - started) / 1000).toFixed(0)} s`);
 process.exitCode = ok ? 0 : 1;
