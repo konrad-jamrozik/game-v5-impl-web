@@ -465,6 +465,16 @@ const shownOf = (fight: Fight): TacticalCombatState => fight.replay ?? fight.com
 /** CSIM2, Run controls: why those that finish something at once are disabled while one of them does. */
 const FINISHING = 'What comes next is being worked out';
 
+/** CSIM2, Run controls: a bar and one arrow, as on a tape player: back to the start of a Phase, or on to its end. */
+function PhaseSymbol({ to }: { to: 'start' | 'end' }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <rect x={to === 'start' ? 0 : 9.5} y="0" width="2.5" height="12" fill="currentColor" />
+      <path d={to === 'start' ? 'M12 0 L3.5 6 L12 12 Z' : 'M0 0 L8.5 6 L0 12 Z'} fill="currentColor" />
+    </svg>
+  );
+}
+
 /** Runs `work` once the browser has nothing else to do, or soon where it cannot tell; what it returns cancels it. */
 function whenIdle(work: () => void): () => void {
   if (typeof requestIdleCallback === 'function') {
@@ -3547,7 +3557,7 @@ export function CombatSimulatorV2({
                   }
                   onClick={backPhase}
                 >
-                  |&lt;
+                  <PhaseSymbol to="start" />
                 </Button>
               )}
               {(tactical.turn === null ? REPLAY_STEPS : PHASE_REPLAY_STEPS).map((step) => {
@@ -3606,7 +3616,7 @@ export function CombatSimulatorV2({
                       finish({ kind: 'phase' });
                     }}
                   >
-                    &gt;|
+                    <PhaseSymbol to="end" />
                   </Button>
                 </>
               )}
