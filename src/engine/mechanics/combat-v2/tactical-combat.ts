@@ -583,6 +583,8 @@ function combatantsAtStart(
         carry: 'lowered',
         action: null,
         settled: null,
+        magazine: entry.handling.magazine,
+        refilled: 0,
         lastStep: null,
         left: null,
         order: null,
@@ -925,7 +927,7 @@ function orderAskedOf(sim: Sim, input: Record<string, unknown>): OrderAsked | Re
   const order = orderRequestOf(input['order'], sim.from.map);
   if (order === null) {
     return malformed(
-      'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Strike with a target, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Use explosive with an Explosive and a Tile.',
+      'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Strike with a target, a Reload, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Use explosive with an Explosive and a Tile.',
     );
   }
   // The ground as it stands: a Tile whose Tile object fell holds none.
@@ -945,6 +947,9 @@ function orderAskedOf(sim: Sim, input: Record<string, unknown>): OrderAsked | Re
     if (unit.c.released === true) {
       return reject('released_already', refusalMessage('releasedAlready', unit, explosive));
     }
+  }
+  if (order.kind === 'reload' && unit.c.magazine >= unit.c.handling.magazine) {
+    return reject('magazine_full', `The Magazine of ${unit.c.name} is full.`);
   }
   if (order.kind === 'shoot' || order.kind === 'strike') {
     const target = targetOf(sim, unit, order.target);

@@ -1034,9 +1034,11 @@ describe('TCOMBAT: What a shot hits', () => {
 
   describe('many seeded shots hit their target as often as the Hit chance says', () => {
     // A Weapon that makes 50 Fires for each Aim of no time, without a kick, so that every shot has the same Spread.
+    const SHOTS = 4000;
     const RANGE_GUN: WeaponHandling = {
       ...TEST_RIFLE,
       weapon: 'test_range_gun',
+      magazine: SHOTS,
       recover: 1,
       startSpread: 500,
       bestSpread: 500,
@@ -1052,7 +1054,6 @@ describe('TCOMBAT: What a shot hits', () => {
       }),
       handlings: [RANGE_GUN, TEST_RIFLE],
     };
-    const SHOTS = 4000;
     type Standing = { tile: TilePosition; values?: Partial<TacticalCombatant> };
 
     /**

@@ -136,6 +136,8 @@ export interface FigurePose {
    * or on from there: what this and `raised` leave of 1 is how far it holds it low. Left out for 0.
    */
   readonly hip?: number;
+  /** Refill: how far the figure has come with it, from 0 to 1; left out while it makes none. */
+  readonly refill?: number;
   /** Recover: 1 at the Fire, when the weapon is kicked back, falling to 0 as it comes forward again. */
   readonly kick: number;
   /**

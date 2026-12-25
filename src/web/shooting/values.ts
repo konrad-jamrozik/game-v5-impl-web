@@ -27,8 +27,8 @@ export interface HandlingField {
 }
 
 /**
- * SSIM, Values: a field for each property of a Weapon handling but `weapon` and `shot_types`, and `weight`, which no
- * shot reads, in the GDR's order.
+ * SSIM, Values: a field for each property of a Weapon handling but `weapon` and `shot_types`, and those that no shot
+ * reads, i.e. `weight`, `magazine`, `refill_time`, and `refill_fires`, in the GDR's order.
  */
 export const HANDLING_FIELDS: readonly HandlingField[] = [
   { property: 'raise', key: 'raise', unit: 'whole', optional: false },

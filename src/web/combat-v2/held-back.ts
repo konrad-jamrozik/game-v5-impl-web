@@ -16,6 +16,7 @@ export const STRAIN_BARS_KEY = 'D';
 /** What holds a Combatant back, as the Glossaries name it. */
 export const HELD_BACK_NAMES: Readonly<Record<HeldBack, string>> = {
   ducking: 'Ducking',
+  reloading: 'Reloading',
   ...UNNERVED_NAMES,
   unconscious: 'Unconscious',
 };
@@ -23,6 +24,7 @@ export const HELD_BACK_NAMES: Readonly<Record<HeldBack, string>> = {
 /** CSIM2, Symbols: the colour of the symbol of each, and of its tag. */
 export const HELD_BACK_COLOURS: Readonly<Record<HeldBack, SymbolColour>> = {
   ducking: 'warning',
+  reloading: 'warning',
   freezing: 'danger',
   fleeing: 'danger',
   firingWildly: 'danger',
@@ -31,26 +33,32 @@ export const HELD_BACK_COLOURS: Readonly<Record<HeldBack, SymbolColour>> = {
 
 /**
  * CSIM2, Symbols: what holds a Combatant back, which stands in place of its Task: it is Unconscious, it is Unnerved, by
- * what it then does, or it is Ducking. Null for one that none of them holds back.
+ * what it then does, it makes a Refill, or it is Ducking. Null for one that none of them holds back.
  */
 export function heldBackOf(
-  combatant: Pick<TacticalCombatant, 'condition' | 'unconscious' | 'unnerved' | 'ducking'>,
+  combatant: Pick<TacticalCombatant, 'condition' | 'unconscious' | 'unnerved' | 'ducking' | 'action'>,
 ): HeldBack | null {
   if (combatant.condition !== 'ableToFight') {
     return combatant.condition === 'incapacitated' && combatant.unconscious ? 'unconscious' : null;
   }
-  return combatant.unnerved !== null ? combatant.unnerved.kind : isDucking(combatant) ? 'ducking' : null;
+  if (combatant.unnerved !== null) {
+    return combatant.unnerved.kind;
+  }
+  return combatant.action?.kind === 'refill' ? 'reloading' : isDucking(combatant) ? 'ducking' : null;
 }
 
 /**
  * CSIM2, Fight, Combatants: what the row of a Combatant Able to fight reads in place of its Task while it is held back:
- * "Ducking" in Warning, or what it does while it is Unnerved, e.g. "Fleeing", in Danger. Null while it is not.
+ * "Ducking" or "Reloading" in Warning, or what it does while it is Unnerved, e.g. "Fleeing", in Danger. Null while it is
+ * not.
  */
 export function heldBackTag(
   combatant: TacticalCombatant,
 ): { readonly text: string; readonly tone: 'warning' | 'bad' } | null {
   const held = combatant.condition === 'ableToFight' ? heldBackOf(combatant) : null;
-  return held === null ? null : { text: HELD_BACK_NAMES[held], tone: held === 'ducking' ? 'warning' : 'bad' };
+  return held === null
+    ? null
+    : { text: HELD_BACK_NAMES[held], tone: HELD_BACK_COLOURS[held] === 'warning' ? 'warning' : 'bad' };
 }
 
 /** CSIM2, Symbols, Strain bars: the Energy of a Combatant has a bar while it is below this share of its capacity. */

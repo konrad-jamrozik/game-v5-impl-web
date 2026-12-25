@@ -26,7 +26,7 @@ import {
 import { Openness, SafeWays, closeness, openRatesOf, watchedGround } from './plan-ground.ts';
 import { apartOf, isFresh, isLookedFor, posturesAt, type Apart } from './planner.ts';
 import { marksOf } from './search.ts';
-import { TIME_UNIT, type ShotType } from './shots.ts';
+import { TIME_UNIT, refilledOnce, reloadTime, shotTime, type ShotType } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import {
   bestExplosiveOf,
@@ -324,6 +324,12 @@ export interface Weighing {
   /** What Time left is worth here once it is no longer spent, up to `reserve`: a Reaction shot and a Rotation. */
   readonly reserve: number;
   readonly watch: number;
+  /** How many Fires its Magazine holds when it is full, how many of them a Phase takes, and what an empty one costs. */
+  readonly full: number;
+  readonly uses: number;
+  readonly empty: number;
+  /** What the rest of its time is worth, by the Fires that its Magazine then holds and by its Time left. */
+  readonly idle: Float64Array[];
   /** What it costs to leave its place, besides the Steps. */
   readonly leaves: number;
   /** What its shots count for, besides that they keep opponents from shooting at it. */
@@ -383,6 +389,10 @@ function backTo({ picture, job }: Weighing, x: number, y: number): number {
   const { width } = picture.ground;
   let nearest = 0;
   for (const from of job?.kind === 'fallBack' ? [] : (job?.trail ?? [])) {
+    if (from === job?.way[0]) {
+      // It has come back to where it is, and so goes on from there again.
+      continue;
+    }
     const square = ((from % width) - x) ** 2 + (Math.floor(from / width) - y) ** 2;
     nearest = Math.max(nearest, closeness(square, TURN_AI.trail));
   }
@@ -491,9 +501,67 @@ const watchWorth = ({ watch, reserve }: Weighing, left: number): number =>
   watch * Math.min(1, left / reserve);
 
 /**
+ * TCOMBAT, Magazine: what comes of the Fires that a Magazine holds once the Phase is over: nothing where it is full, and
+ * the worse the fewer they are, above all where they would not last for the next Phase.
+ */
+const heldWorth = ({ full, uses, empty }: Weighing, held: number): number =>
+  -empty * (TURN_AI.lacks * (1 - held / full) + (1 - TURN_AI.lacks) * (1 - Math.min(1, held / uses)));
+
+/** What it is worth to rest without a Reload: whoever has a Fire left, and is not Ducking, may make a Reaction shot. */
+const waitWorth = (weighing: Weighing, left: number, held: number, watches: boolean): number =>
+  heldWorth(weighing, held) + (watches && held > 0 ? watchWorth(weighing, left) : 0);
+
+/** What it is worth to reload with all of the Time left, or until the Magazine is full, and then to wait. */
+function reloadWorth(weighing: Weighing, left: number, held: number, watches: boolean): number {
+  const { handling, magazine, refilled } = weighing.unit.c;
+  const { refillTime } = handling;
+  let time = left + (held === magazine ? refilled : 0);
+  let holds = held;
+  while (holds < weighing.full && time >= refillTime) {
+    time -= refillTime;
+    holds = refilledOnce(handling, holds);
+  }
+  const worth =
+    waitWorth(weighing, holds < weighing.full ? 0 : time, holds, watches) -
+    (held === magazine && refilled > 0 ? 0 : TURN_AI.reloads);
+  return holds < weighing.full
+    ? worth +
+        ((heldWorth(weighing, refilledOnce(handling, holds)) - heldWorth(weighing, holds)) *
+          TURN_AI.begun *
+          time) /
+          refillTime
+    : worth;
+}
+
+/** What the rest of its time is worth to a Combatant who is not Ducking, whose Magazine holds some Fires. */
+function idleWorth(weighing: Weighing, left: number, held: number): number {
+  const { idle, picture } = weighing;
+  const known = (idle[held] ??= new Float64Array(picture.rules.phaseTime + 1).fill(NaN));
+  let worth = known[left] as number;
+  if (Number.isNaN(worth)) {
+    worth = Math.max(
+      waitWorth(weighing, left, held, true),
+      held < weighing.full ? reloadWorth(weighing, left, held, true) : -Infinity,
+    );
+    known[left] = worth;
+  }
+  return worth;
+}
+
+/** Whether a Combatant who has nothing better to do reloads with what is left of its time. */
+export function reloadsNow(weighing: Weighing, left: number): boolean {
+  const { magazine, ducking } = weighing.unit.c;
+  return (
+    left > 0 &&
+    magazine < weighing.full &&
+    reloadWorth(weighing, left, magazine, !ducking) > waitWorth(weighing, left, magazine, !ducking)
+  );
+}
+
+/**
  * The most that it is worth to rest from a Tile and a body with some Time left: as it is, behind its corner again,
- * Kneeling, or a Step away. `harm` is what it takes besides, and `spared` what of the threat of the opponent `foe` its
- * shots take away, i.e. how likely that one is out by then or Ducking.
+ * Kneeling, or a Step away. `harm` is what it takes besides, `spared` what of the threat of the opponent `foe` its shots
+ * take away, i.e. how likely that one is out by then or Ducking, and `held` how many Fires its Magazine still holds.
  */
 function bestRest(
   weighing: Weighing,
@@ -503,6 +571,7 @@ function bestRest(
   harm: number,
   foe: TurnFoe | null,
   spared: number,
+  held: number,
 ): number {
   const { picture, closed, lists: kept, foes, shared } = weighing;
   const { ground, rules } = picture;
@@ -521,7 +590,7 @@ function bestRest(
     }
     const place = restOn(weighing, at, kneeling);
     const takes = Math.max(0, (kept.harm[place] as number) - sparedAt(at, kneeling ? KNEELING : UPRIGHT));
-    const worth = restWorth(weighing, place, takes + harm) + watchWorth(weighing, left - time) - extra;
+    const worth = restWorth(weighing, place, takes + harm) + idleWorth(weighing, left - time, held) - extra;
     if (worth > most) {
       most = worth;
     }
@@ -534,7 +603,7 @@ function bestRest(
     // It stays leaning past the corner, where it is seen.
     const place = restOn(weighing, tile, body.kneeling);
     const takes = Math.max(0, harmOn(weighing, tile, posture) - sparedAt(tile, posture));
-    most = restWorth(weighing, place, takes + harm) + watchWorth(weighing, left);
+    most = restWorth(weighing, place, takes + harm) + waitWorth(weighing, left, held, true);
     ready = leanTime;
     weigh(tile, body.kneeling, ready);
   }
@@ -624,14 +693,18 @@ function stopsOn({ picture, unit }: Weighing, foe: TurnFoe, tile: number): numbe
 /** What it comes to that the Combatant is Ducking on a Tile until its next Phase, after some harm. */
 function stuckOn(weighing: Weighing, tile: number, harm: number): number {
   const place = restOn(weighing, tile, true);
-  return restWorth(weighing, place, (weighing.lists.harm[place] as number) + harm) - weighing.halts;
+  return (
+    restWorth(weighing, place, (weighing.lists.harm[place] as number) + harm) -
+    weighing.halts +
+    heldWorth(weighing, weighing.unit.c.magazine)
+  );
 }
 
 /**
  * The best that the Combatant does with shots at one opponent from a Tile with a body, where `harms` is what one shot of
  * each Shot type does to that opponent as they are, null for one that cannot be made, `low` what of that is left once
  * the opponent is Ducking, and `left` the Time left once the Combatant is ready to shoot there. `exposes` tells whether
- * the Combatant leans out or stands up for that, which opponents answer.
+ * the Combatant leans out or stands up for that, which opponents answer. It makes no more Fires than its Magazine holds.
  */
 function bestShots(
   weighing: Weighing,
@@ -651,6 +724,7 @@ function bestShots(
   const { width } = picture.ground;
   const lead = leadOf(picture);
   const { reflexes } = unit.c.attributes;
+  const { magazine } = unit.c;
   const answers: Answer[] = [];
   let harm = before;
   // How likely no Reaction shot has it Ducking before its first shot.
@@ -693,7 +767,8 @@ function bestShots(
     const ownHarm = (OWN_COUNTS * own * unit.c.weaponDamage * 100) / (1000 * weighing.tough);
     const each = does * TURN_AI.deals;
     const press = pressOf(picture, unit, plan, foe.unit, off);
-    const most = Math.min(5, Math.floor(left / time));
+    const volley = plan.places.length;
+    const most = Math.min(5, Math.floor(left / time), Math.ceil(magazine / volley));
     let dealt = 0;
     let pressed = 0;
     let down = foe.down ? 1 : 0;
@@ -701,7 +776,7 @@ function bestShots(
     // How likely no Reaction shot has it Ducking yet.
     let goesOn = begins;
     for (let shots = 1; shots <= most; shots += 1) {
-      const steady = (shots === 1 ? first : 1) * goesOn;
+      const steady = (shots === 1 ? first : 1) * goesOn * Math.min(1, magazine / volley - shots + 1);
       dealt += each * steady * (foe.down ? 1 : 1 - down + down * low);
       pressed += press * steady;
       const isDown = downAt(picture, foe.pressed, pressed);
@@ -725,7 +800,17 @@ function bestShots(
       const worth =
         weighing.fights * foe.certainty * (worthOf(share) + pin * (1 - out) * held) -
         ownHarm * shots +
-        goesOn * bestRest(weighing, tile, posture, left - shots * time, taken, foe, spared) +
+        goesOn *
+          bestRest(
+            weighing,
+            tile,
+            posture,
+            left - shots * time,
+            taken,
+            foe,
+            spared,
+            Math.max(0, magazine - shots * volley),
+          ) +
         (goesOn < 1 ? (1 - goesOn) * stuckOn(weighing, tile, taken) : 0);
       if (best === null || worth > best.worth) {
         best = { worth, shot };
@@ -916,6 +1001,20 @@ export function weighingOf(
     ({ kind, combatant }) => FACES.has(kind) && sim.byId.get(combatant)?.able === true,
   ).length;
   const draw = drawOf(picture, unit, job, plan, round, foes, known, caution, Math.max(1, together));
+  const { handling } = c;
+  const { phaseTime } = rules;
+  // How many Fires a Phase takes, but not so many that a Magazine is hardly ever full enough.
+  const uses = Math.min(
+    handling.magazine / 3,
+    handling.shotTypes.reduce(
+      (most, shotType) =>
+        Math.max(
+          most,
+          Math.floor(phaseTime / shotTime(rules, handling, shotType)) * rules.shotTypes[shotType].fires,
+        ),
+      1,
+    ),
+  );
   const hidden = picture.from.plainView ? null : hiddenOf(turns, picture, own, all);
   const weighing: Weighing = {
     picture,
@@ -951,6 +1050,10 @@ export function weighingOf(
       care *
       TURN_AI.watch *
       Math.max(0.2, Math.min(1, (36 - Math.sqrt(nearest)) / 12)),
+    full: handling.magazine,
+    uses,
+    empty: Math.min(TURN_AI.emptiest, (TURN_AI.empty * reloadTime(handling, 0, 0)) / phaseTime),
+    idle: [],
     leaves: leavesOf(picture, unit, job, known),
     fights: job?.kind === 'fallBack' ? TURN_AI.leaving : 1,
     turned,
@@ -1281,7 +1384,7 @@ export function bestPlay(weighing: Weighing): Play {
       worth:
         (1 - (stopped[tile] as number)) *
           (restWorth(weighing, place, (kept.harm[place] as number) + (hurt[tile] as number)) +
-            watchWorth(weighing, left - ready)) +
+            idleWorth(weighing, left - ready, c.magazine)) +
         (stuck[tile] as number) -
         (tile === unit.at
           ? RISES
@@ -1312,7 +1415,7 @@ export function bestPlay(weighing: Weighing): Play {
   }
 
   // Shots from where it stands, by what it really sees.
-  const visible = foes.filter((foe) => !foe.unit.standIn);
+  const visible = c.magazine === 0 ? [] : foes.filter((foe) => !foe.unit.standIn);
   if (left >= least) {
     const shoots = here >= KNEELING ? plans.kneeling : plans.standing;
     const { shotTypes } = c.handling;
@@ -1540,9 +1643,20 @@ function worthHere(weighing: Weighing, posture: number): number {
   if (weighing.ducking) {
     // It keeps its head down, so that only those who shoot from behind its cover do it any harm, but it answers nobody.
     harm *= shelteredShare(picture, weighing.foes, unit);
-    return restWorth(weighing, place, harm);
+    return (
+      restWorth(weighing, place, harm) +
+      Math.max(
+        waitWorth(weighing, left, unit.c.magazine, false),
+        unit.c.magazine < weighing.full ? reloadWorth(weighing, left, unit.c.magazine, false) : -Infinity,
+      )
+    );
   }
-  return restWorth(weighing, place, harm) + watchWorth(weighing, left);
+  return (
+    restWorth(weighing, place, harm) +
+    ((POSTURES[posture] as (typeof POSTURES)[number]).lean === null
+      ? idleWorth(weighing, left, unit.c.magazine)
+      : waitWorth(weighing, left, unit.c.magazine, true))
+  );
 }
 
 /**
@@ -1609,7 +1723,16 @@ function weighHandToHand(
       consider({
         worth:
           worthOf(share) +
-          bestRest(weighing, unit.at, here, left - blows * rules.blowTime, 0, foe, share / 2),
+          bestRest(
+            weighing,
+            unit.at,
+            here,
+            left - blows * rules.blowTime,
+            0,
+            foe,
+            share / 2,
+            unit.c.magazine,
+          ),
         tile: unit.at,
         posture: here,
         foe: null,
@@ -1629,7 +1752,8 @@ function weighHandToHand(
         (value * (handling.lower + (explosive?.releaseTime ?? 0) + handling.raise) * 100) / TIME_UNIT;
       const tough = foes.reduce((sum, foe) => sum + foe.tough, 0) / foes.length;
       consider({
-        worth: (0.7 * harm) / tough + bestRest(weighing, unit.at, here, left - time, 0, null, 0),
+        worth:
+          (0.7 * harm) / tough + bestRest(weighing, unit.at, here, left - time, 0, null, 0, unit.c.magazine),
         tile: unit.at,
         posture: here,
         foe: null,

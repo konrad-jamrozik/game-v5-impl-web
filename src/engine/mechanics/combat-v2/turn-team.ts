@@ -290,12 +290,17 @@ function fightingJobs(
       jobs.push(jobOf(picture, unit, kind, foe.unit.c.id, wayBy(approach, unit.at)));
     }
   }
-  /** Whether it stands where it stood when it was last told what to do and has nobody in sight there: it helps nobody. */
+  /**
+   * Whether it stands where it stood when it was last told what to do and has nobody in sight there: it helps nobody. One
+   * that made a Step in its last Phase, or makes them in this one, is on its way to where it does.
+   */
+  const lastPhase = plan.made - 2 * picture.rules.phaseTime;
   const isUseless = ({ c, at, sightRange }: Unit): boolean => {
     const before = was.get(c.id);
     return (
       (before?.kind === 'pin' || before?.kind === 'attack') &&
       before.way[0] === at &&
+      (c.lastStep === null || c.lastStep.at <= lastPhase) &&
       !foes.some((foe) => hasSight(picture.ground, foe.at, at, sightRange))
     );
   };

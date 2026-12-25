@@ -841,6 +841,36 @@ export function setDown(release: Pick<FigureRelease, 'share' | 'settled'>): numb
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Refill
+
+/**
+ * CSIM2, Combatants on the Map view, Refill: what the left hand of a figure does over a Refill, by shares of it: it goes
+ * to where the Magazine is and takes that to its belt, comes back with a full one, puts it in, and takes hold of the
+ * weapon again. The figure looks down at that. Lengths are in centimetres, and angles in degrees.
+ */
+const REFILLING = {
+  /** It is at the Magazine from the first share on until the second, at its belt between the next two, and back by the last. */
+  takes: [0.12, 0.2],
+  belt: [0.4, 0.52],
+  puts: [0.76, 0.88],
+  /** Where its belt is: from its left hip, on a figure that stands at rest. */
+  at: [5, 12, 9],
+  /** Its elbow bends out and back, and its head is bowed this much. */
+  pole: [0.9, -0.2, -0.8],
+  bowed: 24,
+} as const;
+
+/** What the left arm of a figure does at one moment of a Refill: how far it has left its weapon, and is at the belt. */
+function refillingOf(share: number): { readonly away: number; readonly atBelt: number } {
+  const { takes, belt, puts } = REFILLING;
+  const between = (from: number, to: number): number => eased(clamp01((share - from) / (to - from)));
+  return {
+    away: Math.min(between(0, takes[0]), 1 - between(puts[1], 1)),
+    atBelt: Math.min(between(takes[1], belt[0]), 1 - between(belt[1], puts[0])),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The whole figure
 
 /** A figure in a pose: the frame of each part of its body and of its weapon, in the frame of the figure. */
@@ -995,7 +1025,21 @@ function posedOf(pose: FigurePose): Posed {
   // its weapon.
   const release = pose.release ?? null;
   const releasing = release === null ? null : releasingOf(skeleton, release);
-  const usual = pumps > 0 ? mix(other, pumped('left'), pumps) : other;
+  // Refill: its left hand goes from its weapon to its belt and back.
+  const refilling = pose.refill === undefined ? null : refillingOf(clamp01(pose.refill));
+  const holding = pumps > 0 ? mix(other, pumped('left'), pumps) : other;
+  const usual =
+    refilling === null
+      ? holding
+      : mix(
+          holding,
+          mix(
+            inFrame(grip, hold.feed),
+            upper(add(skeleton.hip.left, add(REFILLING.at, [0, 0, skeleton.girth]))),
+            refilling.atBelt,
+          ),
+          refilling.away,
+        );
   const leftHand =
     releasing === null
       ? usual
@@ -1049,6 +1093,9 @@ function posedOf(pose: FigurePose): Posed {
         shares,
       );
       const pole = mix(pumps > 0 ? mix(held, PUMP.poles[side], pumps) : held, LYING.poles[side], lying);
+      if (side === 'left' && refilling !== null) {
+        return mix(pole, REFILLING.pole, refilling.atBelt);
+      }
       return side === 'left' && releasing !== null ? mix(pole, releasing.pole, releasing.weight) : pole;
     }),
     loose: 0,
@@ -1060,7 +1107,9 @@ function posedOf(pose: FigurePose): Posed {
     lean: bow,
     tilt,
     twist,
-    bowed: knelt === null ? 0 : knelt.bowed,
+    bowed:
+      (knelt === null ? 0 : knelt.bowed) +
+      (refilling === null ? 0 : REFILLING.bowed * refilling.away * (1 - lying)),
   };
   const body = bodyOf(skeleton, upright);
 

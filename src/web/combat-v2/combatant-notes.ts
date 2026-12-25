@@ -68,6 +68,9 @@ export interface PhaseNotes {
   readonly timeLeft: string | null;
 }
 
+/** A Magazine is worth a word once it holds no more than one part in so many of what it can hold. */
+const LOW_MAGAZINE = 4;
+
 const percent = (part: number, whole: number): number => (whole <= 0 ? 0 : Math.floor((100 * part) / whole));
 
 const UNNERVED_NOTES = {
@@ -128,6 +131,16 @@ export function effectsOn(
         : 'The fire of their opponents holds them down until their Suppression has fallen.',
     );
   }
+  const { magazine, handling } = combatant;
+  if (magazine * LOW_MAGAZINE <= handling.magazine) {
+    add(
+      'magazine',
+      magazine === 0 ? 'Empty Magazine' : `Magazine ${magazine} / ${handling.magazine}`,
+      'warning',
+      magazine === 0 ? 'Reloads before they shoot again' : 'Soon has to reload',
+      'How many Fires the Magazine of their weapon still holds. A Reload fills it again.',
+    );
+  }
   if (suppressionHundredths > 0) {
     // In a Turn-based Tactical combat it spoils nothing little by little: it has them Ducking or not.
     const factors =
@@ -184,7 +197,7 @@ export function effectsOn(
   return effects;
 }
 
-/** What a Tactical action is, as a line names it; `steps` is how many Steps in a row it stands for. */
+/** What a Tactical action is, as a line names it; `steps` is how many of it in a row it stands for, e.g. Steps. */
 function actionText(state: TacticalCombatState, action: TacticalAction, steps: number): string {
   switch (action.kind) {
     case 'step': {
@@ -205,6 +218,8 @@ function actionText(state: TacticalCombatState, action: TacticalAction, steps: n
       return 'Raise';
     case 'lower':
       return 'Lower';
+    case 'refill':
+      return steps === 1 ? 'Refill of the Magazine' : `${steps} Refills of the Magazine`;
     case 'recover':
       return 'Recover';
     case 'aim':
@@ -217,10 +232,14 @@ function actionText(state: TacticalCombatState, action: TacticalAction, steps: n
   }
 }
 
-/** Whether a Tactical action goes on what the one before it did, so that both make one line: Steps, or Rotations. */
+/**
+ * Whether a Tactical action goes on what the one before it did, so that both make one line: Steps, Rotations, or
+ * Refills.
+ */
 const goesOn = ({ action: was }: PhaseAction, { action: now }: PhaseAction): boolean =>
   (was.kind === 'step' && now.kind === 'step' && was.stepType === now.stepType) ||
-  (was.kind === 'rotation' && now.kind === 'rotation');
+  (was.kind === 'rotation' && now.kind === 'rotation') ||
+  (was.kind === 'refill' && now.kind === 'refill');
 
 const costOf = (actions: readonly PhaseAction[]): number => actions.reduce((sum, { cost }) => sum + cost, 0);
 

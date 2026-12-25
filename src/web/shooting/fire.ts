@@ -56,6 +56,9 @@ export interface FiredVolley {
 /** The most Ticks one Volley is waited for, after which the press stops with a message. */
 const VOLLEY_TICKS_MOST = 5000;
 
+/** How many Fires a Magazine holds here: the most there may be, so that no Volley measured is cut short by a Refill. */
+const NEVER_EMPTY = 10_000;
+
 /**
  * SSIM, Fire mode: the seeds of the Tactical combats of a press. While "Aim again" is on, its one Tactical combat has
  * the seed of the press; otherwise each Volley's Tactical combat has the seed of the press followed by "#" and the
@@ -83,8 +86,16 @@ export function fireVolleys(
   | { readonly ok: false; readonly message: string } {
   const fired: FiredVolley[] = [];
   const seeds = combatSeeds(order);
+  const { weaponHandlings } = order.setup;
+  const setup =
+    weaponHandlings === undefined
+      ? order.setup
+      : {
+          ...order.setup,
+          weaponHandlings: weaponHandlings.map((each) => ({ ...each, magazine: NEVER_EMPTY })),
+        };
   for (const seed of seeds) {
-    const started = tools.startTacticalCombat({ ...order.setup, seed });
+    const started = tools.startTacticalCombat({ ...setup, seed });
     if (!started.ok) {
       return { ok: false, message: messageOf(started) };
     }

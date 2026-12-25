@@ -72,6 +72,20 @@ const standUp = (sim: Sim): Next => start({ kind: 'standUp', ...times(sim, sim.r
 const leanBack = (sim: Sim): Next => start({ kind: 'leanBack', ...times(sim, sim.rules.leanTime) });
 
 /**
+ * TCOMBAT, Magazine: what a Combatant does next to refill their Magazine: a Lean back when they have a Lean, then what
+ * brings their weapon to the hip, then the Refill, or what is left of one that was broken off.
+ */
+function refill(sim: Sim, unit: Unit): Next {
+  const { lean, carry, handling, refilled } = unit.c;
+  if (lean !== null) {
+    return leanBack(sim);
+  }
+  return carry === 'atHip'
+    ? start({ kind: 'refill', ...times(sim, handling.refillTime - refilled) })
+    : bring(sim, unit, 'atHip');
+}
+
+/**
  * TCOMBAT, Held back, Winded: the Step type of the Steps that a Combatant makes where its Go to names `stepType`: a
  * Winded one makes Standard steps in place of Sprint steps.
  */
@@ -122,8 +136,10 @@ const NO_TIMES = new Int32Array(0);
  *
  * - Go to: a Lean back when they have a Lean, a Stand up when they are Kneeling, then what brings their weapon to where
  *   the Step type needs it: a Raise for the Cautious step, or a Lower for another.
- * - Shoot: Rotations the shorter way round until the Tile of the target lies in front of them, then what brings their
- *   weapon to the hip for a Hip shot, or up for every other Shot type, then the Aim. Their body stays as it is.
+ * - Shoot: a Refill first where their Magazine is empty, then Rotations the shorter way round until the Tile of the target
+ *   lies in front of them, then what brings their weapon to the hip for a Hip shot, or up for every other Shot type, then
+ *   the Aim. Their body stays as it is, but for a Lean back before a Refill.
+ * - Reload: one Refill after another until the Magazine is full.
  * - Strike: Rotations the shorter way round until the Tile of the target lies in front of them, then the Blow. The order
  *   fails as soon as the Strike does not reach the target.
  * - Face: a Lean back when they have a Lean other than the one named, a Kneel or a Stand up when they are not as named,
@@ -191,6 +207,9 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       ) {
         return FAILED;
       }
+      if (c.magazine === 0) {
+        return refill(sim, unit);
+      }
       const toward = facingNearest(target.c.tile.x - c.tile.x, target.c.tile.y - c.tile.y);
       if (!inFront(c.tile, c.facing, target.c.tile)) {
         return rotationToward(sim, c.facing, toward);
@@ -255,6 +274,8 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       }
       return start({ kind: 'blow', ...times(sim, sim.rules.blowTime), target: target.c.id });
     }
+    case 'reload':
+      return c.magazine >= c.handling.magazine ? DONE : refill(sim, unit);
     case 'bomb': {
       // Use explosive ends when the Release has taken effect.
       if (fired) {
@@ -430,8 +451,8 @@ export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Arra
 
 /**
  * TAI, Tactical order of a decision: whether a decision gives the Tactical order the Combatant already has: a Go to
- * that names the same Tile, a Shoot at the same target by the same Shot type, a Strike at the same target, a Face that
- * names the same, or a Use explosive with the same Explosive at the same Tile.
+ * that names the same Tile, a Shoot at the same target by the same Shot type, a Strike at the same target, a Reload, a
+ * Face that names the same, or a Use explosive with the same Explosive at the same Tile.
  */
 function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
   switch (a.kind) {
@@ -443,6 +464,8 @@ function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
       return b.kind === 'shoot' && a.target === b.target && a.shotType === b.shotType;
     case 'strike':
       return b.kind === 'strike' && a.target === b.target;
+    case 'reload':
+      return b.kind === 'reload';
     case 'bomb':
       return (
         b.kind === 'bomb' && a.explosive === b.explosive && a.tile.x === b.tile.x && a.tile.y === b.tile.y
@@ -530,7 +553,7 @@ export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): vo
   if (order !== null && order.by === 'ai' && ((failed && order.kind === 'goTo') || order.decision === true)) {
     decideBy(unit, at);
   }
-  if (order !== null && order.by === 'ai' && order.kind === 'shoot' && !failed) {
+  if (order !== null && order.by === 'ai' && (order.kind === 'shoot' || order.kind === 'reload') && !failed) {
     // TAI, Plans: it shoots on as long as its Job has it shoot, with nothing to react to in between.
     decideBy(unit, at);
   }

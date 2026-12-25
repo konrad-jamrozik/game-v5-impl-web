@@ -253,6 +253,35 @@ function viewFreeFrom(turns: Turns, unit: Unit, tile: number, from: number): num
 const doing = (unit: Unit, now: Partial<TacticalCombatant> & { readonly action: TacticalAction }): Made =>
   drawn(unit, { ...now, ducking: false });
 
+/**
+ * TCOMBAT, Magazine: a Combatant refills their Magazine, or does as much of the Refill as their Time left suffices for;
+ * the rest follows in their next Phase. One who is Ducking keeps their head down over it.
+ */
+function makeRefill(turns: Turns, unit: Unit, order: TacticalOrder, action: TacticalAction): void {
+  const whole = action.ends - action.started;
+  const lasts = Math.min(whole, timeLeftOf(unit));
+  begins(turns);
+  if (!spend(turns, unit, lasts)) {
+    show(turns, freeFrom(turns, unit), madeSince(turns), [unit.place], []);
+    return;
+  }
+  if (lasts === whole) {
+    const at = clockOf(turns, unit);
+    takesEffect(turns, unit, { ...action, started: at - TICK, ends: at }, at);
+  } else {
+    settleAtStart(unit, action);
+    unit.c.refilled += lasts;
+  }
+  const made = madeSince(turns);
+  const starts = freeFrom(turns, unit);
+  const shown: TacticalAction = { ...action, started: starts, ends: starts + lasts };
+  keepMade(turns, unit, shown, lasts);
+  const { carry, ducking } = unit.c;
+  show(turns, starts, drawn(unit, { action: shown, order, carry, ducking, settled: null }), [unit.place], []);
+  drawDone(made, unit);
+  show(turns, starts + lasts, made, [unit.place, ...opponentsShown(turns, unit, made)], []);
+}
+
 /** Adds to a moment that a Combatant is done with what they did, and whether they are Ducking after it. */
 const drawDone = (made: Made, unit: Unit, now: Partial<TacticalCombatant> = {}): void =>
   drawAlso(made, unit, { action: null, order: null, ducking: unit.c.ducking, ...now });
@@ -396,8 +425,8 @@ export function shoot(
     const made = madeSince(turns);
     moments.push(made);
     spreadsAfter.push(fireSpreadOf(picture, unit, known, known.c));
-    if (!made.log.some((entry) => entry.kind === 'fire' && entry.shots.length > 0)) {
-      // It has nothing to shoot at any more.
+    if (!made.log.some((entry) => entry.kind === 'fire' && entry.shots.length > 0) || c.magazine === 0) {
+      // It has nothing to shoot at any more, or nothing to shoot with.
       break;
     }
   }
@@ -618,12 +647,13 @@ function makeRelease(
 
 /**
  * TCOMBAT, Reaction shot: whether a Combatant may answer what an opponent does: it is Able to fight, neither Ducking
- * nor Unnerved, its side sees that opponent, and so does it itself, in front of it.
+ * nor Unnerved, its Magazine is not empty, its side sees that opponent, and so does it itself, in front of it.
  */
 export const mayReact = (sim: Sim, unit: Unit, to: Unit): boolean =>
   unit.able &&
   unit.c.side !== to.c.side &&
   timeLeftOf(unit) > 0 &&
+  unit.c.magazine > 0 &&
   unit.c.unnerved === null &&
   !isDucking(unit.c) &&
   isSpotted(sim, to) &&
@@ -634,8 +664,8 @@ export const reactionOf = (unit: Unit): number => timeLeftOf(unit) * unit.c.attr
 
 /**
  * TCOMBAT, Reaction shot: the shot with which a Combatant answers an opponent: of the Shot types that its Time left
- * suffices for the one that is worth most over as many shots as it suffices for, and of two worth about the same the
- * cheaper; null where it has none, or none is worth anything.
+ * suffices for the one that is worth most over as many shots as it and the Magazine suffice for, and of two worth about
+ * the same the cheaper; null where it has none, or none is worth anything.
  */
 export function reactionShot(sim: Sim, unit: Unit, to: Unit): ShotType | null {
   const picture = pictureOf(sim, unit.c.side);
@@ -650,7 +680,7 @@ export function reactionShot(sim: Sim, unit: Unit, to: Unit): ShotType | null {
     if (shots === 0 || worth <= 0 || holdsFire(picture, unit, known, seen, spread)) {
       continue;
     }
-    const all = worth * shots;
+    const all = worth * Math.min(shots, unit.c.magazine / sim.rules.shotTypes[shotType].fires);
     if (best === null || all > best.worth * 1.1 || (all > best.worth * 0.9 && time < best.time)) {
       best = { shotType, worth: all, time };
     }
@@ -726,7 +756,7 @@ const spottedBy = (sim: Sim, side: Side): number =>
 /**
  * TCOMBAT, Phases: a Combatant of the side that acts carries out a Tactical order as far as their Time left goes, one
  * Tactical action after another, with every Reaction shot that they draw. A Raise and a Lower cost nothing: what they
- * take is part of each Shot cost. One who is Ducking comes up as soon as they do something.
+ * take is part of each Shot cost. One who is Ducking comes up as soon as they do something, unless it is a Reload.
  */
 export function carryOut(
   turns: Turns,
@@ -739,7 +769,7 @@ export function carryOut(
   const { side } = unit.c;
   let acted = false;
   const order = orderShown(request, by);
-  const { ducking } = unit.c;
+  const ducking = unit.c.ducking && request.kind !== 'reload';
   if (ducking) {
     unit.c.ducking = false;
     bodiesChanged(sim);
@@ -801,6 +831,21 @@ export function carryOut(
       settleAtStart(unit, action);
       unit.c.carry = action.to;
       bodiesChanged(sim);
+      continue;
+    }
+    if (action.kind === 'refill') {
+      if (timeLeftOf(unit) <= 0) {
+        return stop('time');
+      }
+      acted = true;
+      makeRefill(turns, unit, order, action);
+      if (!unit.able) {
+        return stop('fell');
+      }
+      if (by === 'ai' && request.kind === 'reload') {
+        // The Tactical AI weighs anew after each Refill, e.g. after each shell of a shotgun.
+        return stop('done');
+      }
       continue;
     }
     const cost =

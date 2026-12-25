@@ -7387,8 +7387,8 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 8px;
 }
 
-/* CSIM2, Fight, Sides: the Explosive tokens a side holds, after its Stance buttons. */
-.combat-explosive-tokens {
+/* CSIM2, Fight: a count beside buttons, e.g. the Explosive tokens of a side, or the Magazine of a Combatant. */
+.combat-beside-buttons {
   align-self: center;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

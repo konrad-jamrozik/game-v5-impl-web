@@ -462,7 +462,9 @@ const taskTexts = (ai: TacticalAiRules): Readonly<Record<Task, string>> => ({
 
 const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
   ducking:
-    'the fire of their opponents holds the Combatant down: they kneel, keep their head down, and neither aim nor lean out until their Suppression has fallen. In a Turn-based Tactical combat they stay down until they do something in a Phase of their side: their Time left is gone, so they make no Reaction shot, and that Phase gives them less time. This symbol and the four after it stand in place of the Task symbol.',
+    'the fire of their opponents holds the Combatant down: they kneel, keep their head down, and neither aim nor lean out until their Suppression has fallen. In a Turn-based Tactical combat they stay down until they do something in a Phase of their side: their Time left is gone, so they make no Reaction shot, and that Phase gives them less time. This symbol and the five after it stand in place of the Task symbol.',
+  reloading:
+    'the Combatant fills the Magazine of their weapon again, and shoots at nobody until that is done. How long it takes depends on the weapon.',
   freezing: 'the Combatant lost their nerve: they stay where they are with their head down.',
   fleeing: 'the Combatant lost their nerve: they run back to the Starting area of their side.',
   firingWildly: 'the Combatant lost their nerve: they shoot at the nearest opponent as fast as they can.',
@@ -472,6 +474,7 @@ const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
 
 const HELD_BACK_POSES: Readonly<Record<HeldBack, HelpPose>> = {
   ducking: 'down',
+  reloading: 'standing',
   freezing: 'down',
   fleeing: 'standing',
   firingWildly: 'raised',

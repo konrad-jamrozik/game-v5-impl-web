@@ -1094,6 +1094,9 @@ const schemas = {
       range: whole(1),
       shot_types: z.array(z.string()).min(1),
       shot_costs: z.array(whole(1)).optional(),
+      magazine: whole(1),
+      refill_time: whole(1),
+      refill_fires: whole(1).optional(),
       weight: hundredths(0),
       pellets: z.int().min(2).max(30).optional(),
       pellet_spread: hundredths(1).optional(),
@@ -1129,6 +1132,9 @@ const schemas = {
         range: g.range,
         shotTypes,
         shotCosts: g.shot_costs ?? null,
+        magazine: g.magazine,
+        refillTime: g.refill_time,
+        refillFires: g.refill_fires ?? null,
         weight: g.weight,
         pellets: g.pellets ?? null,
         pelletSpread: g.pellet_spread ?? null,
@@ -2072,7 +2078,8 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
 /**
  * TCOMBAT, WeaponHandling: each names a Weapon, no two the same one, each time is a whole number of Ticks and at most
  * 10,000, a Spread is at most 90°, the best Spread is at most the one the Weapon starts with, `shot_costs` names one
- * Shot cost for each of the `shot_types`, and `pellet_spread` is present exactly when `pellets` is.
+ * Shot cost for each of the `shot_types`, a Magazine holds at most 10,000 Fires and one Refill adds no more than it
+ * holds, and `pellet_spread` is present exactly when `pellets` is.
  */
 function weaponHandlingProblems(
   handlings: readonly WeaponHandlingGdr[],
@@ -2094,9 +2101,16 @@ function weaponHandlingProblems(
       ['lower', handling.lower],
       ['recover', handling.recover],
       ['aim_half_time', handling.aimHalfTime],
+      ['refill_time', handling.refillTime],
       ...(handling.shotCosts ?? []).map((cost): readonly [string, number] => ['shot_costs', cost]),
     ];
     problems.push(...longTimeProblems(owner, times));
+    if (handling.magazine > 10_000) {
+      problems.push(`${owner}: magazine must be at most 10,000`);
+    }
+    if (handling.refillFires !== null && handling.refillFires > handling.magazine) {
+      problems.push(`${owner}: refill_fires must be at most magazine`);
+    }
     if (handling.shotCosts !== null && handling.shotCosts.length !== handling.shotTypes.length) {
       problems.push(`${owner}: shot_costs must hold one Shot cost for each of the shot_types`);
     }
@@ -2196,17 +2210,23 @@ const WEAPON_HANDLING_PROPERTIES: PropertyTable = [
   ['range', 'range', 'whole'],
   ['shotTypes', 'shot_types', 'other'],
   ['shotCosts', 'shot_costs', 'other'],
+  ['magazine', 'magazine', 'whole'],
+  ['refillTime', 'refill_time', 'whole'],
+  ['refillFires', 'refill_fires', 'whole'],
   ['weight', 'weight', 'hundredths'],
   ['pellets', 'pellets', 'whole'],
   ['pelletSpread', 'pellet_spread', 'hundredths'],
 ];
 
+/** The properties of a WeaponHandling that a Game build leaves out where a Tactical combat holds null. */
+const NULL_FOR_NONE: readonly string[] = ['pellets', 'pelletSpread', 'shotCosts', 'refillFires'];
+
 /**
  * TCOMBAT, Tactical combat in the Session API, `startTacticalCombat`: Weapon handlings given as values with the
  * properties of a WeaponHandling as a Tactical combat holds them, e.g. as `getWeaponHandlings` returns them, each read
  * by the schema the WeaponHandling GDRs of a Game build are read by, and all of them checked by the same rules as
- * those GDRs, against the Weapon GDRs `weapons`; otherwise the first problem. A `pellets`, a `pellet_spread`, and a
- * `shot_costs` of null stand for none.
+ * those GDRs, against the Weapon GDRs `weapons`; otherwise the first problem. A `pellets`, a `pellet_spread`, a
+ * `shot_costs`, and a `refill_fires` of null stand for none.
  */
 export function weaponHandlingsOfValues(
   values: readonly unknown[],
@@ -2217,16 +2237,9 @@ export function weaponHandlingsOfValues(
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       return { problem: `Weapon handling ${place + 1}: not a value with the properties of a WeaponHandling` };
     }
-    const given = { ...(value as Record<string, unknown>) };
-    if (given['pellets'] === null) {
-      delete given['pellets'];
-    }
-    if (given['pelletSpread'] === null) {
-      delete given['pelletSpread'];
-    }
-    if (given['shotCosts'] === null) {
-      delete given['shotCosts'];
-    }
+    const given: Record<string, unknown> = Object.fromEntries(
+      Object.entries(value).filter(([property, held]) => held !== null || !NULL_FOR_NONE.includes(property)),
+    );
     if (Array.isArray(given['shotTypes'])) {
       given['shotTypes'] = (given['shotTypes'] as unknown[]).map((shotType) =>
         SHOT_TYPES.includes(shotType as ShotType) ? SHOT_TYPE_KEYS[shotType as ShotType] : shotType,

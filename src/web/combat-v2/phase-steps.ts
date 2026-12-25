@@ -24,16 +24,18 @@ export function phaseOn(latest: Pick<TacticalCombatState, 'log' | 'time'>, time:
   return phaseStarts(latest).find((start) => start > time) ?? latest.time;
 }
 
-/** What a Combatant is shown to do: a part of its way, a part of an attack, or nothing. */
-type Doing = 'way' | 'attack' | null;
+/** What a Combatant is shown to do: a part of its way, a part of an attack, a Reload, or nothing. */
+type Doing = 'way' | 'attack' | 'reload' | null;
 
-/** A Shoot, a Strike, and a Use explosive are attacks; every other Tactical action is a part of its way. */
+/** A Shoot, a Strike, and a Use explosive are attacks; what belongs to none of them nor to a Reload is a part of its way. */
 const doingOf = ({ action, order }: TacticalCombatant): Doing =>
   action === null
     ? null
     : order?.kind === 'shoot' || order?.kind === 'strike' || order?.kind === 'bomb'
       ? 'attack'
-      : 'way';
+      : order?.kind === 'reload'
+        ? 'reload'
+        : 'way';
 
 /** The Tactical actions that end an attack: whatever comes after one of them is not of that attack any more. */
 const ENDING: ReadonlySet<string> = new Set(['fire', 'recover', 'blow', 'release']);
@@ -51,8 +53,9 @@ const isOver = (was: TacticalCombatant, now: TacticalCombatant): boolean =>
  * a Phase that waits for whoever plays its side, and, in a replay, than the latest moment, at the time `latest`.
  *
  * A Phase is finished at the start of the next one. What a Combatant does next is all of its way, with the breaks in
- * which others act, up to where it attacks, or one attack, i.e. one Fire, Blow, or Release with all that belongs to
- * it. Where it does neither before the Phase ends, the start of the next one is where it stops.
+ * which others act, up to where it attacks or reloads, or one attack, i.e. one Fire, Blow, or Release with all that
+ * belongs to it, or one Reload. Where it does none of them before the Phase ends, the start of the next one is where it
+ * stops.
  */
 export function finished(
   from: TacticalCombatState,
@@ -85,7 +88,7 @@ export function finished(
       }
       const did = doingOf(was);
       const does = doingOf(now);
-      if (did === 'attack' && isOver(was, now)) {
+      if ((did === 'attack' && isOver(was, now)) || (did === 'reload' && does !== 'reload')) {
         return next;
       }
       if (does === 'way') {
@@ -93,7 +96,7 @@ export function finished(
       } else if (did === 'way') {
         arrived = next;
       }
-      if (did !== 'attack' && does === 'attack' && arrived !== null) {
+      if (did !== does && (does === 'attack' || does === 'reload') && arrived !== null) {
         return arrived;
       }
     }

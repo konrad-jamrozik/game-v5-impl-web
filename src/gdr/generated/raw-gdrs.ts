@@ -207975,6 +207975,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           125,
           200
         ],
+        "magazine": 12,
+        "refill_time": 280,
         "weight": 1
       },
       {
@@ -208006,6 +208008,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           125,
           225
         ],
+        "magazine": 17,
+        "refill_time": 280,
         "weight": {
           "$decimal": "1.3"
         }
@@ -208039,6 +208043,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           300,
           225
         ],
+        "magazine": 30,
+        "refill_time": 400,
         "weight": {
           "$decimal": "4.5"
         }
@@ -208072,6 +208078,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           425,
           225
         ],
+        "magazine": 30,
+        "refill_time": 400,
         "weight": 5
       },
       {
@@ -208105,6 +208113,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           250,
           325
         ],
+        "magazine": 100,
+        "refill_time": 900,
         "weight": 10
       },
       {
@@ -208140,6 +208150,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           150,
           225
         ],
+        "magazine": 30,
+        "refill_time": 400,
         "weight": 3
       },
       {
@@ -208163,6 +208175,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           100,
           175
         ],
+        "magazine": 8,
+        "refill_time": 115,
+        "refill_fires": 1,
         "weight": 4,
         "pellets": 8,
         "pellet_spread": 2
@@ -208196,6 +208211,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           375,
           440
         ],
+        "magazine": 5,
+        "refill_time": 440,
         "weight": 7
       },
       {
@@ -208225,6 +208242,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           125,
           225
         ],
+        "magazine": 20,
+        "refill_time": 280,
         "weight": {
           "$decimal": "1.5"
         }
@@ -208256,6 +208275,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           175,
           300
         ],
+        "magazine": 30,
+        "refill_time": 400,
         "weight": 5
       },
       {
@@ -208289,6 +208310,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           275,
           425
         ],
+        "magazine": 30,
+        "refill_time": 400,
         "weight": {
           "$decimal": "5.5"
         }

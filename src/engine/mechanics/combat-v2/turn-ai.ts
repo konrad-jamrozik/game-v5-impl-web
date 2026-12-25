@@ -13,6 +13,7 @@ import { facingNearest } from './geometry.ts';
 import { POSTURES, hasSight, postureIndex, tileAt, waysFrom, type Ground } from './ground.ts';
 import { lookouts } from './plan-ground.ts';
 import { keepSearch, withSight } from './search.ts';
+import { shotTime } from './shots.ts';
 import { bodiesChanged, isSpotted, pictureOf, postureOf, type Unit } from './tactical-sim.ts';
 import type { JobKind, TacticalJob, TacticalOrderRequest, TacticalPlan, Task } from './tactical-state.ts';
 import { carryOut, timeLeftOf, type Carried } from './turn-actions.ts';
@@ -26,6 +27,7 @@ import {
   isGone,
   nearFoesOf,
   ownOf,
+  reloadsNow,
   squareOf,
   wayOf,
   weighingOf,
@@ -94,10 +96,16 @@ function settlePlay(
 /** Whether what a Combatant came to do is over because something happened that it did not count on. */
 const isBrokenOff = ({ stopped }: Carried): boolean => stopped !== 'done';
 
-/** Where a Combatant has been in this Phase, and whether it has gone back over one of these Tiles. */
+/**
+ * Where a Combatant has been in this Phase, whether it has gone back over one of these Tiles, and what it weighed last
+ * where it is to reload once it is done.
+ */
 interface Been {
+  /** Where it was when its Phase began. */
+  readonly from: number;
   readonly tiles: Set<number>;
   back: boolean;
+  reloads: Weighing | null;
 }
 
 /**
@@ -108,7 +116,8 @@ function act(turns: Turns, unit: Unit, been: Been): boolean {
   const { sim } = turns;
   let turned = false;
   // What counts as ahead where it stopped on its way only to look and goes on as it set out. A side that searches keeps in
-  // mind where it has looked, so there it may as well go on in its next Phase; any other must use what it sees at once.
+  // mind where it has looked, so there it may as well go on in its next Phase, unless it did so in its last one already and
+  // drew back; any other must use what it sees at once.
   let ahead: Ahead | null = null;
   let given = 0;
   const give = (order: TacticalOrderRequest, way?: readonly number[]): Carried => {
@@ -131,6 +140,7 @@ function act(turns: Turns, unit: Unit, been: Been): boolean {
     }
     return true;
   };
+  been.reloads = null;
   while (given < ORDERS && unit.able && sim.stage === 'fight' && timeLeftOf(unit) > 0) {
     const { weighing, play } = settlePlay(turns, unit, turned, been.tiles.size === 1 ? undefined : ahead);
     ahead = null;
@@ -174,7 +184,9 @@ function act(turns: Turns, unit: Unit, been: Been): boolean {
         }
         keepSearch(sim, turns.side, [unit], turns.looked);
         ahead =
-          looked && sim.tacticians[turns.side].search === null && weighing.ahead !== null
+          looked &&
+          weighing.ahead !== null &&
+          (sim.tacticians[turns.side].search === null || weighing.job?.trail[0] === been.from)
             ? { ...weighing.ahead, tile: play.tile }
             : null;
         continue;
@@ -198,7 +210,23 @@ function act(turns: Turns, unit: Unit, been: Been): boolean {
       }
     }
     if (play.foe === null || play.shotType === null) {
-      break;
+      if (!reloadsNow(weighing, timeLeftOf(unit))) {
+        break;
+      }
+      const { handling, refilled } = c;
+      const least = handling.shotTypes.reduce(
+        (time, shotType) => Math.min(time, shotTime(sim.rules, handling, shotType)),
+        Infinity,
+      );
+      if (timeLeftOf(unit) < handling.refillTime - refilled + least) {
+        // No shot follows, so it looks about first.
+        been.reloads = weighing;
+        break;
+      }
+      if (!give({ kind: 'reload' }).acted) {
+        break;
+      }
+      continue;
     }
     // Once it has gone or turned it looks again at what stands between.
     if ((goes || turned) && !isClear(turns, unit, play.foe.unit, play.shotType)) {
@@ -326,7 +354,7 @@ export function decideNext(turns: Turns): void {
   const spotted = new Set(sim.units.filter((foe) => foe.able && foe.c.side !== side && isSpotted(sim, foe)));
   turns.looked = withSight(sim, unit, turns.looked);
   // Whoever comes to see another opponent goes on at once, with what the side now has it do.
-  const been: Been = { tiles: new Set([unit.at]), back: false };
+  const been: Been = { from: unit.at, tiles: new Set([unit.at]), back: false, reloads: null };
   for (let times = 0; !act(turns, unit, been) && times < ANEW && unit.able; times += 1) {
     if (sim.stage !== 'fight') {
       return;
@@ -339,6 +367,13 @@ export function decideNext(turns: Turns): void {
   turns.done = [...turns.done, id];
   if (unit.able) {
     lookOut(turns, unit);
+  }
+  const { reloads } = been;
+  // Each Refill spends of its Time left, so this ends.
+  while (reloads !== null && unit.able && reloadsNow(reloads, timeLeftOf(unit))) {
+    if (!carryOut(turns, unit, { kind: 'reload' }, 'ai').acted) {
+      break;
+    }
   }
   if (unit.able) {
     unit.c.task = taskOf(turns, unit);

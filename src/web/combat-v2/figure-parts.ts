@@ -646,6 +646,8 @@ export interface WeaponHold {
   readonly poles: ByCarry<Sided<Vec3>>;
   /** Where its shot leaves it. */
   readonly muzzle: Vec3;
+  /** Refill: where the other hand is while it takes the Magazine out or puts it in. */
+  readonly feed: Vec3;
   /** How far ahead of its frame its middle is. */
   readonly middle: number;
   /** Where it is while it is lowered, at the hip, and raised. */
@@ -718,6 +720,8 @@ const scope = (part: PartBuilder, from: number, to: number, up: number): void =>
 };
 
 const LONG_GRIP: Vec3 = [0, -6.5, -9];
+/** Refill: a long weapon is fed from under its middle, ahead of its grip, and a short one through its grip. */
+const FEED: Readonly<Record<'long' | 'short', Vec3>> = { long: [0, -12, 3], short: [0, -11, -2] };
 
 const WEAPONS: Readonly<Record<ShotKind, WeaponModel>> = {
   blade: {
@@ -991,6 +995,7 @@ export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
       // At the hip the other hand holds a long one where it holds it raised, or as near to that as its arm reaches.
       support: { ...weapon.support, atHip: weapon.carry === 'long' ? weapon.support.raised : null },
       muzzle: weapon.muzzle,
+      feed: weapon.carry === 'long' ? FEED.long : FEED.short,
       middle: (weapon.muzzle[2] - weaponBack(shot)) / 2,
     };
     if (weapon.carry === 'long') {

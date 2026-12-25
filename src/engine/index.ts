@@ -190,6 +190,7 @@ export {
   aimTime,
   carryOfShot,
   isFromHip,
+  reloadTime,
   tileDistance,
   type ShotType,
   type ShotTypeValues,

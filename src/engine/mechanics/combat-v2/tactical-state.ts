@@ -69,7 +69,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 28;
+export const TACTICAL_COMBAT_FORMAT = 29;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -527,7 +527,8 @@ export type TacticalAction =
     })
   /** 45° of a Rotation, to the Facing `to`. */
   | (ActionTimes & { readonly kind: 'rotation'; readonly to: Facing })
-  | (ActionTimes & { readonly kind: 'kneel' | 'standUp' | 'leanBack' | 'recover' })
+  /** A Refill lasts what of it an earlier one that was broken off has left to do. */
+  | (ActionTimes & { readonly kind: 'kneel' | 'standUp' | 'leanBack' | 'recover' | 'refill' })
   /** A Raise or a Lower, which brings the weapon to the height `to`. */
   | (ActionTimes & { readonly kind: 'raise' | 'lower'; readonly to: WeaponCarry })
   /** A Lean out toward `to`. */
@@ -568,6 +569,7 @@ export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>>
   aim: 'Aim',
   fire: 'Fire',
   recover: 'Recover',
+  refill: 'Refill',
   lower: 'Lower',
   blow: 'Blow',
   release: 'Release',
@@ -578,6 +580,7 @@ export type TacticalOrderRequest =
   | { readonly kind: 'goTo'; readonly tile: TilePosition; readonly stepType: StepType }
   | { readonly kind: 'shoot'; readonly target: string; readonly shotType: ShotType }
   | { readonly kind: 'strike'; readonly target: string }
+  | { readonly kind: 'reload' }
   /** A Use explosive names an Explosive the Combatant carries, by its identifier, and a Tile. */
   | { readonly kind: 'bomb'; readonly explosive: string; readonly tile: TilePosition }
   /** A Face names a Facing, whether to be Kneeling, and a Lean or none. */
@@ -595,7 +598,8 @@ export type TacticalOrder = TacticalOrderRequest & {
   readonly given: number;
   /**
    * Whether the last Fire of a Shoot order has been made, so that only its Recover is left of it, or the Blow of a
-   * Strike or the Release of a Use explosive has taken effect, so that the Tactical order has ended.
+   * Strike or the Release of a Use explosive has taken effect, so that the Tactical order has ended. A Reload ends once
+   * the Magazine is full, whatever this says.
    */
   readonly fired: boolean;
   /**
@@ -703,6 +707,13 @@ export interface TacticalCombatant {
    * it is settled on none.
    */
   readonly settled: { readonly target: string; readonly spread: number } | null;
+  /** TCOMBAT, Magazine: how many Fires the Magazine of their weapon still holds. */
+  readonly magazine: number;
+  /**
+   * TCOMBAT, Magazine: how long they have worked on a Refill that they have not finished, in Ticks, from where the next
+   * one goes on; 0 for none.
+   */
+  readonly refilled: number;
   /**
    * TCOMBAT, Unsteadiness: the Step type of its last Step with the time at which that Step took effect; null before
    * its first Step.
@@ -1906,6 +1917,7 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
   }
   const { weapon, raise, lower, recover, startSpread, bestSpread, aimHalfTime, kick, tracking } = value;
   const { range, shotTypes, shotCosts, weight, pellets, pelletSpread } = value;
+  const { magazine, refillTime, refillFires } = value;
   if (
     typeof weapon !== 'string' ||
     !isTime(raise, TICK, SPAN_MAX) ||
@@ -1917,6 +1929,9 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     !isWhole(kick, 0, FACTOR_MAX) ||
     !isWhole(tracking, 1, FACTOR_MAX) ||
     !isWhole(range, 1, 100_000) ||
+    !isWhole(magazine, 1, 10_000) ||
+    !isTime(refillTime, TICK, SPAN_MAX) ||
+    (refillFires !== null && !isWhole(refillFires, 1, magazine)) ||
     !isWhole(weight, 0, WEIGHT_MAX) ||
     !Array.isArray(shotTypes) ||
     shotTypes.length === 0 ||
@@ -1947,6 +1962,9 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     range,
     shotTypes: shotTypes as ShotType[],
     ...(shotCosts === undefined ? {} : { shotCosts: shotCosts as number[] }),
+    magazine,
+    refillTime,
+    refillFires,
     weight,
     pellets: pellets as number | null,
     pelletSpread: pelletSpread as number | null,
@@ -1992,6 +2010,7 @@ function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
     case 'standUp':
     case 'leanBack':
     case 'recover':
+    case 'refill':
       return { kind, started, ends };
     case 'raise':
     case 'lower':
@@ -2045,6 +2064,8 @@ export function orderRequestOf(value: unknown, map: CombatMap): TacticalOrderReq
       const { target } = value;
       return typeof target === 'string' ? { kind: 'strike', target } : null;
     }
+    case 'reload':
+      return { kind: 'reload' };
     case 'bomb': {
       const tile = tileOf(value['tile'], map);
       const { explosive } = value;
@@ -2219,7 +2240,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
   const { healthHundredths, exhaustionHundredths, weaponDamage, armor, effectiveArmor } = entry;
   const { currentArmor, fireTeam, invincible, terror, timeLeft, released } = entry;
   const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
-  const { winded, ducking, unconscious, spotted, spottedBefore } = entry;
+  const { winded, ducking, unconscious, spotted, spottedBefore, magazine, refilled } = entry;
   const overlookedBy = looksOfValue(entry['overlookedBy']);
   // TCOMBAT, Phases, Shown: of what the rules have made, the later may be shown first, so what is shown of a
   // Combatant may hold together only once all of it is shown. It is read as it is, or the rules would go on from less.
@@ -2267,6 +2288,8 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     tile === null ||
     !isWhole(fireTeam, 0, 1_000_000) ||
     handling === null ||
+    !isWhole(magazine, 0, handling.magazine) ||
+    !isTime(refilled, 0, handling.refillTime - TICK) ||
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
     (leftValue !== null && left === null) ||
@@ -2335,6 +2358,8 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     carry,
     action,
     settled,
+    magazine,
+    refilled,
     lastStep,
     left,
     ...(timeLeft === undefined ? {} : { timeLeft }),

@@ -34,6 +34,7 @@ import {
   isDucking,
   isFromHip,
   otherSide,
+  reloadTime,
   rotatedFacing,
   rulesTimeOf,
   sameCombatMap,
@@ -463,6 +464,8 @@ export function doingLine(state: TacticalCombatState, combatant: TacticalCombata
       return `Raises their weapon${action.to === 'atHip' ? ' to the hip' : ''}`;
     case 'lower':
       return `Lowers their weapon${action.to === 'atHip' ? ' to the hip' : ''}`;
+    case 'refill':
+      return 'Refills their Magazine';
     case 'aim':
       return `Aims at ${nameOf(state, action.target)}`;
     case 'fire':
@@ -545,6 +548,8 @@ export function orderText(state: TacticalCombatState, order: TacticalOrderReques
       return `Shoot at ${nameOf(state, order.target)}, ${SHOT_TYPE_NAMES[order.shotType]}`;
     case 'strike':
       return `Strike at ${nameOf(state, order.target)}`;
+    case 'reload':
+      return 'Reload';
     case 'face':
       return `Face ${FACING_NAMES[order.facing]}${order.kneeling ? ', Kneeling' : ''}${order.lean === null ? '' : `, Lean ${order.lean}`}`;
     case 'bomb':
@@ -566,6 +571,17 @@ export function orderLine(state: TacticalCombatState, combatant: TacticalCombata
 /** CSIM2, Fight, Selected Combatant: whether their weapon is lowered, at the hip, or raised. */
 export function weaponStateLine({ carry }: TacticalCombatant): string {
   return carry === 'atHip' ? 'weapon at the hip' : `weapon ${carry}`;
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: how many Fires the Magazine of a Combatant holds, and how much of a Refill that is not
+ * done yet they have made, e.g. "Magazine 3 / 30 · Refill 45% done".
+ */
+export function magazineLine({ magazine, refilled, handling }: TacticalCombatant): string {
+  const held = `Magazine ${magazine} / ${handling.magazine}`;
+  return refilled === 0
+    ? held
+    : `${held} · Refill ${Math.floor((100 * refilled) / handling.refillTime)}% done`;
 }
 
 /** A Lean as a line and a button name it, e.g. "Lean east". */
@@ -649,7 +665,14 @@ export const SYMBOL_LOOKS: readonly SymbolLook[] = [
 
 /** CSIM2, Layout: the legend and the Help dialog show the symbol of each way in which a Combatant is held back. */
 export const HELD_BACK_LOOKS: readonly SymbolLook[] = (
-  ['ducking', 'freezing', 'fleeing', 'firingWildly', 'unconscious'] as const satisfies readonly HeldBack[]
+  [
+    'ducking',
+    'reloading',
+    'freezing',
+    'fleeing',
+    'firingWildly',
+    'unconscious',
+  ] as const satisfies readonly HeldBack[]
 ).map((held) => ({
   key: held,
   symbol: HELD_BACK_SYMBOLS[held],
@@ -941,6 +964,30 @@ export function bodyButtons(
 /** CSIM2, Fight, Selected Combatant: the tooltip of Strike, in a Turn-based Tactical combat with what a Blow takes. */
 export const strikeTooltip = ({ turn, rules }: TacticalCombatState): string =>
   `A click that would give a Shoot gives a Strike, which reaches an opponent beside the Combatant${turn === null ? '' : ` and takes ${timeUnitsText(rules.blowTime)} TU of the Combatant's Time left`}`;
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Reload button, which gives the Combatant the Reload at once, in a Turn-based
+ * Tactical combat with what that takes.
+ */
+export function reloadButton(
+  { turn }: TacticalCombatState,
+  combatant: TacticalCombatant,
+): Pick<ExplosiveButton, 'label' | 'disabledReason' | 'tooltip'> {
+  const { handling, magazine, refilled, name } = combatant;
+  const isFull = magazine >= handling.magazine;
+  const time = `${timeUnitsText(reloadTime(handling, magazine, refilled))} TU`;
+  const taking =
+    turn === null ? time : `${time} of the Combatant's Time left, and what is left of it in their next Phase`;
+  return {
+    label: turn === null || isFull ? 'Reload' : `Reload · ${time}`,
+    disabledReason: !ableToFight(combatant)
+      ? `${name} is not Able to fight`
+      : isFull
+        ? 'The Magazine is full'
+        : null,
+    tooltip: `The Combatant fills the Magazine of their weapon again, which takes ${taking}`,
+  };
+}
 
 /** CSIM2, Fight, Selected Combatant: one button of the last row: an Explosive the Combatant carries. */
 export interface ExplosiveButton {
@@ -2975,6 +3022,7 @@ export const kneelingDrop = (kneelsUp: boolean, low = false): number =>
  * - **Step and Rotation:** it glides over its Step, in the gait of the Step type, and turns over its Rotation.
  * - **Weapon:** its weapon swings up over a Raise and down over a Lower, all the way or to the hip, from which it makes
  *   its Hip shots.
+ * - **Refill:** it looks down at its weapon, and its free hand goes from there to its belt and back.
  * - **Kneeling and Lean:** it goes down on one knee over its Kneel and comes up over its Stand up, and it bends out
  *   over its Lean out and comes back over its Lean back.
  * - **Aim:** it turns from its Facing to its target over the Aim, and the line runs from its weapon to the Aim point.
@@ -3079,6 +3127,7 @@ export function figurePoses(
       stride: strideOf(combatant, time, covered),
       raised: striking === null ? raised : lerp(raised, 1, striking.ready),
       ...(atHip === 0 ? {} : { hip: striking === null ? atHip : lerp(atHip, 0, striking.ready) }),
+      ...(action?.kind === 'refill' ? { refill: share } : {}),
       kick: action?.kind === 'recover' ? 1 - share : 0,
       ...(striking === null ? {} : { thrust: striking.thrust }),
       fallen: 0,

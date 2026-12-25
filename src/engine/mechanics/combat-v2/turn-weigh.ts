@@ -89,6 +89,16 @@ export const TURN_AI = {
   deals: 0.9,
   /** What Time left at the end is worth for Reaction shots, for a whole Phase of it. */
   watch: 0.1,
+  /**
+   * What an empty Magazine costs at the end of a Phase, for each Phase that it takes to fill it, and at the most; what of
+   * that is for the Fires that it lacks beyond those that a Phase takes; what a Refill that is only begun counts for; and
+   * what it costs to reload, so that nobody does it for a few Fires.
+   */
+  empty: 0.375,
+  emptiest: 0.4,
+  lacks: 0.3,
+  begun: 0.8,
+  reloads: 0.02,
   /** What it takes from a place that it lies open all round, and that somebody hidden steps out to shoot at it. */
   open: 0.12,
   dark: 0.3,

@@ -75,6 +75,7 @@ import {
   isFromHip,
   kicked,
   narrowed,
+  refilledOnce,
   shotSpread,
   startSpread,
   unsteadinessOf,
@@ -638,8 +639,8 @@ function markUseExplosive(unit: Unit, byDecision: boolean): void {
 
 /**
  * TCOMBAT, Spread: what the start of a Tactical action does to the weapon of a Combatant. A weapon is settled no more
- * once its Combatant starts a Step, a Kneel, a Stand up, a Lean out, a Lean back, a Raise, or a Lower, so a Hip shot
- * gains nothing from an Aim before it, nor an Aim from a Hip shot. An Aim at the target on which the weapon is settled
+ * once its Combatant starts a Step, a Kneel, a Stand up, a Lean out, a Lean back, a Raise, a Lower, or a Refill, so a Hip
+ * shot gains nothing from an Aim before it, nor an Aim from a Hip shot. An Aim at the target on which the weapon is settled
  * starts from the Spread the weapon has, and at most from `start`; every other Aim settles the weapon on its target
  * with a Spread of `start`. The Fire of an Aim that lasts no time starts as that Aim does.
  */
@@ -653,6 +654,7 @@ export function settleAtStart(unit: Unit, action: TacticalAction): void {
     case 'leanBack':
     case 'raise':
     case 'lower':
+    case 'refill':
       c.settled = null;
       break;
     case 'aim':
@@ -789,10 +791,12 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean, result: Progress)
           c.kneeling === order.kneeling &&
           c.lean === order.lean &&
           c.carry === 'raised'
-        : order.kind === 'bomb' || order.kind === 'strike'
-          ? // Use explosive ends when its Release has taken effect, and Strike after its Blow.
-            order.fired
-          : order.fired && recovered;
+        : order.kind === 'reload'
+          ? c.magazine >= c.handling.magazine
+          : order.kind === 'bomb' || order.kind === 'strike'
+            ? // Use explosive ends when its Release has taken effect, and Strike after its Blow.
+              order.fired
+            : order.fired && recovered;
   if (done) {
     if (order.kind === 'goTo') {
       if (order.by === 'ai') {
@@ -884,6 +888,10 @@ function progress(
       const best = bestSpread(c.handling, accuracy);
       c.settled = { target: c.settled.target, spread: narrowed(c.settled.spread, best, pace, c.handling) };
     }
+    if (action.kind === 'refill' && after < action.ends) {
+      // Magazine: what is done of a Refill is kept, whatever breaks it off.
+      c.refilled += TICK;
+    }
     if (after < action.ends) {
       continue;
     }
@@ -940,6 +948,9 @@ function progress(
         const owned = ownsFire(sim, unit, action);
         if (made) {
           result.noises.push(shotNoise(sim, unit));
+          // Magazine: the Fire takes one from it, and with that what was done of a Refill is undone.
+          c.magazine -= 1;
+          c.refilled = 0;
         }
         if (made && c.settled !== null) {
           // Spread, Kick: each Fire, once its shot is made, widens the Spread of the weapon.
@@ -949,7 +960,7 @@ function progress(
             spread: kicked(rules, c.handling, c.settled.spread, start, c.kneeling),
           };
         }
-        if (made && owned && action.fire + 1 < rules.shotTypes[action.shotType].fires) {
+        if (made && owned && c.magazine > 0 && action.fire + 1 < rules.shotTypes[action.shotType].fires) {
           // Each further Fire of the Shot type follows the one before it, and lasts `burst_interval`.
           c.action = {
             kind: 'fire',
@@ -961,7 +972,7 @@ function progress(
           };
           break;
         }
-        // Recover follows the last Fire, and a Fire that made no shot is the last.
+        // Recover follows the last Fire, and a Fire that made no shot, or that emptied the Magazine, is the last.
         c.action = { kind: 'recover', started: after, ends: after + c.handling.recover };
         if (owned && c.order !== null) {
           c.order = { ...c.order, fired: true };
@@ -969,6 +980,10 @@ function progress(
         break;
       }
       case 'recover':
+        break;
+      case 'refill':
+        c.magazine = refilledOnce(c.handling, c.magazine);
+        c.refilled = 0;
         break;
       case 'blow':
         exertBlow(sim, unit);
@@ -1704,8 +1719,9 @@ function wake(sim: Sim, unit: Unit): void {
 }
 
 /**
- * TCOMBAT, Held back, Ducking: a Combatant that comes to be Ducking breaks off an Aim, a Lean out, and a Stand up that
- * no Go to has it make. Once it is Ducking no more, a decision falls due for it at once (TAI, Decisions).
+ * TCOMBAT, Held back, Ducking: a Combatant that comes to be Ducking breaks off an Aim, a Lean out, a Stand up that no Go
+ * to has it make, and a Refill for which it is not Kneeling yet, so that it first gets down. Once it is Ducking no more,
+ * a decision falls due for it at once (TAI, Decisions).
  */
 function settleHead(sim: Sim, unit: Unit): void {
   if (!settleDucking(sim, unit)) {
@@ -1718,7 +1734,12 @@ function settleHead(sim: Sim, unit: Unit): void {
     return;
   }
   const kind = unit.c.action?.kind;
-  if (kind === 'aim' || kind === 'leanOut' || (kind === 'standUp' && !hasGoTo(unit))) {
+  if (
+    kind === 'aim' ||
+    kind === 'leanOut' ||
+    (kind === 'standUp' && !hasGoTo(unit)) ||
+    (kind === 'refill' && !unit.c.kneeling)
+  ) {
     unit.c.action = null;
   }
   if (unit.able) {

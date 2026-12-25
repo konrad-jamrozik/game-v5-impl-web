@@ -44,9 +44,11 @@ import {
   doingLine,
   explosiveButtons,
   healthLine,
+  magazineLine,
   markedLine,
   orderLine,
   outcomeLine,
+  reloadButton,
   sideShotsLine,
   explosiveTokensLine,
   sideStanceButtonMarked,
@@ -991,6 +993,7 @@ export function CombatPanel(props: {
   // CSIM2, Fight, Selected Combatant: the Stance buttons and Cancel order act for each Combatant of the Selection.
   const group = shown === null ? [] : selectionCombatants(shown, props.selection);
   const ordered = group.filter((item) => item.order !== null);
+  const reload = shown === null || combatant === null ? null : reloadButton(shown, combatant);
   // CSIM2, Log lines: whether the Tactical log part takes the whole height of the Combat panel.
   const { logExpanded, onLogExpanded: setLogExpanded } = props.sight;
   // The Tactical log is drawn anew only when what it shows changes, so what pressing a line does stays one function.
@@ -1167,7 +1170,7 @@ export function CombatPanel(props: {
                       />
                       {explosiveTokensLine(state, side) === null ? null : (
                         <span
-                          className="combat-explosive-tokens"
+                          className="combat-beside-buttons"
                           data-testid={`combat-explosive-tokens-${side}`}
                         >
                           {explosiveTokensLine(state, side)}
@@ -1246,6 +1249,26 @@ export function CombatPanel(props: {
                             </span>
                           )}
                         </p>
+                        {/* What the Magazine of its weapon still holds, and the Reload, which is given at once. */}
+                        <div className="combat-panel-buttons">
+                          <Button
+                            testId="combat-reload"
+                            tooltip={reload?.tooltip}
+                            disabledReason={reload?.disabledReason ?? null}
+                            onClick={() => {
+                              props.onInput({
+                                kind: 'order',
+                                combatant: combatant.id,
+                                order: { kind: 'reload' },
+                              });
+                            }}
+                          >
+                            {reload?.label}
+                          </Button>
+                          <span className="combat-beside-buttons" data-testid="combat-selected-magazine">
+                            {magazineLine(combatant)}
+                          </span>
+                        </div>
                         {/* The Spread of its weapon while that is settled on a target, and its Unsteadiness above 1. */}
                         {steadinessLine(combatant, props.sight.unsteadiness) === null ? null : (
                           <p className="combat-panel-line" data-testid="combat-selected-steadiness">

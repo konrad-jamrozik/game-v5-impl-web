@@ -57,6 +57,11 @@ export interface WeaponHandling {
    * there the time of a shot is that of its Aim, its Fires, and its Recover.
    */
   readonly shotCosts?: readonly number[];
+  /** TCOMBAT, Magazine: how many Fires a full Magazine of the Weapon holds. */
+  readonly magazine: number;
+  /** How long a Refill lasts, and how many Fires it adds to the Magazine; null for one that fills all of it. */
+  readonly refillTime: number;
+  readonly refillFires: number | null;
   /** What the Weapon weighs, in hundredths of a kilogram. */
   readonly weight: number;
   /** How many shots one Fire makes; null for a Weapon that makes one. */
@@ -87,6 +92,9 @@ export function weaponHandlingOf(gdr: WeaponHandlingGdr, turnBased = false): Wea
             (shotType) => costs[gdr.shotTypes.indexOf(shotType)] ?? 1,
           ),
         }),
+    magazine: gdr.magazine,
+    refillTime: gdr.refillTime,
+    refillFires: gdr.refillFires,
     weight: gdr.weight,
     pellets: gdr.pellets,
     pelletSpread: gdr.pelletSpread,
@@ -186,6 +194,23 @@ export function carryTime(
   const whole = to === 'raised' || from === 'lowered' ? handling.raise : handling.lower;
   // A Tactical action that lasts no time would let a Combatant act without end in one Tick.
   return Math.max(TICK, -floorDiv(-Math.abs(way) * whole, 100));
+}
+
+/** TCOMBAT, Magazine: what a Magazine holds after one more Refill. */
+export const refilledOnce = ({ magazine, refillFires }: WeaponHandling, held: number): number =>
+  refillFires === null ? magazine : Math.min(magazine, held + refillFires);
+
+/**
+ * TCOMBAT, Magazine: how long it takes from now on to fill a Magazine that holds some Fires, where `refilled` Ticks of
+ * the next Refill are made already; 0 for a full one.
+ */
+export function reloadTime(
+  { magazine, refillTime, refillFires }: WeaponHandling,
+  held: number,
+  refilled: number,
+): number {
+  const lacks = magazine - held;
+  return lacks <= 0 ? 0 : (refillFires === null ? 1 : Math.ceil(lacks / refillFires)) * refillTime - refilled;
 }
 
 /** TCOMBAT, Shot types, Time of the Aim: the `aim` of the Shot type × the `aimHalfTime` of the Weapon handling. */

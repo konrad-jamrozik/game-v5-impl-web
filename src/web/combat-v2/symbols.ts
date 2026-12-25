@@ -16,6 +16,7 @@ export type SymbolId =
   | 'shield'
   | 'arrowBack'
   | 'headDown'
+  | 'magazine'
   | 'snowflake'
   | 'chevronsBack'
   | 'burst'
@@ -122,6 +123,8 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   arrowBack: { stroke: 'M20 12H4M10.5 5.5L4 12L10.5 18.5', fill: '' },
   // Ducking: pressed down onto the ground.
   headDown: { stroke: 'M5 6.5L12 13.5L19 6.5M5 19H19', fill: '' },
+  // Reloading: a magazine that goes up into a weapon.
+  magazine: { stroke: 'M12 10V3M7.5 7.2L12 2.7L16.5 7.2', fill: 'M7.5 13H16.5V21.8H7.5Z' },
   // Freezing: a snowflake.
   snowflake: { stroke: 'M12 3V21M4.2 7.5L19.8 16.5M19.8 7.5L4.2 16.5', fill: '' },
   // Fleeing: two chevrons that point back.
@@ -215,11 +218,12 @@ export const STANCE_SYMBOLS: Readonly<Record<Stance, SymbolId>> = {
 };
 
 /** CSIM2, Symbols: what stands in place of the symbol of its Task over a Combatant that is held back. */
-export type HeldBack = 'ducking' | UnnervedKind | 'unconscious';
+export type HeldBack = 'ducking' | 'reloading' | UnnervedKind | 'unconscious';
 
 /** CSIM2, Symbols: the symbol of each way in which a Combatant is held back. */
 export const HELD_BACK_SYMBOLS: Readonly<Record<HeldBack, SymbolId>> = {
   ducking: 'headDown',
+  reloading: 'magazine',
   freezing: 'snowflake',
   fleeing: 'chevronsBack',
   firingWildly: 'burst',
@@ -289,7 +293,8 @@ export function dangerScaleHex(severity: number, neutral?: readonly [number, num
 /**
  * CSIM2, Symbols: the colour of a Task symbol: Text while the weapon of its Combatant is lowered, Warning while it is
  * raised and the Combatant shoots at no one, and Accent while the Combatant shoots. The symbol that stands in its place
- * is in Warning while its Combatant is Ducking, in Danger while it is Unnerved, and in Text while it is Unconscious.
+ * is in Warning while its Combatant is Ducking or reloads, in Danger while it is Unnerved, and in Text while it is
+ * Unconscious.
  */
 export type SymbolColour = 'text' | 'warning' | 'accent' | 'danger';
 

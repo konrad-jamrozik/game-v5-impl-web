@@ -162,14 +162,22 @@ function goalOf(
   return goal ?? (searching ? nearestTo(units, foes).at : null);
 }
 
-/** The Tiles on which a Combatant was at the start of its last Phases in which it went somewhere, the latest first. */
-function trailOf(job: TacticalJob, was: TacticalPlan | undefined, start: number): readonly number[] {
+/**
+ * The Tiles on which a Combatant was at the start of its last Phases in which it went somewhere, the latest first. Whoever
+ * has come back to where it was went somewhere as well, so the first of them is then the one on which it is.
+ */
+function trailOf(
+  job: TacticalJob,
+  was: TacticalPlan | undefined,
+  start: number,
+  lastStep: number,
+): readonly number[] {
   const before = was?.jobs.find(({ combatant }) => combatant === job.combatant);
-  if (before === undefined) {
+  if (was === undefined || before === undefined) {
     return [];
   }
   const [from] = before.way;
-  return was?.made === start || from === undefined || from === job.way[0]
+  return was.made === start || from === undefined || (from === job.way[0] && lastStep <= was.made)
     ? before.trail
     : [from, ...before.trail.filter((tile) => tile !== from)].slice(0, TRAIL);
 }
@@ -267,7 +275,10 @@ export function settleSide(turns: Turns): void {
         round: mine?.round ?? null,
       },
       known,
-    ).map((job) => ({ ...job, trail: trailOf(job, was, start) }));
+    ).map((job) => ({
+      ...job,
+      trail: trailOf(job, was, start, sim.byId.get(job.combatant)?.c.lastStep?.at ?? -1),
+    }));
     const goes = jobs.find((job) => job.kind === 'goRound' || job.kind === 'goIn');
     const settled: TacticalPlan = {
       ...plan,

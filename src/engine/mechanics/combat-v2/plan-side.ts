@@ -40,6 +40,8 @@ const PLAN_EVERY = 3;
 const PLAN_AGE = 600;
 /** How often a Tactician looks whether something happened, in Ticks. */
 const NOTICE_INTERVAL = 5;
+/** Below which share of a full Magazine a Combatant who is Ducking, or has nobody to shoot at, reloads. */
+const RUN_LOW = 0.5;
 /** How many opponents a Combatant weighs a shot at: the nearest. */
 const TARGETS = 6;
 
@@ -422,10 +424,11 @@ export function orderOfJob(sim: Sim, unit: Unit): JobOrder {
           : 'sprint';
     return { order: { kind: 'goTo', tile: tileAt(ground, target), stepType }, way: job.way };
   }
+  const runsLow = c.magazine < c.handling.magazine * RUN_LOW;
   if (isDucking(c)) {
-    // It keeps its head down until it is Ducking no more: it kneels, and leans nowhere.
+    // It keeps its head down until it is Ducking no more: it kneels, leans nowhere, and reloads meanwhile.
     return c.kneeling && c.lean === null
-      ? { order: null }
+      ? { order: runsLow ? { kind: 'reload' } : null }
       : { order: { kind: 'face', facing: c.facing, kneeling: true, lean: null } };
   }
   const known: Faced[] = sim.units
@@ -474,6 +477,9 @@ export function orderOfJob(sim: Sim, unit: Unit): JobOrder {
   );
   if (fights !== null) {
     return { order: fights };
+  }
+  if (runsLow) {
+    return { order: { kind: 'reload' } };
   }
   if (!goesOn && (job.waits ?? 0) < job.way.length - 1) {
     // It is to run on from here: it stays on its feet, with its weapon down.

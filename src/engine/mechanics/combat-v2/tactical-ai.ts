@@ -1059,7 +1059,9 @@ function bestShotAt(
   });
   let best: { shotType: ShotType; value: number } | null = null;
   for (const { shotType, worth, time } of choices) {
-    const value = (worth * TIME_UNIT * (focused ? 1 + ai.focusBonus / 100 : 1)) / time;
+    // A Volley stops with the Magazine; whoever has emptied it refills it first.
+    const made = c.magazine === 0 ? 1 : Math.min(1, c.magazine / sim.rules.shotTypes[shotType].fires);
+    const value = (made * worth * TIME_UNIT * (focused ? 1 + ai.focusBonus / 100 : 1)) / time;
     if (best === null || value > best.value) {
       best = { shotType, value };
     }

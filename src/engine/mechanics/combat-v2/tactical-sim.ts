@@ -886,7 +886,7 @@ export function tilesInUse(sim: Sim, unit: Unit | null): { held: Uint8Array; clo
 
 /**
  * Whether a Tactical action is one that is never broken off: a Step, a Rotation, a Fire, a Recover, or a Blow. A
- * Release is broken off in any Tick.
+ * Release and a Refill are broken off in any Tick.
  */
 export function neverBrokenOff(action: TacticalAction): boolean {
   return (

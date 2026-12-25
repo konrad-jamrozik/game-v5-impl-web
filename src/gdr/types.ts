@@ -951,6 +951,12 @@ export interface WeaponHandlingGdr {
    * for a Weapon handling given as a value that names none.
    */
   readonly shotCosts: readonly number[] | null;
+  /** TCOMBAT, Magazine: how many Fires a full Magazine of the Weapon holds. */
+  readonly magazine: number;
+  /** How long a Refill of the Weapon lasts. */
+  readonly refillTime: number;
+  /** How many Fires one Refill adds to the Magazine; null for a Weapon whose Refill fills all of it. */
+  readonly refillFires: number | null;
   /** How many shots one Fire of the Weapon makes; null for a Weapon that makes one. */
   readonly pellets: number | null;
   /** The least Spread of each of those shots, in hundredths of a degree; null exactly when `pellets` is. */
