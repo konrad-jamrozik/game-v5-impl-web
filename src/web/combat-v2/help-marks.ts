@@ -717,7 +717,7 @@ const COMMANDS_GROUP: HelpGroup = {
       pictures: [
         {
           key: 'pins',
-          caption: 'The Team leader of Fire team 1 pins an opponent, so that others can go round it.',
+          caption: 'The Team leader of Fire team 1 pins an opponent, so that others can go round them.',
           shows: {
             wide: 4,
             deep: 3,

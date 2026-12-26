@@ -256,8 +256,8 @@ export function figureOutlineLegendEntries(palette: MapPalette): LegendEntry[] {
 
 const SIGHT_LINE_NAMES: Readonly<Record<LineLook, string>> = {
   each: 'Sight line: each has the other in sight',
-  selectedOnly: 'Sight line: only the selected Combatant has it in sight',
-  otherOnly: 'Sight line: only the other Combatant has it in sight',
+  selectedOnly: 'Sight line: only the selected Combatant has the other in sight',
+  otherOnly: 'Sight line: only the other Combatant has the selected one in sight',
 };
 
 /** CSIM2, Layout: while the Sight part draws Sight lines, the legend also shows their three looks. */
