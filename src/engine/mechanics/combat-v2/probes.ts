@@ -1,7 +1,7 @@
 /**
  * PERF, Profiling a Tactical combat: the probes, named spans and counters around each part of a Tick, so that a slow
- * Tick reads at once as many decisions, many Plans weighed, or many lines walked. A span adds the time it took and
- * counts one; a counter only counts. Spans nest, e.g. `tai.plan` lies within `tick.tactician`, and each knows the
+ * Tick reads at once as many decisions, many Blasts, or many lines walked. A span adds the time it took and
+ * counts one; a counter only counts. Spans nest, e.g. `tai.play` lies within `tick.decisions`, and each knows the
  * span it lies in, so that what a span took by itself, its self time, is its time less that of the spans within it.
  * The self times of all spans add up to the time of the outermost ones, while their whole times do not.
  *

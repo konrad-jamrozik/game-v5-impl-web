@@ -33,6 +33,7 @@ const IN_NO_PROBE = KINDS.length - 1;
 const KIND_OF: readonly (readonly [span: string, kind: number])[] = [
   ['tai.plan', 0],
   ['tai.adjust', 0],
+  ['tick.tactician', 0],
   ['tick.decisions', 1],
   ['tick.start', 2],
   ['tick.detection', 2],
@@ -56,7 +57,8 @@ const SPAN_TEXT: Readonly<Record<string, string>> = {
   'tick.afterEffects': 'What follows from the Tick for each side',
   'tick.tasks': 'Tasks',
   'tick.sightChanges': 'Which Combatants a changed Line of sight concerns',
-  'tick.tactician': 'The Tacticians',
+  'tick.tactician': 'The Tacticians and the Team leaders',
+  'tai.play': 'How each Combatant does their Job',
   'tai.plan': 'Plans made anew',
   'tai.adjust': 'Plans kept to and adjusted',
   'tai.job': 'What each Combatant does for their Plan',

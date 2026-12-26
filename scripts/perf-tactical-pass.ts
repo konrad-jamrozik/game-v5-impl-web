@@ -67,7 +67,7 @@ export interface PassedFight {
   readonly busyThreads: number;
   /** From the pass `probes`, else null. */
   readonly spans: ProbeSpan | null;
-  /** From the pass `probes`: the self time of each span in each Time Unit, by its path, e.g. `tick.decisions/tai.react`. */
+  /** From the pass `probes`: the self time of each span in each Time Unit, by its path, e.g. `tick.decisions/tai.play`. */
   readonly parts: Readonly<Record<string, readonly number[]>> | null;
   readonly slowest: readonly SlowTimeUnit[];
   /** From the pass `functions`, else null. */
