@@ -10,6 +10,7 @@
 import { atan2, ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { ATTRIBUTE_DEFAULT, attributeFactor } from './attributes.ts';
+import { beginAnew } from './been.ts';
 import type { Body, Posture } from './bodies.ts';
 import { sightOf } from './fire.ts';
 import { facingNearest, facingStep, type Facing } from './geometry.ts';
@@ -313,6 +314,11 @@ function logContact(sim: Sim, unit: Unit, by: ContactSense, noticed: Noticed | n
     noticed,
     tile: unit.c.tile,
   });
+  for (const other of sim.units) {
+    if (other.c.side !== unit.c.side) {
+      beginAnew(other);
+    }
+  }
 }
 
 /**

@@ -784,15 +784,15 @@ describe('TCOMBAT: Kneeling and Lean', () => {
     });
   });
 
-  it('No Step: a Go to starts with a Lean back when the Combatant has a Lean and a Stand up when it is Kneeling', () => {
+  it('No Step: a Go to starts with a Lean back out of a Lean, and whoever is Kneeling gets up last, right before the Step', () => {
     const down = withValues(raised, A1, { kneeling: true, lean: 'south' });
     const going = ordered(down, A1, goTo(at(1, 0)));
     expect(combatant(after(going, TICK), A1).action).toMatchObject({ kind: 'leanBack' });
-    expect(combatant(after(going, leanTime + TICK), A1).action).toMatchObject({ kind: 'standUp' });
-    expect(combatant(after(going, leanTime + standUpTime + TICK), A1).action).toMatchObject({
-      kind: 'lower',
+    expect(combatant(after(going, leanTime + TICK), A1).action).toMatchObject({ kind: 'lower' });
+    expect(combatant(after(going, leanTime + TEST_RIFLE.lower + TICK), A1).action).toMatchObject({
+      kind: 'standUp',
     });
-    const stepping = leanTime + standUpTime + TEST_RIFLE.lower;
+    const stepping = leanTime + TEST_RIFLE.lower + standUpTime;
     expect(combatant(after(going, stepping + TICK), A1)).toMatchObject({
       kneeling: false,
       lean: null,
@@ -804,12 +804,12 @@ describe('TCOMBAT: Kneeling and Lean', () => {
       tile: at(1, 0),
       order: null,
     });
-    // With the Cautious step, the Raise follows the Stand up.
+    // With the Cautious step it is a Raise that comes before the Stand up.
     const lowered = withValues(state, A1, { kneeling: true });
     const careful = ordered(lowered, A1, goTo(at(1, 0), 'cautious'));
-    expect(combatant(after(careful, TICK), A1).action).toMatchObject({ kind: 'standUp' });
-    expect(combatant(after(careful, standUpTime + TICK), A1).action).toMatchObject({ kind: 'raise' });
-    expect(combatant(after(careful, standUpTime + TEST_RIFLE.raise + TICK), A1).action).toMatchObject({
+    expect(combatant(after(careful, TICK), A1).action).toMatchObject({ kind: 'raise' });
+    expect(combatant(after(careful, TEST_RIFLE.raise + TICK), A1).action).toMatchObject({ kind: 'standUp' });
+    expect(combatant(after(careful, TEST_RIFLE.raise + standUpTime + TICK), A1).action).toMatchObject({
       kind: 'step',
       stepType: 'cautious',
     });
@@ -839,9 +839,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(30);
+    expect(state.format).toBe(31);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [29, 28, 31]) {
+    for (const format of [30, 29, 32]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.

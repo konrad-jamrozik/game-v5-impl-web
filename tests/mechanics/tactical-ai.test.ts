@@ -1,6 +1,6 @@
 /**
- * Tests of TAI: Stance, Damage rate, the Tactical order of a decision, Decisions, Masked opponents, Held Fire, the retreat of the Agents' side, and whole Tactical combats that the
- * Tactical AI plays.
+ * Tests of TAI: Stance, Damage rate, shot value, Decisions, Masked opponents, Held Fire, the retreat of the Agents' side,
+ * and whole Tactical combats that the Tactical AI plays.
  *
  * Every number the Tactical AI decides with is a Retunable value, so the tests set them as Fixture values, those of
  * the worked examples of the specification, and derive each expected value from the rule. A whole Tactical combat is
@@ -38,7 +38,7 @@ import {
   damageRateOf,
   inTheWayOf,
   isMaskedBy,
-  fightingOrder,
+  shotChoices,
   type CombatantExposure,
   type ShotPlan,
 } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
@@ -51,17 +51,15 @@ import {
 import {
   inFrontOf,
   lineOfFire,
-  opponentsOf,
   pictureOf,
   simOf,
   type Sim,
   type Unit,
 } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
-import type {
-  Stance,
-  TacticalAiRules,
-  TacticalCombatState,
-  TacticalInput,
+import {
+  UNDECIDED,
+  type Stance,
+  type TacticalCombatState,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
 import { q, ratio } from '../../src/kernel/index.ts';
@@ -127,29 +125,15 @@ const withStance = (state: TacticalCombatState, stance: Stance, id = A1): Tactic
 
 const unitOf = (sim: Sim, id: string): Unit => sim.byId.get(id)!;
 
-/** The Strike, the Shoot, or the Use explosive that the Tactical AI would give a Combatant where it stands. */
-function decisionOf(state: TacticalCombatState, id: string, content: TacticalContent = CONTENT) {
-  const sim = simOf(state, content);
-  const unit = sim.byId.get(id)!;
-  return { order: fightingOrder(pictureOf(sim, unit.c.side), unit, opponentsOf(sim, unit.c.side)) };
-}
-
-/**
- * A scene as a fight with other values of the Tactical AI than the Fixture values, in which no Tactical AI decides,
- * with the content that holds those values.
- */
-function byHandWith(
-  placed: TacticalCombatState,
-  values: Partial<TacticalAiRules>,
-): { readonly state: TacticalCombatState; readonly content: TacticalContent } {
-  const content: TacticalContent = { ...CONTENT, ai: { ...AI, ...values } };
-  const inputs: TacticalInput[] = [
-    { kind: 'begin' },
-    { kind: 'setTacticalAi', side: 'agents', on: false },
-    { kind: 'setTacticalAi', side: 'enemies', on: false },
-  ];
-  const state = inputs.reduce((now, input) => applied(now, input, content), { ...placed, ai: content.ai });
-  return { state, content };
+/** The shot value of each Shot type of a Combatant against a target, as the Tactical AI weighs it, for one Tick. */
+function weighedShots(state: TacticalCombatState, id: string, target: string): [ShotType, number][] {
+  const sim = simOf(state, CONTENT);
+  const unit = unitOf(sim, id);
+  const picture = pictureOf(sim, unit.c.side);
+  return shotChoices(picture, unit, unitOf(picture, target)).map(({ shotType, worth, time }) => [
+    shotType,
+    worth / time,
+  ]);
 }
 
 /** The Spread of each Fire of a Shot type, for a shot of a Combatant that starts anew and that nothing disturbs. */
@@ -353,36 +337,31 @@ describe('TAI: Damage rate', () => {
 });
 
 /**
- * The Agent kneels in the open at (1,3) with its weapon raised, and the Enemy stands in view of it `distance` Tiles
- * east of it. The Tactical AI decides for neither, and the Agent holds its position within a hold_radius of 0, so
- * that a decision has it keep the Tile it stands on.
+ * The Agent kneels in the open at (1,3) with their weapon raised, and the Enemy stands in view of them `distance` Tiles
+ * east of them. The Tactical AI decides for neither.
  */
-function keeping(
+const facing = (
   distance: number,
   handling: WeaponHandling = TEST_RIFLE,
   agents: readonly TilePosition[] = [],
-): { readonly state: TacticalCombatState; readonly content: TacticalContent } {
-  const placed = scene(
-    field(32),
-    [at(1, 3), ...agents].map((tile) => ({ tile, values: { ...READY, handling } })),
-    [{ tile: at(1 + distance, 3) }],
+): TacticalCombatState =>
+  begunByHand(
+    scene(
+      field(32),
+      [at(1, 3), ...agents].map((tile) => ({ tile, values: { ...READY, handling } })),
+      [{ tile: at(1 + distance, 3) }],
+    ),
   );
-  const { state, content } = byHandWith(placed, { holdRadius: 0 });
-  return {
-    state: applied(state, { kind: 'setStance', side: 'agents', stance: 'holdPosition' }, content),
-    content,
-  };
-}
 
 /**
- * The shot value of each Shot type the Weapon handling of a Combatant offers against a target, without the effective
- * weapon damage and with no own side chance: the sum of the Hit chance of each of its Fires, were its Aim to start
- * now, divided by the time that brings the weapon to where the Shot type needs it and the time of the Shot type.
+ * The shot value of each Shot type the Weapon handling of a Combatant offers against a target, with no own side chance:
+ * the sum of the Hit chance of each of its Fires, were its Aim to start now, times the effective weapon damage, divided
+ * by the time that brings the weapon to where the Shot type needs it and the time of the Shot type.
  */
 function shotValues(state: TacticalCombatState, id: string, target: string): [ShotType, number][] {
   const sim = simOf(state, CONTENT);
   const [unit, foe] = [unitOf(sim, id), unitOf(sim, target)];
-  const { carry, handling, kneeling, tile } = unit.c;
+  const { carry, handling, kneeling, tile, weaponDamage } = unit.c;
   return handling.shotTypes.map((shotType) => {
     const seen = lineOfFire(sim, unit, foe, isFromHip(shotType));
     const spreads = fireSpreads(RULES, handling, shotType, {
@@ -393,9 +372,9 @@ function shotValues(state: TacticalCombatState, id: string, target: string): [Sh
       lastStep: null,
       unseenAttacker: !inFrontOf(sim, foe, tile),
     });
-    const hits = spreads.reduce((sum, spread) => sum + hitChanceOf(seen, spread), 0);
+    const hits = spreads.reduce((sum, spread) => sum + hitChanceOf(seen, spread), 0) / 1000;
     const brought = carryTime(RULES, handling, carry, carryOfShot(shotType));
-    return [shotType, hits / (brought + shotTime(RULES, handling, shotType))];
+    return [shotType, (hits * weaponDamage) / (brought + shotTime(RULES, handling, shotType))];
   });
 }
 
@@ -403,7 +382,7 @@ function shotValues(state: TacticalCombatState, id: string, target: string): [Sh
 const bestOf = (values: readonly [ShotType, number][]): ShotType =>
   values.reduce((best, value) => (value[1] > best[1] ? value : best))[0];
 
-describe('TAI: Tactical order of a decision', () => {
+describe('TAI: Exposure and shot value', () => {
   it('getExposures gives each Combatant Able to fight its Exposure on the Tile it stands on, with the body it has', () => {
     const placed = startedWith(gameMapOfPieces(), combatants(3), combatants(3));
     // Outside the fight no Combatant has one.
@@ -422,16 +401,19 @@ describe('TAI: Tactical order of a decision', () => {
     expect(onItsKnees.exposure).toBeLessThan(standingUp.exposure);
   });
 
-  it('the Tile it stands on, with a target: the Shoot with the greatest shot value among the Shot types its Weapon handling offers', () => {
+  it('shot value: the Hit chances of the Fires of a Shot type × the effective weapon damage, by the time from where the weapon is', () => {
+    /** The Shot type with the greatest shot value. */
+    const chosen = (state: TacticalCombatState): ShotType => {
+      const weighed = weighedShots(state, A1, E1);
+      const expected = shotValues(state, A1, E1);
+      expect(weighed.map(([shotType]) => shotType)).toEqual(expected.map(([shotType]) => shotType));
+      weighed.forEach(([, value], place) => expect(value).toBeCloseTo(expected[place]![1], 10));
+      return bestOf(weighed);
+    };
     // A Weapon handling as that of the Test rifle, which offers no Burst.
     const single: WeaponHandling = { ...TEST_RIFLE, shotTypes: ['hipShot', 'snapShot', 'aimedShot'] };
-    const chosenAt = (distance: number, carry: WeaponCarry): ShotType | null => {
-      const { state, content } = keeping(distance, single);
-      const held = withValues(state, A1, { carry });
-      const order = decisionOf(held, A1, content).order;
-      expect(order).toEqual({ kind: 'shoot', target: E1, shotType: bestOf(shotValues(held, A1, E1)) });
-      return order?.kind === 'shoot' ? order.shotType : null;
-    };
+    const chosenAt = (distance: number, carry: WeaponCarry): ShotType =>
+      chosen(withValues(facing(distance, single), A1, { carry }));
     // Near, a shot from the hip hits often enough, and the further the target, the longer an Aim is worth its time.
     expect([3, 5, 20].map((distance) => chosenAt(distance, 'lowered'))).toEqual([
       'hipShot',
@@ -441,66 +423,28 @@ describe('TAI: Tactical order of a decision', () => {
     // A raised weapon is not worth the time that brings it down to the hip.
     expect(chosenAt(3, 'raised')).toBe('snapShot');
     // The three Fires of a Burst take little more time than one, so the Test rifle fires a Burst.
-    const { state, content } = keeping(9);
-    expect(bestOf(shotValues(state, A1, E1))).toBe('burst');
-    expect(decisionOf(state, A1, content).order).toEqual({ kind: 'shoot', target: E1, shotType: 'burst' });
-    // The hit chance is that of the shot as things stand: against a target that does not see it, its Spread is less.
+    const state = facing(9);
+    expect(chosen(state)).toBe('burst');
+    // The hit chance is that of the shot as things stand: against a target who does not see them, their Spread is less.
     const unseen = withValues(state, E1, { facing: 'east' });
     const [seenValue, unseenValue] = [state, unseen].map(
-      (fight) => shotValues(fight, A1, E1).find(([shotType]) => shotType === 'burst')![1],
+      (fight) => weighedShots(fight, A1, E1).find(([shotType]) => shotType === 'burst')![1],
     ) as [number, number];
     expect(unseenValue).toBeGreaterThan(seenValue);
   });
 
-  it('the Tile it stands on, with a target: friendly_fire_weight × the chance to hit one of the others of its side is taken off', () => {
-    // The second Agent kneels beside the line from the first to the Enemy, 5 Tiles ahead: a wide shot may hit it.
-    const { state, content } = keeping(9, TEST_RIFLE, [at(6, 2)]);
-    const order = (weight: number): unknown =>
-      decisionOf({ ...state, ai: { ...state.ai, friendlyFireWeight: weight } }, A1, {
-        ...content,
-        ai: { ...content.ai, friendlyFireWeight: weight },
-      }).order;
-    // What the first Agent sees of the Enemy is the same with the second Agent there, which hides nothing of it.
-    expect(shotValues(state, A1, E1)).toEqual(shotValues(keeping(9).state, A1, E1));
-    expect(order(0)).toEqual({ kind: 'shoot', target: E1, shotType: 'burst' });
-    // The more that chance weighs, the narrower the shot it takes: an Aimed shot is narrower than the Fires of a
-    // Burst.
-    expect(order(5000)).toEqual({ kind: 'shoot', target: E1, shotType: 'aimedShot' });
+  it('shot value: friendly_fire_weight × the chance to hit one of the others of their side is taken off', () => {
+    // The second Agent kneels beside the line from the first to the Enemy, 5 Tiles ahead: a wide shot may hit them.
+    const beside = facing(9, TEST_RIFLE, [at(6, 2)]);
+    const chosen = (state: TacticalCombatState, friendlyFireWeight: number): ShotType =>
+      bestOf(weighedShots({ ...state, ai: { ...state.ai, friendlyFireWeight } }, A1, E1));
+    // What the first Agent sees of the Enemy is the same with the second Agent there, who hides nothing of them.
+    expect(shotValues(beside, A1, E1)).toEqual(shotValues(facing(9), A1, E1));
+    expect(chosen(beside, 0)).toBe('burst');
+    // The more that chance weighs, the narrower the best shot: an Aimed shot is narrower than the Fires of a Burst.
+    expect(chosen(beside, 5000)).toBe('aimedShot');
     // Without the second Agent the weight changes nothing.
-    const alone = keeping(9);
-    expect(
-      decisionOf({ ...alone.state, ai: { ...alone.state.ai, friendlyFireWeight: 5000 } }, A1, alone.content)
-        .order,
-    ).toEqual({ kind: 'shoot', target: E1, shotType: 'burst' });
-  });
-
-  it('counts focus_bonus percent more against a target that a Shoot of another of its side names', () => {
-    // The second Agent kneels midway between two Enemies in the open. A body is not the same from either side, so its
-    // shot values against the two differ, yet by less than focus_bonus percent.
-    const placed = scene(
-      field(),
-      [
-        { tile: at(1, 0), values: READY },
-        { tile: at(1, 3), values: READY },
-      ],
-      [{ tile: at(10, 2) }, { tile: at(10, 4) }],
-    );
-    const { state, content } = byHandWith(placed, { holdRadius: 0 });
-    const held = applied(state, { kind: 'setStance', side: 'agents', stance: 'holdPosition' }, content);
-    const greatest = (target: string): number =>
-      Math.max(...shotValues(held, A2, target).map(([, value]) => value));
-    expect(greatest(E1)).toBeGreaterThan(greatest(E2));
-    expect(greatest(E2) * (1 + content.ai.focusBonus / 100)).toBeGreaterThan(greatest(E1));
-    // So it shoots at the first of them, unless the Shoot of the first Agent names the other.
-    expect(decisionOf(held, A2, content).order).toMatchObject({ kind: 'shoot', target: E1 });
-    expect(decisionOf(ordered(held, A1, shootAt(E2)), A2, content).order).toMatchObject({
-      kind: 'shoot',
-      target: E2,
-    });
-    expect(decisionOf(ordered(held, A1, shootAt(E1)), A2, content).order).toMatchObject({
-      kind: 'shoot',
-      target: E1,
-    });
+    expect(chosen(facing(9), 5000)).toBe('burst');
   });
 });
 
@@ -585,11 +529,11 @@ describe('TAI: Decisions', () => {
       ...state,
       combatants: state.combatants.map((item) => ({
         ...item,
-        ai: { decided: 0, decideAt: null, reactAt: null },
+        ai: UNDECIDED,
       })),
     };
     const missed = after(ordered(quiet, E1, shootAt(A1)), FIRST_FIRE, MISSES);
-    expect(combatant(missed, A1).ai).toEqual({
+    expect(combatant(missed, A1).ai).toMatchObject({
       decided: 0,
       decideAt: null,
       reactAt: FIRST_FIRE + AI.reactionDelay,
@@ -642,14 +586,14 @@ describe('TAI: Masked opponents', () => {
       ...fight,
       combatants: fight.combatants.map((item) => ({
         ...item,
-        ai: { decided: 0, decideAt: null, reactAt: item.id === A1 ? 0 : null },
+        ai: { ...UNDECIDED, reactAt: item.id === A1 ? 0 : null },
       })),
     };
   };
 
   it('Decisions: one falls due reaction_delay after the one in the way has gone on', () => {
     const fight = reacting(ahead(at(2, 3), false));
-    const quiet = withValues(fight, A1, { ai: { decided: 0, decideAt: null, reactAt: null } });
+    const quiet = withValues(fight, A1, { ai: UNDECIDED });
     let state = applied(quiet, { kind: 'order', combatant: A2, order: goTo(at(2, 4)) }, CAREFUL);
     while (sameTile(combatant(state, A2).tile, at(2, 3)) && state.time < AI.rethinkTime) {
       expect(combatant(state, A1).ai.reactAt).toBeNull();
@@ -676,13 +620,12 @@ describe('TAI: Held Fire', () => {
       const fight = applied(begun({ ...placed, ai: content.ai }, content), ENEMIES_BY_HAND, content);
       const given = applied(fight, { kind: 'order', combatant: A1, order: shootAt(E1, 'burst') }, content);
       const { order } = combatant(given, A1);
-      const quiet = { decided: 0, decideAt: null, reactAt: null };
       const ready = {
         ...given,
         combatants: given.combatants.map((item) => ({
           ...item,
           order: item.id === A1 && order !== null ? { ...order, by } : item.order,
-          ai: quiet,
+          ai: UNDECIDED,
         })),
       };
       return after(ready, aimTime(RULES, TEST_RIFLE, 'burst') + TICK, MISSES, content);
@@ -698,10 +641,11 @@ describe('TAI: Held Fire', () => {
 });
 
 describe('TAI: Stance Fall back', () => {
-  it('takes a Combatant to the Starting area of its side, where it stays', () => {
-    // The Agent stands in the open, 6 Tiles from the Starting area of its side, with an Enemy in view.
-    const map = field();
-    const placed = scene(map, [{ tile: at(7, 5) }], [{ tile: at(10, 0) }]);
+  it('takes a Combatant to the Starting area of their side, where they stay', () => {
+    // The Agent stands in the open, 6 Tiles from the Starting area of their side, with an Enemy in view who is so far off
+    // that it does not pay to fight them first.
+    const map = field(32);
+    const placed = scene(map, [{ tile: at(7, 5) }], [{ tile: at(27, 5) }]);
     const state = withStance(applied(begun(placed), ENEMIES_BY_HAND), 'fallBack');
     const wayHome = (tile: TilePosition): number =>
       Math.min(
@@ -709,7 +653,7 @@ describe('TAI: Stance Fall back', () => {
           .filter((home) => startingAreaAt(layout(map), home) === 'agents')
           .map((home) => Math.max(Math.abs(home.x - tile.x), Math.abs(home.y - tile.y))),
       );
-    // It never steps away from its Starting area.
+    // They never step away from their Starting area.
     let last = wayHome(at(7, 5));
     let fight = state;
     for (let passed = 0; passed < 60 * RULES.standardStep.stepTime; passed += RULES.standardStep.stepTime) {
@@ -744,11 +688,11 @@ describe('TAI: Retreat of the Agents side', () => {
     );
   };
   /**
-   * A fight of 4 Agents and 4 Enemies, the Enemies by hand, in which only `alive` Agents are still alive, and the
-   * first Agent stands outside the Starting area of its side.
+   * A fight of 4 Agents and 4 Enemies, far apart, the Enemies by hand, in which only `alive` Agents are still alive, and
+   * the first Agent stands outside the Starting area of their side.
    */
   const outnumbered = (alive: number): TacticalCombatState => {
-    let state = applied(begun(started(field(), 4, 4), content), ENEMIES_BY_HAND, content);
+    let state = applied(begun(started(field(32), 4, 4), content), ENEMIES_BY_HAND, content);
     state = standing(state, A1, at(4, 5));
     for (let place = alive + 1; place <= 4; place += 1) {
       state = withValues(state, `agents-${place}`, { healthHundredths: 0 });

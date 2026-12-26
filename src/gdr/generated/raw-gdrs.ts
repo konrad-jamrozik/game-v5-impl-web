@@ -44952,9 +44952,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "unseen_reaction_delay": 80,
         "rethink_time": 200,
         "hold_radius": 3,
-        "open_shot_offence": {
-          "$decimal": "0.2"
-        },
         "unspotted_weight": {
           "$decimal": "0.35"
         },
@@ -44964,35 +44961,15 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "stun_weight": {
           "$decimal": "0.6"
         },
-        "focus_bonus": 15,
         "friendly_fire_weight": 3,
         "expected_burns": 3,
         "cover_value": 10,
-        "open_shot_distance": 12,
         "least_explosive_tokens": 2,
         "combatants_per_explosive_token": 8,
         "explosive_token_time": 3000,
         "plan_team_size": 8,
         "plan_team_distance": 24,
-        "plan_spacing": 5,
-        "plan_opponents": 8,
-        "plan_places": 9,
-        "plan_caution": {
-          "$decimal": "1.1"
-        },
-        "plan_bold_caution": {
-          "$decimal": "0.7"
-        },
-        "plan_patience": 1000,
-        "plan_margin": {
-          "$decimal": "0.25"
-        },
-        "plan_wait_time": 600,
-        "watched_ground_weight": 60,
-        "search_reach": 320,
-        "search_listen_time": 100,
-        "lost_contact_time": 600,
-        "blind_fire_time": 100
+        "lost_contact_time": 600
       }
     ]
   },
@@ -208399,7 +208376,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "blast_suppression": 80,
         "blast_reach": 2,
-        "suppression_fade": 2,
+        "ducking_suppression": {
+          "$decimal": "0.25"
+        },
+        "suppression_fade": {
+          "$decimal": "0.7"
+        },
         "suppression_spread": 1,
         "suppression_slowdown": {
           "$decimal": "0.5"

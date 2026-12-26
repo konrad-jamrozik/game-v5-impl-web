@@ -1,7 +1,7 @@
 /**
- * Tests of TAI, Plans: the version of the Tactical AI that a side
- * has, the ways of a Plan and what those of a Fire team wait for, how a side spreads out, the Stances that say where, and
- * a whole fight with Plans. Nothing of who wins is expected.
+ * Tests of TAI, Layers of command, in a Simultaneous Tactical combat: the Stances that say where, the Fire teams of a side
+ * and where they go, the ways of its Combatants, how a Fire team searches, and a whole fight. Nothing of who wins is
+ * expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap, TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
@@ -9,10 +9,7 @@ import { TICK } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import { advanceTacticalCombat } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import type {
   TacticalCombatState,
-  TacticalCombatant,
   TacticalInput,
-  TacticalJob,
-  TacticalPlan,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import {
@@ -29,6 +26,7 @@ import {
   fixedShots,
   rejected,
   scene,
+  withArea,
   withPiece,
   type Asked,
   type Placed,
@@ -36,7 +34,6 @@ import {
 
 const A1 = 'agents-1';
 const A2 = 'agents-2';
-const E1 = 'enemies-1';
 
 /** A fight whose Agents have Plans and whose Enemies do nothing, since their Tactical AI is off. */
 const planned = (
@@ -54,9 +51,6 @@ const planned = (
 /** The state after `ticks` Ticks, in which no shot hits, so that the fight goes on. */
 const ticked = (state: TacticalCombatState, ticks: number): TacticalCombatState =>
   after(state, ticks * TICK, fixedShots(false));
-
-const jobOf = (state: TacticalCombatState, id: string): TacticalJob =>
-  state.tacticians.agents.plans.flatMap((plan) => plan.jobs).find((job) => job.combatant === id)!;
 
 const apart = (a: TilePosition, b: TilePosition): number => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -112,11 +106,14 @@ describe('TAI: Stances that say where', () => {
     expect(apart(combatant(state, A1).tile, tile)).toBeLessThanOrEqual(AI.holdRadius);
   });
 
-  it('one input tells several Combatants, and the Tactician makes a Plan around it at once', () => {
+  it('one input tells several Combatants, and each of them settles a way there at once', () => {
     const tile = at(8, 5);
-    const state = told({ combatants: [A1, A2], stance: 'holdPosition', tile });
+    const state = ticked(told({ combatants: [A1, A2], stance: 'holdPosition', tile }), 1);
     for (const id of [A1, A2]) {
-      expect(apart(jobOf(state, id).tile, tile)).toBeLessThanOrEqual(AI.holdRadius);
+      const to = combatant(state, id).ai.play!.way.at(-1)!;
+      expect(apart(at(to % state.map.width, Math.floor(to / state.map.width)), tile)).toBeLessThanOrEqual(
+        AI.holdRadius,
+      );
     }
     for (const [input, reason] of [
       [{ combatant: A1, stance: 'flank', tile }, 'malformed_input'],
@@ -152,101 +149,24 @@ describe('TAI: Plans', () => {
       map = withPiece(map, at(x, 5), 'north', 'wall');
     }
     const enemy = at(15, 12);
-    /** How many Tiles of the way lie behind the Wall. */
+    /** On how many Tiles behind the Wall the Agent comes on their way. */
     const behind = (on: CombatMap): number => {
       const state = planned(on, [{ tile: at(2, 6) }], [{ tile: enemy, values: { facing: 'north' } }]);
       const tile = at(27, 9);
-      const told = applied(state, { kind: 'setStance', combatant: A1, stance: 'fallBack', tile });
-      return jobOf(told, A1).way.filter(
-        (place) => place % map.width >= 4 && place % map.width <= 25 && place < 5 * map.width,
-      ).length;
+      let now = applied(state, { kind: 'setStance', combatant: A1, stance: 'advance', tile });
+      const been = new Set<number>();
+      while (now.time < 4000 && apart(combatant(now, A1).tile, tile) > AI.holdRadius) {
+        now = ticked(now, 10);
+        const { x, y } = combatant(now, A1).tile;
+        if (x >= 4 && x <= 25 && y < 5) {
+          been.add(y * map.width + x);
+        }
+      }
+      expect(apart(combatant(now, A1).tile, tile)).toBeLessThanOrEqual(AI.holdRadius);
+      return been.size;
     };
     expect(behind(map)).toBeGreaterThan(18);
     expect(behind(walledIn(map, enemy))).toBe(0);
-  });
-
-  it('Timing: those of a Fire team that wait for one another go on once the last of them is there', () => {
-    const map = walledIn(field(30, 14), at(20, 7));
-    const state = planned(map, [{ tile: at(3, 4) }, { tile: at(3, 10) }], [{ tile: at(20, 7) }]);
-    const job = (id: string, y: number, to: number, waits: number): TacticalJob => ({
-      combatant: id,
-      kind: 'attack',
-      against: null,
-      tile: at(to, y),
-      kneeling: true,
-      lean: null,
-      facing: null,
-      way: Array.from({ length: to - 2 }, (_, step) => y * map.width + 3 + step),
-      waits,
-      after: 0,
-      health: 3000,
-      ducking: false,
-      trail: [],
-      busy: 0,
-    });
-    const plan: TacticalPlan = {
-      fireTeam: 0,
-      kind: 'attack',
-      timing: 'together',
-      goal: null,
-      round: null,
-      made: 0,
-      looked: 0,
-      due: 100_000,
-      value: 0,
-      went: null,
-      since: 0,
-      engaged: 0,
-      against: [{ combatant: E1, tile: 7 * map.width + 20, comes: false, health: 3000 }],
-      jobs: [job(A1, 4, 6, 0), job(A2, 10, 7, 2)],
-    };
-    const { agents, enemies } = state.tacticians;
-    let now: TacticalCombatState = {
-      ...state,
-      tacticians: { agents: { ...agents, plans: [plan] }, enemies },
-    };
-    while (combatant(now, A2).tile.x < 5) {
-      expect(combatant(now, A1).tile).toEqual(at(3, 4));
-      now = ticked(now, 1);
-    }
-    const there = ticked(now, 400);
-    expect(combatant(there, A1).tile).toEqual(at(6, 4));
-    expect(combatant(there, A2).tile).toEqual(at(7, 10));
-  });
-
-  it('How a Fire team searches: nobody goes through a Doorway before one of the Fire team has looked in past its edge', () => {
-    // A Wall across the whole field with one Doorway, and far behind it an Enemy that nobody can see.
-    const last = 14;
-    let map = walledIn(field(34, 14), at(30, 7));
-    for (let y = 0; y < map.height; y += 1) {
-      map = withPiece(map, at(last, y), 'east', y === 7 ? 'doorway' : 'wall');
-    }
-    const agents = [at(6, 6), at(6, 8), at(5, 6), at(5, 8)].map((tile) => ({ tile }));
-    let state = planned(map, agents, [{ tile: at(30, 7) }], { plainView: false });
-    const some = (test: (agent: TacticalCombatant) => boolean): boolean =>
-      state.combatants.some((each) => each.side === 'agents' && test(each));
-    let isLookedIn = false;
-    while (state.time < 4000 && !some(({ tile }) => tile.x > last)) {
-      isLookedIn ||= some(({ tile, lean }) => lean !== null && tile.x === last && Math.abs(tile.y - 7) === 1);
-      state = ticked(state, 1);
-    }
-    expect(some(({ tile }) => tile.x > last)).toBe(true);
-    expect(isLookedIn).toBe(true);
-  });
-
-  it('How a Fire team searches: one half covers the other, but where whoever may be there sees nobody yet, all go on', () => {
-    const agents = [at(2, 4), at(2, 7), at(3, 5), at(3, 8)].map((tile) => ({ tile }));
-    /** How many of the Agents go on in their first Plan, in a search for an Enemy that nobody sees, so far away. */
-    const goingOn = (width: number): number => {
-      const enemy = at(width - 3, 6);
-      const map = walledIn(field(width, 12), enemy);
-      const state = ticked(planned(map, agents, [{ tile: enemy }], { plainView: false }), 10);
-      const jobs = state.tacticians.agents.plans.flatMap((plan) => plan.jobs);
-      expect(jobs).toHaveLength(agents.length);
-      return jobs.filter((job) => job.way.length > 1).length;
-    };
-    expect(goingOn(30)).toBeLessThan(agents.length);
-    expect(goingOn(64)).toBe(agents.length);
   });
 
   it('Goal Tiles: the Fire teams of a side that searches go to different parts of the Combat map', () => {
@@ -284,76 +204,18 @@ describe('TAI: Plans', () => {
     expect(combatant(ticked(start, 1200), A1).tile.x).toBeGreaterThan(12);
   });
 
-  it('Places: those of a Fire team stand further apart the farther plan_spacing reaches', () => {
-    const agents = [at(6, 11), at(6, 12), at(7, 11), at(7, 12)].map((tile) => ({ tile }));
-    const enemy = { tile: at(30, 12), setup: { invincible: true }, values: { facing: 'west' } } as const;
-    /** The least distance between two of the Tiles of their Jobs. */
-    const nearest = (planSpacing: number): number => {
-      const { tacticians } = planned(field(36, 24), agents, [enemy], {
-        aiParameters: { ...AI, planSpacing },
-      });
-      const tiles = tacticians.agents.plans.flatMap(({ jobs }) => jobs.map(({ tile }) => tile));
-      return Math.min(
-        ...tiles.flatMap((one, place) => tiles.slice(0, place).map((other) => apart(one, other))),
-      );
-    };
-    expect(nearest(8)).toBeGreaterThan(nearest(0));
-  });
-
-  /** A fight with Plans on both sides, two Combatants behind cover each, after so many Ticks in which no shot hits. */
-  const faced = (map: CombatMap, agents: readonly TilePosition[], enemies: readonly TilePosition[]) => {
-    const placed = (tiles: readonly TilePosition[]): Placed[] => tiles.map((tile) => ({ tile }));
-    const start = begun(
-      scene(map, placed(agents), placed(enemies), SEED, CONTENT, {
-        aiParameters: { ...AI, planPatience: 400 },
-      }),
-    );
-    return (ticks: number): TacticalCombatState => ticked(start, ticks);
-  };
-
-  it('Keeping to a Plan: two sides that watch each other from behind cover do not wait for each other for good', () => {
-    let map = field(20, 34);
-    for (let x = 4; x <= 15; x += 1) {
-      for (const y of [8, 17, 26]) {
-        map = withPiece(map, at(x, y), 'north', 'half_wall');
-      }
-    }
-    const [agents, enemies] = [
-      [at(6, 26), at(12, 26)],
-      [at(7, 7), at(13, 7)],
-    ] as const;
-    const { combatants: later } = faced(map, agents, enemies)(2000);
-    const went = later.map(({ tile }, place) => apart(tile, [...agents, ...enemies][place]!));
-    expect(Math.max(...went)).toBeGreaterThan(5);
-  });
-
-  it('Forecast: until somebody has made a Fire the Agents wait for nobody, while the Enemies do', () => {
-    // Two sides alike, each behind a row of Half walls, that see each other.
-    let map = field(20, 29);
-    for (let x = 3; x <= 16; x += 1) {
-      map = withPiece(map, at(x, 4), 'south', 'half_wall');
-      map = withPiece(map, at(x, 24), 'north', 'half_wall');
-    }
-    const placed = (tiles: readonly TilePosition[]): Placed[] => tiles.map((tile) => ({ tile }));
-    const setup = scene(map, placed([at(5, 24), at(8, 24)]), placed([at(6, 4), at(9, 4)]), SEED, CONTENT, {});
-    /** How many go somewhere else by the first Plans of a side. */
-    const going = (plans: readonly TacticalPlan[]): number =>
-      plans.flatMap((plan) => plan.jobs).filter((job) => job.way.length > 1).length;
-    const fresh = begun(setup);
-    // The same fight, as if somebody had made a Fire before the first Plans were made.
-    const fired = begun({ ...setup, shots: 1 });
-    expect(going(fresh.tacticians.agents.plans)).toBe(2);
-    expect(going(fresh.tacticians.enemies.plans)).toBe(0);
-    expect(going(fired.tacticians.agents.plans)).toBe(0);
-  });
-
-  it('Places and Search: a Door with a Combatant right before it and another right behind it opens in the end', () => {
+  it('a closed Door with a Combatant right before it and an opponent right behind it is opened in the end', () => {
     let map = field(16, 16);
     for (let x = 0; x < map.width; x += 1) {
       map = withPiece(map, at(x, 8), 'north', x === 8 ? 'door' : 'wall');
     }
-    const state = faced(map, [at(8, 8), at(4, 10)], [at(8, 7), at(12, 5)])(2000);
-    expect(state.openDoors).toHaveLength(1);
+    // No mirror image of each other, or both sides would come to the Door in the same Tick again and again.
+    const start = scene(
+      map,
+      [{ tile: at(8, 8) }, { tile: at(3, 12) }],
+      [{ tile: at(8, 7) }, { tile: at(12, 2) }],
+    );
+    expect(ticked(begun(start), 6000).openDoors).toHaveLength(1);
   });
 
   it('a fight with Plans on both sides comes to its end, and follows from its state, whole and in parts', () => {
@@ -386,5 +248,30 @@ describe('TAI: Plans', () => {
       parts = advanced(JSON.parse(JSON.stringify(parts)) as TacticalCombatState, 137);
     }
     expect(parts).toEqual(whole);
+  });
+
+  it('a fight of many Combatants, who each weigh less, follows from its state as well, and one who is told to fall back turns back at once', () => {
+    const content = { ...CONTENT, strain: STRAIN };
+    let map = field(44, 18);
+    for (let place = 0; place < 15; place += 1) {
+      map = withArea(map, at(place % 3, Math.floor(place / 3)), 'agents');
+      map = withArea(map, at(41 + (place % 3), Math.floor(place / 3)), 'enemies');
+    }
+    const rows = (west: number): Placed[] =>
+      Array.from({ length: 14 }, (_, place) => ({
+        tile: at(west + 2 * (place % 3), 2 + 3 * Math.floor(place / 3)),
+      }));
+    const start = begun(scene(map, rows(1), rows(38), SEED, content, { plainView: false }), content);
+    const passed = (state: TacticalCombatState, ticks: number): TacticalCombatState =>
+      after(state, ticks * TICK, undefined, content);
+    const whole = passed(start, 120);
+    const saved = JSON.parse(JSON.stringify(passed(start, 61))) as TacticalCombatState;
+    expect(passed(saved, 59)).toEqual(whole);
+    const { id, tile } = whole.combatants
+      .filter(({ side }) => side === 'agents')
+      .reduce((furthest, each) => (each.tile.x > furthest.tile.x ? each : furthest));
+    const told = applied(whole, { kind: 'setStance', combatant: id, stance: 'fallBack' }, content);
+    const then = after(told, 120 * TICK, fixedShots(false), content);
+    expect(combatant(then, id).tile.x).toBeLessThan(tile.x);
   });
 });

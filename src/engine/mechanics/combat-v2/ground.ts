@@ -128,11 +128,17 @@ export interface Ground {
    * Tile that way, as far as the ground decides it.
    */
   readonly leanOut: Uint8Array;
-  /** TAI, Places: for each opponent's Tile asked about, and each Tile: 0 while unknown, 1 sheltered, 2 not. */
+  /**
+   * TAI, How a Combatant does their Job: for each opponent's Tile asked about, and each Tile: 0 while unknown, 1
+   * sheltered, 2 not.
+   */
   readonly shelter: (Uint8Array | undefined)[];
   /** The opponent's Tiles of `shelter`, in the order they were first asked about. */
   readonly shelterFrom: number[];
-  /** TAI, Body on a Tile: at `4 × tile + direction`: 0 while unknown, 1 for a Lean past a corner, 2 for none. */
+  /**
+   * TAI, How a Combatant does their Job: at `4 × tile + direction`: 0 while unknown, 1 for a Lean past a corner, 2 for
+   * none.
+   */
   readonly cornerLean: Uint8Array;
   /** The ways kept by `waysFrom`, by the Tiles they were worked out for. */
   readonly ways: Map<string, Ways>;
@@ -256,7 +262,9 @@ function linesFor(width: number, sightRange: number): readonly (KeptLine | undef
   return lines;
 }
 
-/** The checks of `lineChecksOf` for the line to the Tile `dx` columns east and `dy` rows south, as `KeptLine` holds them. */
+/**
+ * The checks of `lineChecksOf` for the line to the Tile `dx` columns east and `dy` rows south, as `KeptLine` holds them.
+ */
 function keptLineOf(width: number, dx: number, dy: number): KeptLine {
   const { singles, corners } = lineChecksOf(dx, dy);
   const offsets = (checks: readonly number[]): Int32Array => {
@@ -375,6 +383,43 @@ const handsOn: ((from: Ground, to: Ground, change: GroundChange) => void)[] = []
  */
 export function handOn(hands: (from: Ground, to: Ground, change: GroundChange) => void): void {
   handsOn.push(hands);
+}
+
+/**
+ * What is worked out from what a Tile has in sight alone, by a whole number that names the Tile and what is asked of it:
+ * kept for each ground, and handed on to the ground worked out from it, all of it where Sight is Blocked in the same
+ * places, and otherwise that of each Tile, as `tileOf` gives it, further than `reachOf` from where it is not.
+ */
+export function keptBySight<T>(
+  tileOf: (ground: Ground, key: number) => number,
+  reachOf: (ground: Ground) => number,
+): (ground: Ground) => Map<number, T> {
+  const kept = new WeakMap<Ground, Map<number, T>>();
+  handOn((from, to, { sight }) => {
+    const before = kept.get(from);
+    if (before === undefined || sight === null) {
+      kept.set(to, before ?? new Map<number, T>());
+      return;
+    }
+    const [fromX, fromY, toX, toY] = sight;
+    const reach = reachOf(to);
+    const after = new Map<number, T>();
+    for (const [key, value] of before) {
+      const { x, y } = tileAt(to, tileOf(to, key));
+      if (x < fromX - reach || x > toX + reach || y < fromY - reach || y > toY + reach) {
+        after.set(key, value);
+      }
+    }
+    kept.set(to, after);
+  });
+  return (ground) => {
+    let on = kept.get(ground);
+    if (on === undefined) {
+      on = new Map();
+      kept.set(ground, on);
+    }
+    return on;
+  };
 }
 
 /** The Tiles of some rectangles of a ground, each given as `GroundChange` gives one. */
@@ -857,18 +902,22 @@ export function lineOpen(ground: Ground, from: number, dx: number, dy: number): 
   const range = ground.sightRange;
   const line = ground.lines[(dy + range) * (2 * range + 1) + dx + range] ?? keptLineOf(ground.width, dx, dy);
   const bits = ground.sightBits;
-  const read = (checks: Int32Array, check: number): number =>
-    (bits[from + (checks[check] as number)] as number) & (checks[check + 1] as number);
   const { singles, corners } = line;
   for (let check = 0; check < singles.length; check += 2) {
-    if (read(singles, check) !== 0) {
+    if (blocksAt(bits, from, singles, check) !== 0) {
       return false;
     }
   }
   for (let check = 0; check < corners.length; check += 12) {
     if (
-      (read(corners, check) | read(corners, check + 2) | read(corners, check + 4)) !== 0 &&
-      (read(corners, check + 6) | read(corners, check + 8) | read(corners, check + 10)) !== 0
+      (blocksAt(bits, from, corners, check) |
+        blocksAt(bits, from, corners, check + 2) |
+        blocksAt(bits, from, corners, check + 4)) !==
+        0 &&
+      (blocksAt(bits, from, corners, check + 6) |
+        blocksAt(bits, from, corners, check + 8) |
+        blocksAt(bits, from, corners, check + 10)) !==
+        0
     ) {
       return false;
     }
@@ -876,9 +925,13 @@ export function lineOpen(ground: Ground, from: number, dx: number, dy: number): 
   return true;
 }
 
+/** What one check of a line from the Tile `from` reads: 0 where Sight is not Blocked there. */
+const blocksAt = (bits: Uint8Array, from: number, checks: Int32Array, check: number): number =>
+  (bits[from + (checks[check] as number)] as number) & (checks[check + 1] as number);
+
 /**
- * TAI, Places: whether the Tile `tile` shelters a Combatant against an opponent on the Tile `from`; see
- * `shelterOnLine`.
+ * TAI, How a Combatant does their Job: whether the Tile `tile` shelters a Combatant against an opponent on the Tile
+ * `from`; see `shelterOnLine`.
  */
 export function sheltered(ground: Ground, tile: number, from: number): boolean {
   let row = ground.shelter[from];
@@ -968,8 +1021,8 @@ export const postureIndex = (posture: Posture): number =>
   (posture.kneeling ? 5 : 0) + (posture.lean === null ? 0 : 1 + DIRECTIONS.indexOf(posture.lean));
 
 /**
- * TAI, Body on a Tile: whether a Tile has a Lean past a corner toward the direction at a place in `DIRECTIONS`; see
- * `leansPastCorner`.
+ * TAI, How a Combatant does their Job: whether a Tile has a Lean past a corner toward the direction at a place in
+ * `DIRECTIONS`; see `leansPastCorner`.
  */
 export function hasCornerLean(ground: Ground, tile: number, direction: number): boolean {
   let known = ground.cornerLean[tile * 4 + direction] as number;

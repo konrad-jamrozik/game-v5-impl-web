@@ -27,7 +27,7 @@
  * shooter looks, and reads the nearest of the set. A body is one of the places of `POSTURES`, Kneeling or not and with
  * a Lean or none, on its Tile, where a Kneeling one kneels up as the Tile says.
  */
-import { atan, atan2, cos, exp2, log2, sin } from '../../../kernel/index.ts';
+import { atan, atan2, cos, exp2, log2, pow, sin } from '../../../kernel/index.ts';
 import {
   HIP_VOXELS,
   LOOKING_STANCES,
@@ -259,12 +259,44 @@ export function openChance(table: Uint16Array, place: number): number {
 }
 
 /**
+ * How much more of a body that is seen in part a shot hits than its share, since what is seen of it lies close together.
+ */
+const PART = 0.9;
+const PARTS = 101;
+/**
+ * The Hit chances at a part of a body by the one at the whole and the share, in thousandths; less than 0 while not
+ * formed.
+ */
+const partChances = new Float32Array(1001 * PARTS).fill(-1);
+
+/**
+ * TAI, Estimated Hit chance: the Hit chance, in thousandths, at a body of which only a share is seen, in hundredths, by
+ * the one at the whole of it. A shot goes toward the middle of what is seen: with a wide Spread it hits that in
+ * proportion to its share, and with a narrow one, i.e. from close by or well aimed, nearly as surely as the whole body.
+ */
+export function chanceAtPart(open: number, share: number): number {
+  if (share >= 100 || open <= 0) {
+    return share <= 0 ? 0 : open;
+  }
+  const place = Math.round(open) * PARTS + Math.max(0, Math.round(share));
+  let chance = partChances[place] as number;
+  if (chance < 0) {
+    const misses = 1 - Math.min(999, Math.round(open)) / 1000;
+    chance = 1000 * (1 - pow(misses, pow(Math.max(0, Math.round(share)) / 100, PART)));
+    partChances[place] = chance;
+  }
+  return chance;
+}
+
+/**
  * What the Cover tables of a ground hold: for each Tile, the shown share of each direction and body, and the cover
  * heights of each direction, or `UNKNOWN`.
  */
 interface CoverTables {
   readonly rows: (Uint8Array | undefined)[];
-  /** For each Tile: the standing Voxels that stop a shot of the Pieces beside it; null for none, undefined while unknown. */
+  /**
+   * For each Tile: the standing Voxels that stop a shot of the Pieces beside it; null for none, undefined while unknown.
+   */
   readonly beside: (Beside | null | undefined)[];
 }
 
@@ -277,7 +309,9 @@ interface Beside {
   readonly minY: number;
   readonly maxX: number;
   readonly maxY: number;
-  /** For each Voxel column of the rectangle, by row and then by column: the bit `z` for such a Voxel at the height `z`. */
+  /**
+   * For each Voxel column of the rectangle, by row and then by column: the bit `z` for such a Voxel at the height `z`.
+   */
   readonly stops: Uint32Array;
 }
 
@@ -757,9 +791,9 @@ handOn((from, to, { boxes }) => {
 });
 
 /**
- * TAI, Plans, Places: the share of the body of a target, in hundredths, that a shooter really sees from its Weapon
- * voxel, or with `fromHip` from that of a Hip shot, past every Piece between them, each turned to the other and nobody
- * in the way. The body of the target is a place in `POSTURES`, or `LYING_LOW`.
+ * TAI, How a Combatant does their Job: the share of the body of a target, in hundredths, that a shooter really sees from
+ * their Weapon voxel, or with `fromHip` from that of a Hip shot, past every Piece between them, each turned to the other
+ * and nobody in the way. The body of the target is a place in `POSTURES`, or `LYING_LOW`.
  */
 export function seenShare(
   ground: Ground,
@@ -819,11 +853,11 @@ export function seenShare(
 }
 
 /**
- * TAI, Plans, Places: what `estimateOf` gives, but with the share of the body of the target that
- * the shooter really sees from its Weapon voxel, past every Piece between them, each turned to the other and nobody in
+ * TAI, How a Combatant does their Job: what `estimateOf` gives, but with the share of the body of the target that
+ * the shooter really sees from their Weapon voxel, past every Piece between them, each turned to the other and nobody in
  * the way. It takes far longer than an estimate, so it is for the few places that are weighed last, and it is asked
- * only where one of the Tiles on or toward which the two hold themselves would have the other in sight. What it sees
- * for a Hip shot is asked only of a shooter that `hasHipShot`.
+ * only where one of the Tiles on or toward which the two hold themselves would have the other in sight. What they see
+ * for a Hip shot is asked only of a shooter who `hasHipShot`.
  */
 export function seenEstimateOf(
   ground: Ground,

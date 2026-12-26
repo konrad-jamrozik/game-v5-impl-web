@@ -23,7 +23,7 @@ const TASK_SYMBOLS_HELP = words(
 
 const JOBS_HELP = words(
   'Who decides what',
-  'The Tactician of a side says what each Fire team does: Search, Move up, Hold, Attack, Flank, or Fall back. Then each Combatant of the Fire team has a Job, e.g. to pin an opponent or to go round them: in a Turn-based fight the Team leader gives it, and in a Simultaneous one the Tactician does. How they do their Job, each Combatant decides by themselves, e.g. from which Tile they shoot, whether they look past a Doorway before they go through, and when they step back behind their cover.',
+  'The Tactician of a side says what each Fire team does: Search, Move up, Hold, Attack, Flank, or Fall back. Then the Team leader gives each Combatant of the Fire team a Job, e.g. to pin an opponent or to go round them. How they do their Job, each Combatant decides by themselves, e.g. from which Tile they shoot, whether they look past a Doorway before they go through, and when they step back behind their cover.',
 );
 
 /** CSIM2, Help of one View switch: the sections of words of one View switch, in their order; none for most. */

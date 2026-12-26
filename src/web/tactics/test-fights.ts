@@ -38,10 +38,7 @@ import {
 } from './tactical-ai-tests.ts';
 import type { TacticsValues } from './values.ts';
 
-/**
- * How many fights are played at once, at most, by the command and by the screen alike. More than this only slow each other,
- * since they wait for the same memory: with 32 at once a Test run took twice as long as with 8.
- */
+/** How many fights the Test suite screen plays at once, at most. More than this only slow each other and the screen. */
 export const FIGHTS_AT_ONCE = 8;
 
 /** What the fights are begun and played with: the operations of a Session, and what it gives of the Game build. */

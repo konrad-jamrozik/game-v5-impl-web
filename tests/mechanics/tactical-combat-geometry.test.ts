@@ -9,7 +9,9 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   BODY_BUILDS,
+  BODY_COUNT,
   BODY_HEIGHTS,
+  BODY_REACH,
   BODY_STANCES,
   HIP_VOXELS,
   TILE_VOXELS,
@@ -18,6 +20,7 @@ import {
   bodyBuildOf,
   bodyHolds,
   bodyOf,
+  bodyShapeAt,
   bodyShapeOf,
   bodyVoxels,
   directionStep,
@@ -551,6 +554,18 @@ describe('TCOMBAT: Bodies', () => {
         expect(highest).toBe(body.shape.top - 0.5);
       }
     }
+  });
+
+  it('Body: none reaches farther from the middle of its Tile than BODY_REACH, by which those that could stand in the way of a line are found', () => {
+    let farthest = 0;
+    for (let index = 0; index < BODY_COUNT; index += 1) {
+      const { x0, y0, width, depth } = bodyShapeAt(index);
+      const half = TILE_VOXELS / 2;
+      const x = Math.max(half - x0, x0 + width - half);
+      const y = Math.max(half - y0, y0 + depth - half);
+      farthest = Math.max(farthest, x * x + y * y);
+    }
+    expect(farthest).toBeLessThanOrEqual(BODY_REACH ** 2);
   });
 
   it('Body: a shot passes between its legs and past its head', () => {

@@ -6,9 +6,11 @@ import {
   TASK_NAMES,
   type Side,
   type TacticalCombatState,
+  type TacticalCombatant,
+  type TacticalJob,
   type TacticalTraceEntry,
 } from '../../engine/index.ts';
-import { nameOf, tileName, timeUnitsText } from '../combat-v2/combat-model.ts';
+import { nameOf, sameTile, tileName, timeUnitsText } from '../combat-v2/combat-model.ts';
 import { fireTeamName, fireTeamsOf, jobOf, jobText, planText, tileAt } from '../combat-v2/commands.ts';
 
 /** TSIM, Tactician: the lines of the block of one side. */
@@ -51,7 +53,7 @@ export function tacticianBlock(state: TacticalCombatState, side: Side): Tacticia
             does:
               found === null
                 ? TASK_NAMES[combatant.task]
-                : `${jobText(state, found.job)}${whereTo(state, combatant.tile, found)}`,
+                : `${jobText(state, found.job)}${whereTo(state, combatant, found.job)}`,
           };
         }),
       };
@@ -59,17 +61,11 @@ export function tacticianBlock(state: TacticalCombatState, side: Side): Tacticia
   };
 }
 
-/** To which Tile a Combatant goes by its Job, and on which it waits for the others until they are ready; '' where it stays. */
-function whereTo(
-  state: TacticalCombatState,
-  { x, y }: { readonly x: number; readonly y: number },
-  { plan, job }: NonNullable<ReturnType<typeof jobOf>>,
-): string {
-  if (job.tile.x === x && job.tile.y === y) {
-    return '';
-  }
-  const waits = plan.went !== null || job.waits === null ? undefined : job.way[job.waits];
-  return ` to ${tileName(job.tile)}${waits === undefined ? '' : `, waits at ${tileName(tileAt(state, waits))}`}`;
+/** To which Tile a Combatant goes: by what they have settled on themselves, and otherwise by their Job; '' where they stay. */
+function whereTo(state: TacticalCombatState, { tile, ai }: TacticalCombatant, job: TacticalJob): string {
+  const last = (ai.play ?? job).way.at(-1);
+  const to = last === undefined ? tile : tileAt(state, last);
+  return sameTile(to, tile) ? '' : ` to ${tileName(to)}`;
 }
 
 /** The Combat round of a Turn-based Tactical combat at a time; null in any other. */
@@ -97,7 +93,7 @@ function jobsTexts(state: TacticalCombatState, { jobs }: TacticalTraceEntry): st
 }
 
 /**
- * TSIM, Tactician, Tactician log: one entry, e.g. "53 TU · Fire team 2: Attack, Together · Agent 3: attacks", in a
+ * TSIM, Tactician, Tactician log: one entry, e.g. "53 TU · Fire team 2: Attack · Agent 3: attacks", in a
  * Turn-based Tactical combat with its Combat round.
  */
 export function tacticianEntryLine(state: TacticalCombatState, entry: TacticalTraceEntry): string {
@@ -105,7 +101,7 @@ export function tacticianEntryLine(state: TacticalCombatState, entry: TacticalTr
   return [
     ...(combatRound === null ? [] : [`Combat round ${combatRound}`]),
     `${timeUnitsText(entry.time)} TU`,
-    `${fireTeamName(entry.fireTeam)}: ${planText({ kind: entry.plan, timing: entry.timing, round: entry.round })}`,
+    `${fireTeamName(entry.fireTeam)}: ${planText({ kind: entry.plan, round: entry.round })}`,
     ...jobsTexts(state, entry),
   ].join(' · ');
 }

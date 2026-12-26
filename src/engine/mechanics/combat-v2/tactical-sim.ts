@@ -13,6 +13,7 @@ import {
   bodyHoldOf,
   directionStep,
   figureIndex,
+  mayStandInTheWay,
   type Body,
   type Posture,
   type VoxelPoint,
@@ -393,6 +394,10 @@ function openPicture(sim: Sim, side: Side): Sim {
   return Object.preventExtensions(picture);
 }
 
+/** The same picture with other Combatants in it, e.g. with one of them where they are about to be. */
+export const picturedWith = (picture: Sim, units: readonly Unit[]): Sim =>
+  Object.create(picture, { units: { value: units }, lines: { value: new Map() } }) as Sim;
+
 /** The Tactical combat as a side knows it, from the Tactical combat itself or from a picture of either side. */
 export const pictureOf = (sim: Sim, side: Side): Sim => (sim.pictures === null ? sim : sim.pictures[side]);
 
@@ -561,13 +566,12 @@ export function setBurning(sim: Sim, burning: readonly BurningTile[]): void {
 
 /** TAI, Tactical AI in the Session API, Decision trace: records a Plan of a side, where the trace is kept. */
 export function traced(sim: Sim, time: number, side: Side, plan: TacticalPlan): void {
-  const { fireTeam, kind, timing, round, jobs } = plan;
+  const { fireTeam, kind, round, jobs } = plan;
   sim.trace?.push({
     time,
     side,
     fireTeam,
     plan: kind,
-    timing,
     round,
     jobs: jobs.map((job) => ({ combatant: job.combatant, kind: job.kind, against: job.against })),
   });
@@ -765,7 +769,13 @@ function lineAnew(sim: Sim, shooter: Unit, target: Unit, fromHip: boolean): Seen
   }
   const others: Body[] = [];
   for (const other of sim.units) {
-    if (other.able && !other.standIn && other !== shooter && other !== target) {
+    if (
+      other.able &&
+      !other.standIn &&
+      other !== shooter &&
+      other !== target &&
+      mayStandInTheWay(weapon, to, other.c.tile)
+    ) {
       others.push(struckBodyOf(sim, other));
     }
   }

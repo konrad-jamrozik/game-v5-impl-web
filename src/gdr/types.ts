@@ -1059,40 +1059,30 @@ export interface TacticalCombatParametersGdr {
 }
 
 /**
- * TAI, TacticalAiParameters: every number the Tactical AI decides with. Each time is a whole number of Ticks, and each
- * weight and factor is in hundredths; `holdRadius`, `boundingOverwatchDistance`, `spacingDistance`, `focusBonus`, and
- * `cautiousReach` are whole numbers.
+ * TAI, TacticalAiParameters: the numbers by which the Tactical AI decides that are open to tuning by hand. Each time is a
+ * whole number of Ticks, each distance a whole number of Tiles, and each weight in hundredths.
  */
 export interface TacticalAiParametersGdr {
   readonly type: 'TacticalAiParameters';
   readonly id: string;
   /** The time from something happening to the decision it brings. */
   readonly reactionDelay: number;
-  /** That time when the opponent that brought it stands on a Tile that does not lie in front of the Combatant. */
+  /** That time when the opponent who brought it stands on a Tile that does not lie in front of the Combatant. */
   readonly unseenReactionDelay: number;
   /** The longest time from one decision of a Combatant to the next. */
   readonly rethinkTime: number;
-  /** A whole number of Tiles. */
+  /** How far from where they were told to be a Combatant is there still. */
   readonly holdRadius: number;
-  /** The least Damage rate, with how much hitting the opponent counts, at which an opponent is Open to a Combatant. */
-  readonly openShotOffence: number;
-  /** What an opponent that is not Spotted counts in an Offence, as a share of one that is: from 0 to 1. */
+  /** What hitting an opponent who is not Spotted counts, as a share of hitting one who is: from 0 to 1. */
   readonly unspottedWeight: number;
   /** What a point of Suppression that a shot brings its target counts for, as health. */
   readonly suppressionValue: number;
   /** What a point of Stun counts for, as health. */
   readonly stunWeight: number;
-  /** A whole number of percent. */
-  readonly focusBonus: number;
-  /** How much the chance that a shot hits one of the others of its side weighs against its Hit chance. */
+  /** How much the chance that a shot hits one of the others of the shooter's side weighs against its Hit chance. */
   readonly friendlyFireWeight: number;
-  /** How many burns a Blast value counts for an opponent that the flames of the Blast would catch: a whole number from 0 to 20. */
+  /** How many burns a Blast value counts for an opponent whom the flames of the Blast would catch: a whole number from 0 to 20. */
   readonly expectedBurns: number;
-  /**
-   * The distance at or within which a Combatant has an Open shot at an opponent that is Open to it, whichever way that
-   * one looks: a whole number of Tiles.
-   */
-  readonly openShotDistance: number;
   /** The fewest Explosive tokens a side holds at Begin: a whole number. */
   readonly leastExplosiveTokens: number;
   /** How many Combatants of a side give it one Explosive token at Begin, beyond the fewest: a whole number of at least 1. */
@@ -1103,33 +1093,10 @@ export interface TacticalAiParametersGdr {
   readonly coverValue: number;
   /** About how many Combatants a Fire team has: a whole number from 1 to 20. */
   readonly planTeamSize: number;
-  /** How far apart, in Tiles, the Goal Tiles of the Fire teams of a side lie at the most. */
+  /** How far apart the Goal Tiles of the Fire teams of a side lie at the most. */
   readonly planTeamDistance: number;
-  /** The distance, in Tiles, from which on another Combatant of its side takes nothing from a place. */
-  readonly planSpacing: number;
-  /** The most opponents a Plan is made against: a whole number from 1 to 32. */
-  readonly planOpponents: number;
-  /** How many places to shoot from a Plan weighs for each Combatant: a whole number from 1 to 50. */
-  readonly planPlaces: number;
-  /** What the fall of one of its own counts against that of an opponent, and the same once its patience has run out. */
-  readonly planCaution: number;
-  readonly planBoldCaution: number;
-  /** How long a Fire team that does not fight grows bolder. */
-  readonly planPatience: number;
-  /** How much better another Plan must be than the present one, in fallen Combatants. */
-  readonly planMargin: number;
-  /** The longest that those of a Fire team wait for one another. */
-  readonly planWaitTime: number;
-  /** How many Ticks longer a Step counts for each point of health that watched ground costs: a whole number. */
-  readonly watchedGroundWeight: number;
-  /** How far ahead of those that cover it a Combatant goes in a search, as the way there. */
-  readonly searchReach: number;
-  /** How long a Fire team looks and listens in a search until the others go on. */
-  readonly searchListenTime: number;
-  /** How long after it was last known of a side looks for an opponent rather than fights it. */
+  /** How long after an opponent was last seen or heard their side goes from fighting them to looking for them. */
   readonly lostContactTime: number;
-  /** How long after it was last known of an opponent out of sight is still shot at. */
-  readonly blindFireTime: number;
 }
 
 /** ATTR, The twelve Attributes: in the order of their table. */
@@ -1251,6 +1218,8 @@ export interface TacticalStrainParametersGdr {
   readonly blastSuppression: number;
   /** How many times the `blast_radius` of an Explosive the Suppression of its Blast reaches. */
   readonly blastReach: number;
+  /** What of the Suppression of a shot counts for one who is Ducking already: from 0 to 1. */
+  readonly duckingSuppression: number;
   readonly suppressionFade: number;
   readonly suppressionSpread: number;
   readonly suppressionSlowdown: number;

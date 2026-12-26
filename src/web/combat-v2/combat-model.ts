@@ -4139,10 +4139,9 @@ function stepsAheadIn({ pending }: TacticalPhase): ReadonlyMap<number, readonly 
 }
 
 /**
- * CSIM2, Symbols, Go to marks: where the Job of a Combatant in a Plan has it go, while it is not there: that Tile, what
- * is left of its way, and the Tile of the way on which it waits for the others until they are ready. Null for a
- * Combatant that goes nowhere by a Job, e.g. one that has a Tactical order by hand. In a Turn-based Tactical combat: the
- * way it still goes in the Phase shown, whoever gave it.
+ * CSIM2, Symbols, Go to marks: where a Combatant has settled to go for their Job, while they are not there: that Tile, and
+ * what is left of their way. Null for a Combatant who goes nowhere by themselves, e.g. one who has a Tactical order by hand.
+ * In a Turn-based Tactical combat: the way they still go in the Phase shown, whoever gave it.
  */
 export function wayOfJob(
   state: TacticalCombatState,
@@ -4150,38 +4149,52 @@ export function wayOfJob(
 ): {
   readonly tile: TilePosition;
   readonly path: readonly TilePosition[];
-  readonly waits: TilePosition | null;
 } | null {
-  const { side, order, tile } = combatant;
+  const { side, order, tile, ai } = combatant;
   if (state.turn !== null) {
     const place = state.combatants.findIndex((item) => item.id === combatant.id);
     const path = stepsAheadIn(state.turn).get(place) ?? [];
     const last = path.at(-1);
-    return last === undefined ? null : { tile: last, path, waits: null };
+    return last === undefined ? null : { tile: last, path };
   }
   if (!state.aiOn[side] || !ableToFight(combatant) || (order !== null && order.by !== 'ai')) {
     return null;
   }
-  const plan = state.tacticians[side].plans.find((one) => one.fireTeam === combatant.fireTeam);
-  const job = plan?.jobs.find((one) => one.combatant === combatant.id);
-  if (plan === undefined || job === undefined || sameTile(job.tile, tile)) {
-    return null;
-  }
   const { width } = state.map;
-  const tileOf = (index: number): TilePosition => ({ x: index % width, y: Math.floor(index / width) });
-  const here = job.way.indexOf(tile.y * width + tile.x);
-  const { waits } = job;
-  const waitsOn = waits === null || plan.went !== null || waits < here ? undefined : job.way[waits];
-  return {
-    tile: job.tile,
-    path: here < 0 ? [] : job.way.slice(here + 1).map(tileOf),
-    waits: waitsOn === undefined ? null : tileOf(waitsOn),
-  };
+  const way = (ai.play?.way ?? []).map((index) => ({ x: index % width, y: Math.floor(index / width) }));
+  const last = way.at(-1);
+  const here = way.findIndex((each) => sameTile(each, tile));
+  return last === undefined || sameTile(last, tile)
+    ? null
+    : { tile: last, path: here < 0 ? [] : way.slice(here + 1) };
 }
 
-/** CSIM2, Symbols, Go to marks: the Tile that a Combatant goes to, by its Job or by its Go to; null for one that stays. */
-const goesTo = (state: TacticalCombatState, combatant: TacticalCombatant): TilePosition | null =>
+/**
+ * CSIM2, Fight: the Tile to which a Combatant was told to go who has not yet settled their way there, which they do only in
+ * the next Tick, e.g. while the fight is stopped; null for any other.
+ */
+export const toldTile = (
+  state: TacticalCombatState,
+  { side, tile, stanceGiven, ai }: TacticalCombatant,
+): TilePosition | null => {
+  const told = stanceGiven?.tile ?? null;
+  return state.turn !== null ||
+    state.stage !== 'fight' ||
+    !state.aiOn[side] ||
+    ai.play !== null ||
+    told === null ||
+    sameTile(told, tile)
+    ? null
+    : told;
+};
+
+/**
+ * CSIM2, Symbols, Go to marks: the Tile to which a Combatant goes, by their Job, by where they were just told to be, or by
+ * their Go to; null for one who stays.
+ */
+export const goesTo = (state: TacticalCombatState, combatant: TacticalCombatant): TilePosition | null =>
   wayOfJob(state, combatant)?.tile ??
+  toldTile(state, combatant) ??
   (combatant.order?.kind === 'goTo' && state.turn === null ? combatant.order.tile : null);
 
 /**
@@ -4211,7 +4224,6 @@ function goToMarks(
         side: combatant.side,
         tile: accented.has(combatant.id) ? null : tile,
         path: tiles.length === 0 ? [] : pathSegments(placeOf(combatant, time), tiles),
-        waits: job?.waits ?? null,
       },
     ];
   });

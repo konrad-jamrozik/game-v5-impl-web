@@ -8,7 +8,10 @@
  * Usage: npm run ai:test -- --mode turnBased
  * While a Tactical AI or a value is being changed: --only <id> plays one test, or several between commas, --seed <n>
  * one seed of it, --tiers <n> stops after so many tiers, and --set strain.shotSuppression=240 plays with another value
- * than that of the content. A run with any of these judges nothing.
+ * than that of the game; `tried-values.ts` says which there are. A run with any of these judges nothing.
+ *
+ * Beside it, `npm run ai:look` shows why the Combatants of one fight do what they do, `npm run ai:compare` plays several
+ * variants on more seeds, and `npm run ai:same` says which fights a change leaves alone.
  */
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -21,9 +24,10 @@ import {
   type SuiteTest,
 } from '../src/web/tactics/tactical-ai-tests.ts';
 import { testFightAddress } from '../src/web/tactics/test-address.ts';
-import { FIGHTS_AT_ONCE, verdictOf, type TestResult } from '../src/web/tactics/test-fights.ts';
+import { verdictOf, type TestResult } from '../src/web/tactics/test-fights.ts';
 import type { TestJob } from './ai-test-fight.ts';
-import { openThreads } from './side-by-side.ts';
+import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
+import { triedValueOf } from './tried-values.ts';
 
 const { values } = parseArgs({
   options: {
@@ -38,16 +42,10 @@ const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
 if (mode === undefined) {
   throw new Error(`There is no Combat mode ${values.mode}; name one of ${COMBAT_MODES.join(', ')}.`);
 }
-const tried = values.set.map((each) => {
-  const [, of, property, value] = /^(ai|strain|detection)\.(\w+)=(-?[\d.]+)$/.exec(each) ?? [];
-  if (of === undefined || property === undefined) {
-    throw new Error(`${each} is not of the form strain.shotSuppression=240.`);
-  }
-  return { of: of as 'ai' | 'strain' | 'detection', property, value: Number(value) };
-});
+const tried = values.set.map(triedValueOf);
 const threads = openThreads<TestResult>(
   new URL('./ai-test-fight.ts', import.meta.url),
-  Math.min(availableParallelism(), FIGHTS_AT_ONCE),
+  Math.min(availableParallelism(), FIGHT_THREADS),
 );
 const seeds = values.seed === undefined ? TEST_SEEDS : [values.seed];
 /** Whether the game shows these fights: it plays them with the values of its Game build alone. */

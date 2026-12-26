@@ -1283,33 +1283,18 @@ const schemas = {
       unseen_reaction_delay: whole(1),
       rethink_time: whole(1),
       hold_radius: whole(0),
-      open_shot_offence: hundredths(0),
       unspotted_weight: hundredths(0),
       suppression_value: hundredths(0),
       stun_weight: hundredths(0),
-      focus_bonus: whole(0),
       friendly_fire_weight: hundredths(0),
       expected_burns: whole(0),
-      open_shot_distance: whole(0),
       least_explosive_tokens: whole(0),
       combatants_per_explosive_token: whole(1),
       explosive_token_time: whole(0),
       cover_value: hundredths(0),
       plan_team_size: whole(1),
       plan_team_distance: whole(0),
-      plan_spacing: whole(0),
-      plan_opponents: whole(1),
-      plan_places: whole(1),
-      plan_caution: hundredths(0),
-      plan_bold_caution: hundredths(0),
-      plan_patience: whole(1),
-      plan_margin: hundredths(0),
-      plan_wait_time: whole(0),
-      watched_ground_weight: whole(0),
-      search_reach: whole(1),
-      search_listen_time: whole(0),
       lost_contact_time: whole(0),
-      blind_fire_time: whole(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -1318,33 +1303,18 @@ const schemas = {
       unseenReactionDelay: g.unseen_reaction_delay,
       rethinkTime: g.rethink_time,
       holdRadius: g.hold_radius,
-      openShotOffence: g.open_shot_offence,
       unspottedWeight: g.unspotted_weight,
       suppressionValue: g.suppression_value,
       stunWeight: g.stun_weight,
-      focusBonus: g.focus_bonus,
       friendlyFireWeight: g.friendly_fire_weight,
       expectedBurns: g.expected_burns,
-      openShotDistance: g.open_shot_distance,
       leastExplosiveTokens: g.least_explosive_tokens,
       combatantsPerExplosiveToken: g.combatants_per_explosive_token,
       explosiveTokenTime: g.explosive_token_time,
       coverValue: g.cover_value,
       planTeamSize: g.plan_team_size,
       planTeamDistance: g.plan_team_distance,
-      planSpacing: g.plan_spacing,
-      planOpponents: g.plan_opponents,
-      planPlaces: g.plan_places,
-      planCaution: g.plan_caution,
-      planBoldCaution: g.plan_bold_caution,
-      planPatience: g.plan_patience,
-      planMargin: g.plan_margin,
-      planWaitTime: g.plan_wait_time,
-      watchedGroundWeight: g.watched_ground_weight,
-      searchReach: g.search_reach,
-      searchListenTime: g.search_listen_time,
       lostContactTime: g.lost_contact_time,
-      blindFireTime: g.blind_fire_time,
     })),
   // ATTR, CombatantArchetype: each Attribute is a whole number from 1 to 1,000.
   CombatantArchetype: z
@@ -1485,6 +1455,7 @@ const schemas = {
       suppression_radius: hundredths(1),
       blast_suppression: hundredths(0),
       blast_reach: hundredths(1),
+      ducking_suppression: hundredths(0),
       suppression_fade: hundredths(0),
       suppression_spread: hundredths(0),
       suppression_slowdown: hundredths(0),
@@ -1528,6 +1499,7 @@ const schemas = {
       suppressionRadius: g.suppression_radius,
       blastSuppression: g.blast_suppression,
       blastReach: g.blast_reach,
+      duckingSuppression: g.ducking_suppression,
       suppressionFade: g.suppression_fade,
       suppressionSpread: g.suppression_spread,
       suppressionSlowdown: g.suppression_slowdown,
@@ -1803,12 +1775,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['unseen_reaction_delay', parameters.unseenReactionDelay],
     ['rethink_time', parameters.rethinkTime],
     ['explosive_token_time', parameters.explosiveTokenTime],
-    ['plan_patience', parameters.planPatience],
-    ['plan_wait_time', parameters.planWaitTime],
-    ['search_reach', parameters.searchReach],
-    ['search_listen_time', parameters.searchListenTime],
     ['lost_contact_time', parameters.lostContactTime],
-    ['blind_fire_time', parameters.blindFireTime],
   ];
   const problems: string[] = [];
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1821,23 +1788,19 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     problems.push(`${owner}: expected_burns must be from 0 to 20`);
   }
   if (
-    parameters.openShotDistance > 1000 ||
     parameters.leastExplosiveTokens > 1000 ||
     parameters.combatantsPerExplosiveToken > 1000 ||
     parameters.coverValue > 100_000
   ) {
     problems.push(
-      `${owner}: open_shot_distance, least_explosive_tokens, combatants_per_explosive_token, and cover_value must be at most 1000`,
+      `${owner}: least_explosive_tokens, combatants_per_explosive_token, and cover_value must be at most 1000`,
     );
   }
-  if (parameters.planTeamSize > 20 || parameters.planOpponents > 8) {
-    problems.push(`${owner}: plan_team_size must be at most 20 and plan_opponents at most 8`);
+  if (parameters.planTeamSize > 20) {
+    problems.push(`${owner}: plan_team_size must be at most 20`);
   }
-  if (parameters.planTeamDistance > 1000 || parameters.planSpacing > 20) {
-    problems.push(`${owner}: plan_team_distance must be at most 1000 and plan_spacing at most 20`);
-  }
-  if (parameters.planPlaces > 50 || parameters.watchedGroundWeight > 10_000) {
-    problems.push(`${owner}: plan_places must be at most 50 and watched_ground_weight at most 10000`);
+  if (parameters.planTeamDistance > 1000 || parameters.holdRadius > 1000) {
+    problems.push(`${owner}: plan_team_distance and hold_radius must be at most 1000`);
   }
   for (const [property, value] of times) {
     if (value > 100_000) {
@@ -1848,16 +1811,10 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['friendly_fire_weight', parameters.friendlyFireWeight],
     ['suppression_value', parameters.suppressionValue],
     ['stun_weight', parameters.stunWeight],
-    ['plan_caution', parameters.planCaution],
-    ['plan_bold_caution', parameters.planBoldCaution],
-    ['plan_margin', parameters.planMargin],
   ] as const) {
     if (value > 10_000) {
       problems.push(`${owner}: ${property} must be at most 100`);
     }
-  }
-  if (parameters.holdRadius > 1000 || parameters.focusBonus > 10_000) {
-    problems.push(`${owner}: hold_radius must be at most 1000 and focus_bonus at most 10000`);
   }
   return problems;
 }
@@ -2006,6 +1963,7 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
       [
         ['winded_share', parameters.windedShare],
         ['recovery_loss', parameters.recoveryLoss],
+        ['ducking_suppression', parameters.duckingSuppression],
         ['waking_share', parameters.wakingShare],
       ],
       100,
@@ -2474,33 +2432,18 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['unseen_reaction_delay', 'whole'],
     ['rethink_time', 'whole'],
     ['hold_radius', 'whole'],
-    ['open_shot_offence', 'hundredths'],
     ['unspotted_weight', 'hundredths'],
     ['suppression_value', 'hundredths'],
     ['stun_weight', 'hundredths'],
-    ['focus_bonus', 'whole'],
     ['friendly_fire_weight', 'hundredths'],
     ['expected_burns', 'whole'],
-    ['open_shot_distance', 'whole'],
     ['least_explosive_tokens', 'whole'],
     ['combatants_per_explosive_token', 'whole'],
     ['explosive_token_time', 'whole'],
     ['cover_value', 'hundredths'],
     ['plan_team_size', 'whole'],
     ['plan_team_distance', 'whole'],
-    ['plan_spacing', 'whole'],
-    ['plan_opponents', 'whole'],
-    ['plan_places', 'whole'],
-    ['plan_caution', 'hundredths'],
-    ['plan_bold_caution', 'hundredths'],
-    ['plan_patience', 'whole'],
-    ['plan_margin', 'hundredths'],
-    ['plan_wait_time', 'whole'],
-    ['watched_ground_weight', 'whole'],
-    ['search_reach', 'whole'],
-    ['search_listen_time', 'whole'],
     ['lost_contact_time', 'whole'],
-    ['blind_fire_time', 'whole'],
   ] as const
 ).map(
   ([key, kind]) =>
@@ -2609,6 +2552,7 @@ const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
   ['suppressionRadius', 'suppression_radius', 'hundredths'],
   ['blastSuppression', 'blast_suppression', 'hundredths'],
   ['blastReach', 'blast_reach', 'hundredths'],
+  ['duckingSuppression', 'ducking_suppression', 'hundredths'],
   ['suppressionFade', 'suppression_fade', 'hundredths'],
   ['suppressionSpread', 'suppression_spread', 'hundredths'],
   ['suppressionSlowdown', 'suppression_slowdown', 'hundredths'],

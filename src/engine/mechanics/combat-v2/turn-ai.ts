@@ -1,31 +1,29 @@
 /**
  * TAI, Phases: how the Tactical AI goes through a Phase, in three layers of command. The Tactician of the side settles
  * what each Fire team does (`turn-side.ts`), the leader of each Fire team settles the Job of each of its Combatants
- * (`turn-team.ts`), and each Combatant decides by itself how it does its Job (`turn-play.ts`).
+ * (`turn-team.ts`), and each Combatant decides by themselves how they do their Job (`turn-play.ts`). `live-ai.ts` does the
+ * same in a Simultaneous Tactical combat.
  *
- * The Combatants act one after another, each by what the ones before it really came to: first those that pin opponents,
- * then those that shoot as they see best, and then those that go round or go in, which so find the opponents Ducking
- * and with no Time left for Reaction shots. A Combatant carries out the whole of what it has settled, e.g. it goes, gets
- * down, and shoots, and weighs anew only what comes after a shot or after something that it did not count on. So it
- * does not go back on itself.
+ * The Combatants act one after another, each by what the ones before them really came to: first those who pin opponents,
+ * then those who shoot as they see best, and then those who go round or go in, who so find the opponents Ducking and with
+ * no Time left for Reaction shots. A Combatant carries out the whole of what they have settled, e.g. they go, get down, and
+ * shoot, and weighs anew only what comes after a shot or after something that they did not count on. So they do not go back
+ * on themselves.
  */
-import { facingNearest } from './geometry.ts';
-import { POSTURES, hasSight, postureIndex, tileAt, waysFrom, type Ground } from './ground.ts';
-import { lookouts } from './plan-ground.ts';
+import { POSTURES, hasSight, postureIndex, tileAt } from './ground.ts';
+import { facingOut } from './look-out.ts';
+import { facingToward } from './moves.ts';
 import { keepSearch, withSight } from './search.ts';
 import { shotTime } from './shots.ts';
 import { bodiesChanged, isSpotted, pictureOf, postureOf, type Unit } from './tactical-sim.ts';
 import type { JobKind, TacticalJob, TacticalOrderRequest, TacticalPlan, Task } from './tactical-state.ts';
 import { carryOut, timeLeftOf, type Carried } from './turn-actions.ts';
-import { freeFrom, madeSince, show, type Turns } from './turn-changes.ts';
+import { freeFrom, madeSince, show, type Course, type Turns } from './turn-changes.ts';
 import {
   bestPlay,
-  facingToward,
   facingUnseen,
   foesOf,
   isClear,
-  isGone,
-  nearFoesOf,
   ownOf,
   reloadsNow,
   squareOf,
@@ -36,7 +34,7 @@ import {
   type Weighing,
 } from './turn-play.ts';
 import { isOutdated, roundOf, settleSide } from './turn-side.ts';
-import { comesIntoView, reactionCost, threatAt, turnFoesOf } from './turn-weigh.ts';
+import { comesIntoView, reactionCost } from './turn-weigh.ts';
 
 /** In which order the Combatants of a side act, by what each is there for. */
 const TURNS: Readonly<Record<JobKind, number>> = {
@@ -55,14 +53,13 @@ const TURNS: Readonly<Record<JobKind, number>> = {
 const ORDERS = 16;
 const ANEW = 5;
 /** How often a Combatant that stops to look turns at the most: to one side, to the other, and behind it. */
-const LOOKS_ABOUT = 3;
+export const LOOKS_ABOUT = 3;
 
 /** The Plan and the Job of a Combatant. */
-function jobOf(
-  turns: Turns,
+export function jobOf(
+  { sim, side }: Course,
   unit: Unit,
 ): { readonly plan: TacticalPlan | null; readonly job: TacticalJob | null } {
-  const { sim, side } = turns;
   const plan = sim.tacticians[side].plans.find((each) => each.fireTeam === unit.c.fireTeam) ?? null;
   return { plan, job: plan?.jobs.find((each) => each.combatant === unit.c.id) ?? null };
 }
@@ -250,78 +247,19 @@ function act(turns: Turns, unit: Unit, been: Been): boolean {
   return true;
 }
 
-/**
- * The Tile at which an opponent on its way to a Combatant comes into its view: of the way from the one to the other, the
- * furthest off that the Combatant has in sight all along; -1 where it sees none.
- */
-function comesAt(ground: Ground, unit: Unit, foe: number): number {
-  const ways = waysFrom(ground, [foe]);
-  let at = unit.at;
-  let seen = -1;
-  for (;;) {
-    let next = -1;
-    let least = ways.at(at);
-    for (let place = at * 8; place < at * 8 + 8; place += 1) {
-      const beside = ground.stepTo[place] as number;
-      if (beside >= 0 && ways.at(beside) < least) {
-        least = ways.at(beside);
-        next = beside;
-      }
-    }
-    if (next < 0 || !hasSight(ground, unit.at, next, unit.sightRange)) {
-      return seen;
-    }
-    seen = next;
-    at = next;
-  }
-}
-
 /** Has a Combatant that is done look toward where the opponents are most likely to come from. */
 function lookOut(turns: Turns, unit: Unit): void {
-  const { sim, side } = turns;
   const { c } = unit;
-  if (c.ducking || timeLeftOf(unit) < sim.rules.rotationTime) {
+  if (c.ducking || timeLeftOf(unit) < turns.sim.rules.rotationTime) {
     return;
   }
-  const picture = pictureOf(sim, side);
-  const { ground } = picture;
-  const foes = turnFoesOf(picture, nearFoesOf(unit, foesOf(picture, side)), isGone(turns), turns.made);
-  let toward: { readonly x: number; readonly y: number } | null = null;
-  let most = 0;
-  let nearest: { readonly x: number; readonly y: number; readonly at: number } | null = null;
-  let least = Infinity;
-  for (const foe of foes) {
-    const harm = hasSight(ground, foe.at, unit.at, foe.range)
-      ? threatAt(ground, picture.rules.phaseTime, foe, unit.at, 0) * foe.certainty
-      : 0;
-    if (harm > most) {
-      most = harm;
-      toward = foe;
-    }
-    const square = squareOf(unit, foe.unit);
-    if (square < least) {
-      least = square;
-      nearest = foe;
-    }
-  }
-  if (nearest === null) {
-    return;
-  }
-  // Nobody has it in sight, so it looks where the nearest would come into view.
-  if (toward === null) {
-    const comes = comesAt(ground, unit, nearest.at);
-    toward = comes < 0 ? null : tileAt(ground, comes);
-  }
-  const facing =
-    toward !== null
-      ? facingNearest(toward.x - c.tile.x, toward.y - c.tile.y)
-      : (lookouts(ground, [unit.at], nearest.x, nearest.y)[0] ?? c.facing);
+  const facing = facingOut(turns, unit);
   if (facing !== c.facing) {
     carryOut(turns, unit, { kind: 'face', facing, kneeling: c.kneeling, lean: c.lean }, 'ai');
   }
 }
 
-/** TAI, Who acts first: settles what the next Combatant of the side that acts does, or ends its Phase. */
+/** TAI, Phases: settles what the next Combatant of the side that acts does, or ends its Phase. */
 export function decideNext(turns: Turns): void {
   const { sim, side } = turns;
   const start = (turns.number - 1) * sim.rules.phaseTime;

@@ -58,7 +58,7 @@ export interface PieceKind {
   readonly movement: Passage | null;
   /** Whether it hides what lies behind it. */
   readonly sight: Passage;
-  /** TAI, Places: whether the Tactical AI takes a Piece of the kind for one that shelters. */
+  /** TAI, How a Combatant does their Job: whether the Tactical AI takes a Piece of the kind for one that shelters. */
   readonly shelters: boolean;
   /** For a Door: the identifier of the kind that a Piece of this kind is once it is opened; null otherwise. */
   readonly opensAs: string | null;
@@ -174,7 +174,9 @@ export interface PieceForm {
    * `stops_shots`: the bit `y % 32` of the word `y >> 5` for the Voxel at the height `y`.
    */
   readonly stops: Uint32Array;
-  /** TCOMBAT, Pieces: for each Voxel column, one more than the height of its highest Voxel that stops a shot; 0 with none. */
+  /**
+   * TCOMBAT, Pieces: for each Voxel column, one more than the height of its highest Voxel that stops a shot; 0 with none.
+   */
   readonly tops: Uint8Array;
   /** The top of a Piece of the kind of which every Voxel column stands. */
   readonly top: number;

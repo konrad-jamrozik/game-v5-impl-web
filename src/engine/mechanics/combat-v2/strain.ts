@@ -127,15 +127,17 @@ export const exertThrow = (sim: Sim, unit: Unit): void => exert(sim, unit, sim.s
 export const exertBlow = (sim: Sim, unit: Unit): void => exert(sim, unit, sim.strain.blowEnergy);
 
 /**
- * TSTRAIN, Suppression of a shot: what a shot adds to a Combatant that it passes at a distance along the ground, in
- * Tiles: the `suppression_radius` and further away nothing. The shooter is of the other side.
+ * TSTRAIN, Suppression of a shot: what a shot adds to a Combatant whom it passes at a distance along the ground, in
+ * Tiles: the `suppression_radius` and further away nothing, and less to one who is Ducking already. The shooter is of the
+ * other side.
  */
 export function shotSuppression(sim: Sim, shooter: Unit, unit: Unit, distance: number): number {
   const reach = sim.strain.suppressionRadius / 100;
   if (distance >= reach) {
     return 0;
   }
-  const whole = sim.strain.shotSuppression * shooter.c.weaponDamage * 100;
+  const counts = unit.c.ducking ? sim.strain.duckingSuppression : 100;
+  const whole = sim.strain.shotSuppression * shooter.c.weaponDamage * counts;
   const shared = (shooter.c.handling.pellets ?? 1) * unit.factors.composure;
   return distance === 0
     ? floorDiv(whole, shared)

@@ -7,12 +7,29 @@
 import { releaseRefusal } from './blast.ts';
 import { WEAPON_CARRIES, type WeaponCarry } from './bodies.ts';
 import { FACINGS, facingNearest, facingOfStep, inFront, type Facing } from './geometry.ts';
-import { UNREACHED, leanOutAllowed, pathField, pathTo, stepTimeAt, tileAt, tileIndex } from './ground.ts';
-import { madeRaised, type StepType } from './movement.ts';
+import {
+  UNREACHED,
+  leanOutAllowed,
+  pathField,
+  pathTo,
+  stepTimeAt,
+  tileAt,
+  tileIndex,
+  type Ground,
+} from './ground.ts';
+import { madeRaised, type StepTimes, type StepType } from './movement.ts';
 import { TICK, aimTime, carryOfShot, carryTime, floorDiv, isFromHip } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { strikeReaches } from './strikes.ts';
-import { lineOfFire, neverBrokenOff, pictureOf, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
+import {
+  lineOfFire,
+  neverBrokenOff,
+  pictureOf,
+  steppingTo,
+  tileBehind,
+  type Sim,
+  type Unit,
+} from './tactical-sim.ts';
 import {
   isDucking,
   type TacticalAction,
@@ -134,8 +151,9 @@ const NO_TIMES = new Int32Array(0);
  * last part of it, i.e. before the Steps of a Go to: the Tactical action they start, or that the order ends or fails;
  * null when only that last part is left. It reads the state as the Tick found it and changes nothing.
  *
- * - Go to: a Lean back when they have a Lean, a Stand up when they are Kneeling, then what brings their weapon to where
- *   the Step type needs it: a Raise for the Cautious step, or a Lower for another.
+ * - Go to: a Lean back when they have a Lean, then what brings their weapon to where the Step type needs it, i.e. a Raise
+ *   for the Cautious step or a Lower for another, and last a Stand up when they are Kneeling, so that whoever gets up from
+ *   behind cover goes at once.
  * - Shoot: a Refill first where their Magazine is empty, then Rotations the shorter way round until the Tile of the target
  *   lies in front of them, then what brings their weapon to the hip for a Hip shot, or up for every other Shot type, then
  *   the Aim. Their body stays as it is, but for a Lean back before a Refill.
@@ -163,12 +181,12 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       if (c.lean !== null) {
         return leanBack(sim);
       }
-      if (c.kneeling) {
-        return standUp(sim);
-      }
       // Step type: a Step is made with the weapon raised for a Cautious step, and lowered for any other.
       const carry = madeRaised(order.stepType) ? 'raised' : 'lowered';
-      return c.carry === carry ? null : bring(sim, unit, carry);
+      if (c.carry !== carry) {
+        return bring(sim, unit, carry);
+      }
+      return c.kneeling ? standUp(sim) : null;
     }
     case 'face':
       if (c.lean !== null && c.lean !== order.lean) {
@@ -305,14 +323,36 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
   }
 }
 
-/** How far from its way, in straight Steps, a Combatant looks for a Path back to it. */
+/** How far from their way, in straight Steps, a Combatant looks for a Path back to it. */
 const BACK_TO_WAY = 6;
+/** How many straight Steps longer than their way it may be to go round whoever stands on it. */
+const WAY_ROUND = 2;
+/** What stands for a Tile where somebody bars the way of a Combatant and they cannot go round them near there. */
+const BARRED = -1;
+
+/** How long the part of a way from one of its places to another lasts. */
+function timeOfWay(
+  ground: Ground,
+  way: readonly number[],
+  from: number,
+  to: number,
+  { straight, diagonal }: StepTimes,
+): number {
+  let time = 0;
+  for (let place = from; place < to; place += 1) {
+    const a = tileAt(ground, way[place] as number);
+    const b = tileAt(ground, way[place + 1] as number);
+    time += a.x !== b.x && a.y !== b.y ? diagonal : straight;
+  }
+  return time;
+}
 
 /**
- * TAI, Plans: where a Combatant goes next to a Tile of the way that its Go to names: to the Tile after its own or,
- * where somebody stands there or it has left the way, e.g. to go round somebody, along the Path by which it is there
- * soonest, going on along the way from where it comes back to it. Undefined where the Go to names no way, or no such
- * Path is near.
+ * TAI: where a Combatant goes next to a Tile of the way that their Go to names: to the Tile after their own or, where
+ * somebody stands there or they have left the way, e.g. to go round somebody, along the Path by which they are there
+ * soonest, going on along the way from where they come back to it past whoever stands on it. They never go back the way
+ * they came for that, nor far round: `BARRED` where they would have to, so that they think of another way. Undefined where
+ * the Go to names no way, or they have left it and it is nowhere near.
  */
 function nextOfWay(
   sim: Sim,
@@ -337,25 +377,56 @@ function nextOfWay(
     }
   }
   const steps = stepTimesOf(sim, unit, stepTypeNow(unit, stepType));
+  const passed = way.slice(0, Math.max(0, at)).filter((tile) => closed[tile] === 0);
+  for (const tile of passed) {
+    closed[tile] = 1;
+  }
   const near = pathField(ground, steps, unit.at, closed, BACK_TO_WAY * steps.straight, -1, flames);
+  for (const tile of passed) {
+    closed[tile] = 0;
+  }
+  const end = way.indexOf(target);
   let back = -1;
   let soonest = Infinity;
-  let rest = 0;
-  for (let place = way.indexOf(target); place > at; place -= 1) {
+  for (let place = end; place > at; place -= 1) {
     const tile = way[place] as number;
+    if (back >= 0 && closed[tile] === 1) {
+      // Whoever came back to the way before that Tile would stand before whoever is on it.
+      break;
+    }
     const arrival = near.time[tile] as number;
-    if (arrival !== UNREACHED && arrival + rest < soonest) {
-      soonest = arrival + rest;
+    const there = arrival === UNREACHED ? Infinity : arrival + timeOfWay(ground, way, place, end, steps);
+    if (there < soonest) {
+      soonest = there;
       back = tile;
     }
-    const before = way[place - 1];
-    if (before !== undefined) {
-      const { x, y } = tileAt(ground, tile);
-      const from = tileAt(ground, before);
-      rest += x !== from.x && y !== from.y ? steps.diagonal : steps.straight;
-    }
   }
-  return back < 0 ? undefined : pathTo(near, back)[0];
+  if (at < 0) {
+    return back < 0 ? undefined : pathTo(near, back)[0];
+  }
+  return back < 0 || soonest > timeOfWay(ground, way, at, end, steps) + WAY_ROUND * steps.straight
+    ? BARRED
+    : pathTo(near, back)[0];
+}
+
+/**
+ * Whether somebody of the side of a Combatant is on a Tile, or goes to it, only on their way: then the Combatant waits
+ * until they have gone on, unless each would wait for the other.
+ */
+function isPassed(sim: Sim, unit: Unit, tile: number): boolean {
+  return sim.units.some((other) => {
+    const { order, side } = other.c;
+    if (!other.able || other === unit || side !== unit.c.side || order === null || order.kind !== 'goTo') {
+      return false;
+    }
+    const to = steppingTo(sim, other);
+    const on = order.way?.indexOf(tile) ?? -1;
+    return (
+      (to >= 0 ? to : other.at) === tile &&
+      tileIndex(sim.ground, order.tile) !== tile &&
+      (on < 0 || order.way?.[on + 1] !== unit.at)
+    );
+  });
 }
 
 /**
@@ -383,6 +454,12 @@ function nextStepOf(
     pathOfGoTo(sim, unit, target, stepType, closed)?.tiles[0];
   if (behind >= 0) {
     closed[behind] = wasClosed;
+  }
+  if (next === BARRED) {
+    const { order } = unit.c;
+    const way = order !== null && order.kind === 'goTo' ? order.way : undefined;
+    const barred = way?.[way.indexOf(unit.at) + 1];
+    return barred !== undefined && isPassed(sim, unit, barred) ? { kind: 'wait', for: barred } : FAILED;
   }
   if (next === undefined) {
     return FAILED;
@@ -550,11 +627,12 @@ export function breakOff(unit: Unit): void {
 export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): void {
   const order = unit.c.order;
   unit.c.order = null;
-  if (order !== null && order.by === 'ai' && ((failed && order.kind === 'goTo') || order.decision === true)) {
-    decideBy(unit, at);
+  if (failed && unit.c.ai.play !== null) {
+    // What it was given for comes to nothing, so they weigh anew.
+    unit.c.ai = { ...unit.c.ai, play: null };
   }
-  if (order !== null && order.by === 'ai' && (order.kind === 'shoot' || order.kind === 'reload') && !failed) {
-    // TAI, Plans: it shoots on as long as its Job has it shoot, with nothing to react to in between.
+  if (order !== null && order.by === 'ai' && (!failed || order.kind === 'goTo' || order.decision === true)) {
+    // TAI, Decisions: whoever has settled what they do goes on with it at once, with nothing to react to in between.
     decideBy(unit, at);
   }
   reactBy(unit, at + delayOf(sim, unit));

@@ -11,7 +11,7 @@ import { aimTime, floorDiv, isFromHip, type ShotType } from './shots.ts';
 import { maximumMorale, stepTimesOf } from './strain.ts';
 import { breakOff, decideBy, giveOrder, stepTypeNow } from './tactical-orders.ts';
 import { bodiesChanged, lineOfFire, pictureOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
-import type { UnnervedKind } from './tactical-state.ts';
+import { UNDECIDED, type UnnervedKind } from './tactical-state.ts';
 
 /**
  * TCOMBAT, Combatants out of the fight and Held back: a Combatant has no Tactical order any more, and none of what the
@@ -19,7 +19,7 @@ import type { UnnervedKind } from './tactical-state.ts';
  */
 export function dropOrder(unit: Unit): void {
   unit.c.order = null;
-  unit.c.ai = { decided: unit.c.ai.decided, decideAt: null, reactAt: null };
+  unit.c.ai = { ...UNDECIDED, decided: unit.c.ai.decided };
 }
 
 /** What an Unnerved Combatant does from now on, until the time at which it has its wits again. */

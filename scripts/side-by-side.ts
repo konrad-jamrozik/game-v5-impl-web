@@ -12,6 +12,12 @@
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 
+/**
+ * How many fights of the Tactical AI tests are played at once. They wait for the same memory: 12 at once took about half as
+ * long as 4, and 30 hardly less than 12.
+ */
+export const FIGHT_THREADS = 12;
+
 /** What the main thread sends a worker: one job with its place among the jobs, or the end. */
 type Request = { readonly index: number; readonly job: unknown } | { readonly index: null };
 

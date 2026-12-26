@@ -307,7 +307,7 @@ const FLOOR_GROUP: HelpGroup = {
     {
       heading: 'Go to marks',
       shownBy: 'goToMarksOn',
-      text: 'the Tile a Combatant goes to, and a thin line along their Path to that Tile. A Tile outlined on the way is where they wait for the others of their Plan.',
+      text: 'the Tile a Combatant goes to, and a thin line along their Path to that Tile.',
       pictures: [
         goToPicture(
           'agents',
@@ -679,7 +679,7 @@ const LINE_GROUP: HelpGroup = {
         },
         {
           key: 'plans',
-          caption: 'At the end: the Plan of each Fire team, with its Timing where its Combatants wait.',
+          caption: 'At the end: the Plan of each Fire team.',
           shows: command('agents', 'advance', {
             ai: true,
             plans: 'Fire team 1: Attack · Fire teams 2, 3: Flank left',

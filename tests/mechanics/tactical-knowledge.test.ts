@@ -16,7 +16,12 @@ import {
   type Side,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { fightingOrder } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
+import { decisionsOf } from '../../src/engine/mechanics/combat-v2/live-ai.ts';
+import {
+  bestExplosiveOf,
+  bestStrikeOf,
+  shotChoices,
+} from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import { tacticalShots, type TacticalContent } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
   opponentsOf,
@@ -25,15 +30,15 @@ import {
   type Sim,
   type Unit,
 } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
-import type {
-  TacticalAiRules,
-  TacticalCombatState,
-  TacticalCombatant,
-  TacticalContact,
-  TacticalOrderRequest,
+import {
+  UNDECIDED,
+  type TacticalAiRules,
+  type TacticalCombatState,
+  type TacticalCombatant,
+  type TacticalContact,
+  type TacticalOrderRequest,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
-import { orderOfJob } from '../../src/engine/mechanics/combat-v2/plan-side.ts';
 import { command } from '../../src/engine/mechanics/combat-v2/tactician.ts';
 import {
   AI,
@@ -100,11 +105,34 @@ const byHand = (
 
 const ownOf = (sim: Sim, side: Side): Unit[] => sim.units.filter((unit) => unit.able && unit.c.side === side);
 
-/** The Strike, the Shoot, or the Use explosive that the Tactical AI would give a Combatant where it stands, by what its side knows. */
-function orderFor(state: TacticalCombatState, id: string, content: TacticalContent) {
+/**
+ * What a Combatant could do from where they stand, by what their side knows, each with its worth in health per Time Unit:
+ * their best Strike, their best Use explosive, and their best shot.
+ */
+function choicesOf(state: TacticalCombatState, id: string, content: TacticalContent) {
   const sim = simOf(state, content);
   const unit = sim.byId.get(id)!;
-  return fightingOrder(pictureOf(sim, unit.c.side), unit, opponentsOf(sim, unit.c.side));
+  const picture = pictureOf(sim, unit.c.side);
+  const foes = opponentsOf(sim, unit.c.side);
+  const shots = foes.flatMap((foe) => shotChoices(picture, unit, foe));
+  const { order, value } = bestStrikeOf(picture, unit, foes);
+  return {
+    strike: { order, value },
+    explosive: bestExplosiveOf(picture, unit, foes),
+    shot: Math.max(...shots.map(({ worth, time }) => (worth * TIME_UNIT) / time)),
+  };
+}
+
+/** The Tactical order that a Combatant has once the Tactical AI of their side has decided for them. */
+function orderFor(state: TacticalCombatState, id: string, content: TacticalContent) {
+  const { side } = combatant(state, id);
+  const decided = after(
+    applied(state, { kind: 'setTacticalAi', side, on: true }, content),
+    2 * TICK,
+    MISSES,
+    content,
+  );
+  return combatant(decided, id).order;
 }
 
 /** A state whose Tactical AI decides by other values. */
@@ -180,19 +208,27 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
     };
   }
 
-  /** Everything that the Tactical AI and the Tactician of a side come to by a state, and what its player is told. */
-  function comesTo(state: TacticalCombatState, side: Side, content: TacticalContent) {
+  /**
+   * Everything that the Tactical AI and the Tactician of a side come to by a state, and what its player is told. Only a few
+   * Combatants of a side weigh what they do in one Tick, so those are others in each `turn`.
+   */
+  function comesTo(state: TacticalCombatState, side: Side, turn: number, content: TacticalContent) {
     const sim = simOf(state, content);
-    const picture = pictureOf(sim, side);
     const own = ownOf(sim, side);
-    const foes = opponentsOf(sim, side);
-    const fights = own.map((unit) => fightingOrder(picture, unit, foes));
+    const fights = own.map((unit) => choicesOf(state, unit.c.id, content));
     const shots = own.map((unit) => tacticalShots(content, state, unit.c.id, unit.c.tile));
-    const rating = ratingOf(picture, otherSide(side));
+    const rating = ratingOf(pictureOf(sim, side), otherSide(side));
     command(sim);
+    own.forEach((unit, place) => {
+      unit.c.ai = { ...UNDECIDED, decided: state.time, decideAt: state.time - ((place + turn) % own.length) };
+    });
+    for (const unit of ownOf(sim, otherSide(side))) {
+      unit.c.ai = { ...UNDECIDED, decided: state.time };
+    }
+    const decided = decisionsOf(sim).filter(({ unit }) => unit.c.side === side);
     return {
       fights,
-      jobs: own.map((unit) => orderOfJob(picture, unit)),
+      decided: decided.map(({ unit, order, way }) => [unit.c.id, order, way]),
       shots,
       rating,
       tactician: sim.tacticians[side],
@@ -233,17 +269,17 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
             (item) => item.side !== side && item.condition === 'ableToFight',
           );
           hiddenOnes += others.filter((item) => !item.spotted).length;
-          const real = comesTo(state, side, content);
-          decisions += real.jobs.length;
-          expect(comesTo(disguised(state, side, turn), side, content)).toEqual(real);
+          const real = comesTo(state, side, turn, content);
+          decisions += real.decided.length;
+          expect(comesTo(disguised(state, side, turn), side, turn, content)).toEqual(real);
           // The same change of those it knows of is one that its Tactical AI does answer.
-          const seenToo = comesTo(disguised(state, side, turn, true), side, content);
+          const seenToo = comesTo(disguised(state, side, turn, true), side, turn, content);
           differs += JSON.stringify(seenToo) === JSON.stringify(real) ? 0 : 1;
         }
       });
     }
     expect(hiddenOnes).toBeGreaterThan(20);
-    expect(decisions).toBeGreaterThan(60);
+    expect(decisions).toBeGreaterThan(40);
     expect(differs).toBeGreaterThan(3);
   });
 
@@ -345,13 +381,10 @@ describe('TAI: how much what a side knows only in part counts for', () => {
       E1,
     );
     const content = contentWith();
-    expect(orderFor(state, A1, content)?.kind).not.toBe('shoot');
-    expect(orderFor(withAi(state, { suppressionValue: 1000 }), A1, content)).toMatchObject({
-      kind: 'shoot',
-      target: E1,
-    });
+    expect(choicesOf(state, A1, content).shot).toBeLessThanOrEqual(0);
+    expect(choicesOf(withAi(state, { suppressionValue: 1000 }), A1, content).shot).toBeGreaterThan(0);
     const alone = withValues(state, A2, { tile: at(1, 4) });
-    expect(orderFor(alone, A1, content)).toMatchObject({ kind: 'shoot', target: E1 });
+    expect(choicesOf(alone, A1, content).shot).toBeGreaterThan(0);
   });
 });
 
@@ -361,21 +394,21 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
     [{ tile: at(6, 3), values: { facing: 'west' } }],
   ];
 
-  it('a Combatant beside an opponent strikes where that is worth more than every shot, and always while it is Ducking', () => {
+  it('a Combatant beside an opponent strikes where that is worth more than every shot', () => {
     const content = contentWith();
     const state = spotted(byHand(field(), besides[0], besides[1], content), E1);
-    // A shot at one beside it nearly always hits: it is worth more than a Blow with a Strike chance of 0.5.
-    expect(orderFor(state, A1, content)).toMatchObject({ kind: 'shoot' });
-    const ducking = withValues(state, A1, { ducking: true, suppressionHundredths: 6000 });
-    expect(orderFor(ducking, A1, content)).toEqual({ kind: 'strike', target: E1 });
-    const holding = withAi(withValues(ducking, A1, { task: 'holding' }), {
-      holdRadius: 0,
-    });
-    expect(orderFor(holding, A1, content)).toEqual({ kind: 'strike', target: E1 });
+    // A shot at one beside them nearly always hits: it is worth more than a Blow with a Strike chance of 0.5.
+    const facing = choicesOf(state, A1, content);
+    expect(facing.strike.order).toEqual({ kind: 'strike', target: E1 });
+    expect(facing.strike.value).toBeLessThan(facing.shot);
+    expect(orderFor(state, A1, content)).toMatchObject({ kind: 'shoot', target: E1 });
     // From behind it hits for certain, and with a stun_weight of 1 its Stun of 20 counts in full: 6 health in each Time
     // Unit, where a Burst that hits with every shot is worth 5.26.
     const behind = withAi(withValues(state, E1, { facing: 'east' }), { stunWeight: 100 });
-    expect(orderFor(behind, A1, content)).toEqual({ kind: 'strike', target: E1 });
+    const { strike, shot } = choicesOf(behind, A1, content);
+    expect(strike.value).toBeCloseTo(6, 10);
+    expect(strike.value).toBeGreaterThan(shot);
+    expect(orderFor(behind, A1, content)).toMatchObject({ kind: 'strike', target: E1 });
   });
 
   it('stun_weight: a Blast that only stuns is worth what its Stun counts for', () => {
@@ -396,13 +429,12 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
       ),
       E1,
     );
-    const holding = withAi(withValues(state, A1, { task: 'holding' }), { holdRadius: 0 });
-    expect(orderFor(holding, A1, content)).toMatchObject({ kind: 'shoot' });
-    // A Stun of 30 at a stun_weight of 10 is worth 300 health.
-    expect(orderFor(withAi(holding, { stunWeight: 1000 }), A1, content)).toMatchObject({
-      kind: 'bomb',
-      explosive: 'test_stun',
-    });
+    // A Stun of 30 at a stun_weight of 10 is worth 300 health, for the time that the Use explosive takes.
+    const { explosive } = choicesOf(withAi(state, { stunWeight: 1000 }), A1, content);
+    expect(explosive.order).toMatchObject({ kind: 'bomb', explosive: 'test_stun', tile: at(6, 3) });
+    const { lower, raise } = combatant(state, A1).handling;
+    expect(explosive.value).toBeCloseTo((300 * TIME_UNIT) / (lower + flash.releaseTime + raise), 10);
+    expect(choicesOf(withAi(state, { stunWeight: 0 }), A1, content).explosive.order).toBeNull();
   });
 
   it('a throw that could come down near one of its side is not weighed', () => {
@@ -432,7 +464,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
         ],
         content,
       );
-      const order = orderFor(spotted(state, E1), A1, content);
+      const { order } = choicesOf(spotted(state, E1), A1, content).explosive;
       return order?.kind === 'bomb' ? order.tile : null;
     };
     expect(thrownAt(at(11, 7))).toEqual(at(6, 3));
@@ -452,11 +484,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
         { kind: 'setTacticalAi', side: 'agents', on: true },
         contentWith(),
       );
-      const aiming = ordered(
-        withValues(spotted(mine, A1), A1, { ai: { decided: 0, decideAt: null, reactAt: null } }),
-        E1,
-        shootAt(A1),
-      );
+      const aiming = ordered(withValues(spotted(mine, A1), A1, { ai: UNDECIDED }), E1, shootAt(A1));
       const fired = after(aiming, TEST_RIFLE.aimHalfTime + TICK, MISSES, contentWith());
       expect(firesOf(fired)).toHaveLength(1);
       return combatant(fired, A1).ai.reactAt! - fired.time;
@@ -468,11 +496,11 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
   });
 });
 
-describe('TSTRAIN and TAI: fire that frightens', () => {
+describe('TSTRAIN: fire that frightens', () => {
   it('the same assault over open ground loses far more health without the fire that covers it, and where that fire does not press on anyone', () => {
     // Three Enemies in armor that no shot gets through kneel behind Half-walls. Three Agents wait out of their sight and
-    // then run across the open ground toward them. Three more, whom nothing holds down, may shoot at the Enemies from
-    // their flank, where the others do not cross the way of their shots.
+    // then run across the open ground toward them, each of them under the fire of the Enemy in their row. Three more, whom
+    // nothing holds down, may shoot at the Enemies from their flank, where the others do not cross the way of their shots.
     let map = field(24, 16);
     const rows = [6, 8, 10];
     for (const y of rows) {
@@ -504,15 +532,20 @@ describe('TSTRAIN and TAI: fire that frightens', () => {
         { kind: 'begin' },
         content,
       );
-      state = applied(state, { kind: 'setTacticalAi', side: 'agents', on: false }, content);
-      state = applied(state, { kind: 'setStance', side: 'enemies', stance: 'holdPosition' }, content);
+      for (const side of SIDES) {
+        state = applied(state, { kind: 'setTacticalAi', side, on: false }, content);
+      }
       for (let passed = 0; passed < LEAD + 400; passed += PART) {
         rows.forEach((y, place) => {
+          const [runner, defender] = [`agents-${place + 1}`, `enemies-${place + 1}`];
           if (passed === LEAD) {
-            state = order(state, `agents-${place + 1}`, goTo(at(16, y), 'sprint'));
+            state = order(state, runner, goTo(at(16, y), 'sprint'));
+          }
+          if (combatant(state, runner).tile.x > 5 && combatant(state, defender).order === null) {
+            state = order(state, defender, shootAt(runner, 'burst'));
           }
           if (covered && combatant(state, `agents-${place + 4}`).order === null) {
-            state = order(state, `agents-${place + 4}`, shootAt(`enemies-${place + 1}`, 'burst'));
+            state = order(state, `agents-${place + 4}`, shootAt(defender, 'burst'));
           }
         });
         state = after(state, PART, undefined, content);

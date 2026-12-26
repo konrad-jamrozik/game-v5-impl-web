@@ -385,6 +385,4 @@ export interface GoToMark {
   readonly tile: TilePosition | null;
   /** The Path to that Tile, as a line; empty unless the Paths are shown. */
   readonly path: readonly Segment[];
-  /** The Tile on which it waits for the others of its Plan before it goes on; null where it waits for nobody. */
-  readonly waits: TilePosition | null;
 }

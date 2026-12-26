@@ -1,0 +1,132 @@
+/**
+ * TAITEST, Working on the Tactical AI: plays one fight of the Tactical AI tests and shows each decision in it as the
+ * Combatant made it, i.e. what they knew, what they weighed, and what they foresaw, between the lines of the Tactical log.
+ * So one gets from a failure in a Test run to its cause: what did they believe, and what was really so?
+ *
+ * Usage: npm run ai:look -- --mode simultaneous --test two_rooms --seed 7 [options]
+ *
+ * - `--from 20 --to 60`: only what happens between these times, in Time Units; from the start to the end without them.
+ * - `--who agents-1,enemies-2`: only these Combatants, by their ids, which stand behind their names.
+ * - `--best 5`: how many of the plays that were weighed are shown, the best first.
+ * - `--set weigh.way=0.3`: another value than that of the game, as for `npm run ai:test`; may be given several times.
+ *
+ * Each play stands with its worth, as a share of one Combatant put out of the fight, and where it was foreseen, with how
+ * likely the Combatant is still in the fight at the end of the Forecast.
+ */
+import { parseArgs } from 'node:util';
+import {
+  COMBAT_MODES,
+  SHOT_TYPE_NAMES,
+  TIME_UNIT,
+  type CombatMode,
+  type TacticalCombatState,
+} from '../src/engine/index.ts';
+import { POSTURES } from '../src/engine/mechanics/combat-v2/ground.ts';
+import { foresee, type Doing } from '../src/engine/mechanics/combat-v2/live-forecast.ts';
+import { watching, type Decided, type Play } from '../src/engine/mechanics/combat-v2/turn-play.ts';
+import { jobText } from '../src/web/combat-v2/commands.ts';
+import { logLines, nameOf } from '../src/web/combat-v2/combat-model.ts';
+import { answered, begunFight, openArena } from '../src/web/tactics/test-fights.ts';
+import { tryIn } from './ai-test-fight.ts';
+import { triedValueOf } from './tried-values.ts';
+
+const { values } = parseArgs({
+  options: {
+    mode: { type: 'string', default: 'simultaneous' },
+    test: { type: 'string' },
+    seed: { type: 'string', default: '1' },
+    from: { type: 'string', default: '0' },
+    to: { type: 'string', default: '1000000' },
+    who: { type: 'string' },
+    best: { type: 'string', default: '4' },
+    set: { type: 'string', multiple: true, default: [] },
+  },
+});
+const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
+if (mode === undefined || values.test === undefined) {
+  throw new Error(`Name a test, e.g. --test two_rooms, and a Combat mode of ${COMBAT_MODES.join(', ')}.`);
+}
+const from = Number(values.from) * TIME_UNIT;
+const to = Number(values.to) * TIME_UNIT;
+const who = values.who?.split(',') ?? null;
+const isShown = (ids: readonly string[]): boolean => who === null || ids.some((id) => who.includes(id));
+const timeText = (time: number): string => (time / TIME_UNIT).toFixed(1).padStart(7);
+
+const arena = tryIn(await openArena(), values.set.map(triedValueOf));
+let state: TacticalCombatState = begunFight(arena, { id: values.test, mode, seed: values.seed });
+const { width } = state.map;
+const at = (tile: number): string => `(${tile % width}, ${Math.floor(tile / width)})`;
+
+function bodyText(posture: number): string {
+  const { kneeling, lean } = POSTURES[posture] as (typeof POSTURES)[number];
+  return `${kneeling ? 'Kneeling' : 'upright'}${lean === null ? '' : `, Lean ${lean}`}`;
+}
+
+/** What a play comes to, in words, where `doing` is what was foreseen of it. */
+function playText(play: Play, stands: number, doing: Doing | null): string {
+  const { tile, posture, foe, shotType, shots, order, rests = 0 } = play;
+  const goes = tile === stands ? 'stays' : `goes to ${at(tile)}${play.runs ? ' at a Sprint' : ''}`;
+  const last = play.cautious === true ? ', the last Step a Cautious one' : '';
+  const does =
+    order !== null
+      ? order.kind
+      : foe !== null && shotType !== null
+        ? `${shots} × ${SHOT_TYPE_NAMES[shotType]} at ${nameOf(state, foe.unit.c.id)}`
+        : play.reloads === true
+          ? 'reloads'
+          : 'rests';
+  const next = doing?.then?.way.at(-1) ?? (rests > 0 ? doing?.way.at(-1) : undefined);
+  const then = next === undefined ? '' : `, then goes to ${at(next)}`;
+  const waits = rests > 0 ? ` for ${rests / TIME_UNIT} TU` : '';
+  const along = play.along === undefined ? '' : `, along with ${nameOf(state, play.along.how.unit.c.id)}`;
+  return `${goes}${last}, ${bodyText(posture)}, ${does}${waits}${then}${along}`;
+}
+
+watching.tell = ({ weighing, play, all, foreseen }: Decided): void => {
+  const { unit, job, care, foes, picture } = weighing;
+  const { c } = unit;
+  if (picture.time < from || picture.time > to || !isShown([c.id])) {
+    return;
+  }
+  const known = foes.map((foe) => {
+    const down = foe.lies ? ', keeps their head down' : '';
+    return `${foe.unit.standIn ? 'somebody' : nameOf(state, foe.unit.c.id)} at ${at(foe.at)}${down}`;
+  });
+  const health = Math.round(c.healthHundredths / 100);
+  const pressed = Math.round(c.suppressionHundredths / 100);
+  console.log(
+    `${timeText(picture.time)} ${c.name} (${c.id}) at ${at(unit.at)}${job === null ? '' : ` ${jobText(state, job)}`} · health ${health} · Suppression ${pressed}${c.ducking ? ', Ducking' : ''} · Magazine ${c.magazine} · care ${care.toFixed(2)}`,
+  );
+  console.log(`          knows of ${known.length === 0 ? 'nobody' : known.join('; ')}`);
+  console.log(
+    `        → ${playText(play, unit.at, null)}, by ${foreseen === null ? 'estimates' : 'what they foresee'}`,
+  );
+  const weighed =
+    foreseen === null
+      ? all.map((each) => ({ play: each, worth: each.worth, doing: null }))
+      : foreseen.weighed.map((each) => ({ ...each }));
+  weighed.sort((a, b) => b.worth - a.worth);
+  for (const { play: each, worth, doing } of weighed.slice(0, Number(values.best))) {
+    const lives =
+      foreseen === null || doing === null
+        ? ''
+        : ` · ${Math.round(100 * foresee(foreseen.forecast, doing).lives)}% in the fight`;
+    console.log(`          ${worth.toFixed(3).padStart(6)}${lives} · ${playText(each, unit.at, doing)}`);
+  }
+};
+
+while (state.stage === 'fight' && state.time < to) {
+  const { length } = state.log;
+  state = answered(arena.tools.advanceTacticalCombat(state, 1));
+  if (state.log.length === length) {
+    continue;
+  }
+  for (const { time, text, combatants } of logLines(state, arena.pieces).slice(length)) {
+    if (time >= from && time <= to && isShown(combatants)) {
+      console.log(`${timeText(time)} · ${text.slice(text.indexOf('·') + 2)}`);
+    }
+  }
+}
+console.log(
+  `${timeText(state.time)} ${state.stage === 'ended' ? `ended: ${state.outcome}` : 'still going on'}`,
+);

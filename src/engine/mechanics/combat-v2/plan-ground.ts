@@ -1,27 +1,19 @@
 /**
- * TAI, Plans: the ground as a Plan reads it. `watchedGround` gives, for each Tile, the harm that the opponents a side
- * knows of would do there to a Combatant that stands in the open, and `SafeWays` finds the ways that keep out of that
- * harm: a Step onto watched ground counts for as much longer as the harm it costs is worth, so that a way goes round
- * behind a Wall where there is one to go round behind, and crosses watched ground where there is none.
+ * TAI, How a Combatant does their Job: the ground as whoever goes over it reads it. `watchedGround` gives, for each Tile,
+ * the harm that the opponents of whom a side knows would do there to a Combatant who stands in the open, and `SafeWays`
+ * finds the ways that keep out of that harm: a Step onto watched ground counts for as much longer as the harm it costs is
+ * worth, so that a way goes round behind a Wall where there is one to go round behind, and crosses watched ground where
+ * there is none. `Openness` tells how far a Tile lies open.
  *
  * Every harm is a whole number of hundredths of health for each Time Unit, and every time a whole number of Ticks, so
- * that the same fight gives the same Plans on every machine.
+ * that the same fight goes the same way on every machine.
  */
 import { cos, sin } from '../../../kernel/index.ts';
 import { COVER_DIRECTIONS, directionOf, lengthPlaceOf, shownShare, tableInTheOpen } from './estimate.ts';
 import { FACINGS, type Facing } from './geometry.ts';
-import {
-  POSTURES,
-  UNREACHED,
-  handOn,
-  hasCornerLean,
-  lineOpen,
-  seenFrom,
-  seerOn,
-  tilesIn,
-  type Ground,
-} from './ground.ts';
+import { UNREACHED, handOn, lineOpen, seenFrom, seerOn, tilesIn, type Ground } from './ground.ts';
 import type { StepTimes } from './movement.ts';
+import { KNEELING } from './moves.ts';
 import { TIME_UNIT, type WeaponHandling } from './shots.ts';
 import { damageRateOf, plansOf, type ShooterPlans } from './tactical-ai.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
@@ -56,24 +48,6 @@ function openRates(handling: WeaponHandling, plans: ShooterPlans): Int32Array {
     kept.set(key, rates);
   }
   return rates;
-}
-
-/** The rates of `openRatesOf` in fourths of themselves, kept for each list of them. */
-const sharedKept = new WeakMap<Int32Array, Int32Array[]>();
-
-/** TAI, Plans, Watched ground: Damage rates that count for a share from 0 to 1, rounded to a fourth. */
-export function sharedRates(rates: Int32Array, share: number): Int32Array {
-  const fourths = Math.max(0, Math.min(4, Math.round(4 * share)));
-  if (fourths === 4) {
-    return rates;
-  }
-  let kept = sharedKept.get(rates);
-  if (kept === undefined) {
-    kept = [1, 2, 3].map((each) => rates.map((rate) => Math.floor((rate * each) / 4)));
-    kept.unshift(new Int32Array(rates.length));
-    sharedKept.set(rates, kept);
-  }
-  return kept[fourths] as Int32Array;
 }
 
 /** TAI, Plans, Watched ground: what the opponents a side knows of see, and the harm they would do there. */
@@ -177,7 +151,10 @@ export function watchedGround(sim: Sim, watching: readonly Watching[]): WatchedG
   return kept;
 }
 
-/** TAI, Plans, Places: the directions and the distances, in Tiles, by which it is told how far a Tile lies open. */
+/**
+ * TAI, How a Combatant does their Job: the directions and the distances, in Tiles, by which it is told how far a Tile
+ * lies open.
+ */
 const SPOKES = 16;
 const RINGS = [5, 12, 24] as const;
 const spokeEnds = Array.from({ length: SPOKES }, (_, spoke) => {
@@ -195,7 +172,6 @@ const SPOKE_WEIGHT = 1 + 2 * (0.92 + 0.71 + 0.38 + 0.1 + 0.1 + 0.1 + 0.1) + 0.1;
  * the Door, and as long as it stands there nobody opens the Door from the other side at all.
  */
 const AT_DOOR = 3;
-const KNEELING = POSTURES.findIndex((posture) => posture.kneeling);
 
 /**
  * How far each Tile lies open in each of SPOKES directions, from 0 to 1, and the same times what it shows there of a
@@ -270,9 +246,9 @@ const LOOKS_ASIDE = 2;
 const LOOKED_ALONG = 0.3;
 
 /**
- * TAI, How a Fire team searches: which way each Combatant of a Fire team that has nobody to shoot at looks, so that together
- * they look every way from which an opponent may come, most of all toward the Tile at `x` and `y` and where their Tiles
- * lie open. `tiles` names the Tile of each, and of one that looks elsewhere already null.
+ * TAI, How a Fire team searches: which way each Combatant of a Fire team that has nobody to shoot at looks, so that
+ * together they look every way from which an opponent may come, most of all toward the Tile at `x` and `y` and where
+ * their Tiles lie open. `tiles` names the Tile of each, and of one that looks elsewhere already null.
  */
 export function lookouts(
   ground: Ground,
@@ -319,9 +295,10 @@ export function lookouts(
 }
 
 /**
- * TAI, Plans, Places: how far a Tile lies open toward where the opponents are taken to be, from 0 to 1, and more beside
- * a closed Door, whether or not one is known to watch it: an opponent that nobody has found yet, or that moves, has the
- * more chances to shoot at a Combatant that kneels there. It is one set of lists that each Plan fills anew.
+ * TAI, How a Combatant does their Job: how far a Tile lies open toward where the opponents are taken to be, from 0 to 1,
+ * and more beside a closed Door, whether or not anybody is known to watch it: an opponent whom nobody has found yet, or
+ * who moves, has the more chances to shoot at a Combatant who kneels there. It is one set of lists that each `Weighing`
+ * fills anew.
  */
 export class Openness {
   private readonly shares: Float32Array;
@@ -377,89 +354,11 @@ export class Openness {
 }
 
 /**
- * TAI, Spacing: how near two Tiles lie to each other, by the square of the distance between them: 1 for the same Tile, and
- * less the further apart they are, down to 0 at `apart` Tiles.
+ * TAI, How a Combatant does their Job, Spacing: how near two Tiles lie to each other, by the square of the distance
+ * between them: 1 for the same Tile, and less the further apart they are, down to 0 at `apart` Tiles.
  */
 export const closeness = (square: number, apart: number): number =>
   square >= apart * apart ? 0 : 1 - Math.sqrt(square) / apart;
-
-/** TAI, Spacing: how near others of the side are to each Tile, or are to be; filled anew for each Plan. */
-export class Nearness {
-  private readonly sums: Float32Array;
-
-  constructor(size: number) {
-    this.sums = new Float32Array(size);
-  }
-
-  clear(): void {
-    this.sums.fill(0);
-  }
-
-  /** Counts one more that is on a Tile, or is to go there, for each Tile less than `apart` Tiles from it. */
-  add({ width, height }: Ground, tile: number, apart: number, weight = 1): void {
-    const { sums } = this;
-    const x = tile % width;
-    const y = (tile - x) / width;
-    for (let ty = Math.max(0, y - apart); ty <= Math.min(height - 1, y + apart); ty += 1) {
-      for (let tx = Math.max(0, x - apart); tx <= Math.min(width - 1, x + apart); tx += 1) {
-        const near = closeness((tx - x) * (tx - x) + (ty - y) * (ty - y), apart);
-        if (near > 0) {
-          sums[ty * width + tx] = (sums[ty * width + tx] as number) + weight * near;
-        }
-      }
-    }
-  }
-
-  at(tile: number): number {
-    return this.sums[tile] as number;
-  }
-}
-
-/**
- * TAI, How a Fire team searches: a narrow opening that a way goes through, e.g. a Doorway: one that nobody passes beside it.
- */
-export interface DoorwayOnWay {
-  /** The Facing through it, by its place in `FACINGS`. */
-  readonly through: number;
-  /** The Tiles beside it from which a Combatant leans past its edge, with that Lean, by its place in `DIRECTIONS`. */
-  readonly posts: readonly { readonly tile: number; readonly lean: number }[];
-}
-
-/**
- * TAI, How a Fire team searches: the first narrow opening on a way past whose edge a Combatant can lean; null where there is
- * none. A closed Door is none, since nobody looks through it.
- */
-export function doorwayOn(ground: Ground, way: readonly number[]): DoorwayOnWay | null {
-  const { stepTo, stepOpens } = ground;
-  for (let at = 0; at + 1 < way.length; at += 1) {
-    const from = way[at] as number;
-    const beyond = way[at + 1] as number;
-    let through = 0;
-    while (through < 8 && stepTo[from * 8 + through] !== beyond) {
-      through += 2;
-    }
-    if (through === 8 || stepOpens[from * 8 + through] === 1) {
-      continue;
-    }
-    const posts: { tile: number; lean: number }[] = [];
-    let isNarrow = true;
-    for (const turn of [2, 6]) {
-      const beside = stepTo[from * 8 + ((through + turn) % 8)] as number;
-      if (beside < 0) {
-        continue;
-      }
-      isNarrow &&= (stepTo[beside * 8 + through] as number) < 0;
-      const lean = ((through + turn + 4) % 8) / 2;
-      if (hasCornerLean(ground, beside, lean)) {
-        posts.push({ tile: beside, lean });
-      }
-    }
-    if (isNarrow && posts.length > 0) {
-      return { through, posts };
-    }
-  }
-  return null;
-}
 
 /** How many costs the queue of `SafeWays` holds apart: more than any one Step costs. */
 const BUCKETS = 4096;
@@ -479,6 +378,8 @@ export interface WaySearch {
   /** The greatest cost of a way, and the most Tiles the search goes through. */
   readonly limit: number;
   readonly most: number;
+  /** The longest that a way may take, in Ticks, however much it costs; no bound where it is left out. */
+  readonly within?: number;
 }
 
 /**
@@ -496,6 +397,8 @@ export class SafeWays {
   /** The Tiles reached, the nearest first, as many as `count`. */
   readonly reached: Int32Array;
   count = 0;
+  /** How long the way to a Tile takes, in Ticks. */
+  private readonly takes: Int32Array;
   private readonly settled: Uint8Array;
   private readonly heads = new Int32Array(BUCKETS);
   private readonly following: Int32Array;
@@ -505,13 +408,17 @@ export class SafeWays {
     this.cost = new Int32Array(size);
     this.from = new Int32Array(size);
     this.reached = new Int32Array(size);
+    this.takes = new Int32Array(size);
     this.settled = new Uint8Array(size);
     this.following = new Int32Array(8 * size + 1);
     this.tiles = new Int32Array(8 * size + 1);
   }
 
-  search(ground: Ground, { start, steps, harm, weight, closed, flames, limit, most }: WaySearch): void {
-    const { cost, from, reached, settled, heads, following, tiles } = this;
+  search(
+    ground: Ground,
+    { start, steps, harm, weight, closed, flames, limit, most, within = Infinity }: WaySearch,
+  ): void {
+    const { cost, from, reached, takes, settled, heads, following, tiles } = this;
     const { stepTo, stepOpens } = ground;
     const { straight, diagonal, door } = steps;
     cost.fill(UNREACHED);
@@ -522,6 +429,7 @@ export class SafeWays {
     let found = 0;
     cost[start] = 0;
     from[start] = -1;
+    takes[start] = 0;
     tiles[0] = start;
     following[0] = -1;
     heads[0] = 0;
@@ -555,11 +463,12 @@ export class SafeWays {
           const arrival =
             now +
             (costs === 0 ? time : Math.min(STEP_COST_MOST, time + Math.floor(costs / (100 * TIME_UNIT))));
-          if (arrival >= (cost[next] as number)) {
+          if (arrival >= (cost[next] as number) || (takes[tile] as number) + time > within) {
             continue;
           }
           cost[next] = arrival;
           from[next] = tile;
+          takes[next] = (takes[tile] as number) + time;
           tiles[entries] = next;
           const list = arrival & (BUCKETS - 1);
           following[entries] = heads[list] as number;

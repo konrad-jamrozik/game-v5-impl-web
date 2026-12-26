@@ -24,6 +24,7 @@ import {
   explosiveButtons,
   explosiveMarked,
   gatherInputs,
+  goesTo,
   waitingUseExplosiveNow,
   selectionCombatants,
   selectionOf,
@@ -409,7 +410,7 @@ describe('CSIM2: Orders by pointer, Set', () => {
 });
 
 describe('CSIM2: Selected Combatant, Stances that say where', () => {
-  it('a click on a Tile with a Stance marked tells the whole Selection, and the way of each shows at once', () => {
+  it('a click on a Tile with a Stance marked tells the whole Selection, and where each of them goes shows at once', () => {
     const start = begun(
       scene(
         field(20, 12),
@@ -428,10 +429,16 @@ describe('CSIM2: Selected Combatant, Stances that say where', () => {
       stance: 'holdPosition',
       tile,
     });
-    // No time passes before the ways show, so that they are seen while the fight is paused.
+    // No time passes before that shows, so that it is seen while the fight is paused.
     const told = applied(start, input!);
     expect(told.time).toBe(start.time);
-    const way = wayOfJob(told, combatant(told, 'agents-1'))!;
+    expect(['agents-1', 'agents-2', 'agents-3'].map((id) => goesTo(told, combatant(told, id)))).toEqual([
+      tile,
+      tile,
+      null,
+    ]);
+    // Each of them then settles their own way there.
+    const way = wayOfJob(after(told, TICK), combatant(after(told, TICK), 'agents-1'))!;
     expect(Math.hypot(way.tile.x - tile.x, way.tile.y - tile.y)).toBeLessThanOrEqual(3);
     expect(way.path.at(-1)).toEqual(way.tile);
   });

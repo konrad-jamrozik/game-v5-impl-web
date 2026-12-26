@@ -173,6 +173,7 @@ import {
   shiftSelected,
   stanceInput,
   stanceMarked,
+  toldTile,
   wayOfJob,
   replayStart,
   replayedState,
@@ -1229,13 +1230,18 @@ export function CombatSimulatorV2({
     for (const combatant of plannedState.combatants) {
       const { order } = combatant;
       // The way of a Job is in the state.
-      if (
-        ableToFight(combatant) &&
-        order !== null &&
-        order.kind === 'goTo' &&
-        wayOfJob(plannedState, combatant) === null
-      ) {
-        const result = tools.getTacticalPath(plannedState, combatant.id, order.tile, order.stepType);
+      if (!ableToFight(combatant) || wayOfJob(plannedState, combatant) !== null) {
+        continue;
+      }
+      const told = toldTile(plannedState, combatant);
+      const goes =
+        told !== null
+          ? ({ tile: told, stepType: 'standard' } as const)
+          : order !== null && order.kind === 'goTo'
+            ? order
+            : null;
+      if (goes !== null) {
+        const result = tools.getTacticalPath(plannedState, combatant.id, goes.tile, goes.stepType);
         if (result.ok && result.value !== null) {
           paths.set(combatant.id, result.value.tiles);
         }

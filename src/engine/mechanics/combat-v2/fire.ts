@@ -888,6 +888,18 @@ export function sightOf(
   };
 }
 
+/**
+ * How far to either side of the level direction in which a shooter sees a body their shots at it may lie, in its plane,
+ * whichever of some Spreads in degrees they have: every Aim point lies on what they see of it. Infinity where part of the
+ * body lies right beside them.
+ */
+export function widestAside({ visible, given, from, step, masks }: Seen, spreads: readonly number[]): number {
+  const most = given === null ? Math.max(-from, from + step * masks.length) : Math.abs(given.a);
+  return visible && (given !== null || most < WIDEST_ASIDE)
+    ? spreads.reduce((widest, spread) => Math.max(widest, most + spreadRadius(spread)), 0)
+    : Infinity;
+}
+
 /** The radius, in the plane, of the disc in which a shot of a Spread in degrees lies around its Aim point. */
 export function spreadRadius(spread: number): number {
   return tan((Math.min(Math.max(spread, 0), WIDEST_SPREAD) * Math.PI) / 180);

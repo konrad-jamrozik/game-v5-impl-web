@@ -112,17 +112,25 @@ export const NONSENSE: Readonly<Record<NonsenseKind, NonsenseLimit>> = {
     most: 0,
   },
   walksIntoFire: {
-    text: 'Moves in a Phase and falls before they shoot, hit by an opponent whom their side already knew of',
+    text: 'Moves in a Phase and falls before they shoot, hit by an opponent whom their side already knew of. In a Simultaneous fight the 25 Time Units before the fall count as the Phase, and whoever was already under fire and came no nearer to the shooter does not count',
     of: 'fights',
     most: 0.1,
   },
   inTheOpen: {
-    text: 'Stops in plain sight of a known opponent although cover is at most 4 Steps away',
+    text: 'Stops in plain sight of a known opponent although cover is at most 4 Steps away. In a Simultaneous fight this counts once they have been in that sight for 10 Time Units, and an opponent who is Ducking does not count',
     of: 'stops',
     most: 0.1,
   },
-  backTurned: { text: 'Turns their back on a known opponent who sees them', of: 'stops', most: 0.05 },
-  bunched: { text: 'Stands right beside another Combatant of their side', of: 'stops', most: 0.2 },
+  backTurned: {
+    text: 'Turns their back on a known opponent who sees them. In a Simultaneous fight an opponent who is Ducking does not count',
+    of: 'stops',
+    most: 0.05,
+  },
+  bunched: {
+    text: 'Stands still right beside another Combatant of their side who stands still too',
+    of: 'stops',
+    most: 0.2,
+  },
   idle: {
     text: 'Nobody shoots for 5 Combat rounds, and a side that is not the weaker one does not move either',
     of: 'fights',
@@ -522,7 +530,12 @@ export const TACTICAL_AI_TESTS: readonly TacticalAiTest[] = [
         ...squad(RIFLE, 'north', [at(5, 19)], () => ({ ...FALLS_BACK, stanceTile: at(5, 35) })),
         ...squad(RIFLE, 'north', [at(12, 19)], () => ({ ...FALLS_BACK, stanceTile: at(12, 35) })),
       ],
-      enemies: squad(RIFLE, 'south', [at(6, 3), at(11, 3)], kneels),
+      // They take their places behind the Half-wall first, so that nobody can shoot as the fight begins: otherwise it is
+      // about who hits first, and not about whether the two Agents take turns.
+      enemies: [
+        ...squad(RIFLE, 'south', [at(6, 2)], () => ({ ...kneels(), stanceTile: at(6, 3) })),
+        ...squad(RIFLE, 'south', [at(11, 2)], () => ({ ...kneels(), stanceTile: at(11, 3) })),
+      ],
       expects: [
         {
           // The last one has nobody left to cover it, so it may be pinned for good.
@@ -534,8 +547,8 @@ export const TACTICAL_AI_TESTS: readonly TacticalAiTest[] = [
         losing(1, 0.9),
         losing(0, 0.4),
       ],
-      // Once they are there, they have nothing more to do.
-      allows: { idle: 1 },
+      // Once they are there, they have nothing more to do, and there is time for that twice: it takes 5 Combat rounds.
+      allows: { idle: 2 },
     },
     { width: 18, height: 38 },
     (ground) =>

@@ -3,9 +3,11 @@
  * Search Tile, and the side acts as if one opponent stood there (`setStandIn`), so that whatever its Combatants weigh
  * draws them to where they would see that Tile.
  */
+import { FACINGS, facingStep, isAhead } from './geometry.ts';
 import {
   UNREACHED,
   areaTiles,
+  keptBySight,
   seenFrom,
   seerOn,
   tileAt,
@@ -13,17 +15,26 @@ import {
   waysFrom,
   type Ground,
 } from './ground.ts';
-import { farFromMiddle, otherSide, type Side } from './map.ts';
+import { DIRECTIONS, farFromMiddle, otherSide, type Side } from './map.ts';
+import { withinRange } from './shots.ts';
 import { endsTimeUnit } from './strain.ts';
 import {
   inFrontOf,
-  inSightRange,
+  isSpotted,
   leanTileOf,
   opponentsOf,
   setStandIn,
   type Sim,
   type Unit,
 } from './tactical-sim.ts';
+
+/**
+ * Whether a side looks for an opponent of whom it knows rather than fights them: the one on the Search Tile, or one who has
+ * been out of its sight and hearing for a while.
+ */
+export const isLookedFor = (sim: Sim, foe: Unit): boolean =>
+  foe.standIn ||
+  (!isSpotted(sim, foe) && (foe.c.contact === null || sim.time - foe.c.contact.at > sim.ai.lostContactTime));
 
 /**
  * The Tiles that a side has had in sight, 1 for each, by what the state holds of them: a hexadecimal digit for four
@@ -40,6 +51,10 @@ export function marksOf(seen: string, size: number): Uint8Array {
   return marks;
 }
 
+/** Whether a Tile is marked in what the state holds. */
+export const isMarked = (seen: string, tile: number): boolean =>
+  ((Number.parseInt(seen[tile >> 2] ?? '0', 16) >> (3 - (tile & 3))) & 1) === 1;
+
 function seenOf(marks: Uint8Array): string {
   let seen = '';
   for (let tile = 0; tile < marks.length; tile += 4) {
@@ -52,24 +67,65 @@ function seenOf(marks: Uint8Array): string {
   return seen;
 }
 
-/** TCOMBAT, Line of sight: marks the Tiles that a Combatant has in sight. */
-function markInSight(sim: Sim, unit: Unit, marks: Uint8Array): void {
+/** In how many ways a Combatant stands on a Tile and looks: with one of the Facings, and no Lean or one of four. */
+const LOOKS = FACINGS.length * (1 + DIRECTIONS.length);
+/** More than any Sight range, in Tiles, and how many lists of Tiles in sight are kept for a ground at the most. */
+const RANGES = 1000;
+const SIGHTS_KEPT = 2048;
+/** The Tiles that a Combatant has in sight, by the Tile they stand on, how they stand and look, and their Sight range. */
+const sightsOn = keptBySight<Int32Array>(
+  (_, key) => Math.floor(key / (LOOKS * RANGES)),
+  ({ sightRange }) => sightRange + 2,
+);
+
+/** TCOMBAT, Line of sight: the Tiles that a Combatant has in sight. */
+function inSightOf(sim: Sim, unit: Unit): Int32Array {
+  const { ground } = sim;
+  const { action, facing, lean, tile: stands } = unit.c;
+  const look =
+    FACINGS.indexOf(facing) * (1 + DIRECTIONS.length) + (lean === null ? 0 : 1 + DIRECTIONS.indexOf(lean));
+  const key = (unit.at * LOOKS + look) * RANGES + unit.sightRange;
+  // Whoever aims a Scoped shot sees only what lies about their target, wherever they are turned.
+  const isScoped = action !== null && action.kind === 'aim' && action.shotType === 'scopedShot';
+  const sights = sightsOn(ground);
+  const kept = isScoped ? undefined : sights.get(key);
+  if (kept !== undefined) {
+    return kept;
+  }
   const leansOver = leanTileOf(sim, unit);
   // From the Tile toward which it leans it sees what lies within its Sight range from its own, so a Tile further.
-  const seers = [seerOn(sim.ground, unit.at, unit.sightRange)];
+  const seers = [seerOn(ground, unit.at, unit.sightRange)];
   if (leansOver >= 0) {
-    seers.push(seerOn(sim.ground, leansOver, unit.sightRange + 1));
+    seers.push(seerOn(ground, leansOver, unit.sightRange + 1));
   }
+  const step = facingStep(facing);
+  const inSight: number[] = [];
   for (const seer of seers) {
-    for (const tile of seenFrom(sim.ground, seer)) {
-      if (marks[tile] !== 0) {
-        continue;
-      }
-      const to = tileAt(sim.ground, tile);
-      if (inSightRange(unit, unit.c.tile, to) && inFrontOf(sim, unit, to)) {
-        marks[tile] = 1;
+    for (const tile of seenFrom(ground, seer)) {
+      const dx = (tile % ground.width) - stands.x;
+      const dy = Math.floor(tile / ground.width) - stands.y;
+      if (
+        withinRange(dx, dy, unit.sightRange) &&
+        (isScoped ? inFrontOf(sim, unit, tileAt(ground, tile)) : isAhead(step, dx, dy))
+      ) {
+        inSight.push(tile);
       }
     }
+  }
+  const tiles = Int32Array.from(inSight);
+  if (!isScoped) {
+    if (sights.size >= SIGHTS_KEPT) {
+      sights.clear();
+    }
+    sights.set(key, tiles);
+  }
+  return tiles;
+}
+
+/** TCOMBAT, Line of sight: marks the Tiles that a Combatant has in sight. */
+export function markInSight(sim: Sim, unit: Unit, marks: Uint8Array): void {
+  for (const tile of inSightOf(sim, unit)) {
+    marks[tile] = 1;
   }
 }
 

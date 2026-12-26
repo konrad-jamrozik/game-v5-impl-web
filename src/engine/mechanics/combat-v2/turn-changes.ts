@@ -70,6 +70,16 @@ export interface Turns {
   readonly randomOf: ShotRandom;
 }
 
+/**
+ * TAI, Layers of command: what the layers of command of a side read of how a Tactical combat goes on. They are the same
+ * in both Combat modes. In a Simultaneous Tactical combat both sides act in each Phase, and nothing is kept in `made`.
+ */
+export type Course = Pick<Turns, 'sim' | 'side' | 'number' | 'quiet' | 'made' | 'looked' | 'time'>;
+
+/** How long after one Phase of a side its next one begins, by the time of the rules. */
+export const phasesApart = ({ turnBased, rules }: Pick<Sim, 'turnBased' | 'rules'>): number =>
+  (turnBased ? 2 : 1) * rules.phaseTime;
+
 /** What one moment of the rules changed, before it is settled when it is shown. */
 export interface Made {
   readonly combatants: Map<number, Partial<TacticalCombatant>>;

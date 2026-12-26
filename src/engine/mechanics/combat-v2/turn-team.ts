@@ -1,24 +1,30 @@
 /**
- * TAI, Who pins and who goes round: what the leader of a Fire team has each Combatant of it do in a Phase, by the Plan
- * that the Fire team has from the Tactician (`turn-side.ts`). In a fight it asks first whether the Fire team can beat
- * the opponents from where it is. Where their cover keeps them from that, some of the Fire team pin the opponents, i.e.
- * they shoot so that these keep their heads down, and the others go round to where one of the opponents has no cover.
- * Who goes round keeps at it, Phase after Phase, until it is there or there is nobody left to go round to.
+ * TAI, Who pins and who goes round: what the leader of a Fire team has each Combatant of it do, i.e. their Jobs, in either
+ * Combat mode, by the Plan that the Fire team has from the Tactician (`turn-side.ts`). In a fight the leader asks first
+ * whether the Fire team can beat the opponents from where it is. Where their cover keeps them from that, some of the Fire
+ * team pin the opponents, i.e. they shoot so that these keep their heads down, and the others go round to where one of the
+ * opponents has no cover. Whoever goes round keeps at it, Phase after Phase, until they are there or there is nobody left
+ * to go round to.
  *
- * What a Job says is what for, e.g. whom to pin. Where to pin it from, and when to come out of cover, each Combatant
- * decides by itself (`turn-play.ts`).
+ * A Job says what for, e.g. whom to pin. Where to pin that one from, and when to come out of cover, each Combatant decides
+ * by themselves (`turn-play.ts`).
  */
+import { atClosedDoor } from './closed-doors.ts';
 import { LYING_LOW, directionOf, seenShare, shownShare } from './estimate.ts';
-import { hasSight, pathField, tileAt, waysFrom } from './ground.ts';
+import { hasSight, pathField, postureIndex, waysFrom } from './ground.ts';
+import { KNEELING } from './moves.ts';
 import { openRatesOf } from './plan-ground.ts';
 import { TIME_UNIT } from './shots.ts';
-import type { Sim, Unit } from './tactical-sim.ts';
+import { postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { JobKind, TacticalJob, TacticalPlan } from './tactical-state.ts';
-import { homeOf, nearFoesOf, squareOf } from './turn-play.ts';
+import { phasesApart } from './turn-changes.ts';
+import { homeOf, isCrowded, nearFoesOf, squareOf, viewsOf } from './turn-play.ts';
 import {
-  KNEELING,
+  TURN_AI,
   approachTo,
   phasesTo,
+  quietFor,
+  spanOf,
   toughnessOf,
   turnFoesOf,
   wayBy,
@@ -57,10 +63,14 @@ const LEADER = {
   postOff: 1.6,
   /** How much farther off than another whom it attacks already may be, in Tiles. */
   sameTarget: 8,
+  /** For how many Phases a Combatant stands somewhere in a Simultaneous Tactical combat until they are of no use there. */
+  useless: 2,
 };
 
 /** How much of a Phase of its shots a Combatant has at an opponent in cover, in Damage rates of a Kneeling shooter. */
 const SHOOTS = 0.6;
+/** How long a way takes at a Sprint, as a share of what it takes otherwise. */
+const SPRINTS = 0.65;
 /** From where one too far off to see an opponent is taken to shoot at it later, in Tiles, and what shows of one in cover. */
 const LATER = 15;
 const IN_COVER = 60;
@@ -84,8 +94,11 @@ function dealtFrom(sim: Sim, unit: Unit, foe: TurnFoe): number {
   }
   const from = square > unit.sightRange ** 2 ? LATER ** 2 : square;
   const rate = openRatesOf(sim, unit)[Math.min(2047, from)] as number;
-  return worthOf((rate * (sim.rules.phaseTime / TIME_UNIT) * SHOOTS * shows) / 100 / foe.tough);
+  return worthOf((rate * (spanOf(sim) / TIME_UNIT) * SHOOTS * shows) / 100 / foe.tough);
 }
+
+/** When a Combatant last had something to do. */
+const busyAt = ({ lastStep }: Unit['c'], { busy }: TacticalJob): number => Math.max(busy, lastStep?.at ?? 0);
 
 /** What a Combatant has left of its health, from 0 to 1. */
 const healthOf = ({ c }: Unit): number => c.healthHundredths / (100 * c.attributes.health);
@@ -96,9 +109,8 @@ function reachOf(sim: Sim, unit: Unit): number {
   return (rates[18 ** 2] as number) / Math.max(1, rates[5 ** 2] as number);
 }
 
-/** A Job of a Combatant that says no more than what for, i.e. it finds its Tile by itself. */
-export function jobOf(
-  sim: Sim,
+/** A Job that says no more than what for, i.e. the Combatant finds their Tile themselves. */
+function newJob(
   unit: Unit,
   kind: JobKind,
   against: string | null,
@@ -108,15 +120,11 @@ export function jobOf(
     combatant: unit.c.id,
     kind,
     against,
-    tile: tileAt(sim.ground, way[way.length - 1] as number),
-    kneeling: true,
-    lean: null,
-    facing: null,
     way,
-    waits: null,
-    after: 0,
+    kneeling: true,
+    facing: null,
+    covered: false,
     health: Math.max(0, unit.c.healthHundredths),
-    ducking: unit.c.ducking,
     trail: [],
     busy: 0,
   };
@@ -126,17 +134,24 @@ export function jobOf(
  * How long a Combatant goes until it has each of some opponents in sight, in Phases; ∞ for one that it does not have in
  * sight from anywhere near.
  */
-function toPosts({ ground, rules }: Sim, unit: Unit, foes: readonly TurnFoe[]): number[] {
+function toPosts(sim: Sim, unit: Unit, foes: readonly TurnFoe[]): number[] {
+  const { ground } = sim;
   const least = foes.map((foe) =>
     hasSight(ground, foe.at, unit.at, unit.sightRange) ? 0 : Number.POSITIVE_INFINITY,
   );
   if (least.every((time) => time === 0)) {
     return least;
   }
-  const limit = LEADER.toPost * rules.phaseTime;
-  const { reached, time } = pathField(ground, ground.steps.standard, unit.at, null, limit);
+  const span = spanOf(sim);
+  const { reached, time } = pathField(
+    ground,
+    ground.steps.standard,
+    unit.at,
+    null,
+    Math.round(LEADER.toPost * span),
+  );
   for (const tile of reached) {
-    const phases = (time[tile] as number) / rules.phaseTime;
+    const phases = (time[tile] as number) / span;
     foes.forEach((foe, k) => {
       if (phases < (least[k] as number) && hasSight(ground, foe.at, tile, unit.sightRange)) {
         least[k] = phases;
@@ -233,7 +248,7 @@ function fightingJobs(
   if (about === undefined) {
     return jobs;
   }
-  const foes = turnFoesOf(picture, nearFoesOf(about, known));
+  const foes = turnFoesOf(picture, nearFoesOf(picture, about, known));
   const all = [...free, ...holding];
   // Whom its shots will hardly put out of the fight, because of its cover.
   const hard = foes.filter(
@@ -269,6 +284,11 @@ function fightingJobs(
   };
   const isGoingRound = (foe: TurnFoe): boolean =>
     underWay.some(({ c }) => was.get(c.id)?.against === foe.unit.c.id);
+  // In a large fight the leader takes the first way there is, looking first for one round whomever some go round already.
+  const takesFirst = isCrowded(picture);
+  const inOrder = takesFirst
+    ? [...foes.filter(isGoingRound), ...foes.filter((foe) => !isGoingRound(foe))]
+    : foes;
   // A Fire team that goes round keeps to its side, whomever it finds there, as long as there is a way.
   const sides = round === null ? [null] : [round, null];
   for (const side of sides) {
@@ -276,8 +296,11 @@ function fightingJobs(
       break;
     }
     for (const foe of side === null
-      ? foes.filter((each) => hard.includes(each) || isGoingRound(each))
-      : foes) {
+      ? inOrder.filter((each) => hard.includes(each) || isGoingRound(each))
+      : inOrder) {
+      if (takesFirst && target !== null) {
+        break;
+      }
       const approach = approachTo(picture, first, foe, foes, side, wayTo(foe));
       if (approach === null) {
         continue;
@@ -319,20 +342,25 @@ function fightingJobs(
     for (const { unit } of order.slice(0, going)) {
       goes.add(unit);
       const kind = phasesTo(picture, approach, unit.at) <= LEADER.goesIn ? 'goIn' : 'goRound';
-      jobs.push(jobOf(picture, unit, kind, foe.unit.c.id, wayBy(approach, unit.at)));
+      jobs.push(newJob(unit, kind, foe.unit.c.id, wayBy(approach, unit.at)));
     }
   }
   /**
-   * Whether it stands where it stood when it was last told what to do and has nobody in sight there: it helps nobody. One
-   * that made a Step in its last Phase, or makes them in this one, is on its way to where it does.
+   * Whether they stand where they stood when they were last told what to do and have nobody in sight there: they help
+   * nobody. One who made a Step in their last Phase, or makes one in this one, is on their way to where they do. In a
+   * Simultaneous Tactical combat, where they are told time and again, this counts once they have stood there for some time.
    */
-  const lastPhase = plan.made - 2 * picture.rules.phaseTime;
+  const lastPhase = picture.turnBased
+    ? plan.made - phasesApart(picture)
+    : picture.time - LEADER.useless * phasesApart(picture);
   const isUseless = ({ c, at, sightRange }: Unit): boolean => {
     const before = was.get(c.id);
     return (
       (before?.kind === 'pin' || before?.kind === 'attack') &&
       before.way[0] === at &&
-      (c.lastStep === null || c.lastStep.at <= lastPhase) &&
+      (picture.turnBased
+        ? c.lastStep === null || c.lastStep.at <= lastPhase
+        : busyAt(c, before) <= lastPhase) &&
       !foes.some((foe) => hasSight(picture.ground, foe.at, at, sightRange))
     );
   };
@@ -343,13 +371,19 @@ function fightingJobs(
     // Where nobody goes round, everybody fights as it sees best, and so does whoever found no place to pin anybody from.
     const attacks = pinned === null || (goes.size === 0 && !helped) || isUseless(unit);
     const foe = pinned ?? attackedBy(unit, foes, was.get(unit.c.id));
-    jobs.push(jobOf(picture, unit, attacks ? 'attack' : 'pin', foe?.unit.c.id ?? null));
+    jobs.push(newJob(unit, attacks ? 'attack' : 'pin', foe?.unit.c.id ?? null));
   }
   for (const unit of holding) {
     const foe = pinsOf(picture, [unit], foes, target?.foe ?? null, was).get(unit) ?? null;
-    jobs.push(jobOf(picture, unit, 'hold', foe?.unit.c.id ?? null));
+    jobs.push(newJob(unit, 'hold', foe?.unit.c.id ?? null));
   }
-  return jobs;
+  // Whoever goes round an opponent whom others pin comes out in front of them once they keep their head down.
+  const pinned = new Set(jobs.filter(({ kind }) => kind === 'pin').map(({ against }) => against));
+  return jobs.map((job) =>
+    (job.kind === 'goRound' || job.kind === 'goIn') && pinned.has(job.against)
+      ? { ...job, covered: true }
+      : job,
+  );
 }
 
 /**
@@ -371,14 +405,30 @@ function leavingJobs(
   const sees = (unit: Unit, foe: Unit): boolean => hasSight(ground, foe.at, unit.at, unit.sightRange);
   const foes = known.filter((foe) => leaving.some((unit) => sees(unit, foe)));
   const ways = new Map(leaving.map((unit) => [unit, waysFrom(ground, homeOf(ground, unit)).at(unit.at)]));
-  const covering = [...leaving]
+  // In a Simultaneous Tactical combat whoever has set out goes on until they are behind cover again, and then covers the others.
+  const goesOn = (unit: Unit): boolean =>
+    !picture.turnBased &&
+    was.get(unit.c.id)?.kind === 'fallBack' &&
+    ((unit.c.ai.play?.way.at(-1) ?? unit.at) !== unit.at ||
+      foes.some(
+        (foe) =>
+          sees(unit, foe) &&
+          seenShare(ground, foe.at, postureIndex(postureOf(foe)), unit.at, KNEELING) > IN_COVER,
+      ));
+  // Nobody need cover them while none of the opponents could shoot at them until they are home: then they all go.
+  const longest = Math.max(...leaving.map((unit) => SPRINTS * (ways.get(unit) as number)));
+  const isQuiet =
+    !picture.turnBased && foes.every((foe) => quietFor(picture, foe) >= Math.min(longest, TURN_AI.quiet));
+  // In a Simultaneous Tactical combat whoever keeps their head down shoots at nobody, but may go: so the others cover them.
+  const covering = leaving
+    .filter((unit) => !isQuiet && !goesOn(unit) && (picture.turnBased || !unit.c.ducking))
     .sort((a, b) => (ways.get(a) as number) - (ways.get(b) as number) || b.place - a.place)
     .slice(0, Math.floor(leaving.length / 2))
     .filter((unit) => foes.some((foe) => sees(unit, foe)));
   const pins = pinsOf(picture, covering, turnFoesOf(picture, foes), null, was);
   return leaving.map((unit) => {
     const foe = pins.get(unit) ?? null;
-    return foe === null ? jobOf(picture, unit, 'fallBack', null) : jobOf(picture, unit, 'pin', foe.unit.c.id);
+    return foe === null ? newJob(unit, 'fallBack', null) : newJob(unit, 'pin', foe.unit.c.id);
   });
 }
 
@@ -406,21 +456,34 @@ export function jobsOfTeam(
     const { stance } = unit.c;
     (stance === 'fallBack' ? leaving : stance === 'holdPosition' ? holding : free).push(unit);
   }
-  const jobs = leavingJobs(picture, leaving, known, new Map(plan.jobs.map((job) => [job.combatant, job])));
+  const was = new Map(plan.jobs.map((job) => [job.combatant, job]));
+  const jobs = leavingJobs(picture, leaving, known, was);
   if (plan.kind === 'attack' || plan.kind === 'flank' || plan.kind === 'hold') {
     return [...jobs, ...fightingJobs(picture, plan, free, holding, known, team)];
   }
   const { goal } = plan;
+  const kind = plan.kind === 'moveUp' ? 'moveUp' : 'search';
+  const atDoor = new Map(
+    kind === 'search' && goal !== null && ground.open[goal] && !picture.turnBased
+      ? atClosedDoor(picture, free, [goal, ...viewsOf(ground, goal)], was).map((each) => [each.unit, each])
+      : [],
+  );
   for (const unit of free) {
-    const kind = plan.kind === 'moveUp' ? 'moveUp' : 'search';
-    jobs.push(
+    const at = atDoor.get(unit);
+    if (at !== undefined && !at.goesIn) {
+      const watches = newJob(unit, 'watch', null, [unit.at, at.tile]);
+      jobs.push({ ...watches, kneeling: !at.opens, facing: at.facing, covered: at.opens });
+      continue;
+    }
+    const goes =
       goal === null || !ground.open[goal]
-        ? jobOf(picture, unit, kind, null)
-        : { ...jobOf(picture, unit, kind, null), tile: tileAt(ground, goal), way: [unit.at, goal] },
-    );
+        ? newJob(unit, kind, null)
+        : newJob(unit, kind, null, [unit.at, goal]);
+    // Whoever goes in by a Door that others cover need not fear so much who may wait behind it.
+    jobs.push(at === undefined ? goes : { ...goes, covered: true });
   }
   for (const unit of holding) {
-    jobs.push(jobOf(picture, unit, 'hold', null));
+    jobs.push(newJob(unit, 'hold', null));
   }
   return jobs;
 }

@@ -1,11 +1,11 @@
 /**
- * TAI, Tactician of a side: what makes the Combatants of one side fight together. The Tactician of a side makes the
- * Plan of each Fire team (`plan-side.ts`), from which its Combatants have their Jobs, settles where to look for an
- * opponent while the side knows of none (`search.ts`), and keeps the Explosive tokens of the side. It knows what its
- * side knows.
+ * TAI, Tactician of a side: what makes the Combatants of one side fight together in a Simultaneous Tactical combat. After
+ * every Tick the Tactician of a side makes the Plans of those Fire teams that are to have another (`live-ai.ts`), from which
+ * their Combatants have their Jobs, settles where to look for an opponent while the side knows of none (`search.ts`), and
+ * keeps the Explosive tokens of the side. The Tactician knows what their side knows.
  */
 import { SIDES, type Side } from './map.ts';
-import { commandPlans } from './plan-side.ts';
+import { commandLayers } from './live-ai.ts';
 import { keepSearch } from './search.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
 import type { Stance } from './tactical-state.ts';
@@ -23,7 +23,7 @@ export function stanceOf(sim: Sim, unit: Unit): Stance {
   return c.stanceChoice ?? 'advance';
 }
 
-/** TAI, Stance and Task: gives every Combatant Able to fight the Stance it has by `stanceOf`. */
+/** TAI, Stance and Task: gives every Combatant Able to fight the Stance that they have by `stanceOf`. */
 export function updateStances(sim: Sim): void {
   for (const unit of sim.units) {
     if (unit.able) {
@@ -44,7 +44,7 @@ function commandSide(sim: Sim, side: Side): void {
     tactician.tokensBack = tactician.tokensBack.filter((at) => at > sim.time);
   }
   keepSearch(sim, side, own);
-  commandPlans(sim, side, own);
+  commandLayers(sim, side, own);
 }
 
 /**

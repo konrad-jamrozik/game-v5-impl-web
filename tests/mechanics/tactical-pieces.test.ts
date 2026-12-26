@@ -594,7 +594,7 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
     );
   });
 
-  it('TAI, Sheltered Tiles: a Piece shelters where its kind says so', () => {
+  it('TAI, How a Combatant does their Job: a Piece shelters where its kind says so', () => {
     // A Combatant east of the van is sheltered from the west, and one east of a pallet, whose kind shelters not, is
     // not.
     expect(sheltersAgainst(stands, at(6, 3), at(0, 3))).toBe(true);

@@ -37,7 +37,7 @@ type Point = readonly [x: number, y: number];
 const rounded = (value: number): number => Math.round(value * 10) / 10;
 
 /** The lines and the Tiles that stand on a Combat map, by how a drawing shows them. */
-function groundOf(map: CombatMap, kinds: PieceKinds) {
+export function groundOf(map: CombatMap, kinds: PieceKinds) {
   const layout = layoutOf(map, kinds);
   const lines: Record<'wall' | 'low' | 'door', (readonly [Point, Point])[]> = { wall: [], low: [], door: [] };
   const add = (piece: (typeof layout.northEdges)[number] | undefined, from: Point, to: Point): void => {

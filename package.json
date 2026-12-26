@@ -30,8 +30,13 @@
     "saves:golden": "node scripts/golden-save.ts",
     "bodies:generate": "node scripts/generate-bodies.ts",
     "ai:test": "node scripts/ai-test.ts",
+    "ai:compare": "node scripts/ai-compare.ts",
+    "ai:look": "node scripts/ai-look.ts",
+    "ai:film": "node scripts/ai-film.ts",
+    "ai:same": "node scripts/ai-same.ts",
     "ai:test:draw": "node scripts/ai-test-draw.ts",
     "perf:tactical": "node scripts/perf-tactical.ts",
+    "perf:versus": "node scripts/perf-versus.ts",
     "perf:browser": "node scripts/perf-browser.ts",
     "perf:runs": "node scripts/perf-runs.ts",
     "perf:report": "node scripts/perf-report.ts"

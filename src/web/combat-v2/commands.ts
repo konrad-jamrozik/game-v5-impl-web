@@ -5,7 +5,6 @@
  */
 import {
   PLAN_KIND_NAMES,
-  PLAN_TIMING_NAMES,
   SIDES,
   SIDE_NAMES,
   STANCE_NAMES,
@@ -27,9 +26,9 @@ import { STANCE_SYMBOLS, type SymbolId } from './symbols.ts';
 // ---------------------------------------------------------------------------------------------------------------
 // In words
 
-/** TAI, Plans: a Plan as a line names it, e.g. "Attack, Together", or "Flank left" for one that goes round there. */
-export const planText = ({ kind, timing, round }: Pick<TacticalPlan, 'kind' | 'timing' | 'round'>): string =>
-  `${PLAN_KIND_NAMES[kind]}${round === null ? '' : ` ${round}`}${timing === 'alone' ? '' : `, ${PLAN_TIMING_NAMES[timing]}`}`;
+/** TAI, Plans: a Plan as a line names it, e.g. "Attack", or "Flank left" for a Fire team that goes round there. */
+export const planText = ({ kind, round }: Pick<TacticalPlan, 'kind' | 'round'>): string =>
+  `${PLAN_KIND_NAMES[kind]}${round === null ? '' : ` ${round}`}`;
 
 /** TAI, Jobs: what a Combatant with a Job does, as it reads after its name. */
 const JOB_TEXTS: Readonly<Record<JobKind, string>> = {

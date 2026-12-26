@@ -45,6 +45,7 @@ variable `GAME_V5_PERF_STORE` names. `scripts/perf-records.ts` says what a recor
 npm run perf:tactical                              # the times of the Tactical combat benchmark
 npm run perf:tactical -- --profile --rounds 3      # also where the time goes: spans, functions, slowest Time Units
 npm run perf:tactical -- --parallel                # only the hash of each end state, in seconds; saves no record
+npm run perf:versus -- --code <folder>             # the large fight by the code here and in another folder, by turns
 npm run perf:browser -- --map large_100_suburb     # the frames of the Combat simulator V2 in a browser
 npm run perf:runs                                  # the saved runs; --compare <run> <run> compares two
 npm run perf:report                                # the newest profiled run as a page of HTML
@@ -167,6 +168,16 @@ shows each of them. The report of a test that is not passed ends with the addres
 `tactical-ai-tests.html` and the picture `images/tactical-ai-tests.svg` to the Spec repo's `docs/`, or to the
 folder that `--out <dir>` names. Run it again whenever a test, a Normal map, or a limit of Nonsense changes, and
 never edit what it writes by hand.
+
+A run of `ai:test` judges, and these commands help between two such runs. Working on the Tactical AI, in the same
+specification, says which of them to use when, and the comment at the top of each script explains its options.
+
+```sh
+npm run ai:compare -- --mode simultaneous --tiers 1-4 plain "weigh.way=0.3"  # how likely each version passes
+npm run ai:film -- --test meeting --seed 3 --out meeting.png                 # one fight as a strip of pictures
+npm run ai:look -- --test two_rooms --seed 7 --from 0 --to 12                # every decision in one fight
+npm run ai:same -- --code <folder> --seeds 4                                 # which fights go otherwise than there
+```
 
 ## The terminal CLI
 

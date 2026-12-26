@@ -133,16 +133,12 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   unseenReactionDelay: 80,
   rethinkTime: 200,
   holdRadius: 3,
-  // With so great an open_shot_offence nobody stops to shoot on its way, unless a test sets it.
-  openShotOffence: 10_000,
   unspottedWeight: 100,
   suppressionValue: 0,
   stunWeight: 0,
-  focusBonus: 15,
   friendlyFireWeight: 100,
   // With no expected_burns a Blast value counts the damage outcomes of the Blast alone, unless a test sets it.
   expectedBurns: 0,
-  openShotDistance: 1000,
   // With so many least_explosive_tokens no side runs out of Explosive tokens, and with no cover_value a Blast value
   // counts no cover it brings down, unless a test sets them.
   leastExplosiveTokens: 1000,
@@ -151,19 +147,7 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   coverValue: 0,
   planTeamSize: 8,
   planTeamDistance: 24,
-  planSpacing: 5,
-  planOpponents: 8,
-  planPlaces: 9,
-  planCaution: 110,
-  planBoldCaution: 70,
-  planPatience: 3000,
-  planMargin: 25,
-  planWaitTime: 600,
-  watchedGroundWeight: 60,
-  searchReach: 320,
-  searchListenTime: 100,
   lostContactTime: 600,
-  blindFireTime: 100,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
 
@@ -216,6 +200,7 @@ export const STRAIN_PARAMETERS: TacticalStrainParametersGdr = {
   suppressionRadius: 150,
   blastSuppression: 8000,
   blastReach: 200,
+  duckingSuppression: 100,
   suppressionFade: 80,
   suppressionSpread: 100,
   suppressionSlowdown: 50,

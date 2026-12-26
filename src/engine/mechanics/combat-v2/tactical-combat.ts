@@ -110,6 +110,7 @@ import {
   COMBAT_MODES,
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
+  UNDECIDED,
   aimTargetOf,
   attributesOfValue,
   brokenOfValue,
@@ -158,8 +159,9 @@ import {
   seededShotRandom,
   type ShotRandom,
 } from './tactical-ticks.ts';
-import { divideByPlace, takeJobs } from './plan-side.ts';
+import { divideByPlace } from './fire-teams.ts';
 import { command, stanceOf, updateStances } from './tactician.ts';
+import { takeJobs } from './told-where.ts';
 import { carryOut, showEnd, type Stopped } from './turn-actions.ts';
 import { madeSince, show, showDue, withAllShown } from './turn-changes.ts';
 import { advanceTurns, keepTurns, openTurns, stateOfTurns, stateShown } from './turns.ts';
@@ -593,7 +595,7 @@ function combatantsAtStart(
         stanceGiven: null,
         task: 'advancing',
         fireTeam: 0,
-        ai: { decided: 0, decideAt: null, reactAt: null },
+        ai: UNDECIDED,
       });
     });
   }
@@ -742,8 +744,9 @@ type Lasting = Pick<TacticalContent, 'rules' | 'ai' | 'strain' | 'explosives'>;
 /**
  * TCOMBAT, Phases: a Phase of each side together stand for one span of time, while the time of the rules grows
  * with each of the two. So what lasts for a time whoever acts meanwhile lasts twice as long by it, e.g. how long a side
- * goes on fighting an opponent that it has lost sight of. Flames burn for `burn_rounds` instead. And Suppression neither
- * fades nor spoils anything little by little: it has a Combatant Ducking or not, and goes when its side acts.
+ * goes on fighting an opponent of whom they have lost sight. Flames burn for `burn_rounds` instead. And Suppression neither
+ * fades nor spoils anything little by little: it has a Combatant Ducking or not, and goes when their side acts, so each shot
+ * counts in full.
  */
 function lastingThroughPhases({ rules, ai, strain, explosives }: Lasting): Lasting {
   // A state holds no longer time than this for any of them.
@@ -754,6 +757,7 @@ function lastingThroughPhases({ rules, ai, strain, explosives }: Lasting): Lasti
     strain: {
       ...strain,
       unnervedTime: twice(strain.unnervedTime),
+      duckingSuppression: 100,
       suppressionFade: 0,
       suppressionSpread: 0,
       suppressionSlowdown: 0,
@@ -841,7 +845,7 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
   }
   for (const unit of sim.units) {
     unit.c.stance = stanceOf(sim, unit);
-    unit.c.ai = { decided: 0, decideAt: 0, reactAt: null };
+    unit.c.ai = { ...UNDECIDED, decideAt: 0 };
   }
   sim.log.push({ time: 0, kind: 'input', input: { kind: 'begin' } });
   if (sim.turnBased) {

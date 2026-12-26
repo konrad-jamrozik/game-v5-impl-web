@@ -494,3 +494,26 @@ export function weaponPoint(
     z: (atHip ? HIP_VOXELS : WEAPON_VOXELS)[stanceOf(posture.kneeling, kneelsUp)] - 0.5,
   };
 }
+
+/**
+ * How far any body of a Game build reaches at most from the middle of its Tile, in Voxels across the ground, whatever
+ * its Facing and its Lean.
+ */
+export const BODY_REACH = 20;
+
+/**
+ * Whether a body on the Tile `tile` could stand in the way of a line from a Weapon voxel to a body on the Tile `to`,
+ * whichever bodies they are: such a line runs at most `BODY_REACH` beside the one to the middle of `to`, and a body on
+ * `tile` reaches at most as far toward it. It is asked before that body is formed, since most Combatants of a large fight
+ * stand nowhere near a line.
+ */
+export function mayStandInTheWay(weapon: VoxelPoint, to: TilePosition, tile: TilePosition): boolean {
+  const toX = to.x * TILE_VOXELS + TILE_VOXELS / 2 - weapon.x;
+  const toY = to.y * TILE_VOXELS + TILE_VOXELS / 2 - weapon.y;
+  const x = tile.x * TILE_VOXELS + TILE_VOXELS / 2 - weapon.x;
+  const y = tile.y * TILE_VOXELS + TILE_VOXELS / 2 - weapon.y;
+  const along = Math.min(1, Math.max(0, (x * toX + y * toY) / (toX * toX + toY * toY || 1)));
+  const besideX = x - along * toX;
+  const besideY = y - along * toY;
+  return besideX * besideX + besideY * besideY <= (2 * BODY_REACH) ** 2;
+}

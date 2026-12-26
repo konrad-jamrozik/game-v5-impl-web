@@ -284,10 +284,10 @@ export function leanAllowed(map: Layout, tile: TilePosition, direction: Directio
 }
 
 /**
- * TAI, Body on a Tile: whether a Tile has a Lean past a corner toward a direction: the rules allow a Lean out from it
- * that way and, for one of the two directions square to that one, a Piece with Sight Blocked stands on that side of
- * the Tile and none on that side of the Tile toward which the Lean goes. A Piece stands on a side of a Tile when it is
- * the Edge piece of that Edge or the Tile object of the Tile beyond it.
+ * TAI, How a Combatant does their Job: whether a Tile has a Lean past a corner toward a direction: the rules allow a Lean
+ * out from it that way and, for one of the two directions square to that one, a Piece with Sight Blocked stands on that
+ * side of the Tile and none on that side of the Tile toward which the Lean goes. A Piece stands on a side of a Tile when
+ * it is the Edge piece of that Edge or the Tile object of the Tile beyond it.
  */
 export function leansPastCorner(map: Layout, tile: TilePosition, direction: Direction): boolean {
   const beyond = neighbourTile(map, tile, direction);
@@ -309,11 +309,11 @@ export function leansPastCorner(map: Layout, tile: TilePosition, direction: Dire
 }
 
 /**
- * TAI, Places: whether the Tile `to` shelters a Combatant against an opponent on the Tile `from`: a Piece
- * that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose kind `shelters`, which is not
+ * TAI, How a Combatant does their Job: whether the Tile `to` shelters a Combatant against an opponent on the Tile `from`:
+ * a Piece that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose kind `shelters`, which is not
  * beside `from`, and which the straight line between the centres of the two Tiles meets: the line crosses its Edge or
- * passes over a Tile it fills. Where that line passes exactly through a corner of four Tiles, each of the two ways
- * around the corner must hold such a Piece. The line is walked as `lineChecksOf` walks it.
+ * passes over a Tile it fills. Where that line passes exactly through a corner of four Tiles, each of the two ways around
+ * the corner must hold such a Piece. The line is walked as `lineChecksOf` walks it.
  */
 export function shelterOnLine(map: Layout, fromX: number, fromY: number, toX: number, toY: number): boolean {
   const { width, height, northEdges, westEdges, objects, objectOn } = map;
@@ -382,31 +382,34 @@ export function shelterOnLine(map: Layout, fromX: number, fromY: number, toX: nu
   return false;
 }
 
-/** TAI, Places: whether a Tile of a Combat map shelters a Combatant against one on another; see `shelterOnLine`. */
+/**
+ * TAI, How a Combatant does their Job: whether a Tile of a Combat map shelters a Combatant against one on another; see
+ * `shelterOnLine`.
+ */
 export function sheltersAgainst(map: Layout, tile: TilePosition, from: TilePosition): boolean {
   return shelterOnLine(map, from.x, from.y, tile.x, tile.y);
 }
 
 /**
- * TCOMBAT, Line of sight: whether a Tile lies in front of a Combatant on `tile` with `facing`: its own Tile, and every Tile whose centre lies in a direction at most 60° away from the Facing. The cosine of 60° is one
- * half, so the angle is at most 60° exactly when the two directions point the same way and
- * 4 × (d · f)² ≥ |d|² × |f|², which is worked out in whole numbers.
+ * TCOMBAT, Line of sight: whether a Tile lies in front of a Combatant on `tile` with `facing`: their own Tile, and every
+ * Tile whose centre lies in a direction at most 60° away from the Facing. The cosine of 60° is one half, so the angle is
+ * at most 60° exactly when the two directions point the same way and 4 × (d · f)² ≥ |d|² × |f|², which is worked out in
+ * whole numbers.
  */
-export function inFront(tile: TilePosition, facing: Facing, other: TilePosition): boolean {
-  const dx = other.x - tile.x;
-  const dy = other.y - tile.y;
-  if (dx === 0 && dy === 0) {
-    return true;
-  }
-  const step = FACING_STEPS[facing];
-  const dot = dx * step.x + dy * step.y;
-  return dot > 0 && 4 * dot * dot >= (dx * dx + dy * dy) * (step.x * step.x + step.y * step.y);
+export const inFront = (tile: TilePosition, facing: Facing, other: TilePosition): boolean =>
+  isAhead(FACING_STEPS[facing], other.x - tile.x, other.y - tile.y);
+
+/** The same for what lies `dx` columns east and `dy` rows south of a Combatant, by the Step of their Facing. */
+export function isAhead({ x, y }: TilePosition, dx: number, dy: number): boolean {
+  const dot = dx * x + dy * y;
+  return (dx === 0 && dy === 0) || (dot > 0 && 4 * dot * dot >= (dx * dx + dy * dy) * (x * x + y * y));
 }
 
 /**
- * TCOMBAT, Line of sight, during the Aim of a Scoped shot: whether a Tile lies in front of a shooter on `tile` whose target stands on `target`: its own Tile, and every Tile in a direction at most `degrees` away from the
- * direction to the Tile of its target. The angle is at most `degrees`, which is at most 60, exactly when the two
- * directions point the same way and (d · t)² ≥ cos²(degrees) × |d|² × |t|².
+ * TCOMBAT, Line of sight, during the Aim of a Scoped shot: whether a Tile lies in front of a shooter on `tile` whose
+ * target stands on `target`: their own Tile, and every Tile in a direction at most `degrees` away from the direction to
+ * the Tile of their target. The angle is at most `degrees`, which is at most 60, exactly when the two directions point the
+ * same way and (d · t)² ≥ cos²(degrees) × |d|² × |t|².
  */
 export function inFrontScoped(
   tile: TilePosition,

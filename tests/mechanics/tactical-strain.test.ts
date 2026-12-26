@@ -282,6 +282,16 @@ describe('TSTRAIN: Suppression', () => {
     }
   });
 
+  it('a shot adds only the share ducking_suppression of that to one who is Ducking already', () => {
+    const state = strained([FIRST], [OPPONENT], { duckingSuppression: 25 });
+    const adds = (suppressionHundredths: number, ducking: boolean): number => {
+      const sim = simOf(withValues(state, E1, { suppressionHundredths, ducking }), STRAINING);
+      const [shooter, unit] = sim.units as [(typeof sim.units)[0], (typeof sim.units)[0]];
+      return shotSuppression(sim, shooter, unit, 0);
+    };
+    expect([adds(0, false), adds(6000, true)]).toEqual([600, 150]);
+  });
+
   it('a shot that a Wall stops presses on nobody far behind it, and each shot of a Weapon handling with pellets counts its share', () => {
     const behind = { tile: at(6, 3) };
     const state = strained(

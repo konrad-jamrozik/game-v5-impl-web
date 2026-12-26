@@ -105,9 +105,9 @@ describe('TAI: Decision trace', () => {
     const { trace, combatants: all } = ticked(begin({ trace: true }), 50);
     const teams = new Set(all.filter((item) => item.side === 'agents').map((item) => item.fireTeam));
     expect(trace!.length).toBeGreaterThan(0);
-    for (const entry of trace!) {
-      expect(entry.side).toBe('agents');
-      expect(teams.has(entry.fireTeam)).toBe(true);
+    // The Enemies have a Plan from Begin alone, before they go by hand.
+    for (const { time, side, fireTeam } of trace!) {
+      expect(side === 'agents' ? teams.has(fireTeam) : time === 0).toBe(true);
     }
   });
 });

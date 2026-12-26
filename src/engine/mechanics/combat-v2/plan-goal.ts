@@ -6,7 +6,8 @@
  * other Fire team is. The Fire teams keep away from one another as far as the Combat map has room for all of them.
  *
  * The Goal Tile is picked from a grid of Tiles near the Fire team by a sum of distances, so that it takes little work,
- * and the Fire team finds its way there by itself (`planner.ts`). It reads only what the side knows.
+ * and each Combatant of the Fire team finds their way there by themselves (`turn-play.ts`). It reads only what the side
+ * knows.
  */
 import { tileIndex, type Ground } from './ground.ts';
 import type { Side, TilePosition } from './map.ts';

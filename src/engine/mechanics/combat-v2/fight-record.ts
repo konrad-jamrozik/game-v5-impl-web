@@ -76,7 +76,7 @@ export interface RecordedStop {
   readonly shelter: number | null;
   /** Whether the nearest known opponent who has them in sight stands behind their back. */
   readonly backTurned: boolean;
-  /** How far off the nearest of their own side stood, in Tiles; null where nobody was left. */
+  /** How far off the nearest of their own side stood still as well, in Tiles; null where nobody did. */
   readonly nearest: number | null;
   /** Whether they did nothing in the Phase that ends there, though nobody told them to wait; see `leftOut`. */
   readonly idle: boolean;
@@ -139,6 +139,10 @@ const isAble = (combatant: TacticalCombatant): boolean =>
 
 const far = (a: TilePosition, b: TilePosition): number => hypot(a.x - b.x, a.y - b.y);
 
+/** Whether the other side knows of a Combatant. */
+const isKnown = (combatant: TacticalCombatant): boolean =>
+  isAble(combatant) && (combatant.spotted || combatant.contact !== null);
+
 /** The body of a Combatant, to be compared with another. */
 const bodyText = ({ kneeling, lean }: TacticalCombatant): string => `${kneeling} ${lean ?? 'upright'}`;
 
@@ -164,6 +168,19 @@ const SAME_MOMENT = 50;
 const TAKES_PART_AFTER = 3;
 /** What of a Phase a Combatant must have left to be able to shoot at whoever comes in sight. */
 const TIME_TO_SHOOT = 0.35;
+/**
+ * For how long a Combatant must have stood still in a Simultaneous fight, and an opponent have had them in sight, to count
+ * as one who chose to stand there, in Ticks: whoever a Door has just been opened to had no time yet to do anything about it.
+ */
+const STANDS = 100;
+/** What of a Phase before a Combatant falls counts as the same moment in a Simultaneous fight, where nothing ends for anybody. */
+const BEFORE_FALL = 0.5;
+/**
+ * For how long after a shot at them a Combatant who sets out in a Simultaneous fight does so to get out of the fire, in
+ * Ticks, unless they come nearer to the shooter than by so many Tiles.
+ */
+const UNDER_FIRE = 300;
+const NO_NEARER = 1;
 
 /** What of their body a Combatant would show on a Tile to those whom a side takes to stand on others. */
 function shownOn(
@@ -205,6 +222,13 @@ interface Track {
   steppedInPhase: boolean;
   duckedAtStart: boolean;
   shots: number;
+  /** When they last shot, when somebody last shot at them, and since when the other side has known of them. */
+  shotAt: number;
+  underFireAt: number;
+  knownSince: number;
+  /** When they last made a Step, from which Tile they set out before it, and whether they did so under fire. */
+  steppedAt: number;
+  setOut: { readonly tile: TilePosition; readonly underFire: boolean } | null;
   /** Whether they have been hit, or have covered where an opponent is: who draws or holds back fire takes part in the fight. */
   hit: boolean;
   covers: boolean;
@@ -261,6 +285,12 @@ export function recordFight(
         steppedInPhase: false,
         duckedAtStart: false,
         shots: 0,
+        shotAt: -Infinity,
+        underFireAt: -Infinity,
+        steppedAt: -Infinity,
+        setOut: null,
+        // Nobody could do anything about an opponent before the fight began.
+        knownSince: isKnown(each) ? begun.time : Infinity,
         hit: false,
         covers: false,
         furthest: 0,
@@ -271,15 +301,15 @@ export function recordFight(
       },
     ]),
   );
-  /** Whom each side knew of when the Phase started, or half a second ago. */
+  /** Whom each side knew of when the Phase started. */
   let knownBefore = new Set<string>();
+  /** Whom a known opponent had in sight `STANDS` Ticks before the end of a Combat round of a Simultaneous fight. */
+  const seenBefore = new Set<string>();
   /** Where everybody was at the end of each Combat round, and the last one in which somebody shot. */
   const places: Map<string, TilePosition>[] = [starts];
   let lastShot = 0;
   let idleSince = 0;
 
-  const isKnown = (combatant: TacticalCombatant): boolean =>
-    isAble(combatant) && (combatant.spotted || combatant.contact !== null);
   const note = (
     kind: NonsenseKind,
     who: TacticalCombatant,
@@ -350,12 +380,14 @@ export function recordFight(
           lastShot = round;
           const track = tracks.get(entry.shooter) as Track;
           track.shotInPhase = true;
+          track.shotAt = entry.time;
           track.shots += 1;
           for (const who of [entry.shooter, entry.target]) {
             const combatant = now.combatants.find((each) => each.id === who) as TacticalCombatant;
             anew(tracks.get(who) as Track, combatant);
             (tracks.get(who) as Track).busy = true;
           }
+          (tracks.get(entry.target) as Track).underFireAt = entry.time;
         }
         for (const one of entry.shots) {
           if (one.combatant === null) {
@@ -383,6 +415,7 @@ export function recordFight(
       } else if (entry.kind === 'blow') {
         const track = tracks.get(entry.striker) as Track;
         track.shotInPhase = true;
+        track.shotAt = entry.time;
         track.busy = true;
         track.shots += 1;
         lastShot = round;
@@ -409,6 +442,7 @@ export function recordFight(
         if (by !== undefined) {
           const track = tracks.get(by.id) as Track;
           track.shotInPhase = true;
+          track.shotAt = entry.time;
           track.busy = true;
           track.shots += 1;
           anew(track, by);
@@ -440,17 +474,36 @@ export function recordFight(
   /** Compares two states of one Combatant. */
   const follow = (before: TacticalCombatant, after: TacticalCombatant, now: TacticalCombatState): void => {
     const track = tracks.get(after.id) as Track;
+    if (isAble(after) && isKnown(before) !== isKnown(after)) {
+      track.knownSince = isKnown(after) ? now.time : Infinity;
+    }
     if (isAble(before) && !isAble(after)) {
       if (!outs.has(after.id)) {
         outs.set(after.id, { round: roundOf(now), time: now.time, by: null });
       }
       const { by } = outs.get(after.id) as { by: string | null };
-      const own = !turnBased || now.turn?.side === after.side;
-      const moving = turnBased
-        ? track.steppedInPhase
-        : after.lastStep !== null && now.time - after.lastStep.at <= 60 && after.lastStep.at > 0;
-      if (own && moving && !track.shotInPhase && by !== null && knownBefore.has(by)) {
-        note('walksIntoFire', after, `falls on ${tileText(after.tile)} to ${nameOf(by)}`);
+      const since = now.time - BEFORE_FALL * phaseTime;
+      const shooter = now.combatants.find(({ id }) => id === by);
+      // Whoever was under fire where they were and goes no nearer to the shooter does not walk into fire but out of it.
+      const getsOut =
+        track.setOut?.underFire === true &&
+        shooter !== undefined &&
+        far(after.tile, shooter.tile) >= far(track.setOut.tile, shooter.tile) - NO_NEARER;
+      const walksIn = turnBased
+        ? now.turn?.side === after.side &&
+          track.steppedInPhase &&
+          !track.shotInPhase &&
+          by !== null &&
+          knownBefore.has(by)
+        : after.lastStep !== null &&
+          now.time - after.lastStep.at <= 60 &&
+          after.lastStep.at > 0 &&
+          track.shotAt < since &&
+          !getsOut &&
+          by !== null &&
+          (tracks.get(by) as Track).knownSince < since;
+      if (walksIn) {
+        note('walksIntoFire', after, `falls on ${tileText(after.tile)} to ${nameOf(by as string)}`);
       }
       return;
     }
@@ -467,13 +520,21 @@ export function recordFight(
         to: after.tile,
       });
       track.steppedInPhase = true;
+      if (now.time - track.steppedAt >= STANDS) {
+        track.setOut = { tile: before.tile, underFire: now.time - track.underFireAt <= UNDER_FIRE };
+      }
+      track.steppedAt = now.time;
       track.busy = true;
       track.steps += 1;
       track.furthest = Math.max(track.furthest, far(after.tile, starts.get(after.id) as TilePosition));
       track.bodies = [bodyText(after)];
       track.facings = [after.facing];
       const tile = `${after.tile.x},${after.tile.y}`;
-      const returns = track.tiles.filter((each, at) => each === tile && at < track.tiles.length - 1).length;
+      if (track.tiles.at(-1) === tile) {
+        // Something new happened in the very Tick in which they came there, so this is counted already.
+        return;
+      }
+      const returns = track.tiles.filter((each) => each === tile).length;
       track.tiles.push(tile);
       if (returns >= 2 && !track.told) {
         track.told = true;
@@ -538,15 +599,46 @@ export function recordFight(
     return !does;
   };
 
+  /** The opponents that a side knows of, where it takes them to be. */
+  const watchersOf = (now: TacticalCombatState, side: Side) =>
+    now.combatants
+      .filter((each) => each.side !== side && isKnown(each))
+      .map((foe) => {
+        const tile = foe.spotted ? foe.tile : (foe.contact?.tile ?? foe.tile);
+        return { foe, tile, at: tile.y * width + tile.x, range: rules.sightRange };
+      });
+
+  /**
+   * Those of them who could shoot at whoever stands in plain sight. In a Simultaneous fight one who keeps their head down
+   * could not: whoever goes past them meanwhile, or stops on the way to shoot at them, does what they should.
+   */
+  const lookingOut = (watchers: ReturnType<typeof watchersOf>) =>
+    turnBased ? watchers : watchers.filter(({ foe }) => !isDucking(foe));
+
+  /** Writes down whom a known opponent has in sight. */
+  const lookRound = (now: TacticalCombatState, ground: Ground): void => {
+    seenBefore.clear();
+    for (const side of ['agents', 'enemies'] as const) {
+      const watchers = lookingOut(watchersOf(now, side));
+      for (const { id, side: own, tile } of now.combatants) {
+        const at = tile.y * width + tile.x;
+        if (own === side && watchers.some((watcher) => hasSight(ground, watcher.at, at, watcher.range))) {
+          seenBefore.add(id);
+        }
+      }
+    }
+  };
+
+  /** Whether a Combatant is on their way in a Simultaneous fight, in which nothing ends for anybody. */
+  const isOnTheWay = ({ lastStep }: TacticalCombatant, time: number): boolean =>
+    !turnBased && lastStep !== null && lastStep.at > 0 && time - lastStep.at < STANDS;
+
   /** Writes down where the Combatants of a side stop, by the state at the end of their Phase. */
   const stop = (now: TacticalCombatState, side: Side, ground: Ground, round = roundOf(now)): void => {
     const own = now.combatants.filter((each) => each.side === side && isAble(each));
-    const known = now.combatants.filter((each) => each.side !== side && isKnown(each));
     const taken = new Set(now.combatants.filter(isAble).map((each) => each.tile.y * width + each.tile.x));
-    const watchers = known.map((foe) => {
-      const tile = foe.spotted ? foe.tile : (foe.contact?.tile ?? foe.tile);
-      return { foe, tile, at: tile.y * width + tile.x, range: rules.sightRange };
-    });
+    const watchers = watchersOf(now, side);
+    const eyes = lookingOut(watchers);
     for (const each of own) {
       const track = tracks.get(each.id) as Track;
       const at = each.tile.y * width + each.tile.x;
@@ -558,14 +650,15 @@ export function recordFight(
         (watcher) => seesIt.includes(watcher) || far(watcher.tile, each.tile) <= CLOSE,
       );
       const idle = idles(now, each, waitsForOne, round);
-      if (!turnBased && each.lastStep !== null && each.lastStep.at > 0 && now.time - each.lastStep.at < 100) {
+      if (isOnTheWay(each, now.time)) {
         continue;
       }
+      const isNew = !turnBased && !seenBefore.has(each.id);
       const posture = postureIndex({ kneeling: each.kneeling, lean: each.lean, ducking: false, figure: 0 });
-      const shown = watchers.length === 0 ? null : shownOn(ground, at, posture, watchers);
+      const shown = eyes.length === 0 ? null : shownOn(ground, at, posture, eyes);
       let shelter: number | null = null;
       if (shown !== null) {
-        shelter = shownOn(ground, at, KNEELING, watchers);
+        shelter = shownOn(ground, at, KNEELING, eyes);
         const seen = new Set([at]);
         let edge = [at];
         for (let step = 0; step < NEAR_STEPS && shelter > SHELTERED; step += 1) {
@@ -576,7 +669,7 @@ export function recordFight(
               if (to >= 0 && !seen.has(to) && !taken.has(to)) {
                 seen.add(to);
                 next.push(to);
-                shelter = Math.min(shelter, shownOn(ground, to, KNEELING, watchers));
+                shelter = Math.min(shelter, shownOn(ground, to, KNEELING, eyes));
               }
             }
           }
@@ -587,9 +680,10 @@ export function recordFight(
       track.covers ||=
         nearest !== undefined && (!turnBased || (each.timeLeft ?? 0) >= TIME_TO_SHOOT * phaseTime);
       const { x, y } = facingStep(each.facing);
+      const seer = seesIt.find((watcher) => eyes.includes(watcher));
       const backTurned =
-        nearest !== undefined &&
-        (nearest.tile.x - each.tile.x) * x + (nearest.tile.y - each.tile.y) * y < 0 &&
+        seer !== undefined &&
+        (seer.tile.x - each.tile.x) * x + (seer.tile.y - each.tile.y) * y < 0 &&
         shown !== null &&
         shown > SHELTERED;
       // Whoever attacks from close by, together with others or alone, need not think of cover first.
@@ -597,7 +691,10 @@ export function recordFight(
         nearest !== undefined &&
         far(nearest.tile, each.tile) <= CLOSE &&
         shots.some((shot) => shot.side === side && shot.target === nearest.foe.id && shot.round >= round - 1);
-      const others = own.filter((other) => other !== each).map((other) => far(other.tile, each.tile));
+      // Whoever goes past them does not stand beside them.
+      const others = own
+        .filter((other) => other !== each && !isOnTheWay(other, now.time))
+        .map((other) => far(other.tile, each.tile));
       stops.push({
         round,
         time: now.time,
@@ -610,7 +707,7 @@ export function recordFight(
         ducking: turnBased ? track.duckedAtStart : isDucking(each),
         // One whom fire stopped on their way did not choose to stop there.
         shown:
-          shown !== null && (attacks || (isDucking(each) && !track.duckedAtStart))
+          shown !== null && (attacks || isNew || (isDucking(each) && !track.duckedAtStart))
             ? Math.min(shown, PLAIN - 0.01)
             : shown,
         shelter,
@@ -754,6 +851,12 @@ export function recordFight(
         follow(was, after, state);
       }
     });
+    if (
+      !turnBased &&
+      Math.floor((before.time + STANDS) / phaseTime) !== Math.floor((state.time + STANDS) / phaseTime)
+    ) {
+      lookRound(state, ground);
+    }
     if (!turnBased && Math.floor(before.time / phaseTime) !== Math.floor(state.time / phaseTime)) {
       for (const side of ['agents', 'enemies'] as const) {
         stop(state, side, ground);

@@ -4,9 +4,12 @@
  * Benchmark record, and prints the spread of its frame times, its long tasks, and the frames slower than 50 ms that the
  * page writes with the address parameter `profile`.
  *
- * Usage: npm run perf:browser [-- --map <id>] [--speed <speed>] [--seconds <n>] [--after <n>] [--replay [--from <n>]]
- * [--pov] [--profile] [--trace] [--no-build] [--plain] [--headed] [--label <text>] [--store <folder>] [--no-record]
+ * Usage: npm run perf:browser [-- --map <id>] [--teams <agents>,<enemies>] [--speed <speed>] [--seconds <n>]
+ * [--after <n>] [--replay [--from <n>]] [--pov] [--profile] [--trace] [--no-build] [--plain] [--headed]
+ * [--label <text>] [--store <folder>] [--no-record]
  *
+ * - `--teams` names the TacticalCombatTeam of each side, e.g. `--teams hq_garrison_team,hq_assault_team` for the large
+ *   fight of the Tactical combat benchmark; without it they are those with which the setup opens on the CombatMap.
  * - `--map` is the CombatMap, by default `depot`; `--speed` the Speed, by default 1; `--seconds` how long the fight is
  *   played at most, by default 120, and it stops sooner where the Tactical combat ends. It also prints how many Time
  *   Units passed in a second, against the 10 × Speed that the Speed asks for. `--after` plays the fight that many
@@ -56,6 +59,7 @@ const option = (name: string, fallback: string): string => {
 };
 const flag = (name: string): boolean => args.includes(name);
 const mapId = option('--map', 'depot');
+const [agentsTeam, enemiesTeam] = option('--teams', '').split(',');
 const speed = option('--speed', '1');
 const replaying = flag('--replay');
 const seconds = Number(option('--seconds', replaying ? '30' : '120'));
@@ -74,6 +78,8 @@ export interface BrowserRecord extends RecordBase {
   readonly kind: 'browser';
   readonly play: {
     readonly map: string;
+    /** The two teams where they were named, and null for those with which the setup opens; absent in older records. */
+    readonly teams?: readonly string[] | null;
     readonly speed: number;
     readonly replay: boolean;
     readonly pov: boolean;
@@ -189,6 +195,10 @@ async function begin(page: Page): Promise<string> {
     throw new Error(`No CombatMap ${mapId}; there are ${maps.join(', ')}`);
   }
   await select.selectOption(mapId);
+  if (agentsTeam && enemiesTeam) {
+    await page.getByTestId('combat-team-agents').selectOption(agentsTeam);
+    await page.getByTestId('combat-team-enemies').selectOption(enemiesTeam);
+  }
   await page.getByTestId('combat-place').click();
   await page.getByTestId('combat-begin').click();
   await page.getByTestId('combat-speed').selectOption(replaying ? FASTEST : speed);
@@ -555,6 +565,7 @@ async function measure(browser: Browser, record: OpenRecord | null): Promise<voi
     const numbers: Omit<BrowserRecord, keyof RecordBase> = {
       play: {
         map: mapId,
+        teams: agentsTeam && enemiesTeam ? [agentsTeam, enemiesTeam] : null,
         speed: Number(speed),
         replay: replaying,
         pov: flag('--pov'),
