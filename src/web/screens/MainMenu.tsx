@@ -9,6 +9,8 @@ import {
 } from '../../engine/index.ts';
 import { buildCommitUrl, buildLabel } from '../build-label.ts';
 import { newCampaignName } from '../campaign-name.ts';
+import { combatSimulatorV2ButtonShown } from '../combat-simulator-v2.ts';
+import type { OpenedRecording } from '../recordings/opening.ts';
 import { offeredSimulators, type Simulator } from '../simulators.ts';
 import { groupDigits } from '../format.ts';
 import { orderSaveRows } from '../save-rows.ts';
@@ -95,10 +97,18 @@ function resume(group: CampaignGroup): void {
 export function MainMenu({
   snapshot,
   onOpenSimulator,
+  simulatorsOpen,
+  onSimulatorsOpen: setSimulatorsOpen,
+  onOpenRecording,
 }: {
   snapshot: Snapshot;
   /** MENU, Simulators: shows a screen the Simulators dialog offers in place of the Main menu. */
   onOpenSimulator: (simulator: Simulator) => void;
+  /** MENU, Simulators: whether the Simulators dialog is open. */
+  simulatorsOpen: boolean;
+  onSimulatorsOpen: (open: boolean) => void;
+  /** TREC, Coming back to a fight: opens a Tactical recording on the screen that shows it. */
+  onOpenRecording: (opened: OpenedRecording) => void;
 }) {
   // MENU, Simulators: the screens the Simulators dialog offers; while there is any, the Simulators button stands.
   const simulators = offeredSimulators(snapshot.configuration);
@@ -110,8 +120,6 @@ export function MainMenu({
   // GUI, Settings panel: on the Main menu too it opens from the Settings button.
   const [settings, setSettings] = useState(false);
   const [help, setHelp] = useState(false);
-  /** MENU, Simulators: whether the Simulators dialog is open. */
-  const [simulatorsOpen, setSimulatorsOpen] = useState(false);
   // MENU, New Campaign: a value the engine rejects changes nothing, and its field shows the reason the engine reports.
   const [editErrors, setEditErrors] = useState<Readonly<Record<string, string>>>({});
 
@@ -596,6 +604,7 @@ export function MainMenu({
         <SimulatorsDialog
           simulators={simulators}
           onOpen={onOpenSimulator}
+          onOpenRecording={combatSimulatorV2ButtonShown(snapshot.configuration) ? onOpenRecording : null}
           onClose={() => {
             setSimulatorsOpen(false);
           }}

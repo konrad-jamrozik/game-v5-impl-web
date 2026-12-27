@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { musicControlShownAt, musicPlaysAt, opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
 import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
@@ -10,6 +10,7 @@ import { ShootingSimulator } from './screens/ShootingSimulator.tsx';
 import { musicSettings } from './screens/MusicControl.tsx';
 import { useBlockedKeys, useWindowCheck, WindowCheckDialog } from './screens/WindowCheck.tsx';
 import { music } from './music-player.ts';
+import { openedOfAddress, type OpenedRecording } from './recordings/opening.ts';
 import { applyScreenLimit, screenLimitOn } from './screen-limit.ts';
 import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
@@ -21,7 +22,7 @@ import {
   opensAtTestSuite,
   type Simulator,
 } from './simulators.ts';
-import { dismissNotice, type Notice, useNotices, useSnapshot } from './store.ts';
+import { dismissNotice, notify, type Notice, useNotices, useSnapshot } from './store.ts';
 import { testFightOfAddress } from './tactics/test-address.ts';
 
 export function App() {
@@ -32,9 +33,45 @@ export function App() {
   );
   // TSUITE, Opening: the fight that the address names, which the Test suite screen shows until it is closed.
   const [openingFight, setOpeningFight] = useState(() => testFightOfAddress(window.location.search));
+  // TREC: what of a Tactical recording a simulator shows, from the list, from a link, or from another simulator. Each such
+  // opening has a number, by which the screen is made anew for it.
+  const [opened, setOpened] = useState<{ readonly number: number; readonly what: OpenedRecording | null }>(
+    () => {
+      const named = openedOfAddress(window.location.hash);
+      return { number: 0, what: typeof named === 'string' ? null : named };
+    },
+  );
+  const openRecording = (what: OpenedRecording) => {
+    setOpened(({ number }) => ({ number: number + 1, what }));
+    setSimulator(what.kind === 'drill' ? 'tacticsSimulator' : 'combatSimulatorV2');
+  };
+  const openLink = useRef(openRecording);
+  openLink.current = openRecording;
+  useEffect(() => {
+    const read = (opens: boolean) => {
+      const named = openedOfAddress(window.location.hash);
+      if (typeof named === 'string') {
+        notify('error', named);
+      } else if (named !== null && opens) {
+        openLink.current(named);
+      }
+    };
+    read(false);
+    // TREC, Coming back to a fight: another link in the same tab changes only what follows the "#", and the page stays.
+    const onLink = () => {
+      read(true);
+    };
+    window.addEventListener('hashchange', onLink);
+    return () => {
+      window.removeEventListener('hashchange', onLink);
+    };
+  }, []);
+  // MENU, Simulators: the Simulators dialog stays open behind a screen that its list opened.
+  const [simulatorsOpen, setSimulatorsOpen] = useState(false);
   const closeSimulator = () => {
     setSimulator(null);
     setOpeningFight(null);
+    setOpened(({ number }) => ({ number, what: null }));
   };
 
   // MUSIC, Playback: one player for the whole page, so changing screen never restarts the Current Track; Start: the
@@ -82,14 +119,20 @@ export function App() {
           <Campaign snapshot={snapshot} state={snapshot.state} />
         ) : simulator === 'combatSimulatorV2' ? (
           <CombatSimulatorV2
+            key={opened.number}
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
+            opened={opened.what}
+            onOpen={openRecording}
           />
         ) : simulator === 'tacticsSimulator' ? (
           <CombatSimulatorV2
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
             variant="tactics"
+            key={opened.number}
+            opened={opened.what}
+            onOpen={openRecording}
           />
         ) : simulator === 'testSuite' ? (
           <CombatSimulatorV2
@@ -97,13 +140,23 @@ export function App() {
             onClose={closeSimulator}
             variant="tests"
             opening={openingFight}
+            onOpen={openRecording}
           />
         ) : simulator === 'shootingSimulator' ? (
           <ShootingSimulator onClose={closeSimulator} />
         ) : simulator === 'combatSimulator' ? (
           <CombatSimulator onClose={closeSimulator} />
         ) : (
-          <MainMenu snapshot={snapshot} onOpenSimulator={setSimulator} />
+          <MainMenu
+            snapshot={snapshot}
+            onOpenSimulator={(next) => {
+              setSimulatorsOpen(false);
+              setSimulator(next);
+            }}
+            simulatorsOpen={simulatorsOpen}
+            onSimulatorsOpen={setSimulatorsOpen}
+            onOpenRecording={openRecording}
+          />
         )}
       </fieldset>
       <ConfirmHost />

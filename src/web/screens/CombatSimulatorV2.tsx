@@ -30,6 +30,8 @@ import {
   isFromHip,
   isWaiting,
   mapScoreOf,
+  placeInputs,
+  placesOf,
   regenerateRectangle,
   resizedCombatMap,
   sameCombatMap,
@@ -316,7 +318,6 @@ import {
 import { glassBoxes } from '../combat-v2/map-look.ts';
 import { mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
 import { outlinedBody, outlinedIn } from '../combat-v2/body-outlines.ts';
-import { placeInputs, placesOf } from '../combat-v2/placing.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
@@ -346,6 +347,10 @@ import { ArchetypesTab, CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } fr
 import { PanelTabs } from './PanelTabs.tsx';
 import { FightTimeline } from './FightTimeline.tsx';
 import { DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
+import { useRecordedFight } from './use-recorded-fight.tsx';
+import { teamsOfSetup } from '../recordings/fight-again.ts';
+import type { OpenedRecording } from '../recordings/opening.ts';
+import { FLAG_KEY } from '../recordings/recording-lines.ts';
 import { FightOutcome, TestsTab } from './TestSuitePanel.tsx';
 import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
 import { SUITE_HELP_PARTS, TACTICS_HELP_PARTS } from '../tactics/help.ts';
@@ -522,17 +527,22 @@ const NO_SHOTS: FightRecord['shots'] = [];
  * this screen with a Drill in place of the setup and of the Combat map select, and with the Tactics panel; or TSUITE, the
  * Test suite screen, on which the fights of the Tactical AI test suite are watched. `opening`: the fight that the Test
  * suite screen opens with, and the time in it at which it stands, or null for a fight that is played from its start.
+ * `opened`: TREC, what of a Tactical recording the screen opens with; `onOpen` opens a screen with another such thing.
  */
 export function CombatSimulatorV2({
   musicShown,
   onClose,
   variant,
   opening = null,
+  opened = null,
+  onOpen,
 }: {
   musicShown: boolean;
   onClose: () => void;
   variant?: 'tactics' | 'tests';
   opening?: { readonly fight: TestFight; readonly time: number | null } | null;
+  opened?: OpenedRecording | null;
+  onOpen: (opened: OpenedRecording) => void;
 }) {
   const tacticsOn = variant === 'tactics';
   const testsOn = variant === 'tests';
@@ -913,8 +923,83 @@ export function CombatSimulatorV2({
     index: number;
   } | null>(null);
 
-  // TSIM, Drills: the Drill selected, with the Combat map it builds or names.
-  const drill = drillOf(tacticsOptions.drill);
+  // TREC: the Tactical combat that shows is recorded, and a Tactical recording may show in place of one set up here.
+  const recorded = useRecordedFight({
+    tools,
+    pieces,
+    content: setupContent,
+    screen: testsOn ? 'testSuite' : tacticsOn ? 'tacticsSimulator' : 'combatSimulatorV2',
+    opened,
+    onOpen,
+    fight,
+    fightNow,
+    course,
+    running,
+    selection,
+    scene,
+    ground: () =>
+      testsOn ? fightName(suiteFight) : tacticsOn ? drill.name : (fightNow.current?.combat.map.name ?? ''),
+    isOver: (combat) => isOver(combat),
+    unwatchable: () => unwatchable,
+    makeRoom: () => {
+      drop();
+      fights.current += 1;
+      return fights.current;
+    },
+    show: (number, { runner: by, begun, end, shown }) => {
+      const wanted = sought.current;
+      if (runner.current !== by) {
+        runner.current?.close();
+        runner.current = by;
+      }
+      // Nothing that the Worker before was asked is answered any more.
+      asked.current = null;
+      sought.current = null;
+      sightAsked.current = false;
+      exposuresAsked.current = false;
+      keyframes.current = [begun];
+      showFight({ number, combat: end, replay: shown.time >= end.time ? null : shown, extra: 0 });
+      if (wanted !== null) {
+        seek(wanted);
+      }
+    },
+    fightAgain: (number, { setup: held, placed }) => {
+      const filled = setupNow();
+      const rows = filled === null || shownTeams === null ? null : teamsOfSetup(filled, held, shownTeams);
+      const listed = [...builtIn, ...customs].some((item) => item.id === placed.map.id);
+      setOptions({
+        combatMode: placed.mode,
+        seed: placed.seed,
+        plainViewOn: placed.plainView,
+        ...(listed ? { mapId: placed.map.id } : {}),
+        ...(rows === null ? {} : { teams: rows }),
+      });
+      showFight({ number, combat: placed, replay: null, extra: 0 });
+    },
+    placeCutOut: (combatMode) => {
+      setOptions({ combatMode, plainViewOn: drill.plainView === true });
+      setTacticsOptions({ setupTab: 'drill', tab: 'fight' });
+      placeDrill();
+    },
+    seek: (time) => {
+      seekByHand(time);
+    },
+    run: (on) => {
+      setRun(on);
+    },
+    select: (next) => {
+      choose(next);
+    },
+    onEvent: (event) => {
+      showEvent(event);
+    },
+  });
+
+  // TSIM, Drills: the Drill selected, with the Combat map it builds or names. TREC, Cut-outs: the Cut-out that the screen
+  // was opened with is one more of them.
+  const cutOut = opened?.kind === 'drill' ? opened.cutOut.drill : null;
+  const [cutOutChosen, setCutOutChosen] = useState(cutOut !== null);
+  const drill = cutOut !== null && cutOutChosen ? cutOut : drillOf(tacticsOptions.drill);
   const drillGround = useMemo(
     () => (tacticsOn ? drillMap(drill, pieces, builtIn) : null),
     [tacticsOn, drill, pieces, builtIn],
@@ -949,11 +1034,12 @@ export function CombatSimulatorV2({
     () => (arena === null ? null : suiteMapOf(suiteTestOf(suiteFight.id), arena)),
     [arena, suiteFight.id],
   );
+  const mapListed = [...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0];
   const map = testsOn
     ? suiteGround
     : tacticsOn
       ? drillGround
-      : ([...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null);
+      : ((recorded.ownMap ? fight?.combat.map : mapListed) ?? null);
   const custom = map !== null && customs.some((item) => item.id === map.id);
   const drawing = editing && custom;
   /** MAPED, Regions: the Region marked, as much of it as lies on the Combat map shown, e.g. after Undo of a Resize. */
@@ -1067,11 +1153,12 @@ export function CombatSimulatorV2({
   );
   const tactical = fight?.combat ?? null;
   /** TSUITE: a fight of the suite is over where the Test run stopped it, also when it has not ended. */
-  const isOver = (combat: TacticalCombatState): boolean => testsOn || combat.stage === 'ended';
+  const isOver = (combat: TacticalCombatState): boolean =>
+    testsOn || combat.stage === 'ended' || recorded.isWatched();
   const watched = watchedFight !== null && watchedFight.number === fight?.number ? watchedFight : null;
   /** TSUITE: why nothing of the fight can be watched, i.e. that it is still played out or could not be; null otherwise. */
   const unwatchable =
-    !testsOn || (watched?.result ?? null) !== null ? null : (watched?.failure ?? PLAYING_OUT);
+    !testsOn || (watched?.result ?? null) !== null ? recorded.unwatchable : (watched?.failure ?? PLAYING_OUT);
   /** The state shown: the Tactical combat as it stands, or as it stood at the time of the slider. */
   const shownState = fight === null ? null : shownOf(fight);
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
@@ -1793,8 +1880,11 @@ export function CombatSimulatorV2({
   };
   /** TSIM, Tactics panel, Setup: selects a Drill; the Plain view checkbox opens at what the Drill says. */
   const selectDrill = (id: string) => {
-    optionsNow.current = { ...optionsNow.current, plainViewOn: drillOf(id).plainView === true };
-    setTacticsOptions({ drill: id });
+    const isCutOut = cutOut !== null && id === cutOut.id;
+    setCutOutChosen(isCutOut);
+    const next = isCutOut ? cutOut : drillOf(id);
+    optionsNow.current = { ...optionsNow.current, plainViewOn: next.plainView === true };
+    setTacticsOptions(isCutOut ? {} : { drill: id });
     setSetupMessage(null);
   };
   /**
@@ -1843,10 +1933,16 @@ export function CombatSimulatorV2({
       return null;
     }
     const fight = { seed: used, plainView: first.plainView, mode: first.mode };
+    const again = recorded.again();
     const started = tools.startTacticalCombat(
-      tacticsOn
-        ? drillSetup(filled, drill, first.map, { ...fight, values: tacticsValuesOf(valuesBase, valueEdits) })
-        : tacticalSetupOf(filled, first.map, shownTeams, fight),
+      again !== null
+        ? { ...again.setup, seed: used }
+        : tacticsOn
+          ? drillSetup(filled, drill, first.map, {
+              ...fight,
+              values: tacticsValuesOf(valuesBase, valueEdits),
+            })
+          : tacticalSetupOf(filled, first.map, shownTeams, fight),
     );
     if (!started.ok) {
       setRejection(started.error.message);
@@ -1862,7 +1958,9 @@ export function CombatSimulatorV2({
       }
     };
     apply([...placeInputs(placesOf(first), state), { kind: 'begin' }]);
-    if (tacticsOn) {
+    if (again !== null) {
+      apply(again.atBegin);
+    } else if (tacticsOn) {
       apply(drillBeginInputs(drill, state));
     }
     return state.stage === 'fight' ? state : null;
@@ -1879,12 +1977,16 @@ export function CombatSimulatorV2({
     }
     // A Tactical combat under way is dropped for this one, so this one has the seed that the Seed field then holds.
     const used = fightNow.current === null ? seed : seedAfter(seed);
+    // TREC, Coming back to a fight: Randomize places the Combatants of the Tactical recording anew.
+    const again = recorded.again();
     const result = tools.startTacticalCombat(
-      tacticalSetupOf(filled, map, shownTeams, {
-        seed: used,
-        plainView: optionsNow.current.plainViewOn,
-        mode: optionsNow.current.combatMode,
-      }),
+      again !== null
+        ? { ...again.setup, seed: used }
+        : tacticalSetupOf(filled, map, shownTeams, {
+            seed: used,
+            plainView: optionsNow.current.plainViewOn,
+            mode: optionsNow.current.combatMode,
+          }),
     );
     if (!result.ok) {
       setSetupMessage(result.error.message);
@@ -1893,6 +1995,7 @@ export function CombatSimulatorV2({
     setSetupMessage(null);
     drop();
     fights.current += 1;
+    recorded.keepAgain(again, fights.current);
     showFight({
       number: fights.current,
       combat: result.value,
@@ -1934,8 +2037,12 @@ export function CombatSimulatorV2({
   const begin = () => {
     if (act({ kind: 'begin' }) && fightNow.current !== null) {
       // TSIM, Tactics panel, Placement: Begin also makes each Set Stance input of the Drill, and the Set Tactical AI
-      // input for a side the Tactical AI does not play.
-      if (tacticsOn) {
+      // input for a side the Tactical AI does not play. TREC, Coming back to a fight: so were those of the Tactical
+      // recording.
+      const again = recorded.again();
+      if (again !== null) {
+        actAll(again.atBegin);
+      } else if (tacticsOn) {
         actAll(drillBeginInputs(drill, fightNow.current.combat));
       }
       newCourse([fightNow.current.combat]);
@@ -2024,7 +2131,7 @@ export function CombatSimulatorV2({
    * as each does that is chosen there, since nobody has an order to give it first.
    */
   const restart = (reseeded: boolean) => {
-    if (testsOn) {
+    if (testsOn || recorded.isWatched()) {
       if (reseeded) {
         watchFight({ ...suiteFight, seed: newSeed(Math.random(), suiteFight.seed) }, null);
       } else {
@@ -3022,6 +3129,15 @@ export function CombatSimulatorV2({
       cutRegion();
       return;
     }
+    // TREC, Flags: the F9 key sets a Flag, also while a note is typed.
+    if (event.key === FLAG_KEY) {
+      event.preventDefault();
+      if (!event.repeat && reading && unwatchable === null) {
+        playSound(SOUND.select);
+        recorded.flag();
+      }
+      return;
+    }
     const onSlider = event.target instanceof HTMLInputElement && event.target.type === 'range';
     if ((typingIn(event.target) && !onSlider) || event.altKey) {
       return;
@@ -3417,6 +3533,7 @@ export function CombatSimulatorV2({
           <DrillTab
             content={setupContentWith(setupContent, archetypeEdits)}
             drill={drill}
+            cutOut={cutOut}
             onDrill={selectDrill}
             mode={options.combatMode}
             onMode={(combatMode) => {
@@ -3471,7 +3588,7 @@ export function CombatSimulatorV2({
             <>
               {ended || rewound ? (
                 <span className="sim2-time" data-testid="combat-replay-time">
-                  {replayTimeLine(shownState.time, tactical.time)}
+                  {replayTimeLine(shownState.time, recorded.goesTo ?? tactical.time)}
                 </span>
               ) : (
                 <span className="sim2-time" data-testid="combat-time">
@@ -3517,6 +3634,18 @@ export function CombatSimulatorV2({
                   </option>
                 ))}
               </select>
+              {/* TREC, Flags: beside Play, since it is pressed while the fight goes on. */}
+              <Button
+                testId="combat-flag"
+                className="flag-button"
+                sound="select"
+                {...(recorded.flagSet === null ? { shortcut: FLAG_KEY } : { keyHint: FLAG_KEY })}
+                tooltip="Mark this moment with a Flag, to come back to it and to write a note on it"
+                disabledReason={unwatchable}
+                onClick={recorded.flag}
+              >
+                ⚑ {recorded.flagSet ?? 'Flag'}
+              </Button>
               {testsOn ? (
                 <>
                   {/* TSUITE: the fights of the suite one after another, also by themselves. */}
@@ -3574,6 +3703,7 @@ export function CombatSimulatorV2({
                     ? `The same test on a new random seed in place of ${tactical.seed}. Its fight counts for no test.`
                     : `The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`
                 }
+                disabledReason={recorded.watched ? 'A recorded fight is watched on its own seed' : null}
                 onClick={() => {
                   restart(true);
                 }}
@@ -3680,6 +3810,10 @@ export function CombatSimulatorV2({
                   {item.name}
                 </option>
               ))}
+              {/* TREC: a Tactical recording may bring a Combat map that is not among them, e.g. that of a Drill. */}
+              {map === null || map === mapListed || !recorded.ownMap ? null : (
+                <option value={map.id}>{map.name}</option>
+              )}
               {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
               {customs.length === 0 ? null : (
                 <optgroup label="Custom">
@@ -3951,6 +4085,7 @@ export function CombatSimulatorV2({
                   combat: drawnCombat,
                   outlines: mapOutlines,
                   lookAt: null,
+                  camera: recorded.camera,
                 }}
                 scene={scene}
                 onPointer={onPointer}
@@ -4123,6 +4258,8 @@ export function CombatSimulatorV2({
               unwatchable={unwatchable}
               shots={watched.record?.shots ?? NO_SHOTS}
               events={events}
+              flags={recorded.flags}
+              onFlag={recorded.showFlag}
               course={fightCourse}
               time={shownState.time}
               end={tactical.time}
@@ -4133,6 +4270,7 @@ export function CombatSimulatorV2({
               }
             />
           )}
+          {recorded.timeline}
         </div>
 
         {/* MAPED, Opening the Map editor: while it is open, its panel stands at the right side of the Map view. */}
@@ -4486,6 +4624,7 @@ export function CombatSimulatorV2({
             onEndCombat={endCombat}
             onSeek={seekByHand}
             onNewCombat={drop}
+            {...recorded.panel}
           />
         ) : null}
       </div>
@@ -4506,7 +4645,7 @@ export function CombatSimulatorV2({
             menuOf,
             strain?.find((each) => each.combatant === menuOf.id),
           )}
-          phase={phaseNotes(shownState, menuOf)}
+          phase={recorded.asSeen ? null : phaseNotes(shownState, menuOf)}
           entries={[
             povOn && selected === menuOf.id
               ? {

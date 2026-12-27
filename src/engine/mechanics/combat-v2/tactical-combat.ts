@@ -739,7 +739,7 @@ export function startTacticalCombat(
 }
 
 /** The values of a Tactical combat that say for how long something lasts whoever acts meanwhile. */
-type Lasting = Pick<TacticalContent, 'rules' | 'ai' | 'strain' | 'explosives'>;
+export type Lasting = Pick<TacticalContent, 'rules' | 'ai' | 'strain' | 'explosives'>;
 
 /**
  * TCOMBAT, Phases: a Phase of each side together stand for one span of time, while the time of the rules grows
@@ -748,7 +748,7 @@ type Lasting = Pick<TacticalContent, 'rules' | 'ai' | 'strain' | 'explosives'>;
  * fades nor spoils anything little by little: it has a Combatant Ducking or not, and goes when their side acts, so each shot
  * counts in full.
  */
-function lastingThroughPhases({ rules, ai, strain, explosives }: Lasting): Lasting {
+export function lastingThroughPhases({ rules, ai, strain, explosives }: Lasting): Lasting {
   // A state holds no longer time than this for any of them.
   const twice = (time: number): number => Math.min(10_000, 2 * time);
   return {

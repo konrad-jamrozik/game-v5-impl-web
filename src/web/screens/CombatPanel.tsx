@@ -986,6 +986,8 @@ export function CombatPanel(props: {
   onNewCombat: () => void;
   /** What the Tactics simulator or the Test suite screen puts in it; none in the Combat simulator V2. */
   tactics?: TacticsParts | undefined;
+  /** TREC, Flags: the part with the Flags of the Tactical combat, under what came of it. */
+  flags?: ReactNode;
 }) {
   const { state } = props;
   const shown = props.shown ?? state;
@@ -1132,6 +1134,7 @@ export function CombatPanel(props: {
               </span>
             </section>
           )}
+          {props.flags}
           {live ? (
             <>
               <section className="combat-panel-part" aria-label="Sides">

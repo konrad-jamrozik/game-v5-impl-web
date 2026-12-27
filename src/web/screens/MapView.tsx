@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TilePosition } from '../../engine/index.ts';
 import { NO_WEBGL2_MESSAGE } from '../combat-simulator-v2.ts';
+import type { CameraState } from '../combat-v2/camera.ts';
 import type { CombatView, ShotMark } from '../combat-v2/combat-view.ts';
 import type { MapLook, MapShown } from '../combat-v2/map-model.ts';
 import type { Region } from '../combat-v2/map-regions.ts';
@@ -56,6 +57,8 @@ export interface MapViewShown {
   readonly outlines: readonly OutlineBox[] | null;
   /** PCAT, Panel, Kinds: the point of the floor the camera moves to; another value moves it again, null never. */
   readonly lookAt: { readonly x: number; readonly z: number } | null;
+  /** TREC, Flags: where the camera is put; another value puts it there again, null, or left out, never. */
+  readonly camera?: CameraState | null;
   /**
    * SSIM, Spread and Hit chance, Sights view: where the camera of the sights stands and what it looks at; null, or left
    * out, for the camera of the Map view.
@@ -120,6 +123,9 @@ export function MapView({
       const now = latest.current;
       handle.setMap(now.map);
       drawn.current = now.id;
+      if (now.camera != null) {
+        handle.setCamera(now.camera);
+      }
       handle.setCutWalls(now.cutWalls);
       handle.setLook(now.look);
       handle.setRoofs(now.roofs);
@@ -210,6 +216,12 @@ export function MapView({
       scene.current?.lookAt(lookAt.x, lookAt.z);
     }
   }, [lookAt, scene]);
+  const camera = shown.camera ?? null;
+  useEffect(() => {
+    if (camera !== null) {
+      scene.current?.setCamera(camera);
+    }
+  }, [camera, scene]);
   useEffect(() => {
     scene.current?.setSights(sights);
   }, [sights, scene]);

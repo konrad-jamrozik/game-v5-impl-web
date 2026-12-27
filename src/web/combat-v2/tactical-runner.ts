@@ -11,7 +11,7 @@
  * cross at every frame. A state that comes back from the Worker is handed to the Session once, by advancing it by no
  * Tick, so that every other operation of the screen then takes it with no copy and no check.
  *
- * CSIM2, End and replay: the Worker keeps the state of each Tick it worked out, in a `TacticalRecording`, so that the
+ * CSIM2, End and replay: the Worker keeps the state of each Tick it worked out, in a `CourseStates`, so that the
  * replay shows a time the fight went through with no Tick worked out again. TSUITE, The same fight: a fight of a Test run
  * is played whole in it, by the code of the Test run, before any of it shows, so that what is watched is what was judged.
  */
@@ -508,7 +508,7 @@ function builtBack(recorded: Recorded): TacticalCombatState {
  * whose Tactical inputs are those of the Tactical combat the replay shows, up to that time; and where it keeps none,
  * the replay takes a state on as before.
  */
-export class TacticalRecording {
+export class CourseStates {
   /** The course whose states are kept, as the screen numbers them; null while none is. */
   private course: number | null = null;
   /** The states kept, by their time in Ticks, each at a time that is a whole number of `spacing`. */

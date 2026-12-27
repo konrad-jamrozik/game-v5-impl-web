@@ -8164,9 +8164,9 @@ label:has(> input[type='checkbox']:disabled) {
   display: contents;
 }
 
-/* MENU, Simulators: the dialog lists each screen it offers as a neutral button with one line under it. */
+/* MENU, Simulators: the dialog lists each screen it offers as a neutral button with one line beside it. */
 .simulators-dialog {
-  max-width: 520px;
+  max-width: 640px;
 }
 
 .simulators-dialog .dialog-head {
@@ -8186,9 +8186,10 @@ label:has(> input[type='checkbox']:disabled) {
 
 .simulators-row {
   display: grid;
-  justify-items: start;
-  gap: 4px;
-  padding: 8px 0;
+  grid-template-columns: 176px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0;
 }
 
 .simulators-row + .simulators-row {
@@ -8197,6 +8198,134 @@ label:has(> input[type='checkbox']:disabled) {
 
 .simulators-row p {
   margin: 0;
+}
+
+/* TREC, Coming back to a fight: the Tactical recordings under the simulators, each with its Flags. */
+.recordings {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.recordings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  min-height: 24px;
+}
+
+.recordings-head h3 {
+  margin: 0;
+}
+
+.recordings > p {
+  margin: 0;
+}
+
+.recordings-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 12px;
+}
+
+.recordings-failure {
+  flex-basis: 100%;
+}
+
+.recordings-folder .btn,
+.recording .btn,
+.flags .btn,
+.flags-head .btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.recording {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.recording-head,
+.recording-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.recording-line {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.recording-line.tone-warning {
+  color: var(--warning);
+}
+
+.recording-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* TREC, Flags: the button by Play, which is as wide while it says at which moment a Flag was set. */
+.flag-button {
+  min-width: 94px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* TREC, Flags: a line for each Flag: its moment, its note, and what is done with it. */
+.flags {
+  display: grid;
+  gap: 4px;
+}
+
+.flags-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.flags-head h2 {
+  margin: 0;
+}
+
+.flag-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flag-row .flag-time {
+  flex: none;
+  min-width: 78px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.flag-row .flag-note {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.flag-row .flag-delete {
+  flex: none;
+  width: 24px;
+  padding: 0;
 }
 
 /* SSIM, Layout: one row above the Map view at the left and the Shooting panel at the right. */
@@ -9518,6 +9647,21 @@ input.ssim-seed {
   font-size: 12px;
 }
 
+/*
+ * TREC, Coming back to a fight: what can be done with a Tactical recording, and what is said of the Game build that
+ * fights it.
+ */
+.fight-timeline-buttons {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.fight-timeline-line {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+
 /* The lane of the Agents' side stands over the slider, and that of the Enemies' side under it. */
 .fight-track {
   position: relative;
@@ -9582,6 +9726,29 @@ input.ssim-seed {
 }
 
 .fight-event:hover {
+  filter: brightness(1.4);
+}
+
+/* TREC, Flags: a Flag stands on a line over the whole height of the track, above all else. */
+.fight-flag {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 14px;
+  margin-left: -1px;
+  padding: 0;
+  border: 0;
+  border-left: 2px solid var(--accent);
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fight-flag:hover {
   filter: brightness(1.4);
 }
 

@@ -255,7 +255,7 @@ export function recordFight(
   build: TacticalBuild,
   advance: (state: TacticalCombatState, ticks: number) => TacticalCombatState,
   begun: TacticalCombatState,
-  options: { readonly rounds: number; readonly still?: readonly Side[] },
+  options: { readonly rounds: number; readonly still?: readonly Side[]; readonly until?: number },
 ): RecordedFight {
   let state = begun;
   const { mode, rules } = state;
@@ -831,10 +831,15 @@ export function recordFight(
   if (!turnBased) {
     startPhase(state, 'enemies');
   }
-  while (state.stage === 'fight' && roundOf(state) <= options.rounds) {
+  const until = options.until ?? Infinity;
+  while (state.stage === 'fight' && roundOf(state) <= options.rounds && state.time < until) {
     const before = state;
     // In a Turn-based Tactical combat a Phase ends between two Ticks, and in the other nothing takes under 10 of them.
-    state = advance(state, turnBased ? 1 : 5);
+    state = advance(state, Math.min(turnBased ? 1 : 5, until - state.time));
+    if (state.time === before.time) {
+      // It stands still: a side that no Tactical AI plays waits for its Tactical orders.
+      break;
+    }
     noteRefills(before, state);
     if (state.openDoors.length !== opened) {
       opened = state.openDoors.length;

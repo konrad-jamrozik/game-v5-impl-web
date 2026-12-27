@@ -1,6 +1,7 @@
 export * from './errors.ts';
 export * from './identifiers.ts';
 export * from './base64url.ts';
+export * from './compact-text.ts';
 export * from './digit-grouping.ts';
 export * from './portable-math.ts';
 export * from './random.ts';

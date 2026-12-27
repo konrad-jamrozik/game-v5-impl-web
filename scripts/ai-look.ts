@@ -5,6 +5,8 @@
  *
  * Usage: npm run ai:look -- --mode simultaneous --test two_rooms --seed 7 [options]
  *
+ * - `--recording k3f9`: in place of a test, the Tactical recording whose identifier ends so, or that of a link; see
+ *   `ai-flag.ts`, which also says what `--folder` is.
  * - `--from 20 --to 60`: only what happens between these times, in Time Units; from the start to the end without them.
  * - `--who agents-1,enemies-2`: only these Combatants, by their ids, which stand behind their names.
  * - `--best 5`: how many of the plays that were weighed are shown, the best first.
@@ -25,9 +27,11 @@ import { POSTURES } from '../src/engine/mechanics/combat-v2/ground.ts';
 import { foresee, type Doing } from '../src/engine/mechanics/combat-v2/live-forecast.ts';
 import { watching, type Decided, type Play } from '../src/engine/mechanics/combat-v2/turn-play.ts';
 import { jobText } from '../src/web/combat-v2/commands.ts';
-import { logLines, nameOf } from '../src/web/combat-v2/combat-model.ts';
+import { logLines, nameOf, timeUnitsText } from '../src/web/combat-v2/combat-model.ts';
 import { answered, begunFight, openArena } from '../src/web/tactics/test-fights.ts';
 import { tryIn } from './ai-test-fight.ts';
+import { fightOfRecording } from './recorded-moment.ts';
+import { recordingNamed } from './recordings-folder.ts';
 import { triedValueOf } from './tried-values.ts';
 
 const { values } = parseArgs({
@@ -35,6 +39,8 @@ const { values } = parseArgs({
     mode: { type: 'string', default: 'simultaneous' },
     test: { type: 'string' },
     seed: { type: 'string', default: '1' },
+    recording: { type: 'string' },
+    folder: { type: 'string' },
     from: { type: 'string', default: '0' },
     to: { type: 'string', default: '1000000' },
     who: { type: 'string' },
@@ -43,7 +49,7 @@ const { values } = parseArgs({
   },
 });
 const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
-if (mode === undefined || values.test === undefined) {
+if (mode === undefined || (values.test === undefined && values.recording === undefined)) {
   throw new Error(`Name a test, e.g. --test two_rooms, and a Combat mode of ${COMBAT_MODES.join(', ')}.`);
 }
 const from = Number(values.from) * TIME_UNIT;
@@ -53,7 +59,12 @@ const isShown = (ids: readonly string[]): boolean => who === null || ids.some((i
 const timeText = (time: number): string => (time / TIME_UNIT).toFixed(1).padStart(7);
 
 const arena = tryIn(await openArena(), values.set.map(triedValueOf));
-let state: TacticalCombatState = begunFight(arena, { id: values.test, mode, seed: values.seed });
+const recorded =
+  values.recording === undefined
+    ? null
+    : fightOfRecording(arena.tools, recordingNamed(values.recording, values.folder));
+let state: TacticalCombatState =
+  recorded?.begun ?? begunFight(arena, { id: values.test ?? '', mode, seed: values.seed });
 const { width } = state.map;
 const at = (tile: number): string => `(${tile % width}, ${Math.floor(tile / width)})`;
 
@@ -85,7 +96,9 @@ function playText(play: Play, stands: number, doing: Doing | null): string {
 watching.tell = ({ weighing, play, all, foreseen }: Decided): void => {
   const { unit, job, care, foes, picture } = weighing;
   const { c } = unit;
-  if (picture.time < from || picture.time > to || !isShown([c.id])) {
+  // What a side does in a Phase is planned by a clock of its own, which tells how much Time left somebody has.
+  const time = state.turn === null ? picture.time : state.time;
+  if (time < from || time > to || !isShown([c.id])) {
     return;
   }
   const known = foes.map((foe) => {
@@ -95,7 +108,7 @@ watching.tell = ({ weighing, play, all, foreseen }: Decided): void => {
   const health = Math.round(c.healthHundredths / 100);
   const pressed = Math.round(c.suppressionHundredths / 100);
   console.log(
-    `${timeText(picture.time)} ${c.name} (${c.id}) at ${at(unit.at)}${job === null ? '' : ` ${jobText(state, job)}`} · health ${health} · Suppression ${pressed}${c.ducking ? ', Ducking' : ''} · Magazine ${c.magazine} · care ${care.toFixed(2)}`,
+    `${timeText(time)} ${c.name} (${c.id}) at ${at(unit.at)}${job === null ? '' : ` ${jobText(state, job)}`}${c.timeLeft === undefined ? '' : ` · Time left ${timeUnitsText(c.timeLeft)} TU`} · health ${health} · Suppression ${pressed}${c.ducking ? ', Ducking' : ''} · Magazine ${c.magazine} · care ${care.toFixed(2)}`,
   );
   console.log(`          knows of ${known.length === 0 ? 'nobody' : known.join('; ')}`);
   console.log(
@@ -117,7 +130,7 @@ watching.tell = ({ weighing, play, all, foreseen }: Decided): void => {
 
 while (state.stage === 'fight' && state.time < to) {
   const { length } = state.log;
-  state = answered(arena.tools.advanceTacticalCombat(state, 1));
+  state = recorded?.next(state) ?? answered(arena.tools.advanceTacticalCombat(state, 1));
   if (state.log.length === length) {
     continue;
   }

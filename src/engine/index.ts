@@ -37,7 +37,7 @@ import type {
   PlayerApi,
   TutorialBubbleView,
 } from './player-api.ts';
-import { fail, isRejection, ok, type Result } from './result.ts';
+import { fail, isRejection, ok, type Rejection, type Result } from './result.ts';
 import {
   CONTROLLER,
   EngineCore,
@@ -72,7 +72,13 @@ import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/b
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import { recordFight, type RecordedFight } from './mechanics/combat-v2/fight-record.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
-import type { CombatMap, Direction, Side, TilePosition } from './mechanics/combat-v2/map.ts';
+import {
+  builtInCombatMaps,
+  type CombatMap,
+  type Direction,
+  type Side,
+  type TilePosition,
+} from './mechanics/combat-v2/map.ts';
 import {
   generateCombatMap,
   type Biome,
@@ -86,6 +92,14 @@ import {
   type PieceMaterial,
   type PieceVoxels,
 } from './mechanics/combat-v2/pieces.ts';
+import {
+  decodeTacticalSetupSeed as decodedSetupSeed,
+  foughtAgain,
+  setupOfSetupSeed,
+  tacticalSetupSeedOf as setupSeedOf,
+  type SetupSeedBuild,
+  type TacticalSetupSeed,
+} from './mechanics/combat-v2/setup-seed.ts';
 import type { ShotType, WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type {
   AimShooter,
@@ -125,6 +139,7 @@ export {
   COMBAT_MAP_FORMAT,
   COMBAT_MAP_MAX_SIZE,
   DIRECTIONS,
+  EMPTY_LETTER,
   SIDES,
   SIDE_NAMES,
   STARTING_AREA_MIN_TILES,
@@ -196,6 +211,7 @@ export {
   type ShotTypeValues,
   type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
+export { placeInputs, placesOf, type PlaceInput } from './mechanics/combat-v2/placing.ts';
 export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
 export {
   ATTRIBUTES,
@@ -322,6 +338,12 @@ export {
   type ExplosiveUnderWay,
 } from './mechanics/combat-v2/explosives.ts';
 export type { ReleaseRefusal } from './mechanics/combat-v2/blast.ts';
+export {
+  encodeTacticalSetupSeed,
+  isTacticalSetupSeedText,
+  type TacticalOwnValues,
+  type TacticalSetupSeed,
+} from './mechanics/combat-v2/setup-seed.ts';
 export { prepareTacticalCombats } from './mechanics/combat-v2/estimate.ts';
 export {
   ADVANCE_MAX_TICKS,
@@ -481,6 +503,10 @@ export { BUILD_INFO, GAME_BUILD };
 export { gameBuildId } from './game-build.ts';
 /** GUI, Digit grouping: shared with every user interface, so that each groups digits as the Compendium texts do. */
 export { deepEqual, deepFreeze, deepFreezeWhole, groupDigitString } from '../kernel/index.ts';
+/**
+ * TREC, Coming back to a fight: a value as a text that fits into a link, by the code that writes a Tactical setup seed.
+ */
+export { compactJson, valueOfCompactJson } from '../kernel/index.ts';
 /** TUTOR, Tutorial anchors: the anchors the GUI offers, which the TutorialBubble GDRs are checked against. */
 export { TUTORIAL_ANCHORS, type TutorialAnchor } from '../gdr/index.ts';
 /** COMPV, Article sections: the sections of the Mechanics articles, which their GDRs are checked against. */
@@ -1048,7 +1074,7 @@ let recorderBuild: TacticalBuild | null = null;
 export function recordTacticalFight(
   tools: Pick<TacticalTools, 'advanceTacticalCombat'>,
   begun: TacticalCombatState,
-  options: { readonly rounds: number; readonly still?: readonly Side[] },
+  options: { readonly rounds: number; readonly still?: readonly Side[]; readonly until?: number },
 ): Result<RecordedFight> {
   recorderBuild ??= tacticalContentOf(bootstrapGdrCatalog());
   let refused: Result<never> | null = null;
@@ -1073,6 +1099,49 @@ export function recordTacticalFight(
     return refused ?? fail('engine_defect', `Engine defect: ${message}`);
   }
 }
+
+/** What a Tactical setup seed reads of the Game build, once one was asked for. */
+let setupSeedBuild: SetupSeedBuild | null = null;
+
+/** What an operation on a Tactical setup seed returns, over the Combat maps and the values of the Game build. */
+function ofSetupSeeds<T extends object>(read: (build: SetupSeedBuild) => T | Rejection): Result<T> {
+  try {
+    if (setupSeedBuild === null) {
+      const gdrs = bootstrapGdrCatalog();
+      const content = tacticalContentOf(gdrs);
+      setupSeedBuild = { content, maps: builtInCombatMaps(gdrs, content.pieces), gameBuild: GAME_BUILD };
+    }
+    const value = read(setupSeedBuild);
+    return isRejection(value) ? fail(value.code, value.message, value.reason) : ok(value);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return fail('engine_defect', `Engine defect: ${message}`);
+  }
+}
+
+/**
+ * TCOMBAT, Tactical setup seed: all that the Tactical combat of a state is fought again from, during its Placement, in
+ * its fight, or after its end. It is plain JSON, and `encodeTacticalSetupSeed` makes its text.
+ */
+export const tacticalSetupSeedOf = (state: TacticalCombatState): Result<TacticalSetupSeed> =>
+  ofSetupSeeds((build) => setupSeedOf(build, state));
+
+/** TCOMBAT, Tactical setup seed: what a text holds; one that is damaged or of another format fails with a message. */
+export const decodeTacticalSetupSeed = (text: string): Result<TacticalSetupSeed> =>
+  ofSetupSeeds(() => decodedSetupSeed(text));
+
+/** The setup that `startTacticalCombat` starts the Tactical combat of a Tactical setup seed with, before its inputs. */
+export const setupOfTacticalSetupSeed = (held: TacticalSetupSeed): Result<TacticalCombatSetup> =>
+  ofSetupSeeds((build) => setupOfSetupSeed(build, held));
+
+/**
+ * Fights the Tactical combat of a Tactical setup seed again by the rules of this Game build: the state at the time
+ * `until`, after every Tactical input made by then, or without `until` at its end; see `foughtAgain`.
+ */
+export const fightAgain = (
+  held: TacticalSetupSeed,
+  { until, trace = false }: { readonly until?: number; readonly trace?: boolean } = {},
+): Result<TacticalCombatState> => ofSetupSeeds((build) => foughtAgain(build, held, until ?? null, trace));
 
 /** MAPGEN: what `createMapGeneratorTools` offers. */
 export interface MapGeneratorTools {

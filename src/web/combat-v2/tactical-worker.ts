@@ -18,7 +18,7 @@ import {
 } from '../../engine/index.ts';
 import {
   STATES_KEPT,
-  TacticalRecording,
+  CourseStates,
   changesOf,
   playedOn,
   type StateRef,
@@ -32,7 +32,7 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 const tools = createTacticalTools();
 /** What an operation of `tools` answers where it refuses. */
 type Refused = Extract<ReturnType<typeof tools.advanceTacticalCombat>, { readonly ok: false }>;
-const recording = new TacticalRecording();
+const recording = new CourseStates();
 /** The states this Worker handed out last, by the number it gave each. */
 const kept = new Map<number, TacticalCombatState>();
 let handedOut = 0;

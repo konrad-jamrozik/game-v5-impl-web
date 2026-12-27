@@ -69,6 +69,8 @@ export function DrillTab(props: {
   /** What the Combatants are filled from, with the Combatant archetypes of the Tactics values. */
   content: SetupContent;
   drill: Drill;
+  /** TREC, Cut-outs: the Cut-out that the screen was opened with, which the select then offers too; null without one. */
+  cutOut: Drill | null;
   onDrill: (id: string) => void;
   mode: CombatMode;
   onMode: (mode: CombatMode) => void;
@@ -94,6 +96,11 @@ export function DrillTab(props: {
               letGo(event);
             }}
           >
+            {props.cutOut === null ? null : (
+              <optgroup label="Cut-out">
+                <option value={props.cutOut.id}>{props.cutOut.name}</option>
+              </optgroup>
+            )}
             {DRILL_GROUPS.map(({ label, drills }) => (
               <optgroup key={label} label={label}>
                 {drills.map((item) => (

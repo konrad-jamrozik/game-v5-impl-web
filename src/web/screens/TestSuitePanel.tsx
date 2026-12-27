@@ -324,6 +324,32 @@ export const TestsTab = memo(function TestsTab(props: {
   );
 });
 
+/** TSUITE, Fight: what happened in the fight that is watched; pressing one of these takes its replay there. */
+export function FightEvents(props: { events: readonly FightEvent[]; onEvent: (event: FightEvent) => void }) {
+  return props.events.length === 0 ? null : (
+    <div className="suite-events" data-testid="suite-events">
+      {props.events.map((event, place) => (
+        <button
+          key={place}
+          type="button"
+          className={`combat-log-line suite-event${event.kind === 'stop' ? ' secondary' : ''}`}
+          data-sound="select"
+          data-kind={event.kind}
+          title={`Show this moment, at ${timeUnitsText(event.time)} TU`}
+          onClick={(pressed) => {
+            props.onEvent(event);
+            letGo(pressed);
+          }}
+        >
+          <span>Round {event.round}</span>
+          <span style={{ color: MAP_PALETTE.areas[event.side] }}>{EVENT_SYMBOLS[event.kind]}</span>
+          <span>{event.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** TSUITE, Fight: what came of the fight that is watched, and what happened in it, each of which its replay goes to. */
 export const FightOutcome = memo(function FightOutcome(props: {
   /** What came of the fight; null while it is still played out. */
@@ -354,28 +380,7 @@ export const FightOutcome = memo(function FightOutcome(props: {
         ))}
       </div>
       <p className="combat-panel-line secondary">{props.shots}</p>
-      {props.events.length === 0 ? null : (
-        <div className="suite-events" data-testid="suite-events">
-          {props.events.map((event, place) => (
-            <button
-              key={place}
-              type="button"
-              className={`combat-log-line suite-event${event.kind === 'stop' ? ' secondary' : ''}`}
-              data-sound="select"
-              data-kind={event.kind}
-              title={`Show this moment, at ${timeUnitsText(event.time)} TU`}
-              onClick={(pressed) => {
-                props.onEvent(event);
-                letGo(pressed);
-              }}
-            >
-              <span>Round {event.round}</span>
-              <span style={{ color: MAP_PALETTE.areas[event.side] }}>{EVENT_SYMBOLS[event.kind]}</span>
-              <span>{event.text}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <FightEvents events={props.events} onEvent={props.onEvent} />
     </section>
   );
 });

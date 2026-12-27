@@ -1,13 +1,15 @@
 /**
  * MENU, Simulators: the Simulators dialog of the Main menu, which lists each screen it offers as a neutral button with
- * one line under it that says what the screen is for. Its close control, the Escape key, which the Main menu hears, and
- * a click outside it close it and leave the Main menu as it was.
+ * one line beside it that says what the screen is for, and under them the Tactical recordings. Its close control, the
+ * Escape key, which the Main menu hears, and a click outside it close it and leave the Main menu as it was.
  */
 import { useEffect, useRef } from 'react';
+import type { OpenedRecording } from '../recordings/opening.ts';
 import type { OfferedSimulator, Simulator } from '../simulators.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { Button, CloseControl } from '../ui.tsx';
+import { RecordingsList } from './RecordingsList.tsx';
 
 const TEST_IDS: Readonly<Record<Simulator, string>> = {
   combatSimulator: 'open-combat-simulator',
@@ -20,6 +22,10 @@ const TEST_IDS: Readonly<Record<Simulator, string>> = {
 export function SimulatorsDialog(props: {
   simulators: readonly OfferedSimulator[];
   onOpen: (simulator: Simulator) => void;
+  /**
+   * TREC, Coming back to a fight: opens a Tactical recording; null while the simulators that make them are not offered.
+   */
+  onOpenRecording: ((opened: OpenedRecording) => void) | null;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
@@ -62,6 +68,7 @@ export function SimulatorsDialog(props: {
               <p className="secondary">{item.purpose}</p>
             </div>
           ))}
+          {props.onOpenRecording === null ? null : <RecordingsList onOpen={props.onOpenRecording} />}
         </div>
       </div>
     </div>

@@ -6,10 +6,12 @@
 import {
   STARTING_AREA_LETTERS,
   combatantOfArchetype,
+  placeInputs,
   type CombatMap,
   type CombatMode,
   type CombatantArchetypeGdr,
   type PieceKinds,
+  type PlaceInput,
   type Side,
   type Stance,
   type TacticalCombatSetup,
@@ -19,7 +21,6 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { hash } from '../combat-replay-shots.ts';
-import { placeInputs, type PlaceInput } from '../combat-v2/placing.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
 import { TACTICAL_AI_TESTS } from './tactical-ai-tests.ts';
 import {
@@ -479,12 +480,13 @@ export interface DrillLine {
 export const drillLines = (content: SetupContent, drill: Drill, side: Side): DrillLine[] =>
   drill[side].map((combatant, index) => {
     const archetype = drillArchetype(content, side, combatant);
+    const { name, currentHealth, attributes } = combatant.own ?? {};
     return {
-      name: drillName(side, index),
+      name: name ?? drillName(side, index),
       archetype: archetype.name,
       description: archetype.description,
       weapon: content.weapons.find((item) => item.id === combatant.weapon)?.name ?? combatant.weapon,
-      health: `${drillHealth(archetype, combatant)} / ${archetype.attributes.health}`,
+      health: `${Math.floor(currentHealth ?? drillHealth(archetype, combatant))} / ${(attributes ?? archetype.attributes).health}`,
       stance: combatant.stance ?? null,
     };
   });
@@ -517,6 +519,7 @@ export function drillSetup(
         armor: DRILL_CLOTHING[which],
         explosives: {},
         currentHealth: drillHealth(archetype, combatant),
+        ...combatant.own,
       };
     });
   return {
@@ -579,12 +582,15 @@ export function drillPlaceInputs(drill: Drill, state: TacticalCombatState): Tact
       const id = ids[index];
       const tile = tiles[index];
       if (id !== undefined && tile !== undefined) {
+        // A Lean goes out past an Edge of their own Tile, so whoever starts on the one beside it has none.
+        const isOwn = tile.x === combatant.tile?.x && tile.y === combatant.tile.y;
         places.push({
           kind: 'place',
           combatant: id,
           tile,
           facing: combatant.facing ?? 'north',
           ...(combatant.kneeling === true ? { kneeling: true } : {}),
+          ...(combatant.lean === undefined || !isOwn ? {} : { lean: combatant.lean }),
         });
       }
     });

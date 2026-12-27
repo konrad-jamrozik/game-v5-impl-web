@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { mapChecks } from '../../src/web/combat-v2/map-editor.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
-import { placeInputs, placesOf } from '../../src/web/combat-v2/placing.ts';
 import { setupContentOf } from '../../src/web/combat-v2/team-rows.ts';
 import { TACTICAL_AI_TESTS } from '../../src/web/tactics/tactical-ai-tests.ts';
 import {
@@ -17,7 +16,7 @@ import {
   drillSetup,
 } from '../../src/web/tactics/drills.ts';
 import type { TacticsValues } from '../../src/web/tactics/values.ts';
-import type { Engine, TacticalCombatState } from '../../src/engine/index.ts';
+import { placeInputs, placesOf, type Engine, type TacticalCombatState } from '../../src/engine/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 type Tools = Engine['session']['combatSimulator'];

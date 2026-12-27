@@ -208,6 +208,9 @@ export interface MapSceneHandle {
   resetView(): void;
   /** PCAT, Panel, Kinds: moves the camera so that it looks at a point of the floor, turned and zoomed as it is. */
   lookAt(x: number, z: number): void;
+  /** TREC, Flags: where the camera stands, and puts it where it stood. */
+  camera(): CameraState;
+  setCamera(camera: CameraState): void;
   /**
    * PCAT, Panel, Voxel outlines: draws over the look of each Piece shown the outline of every Voxel of it, in one
    * colour where the Voxel stops a shot and in another where it does not, and the outlines of the boxes given as well,
@@ -3651,6 +3654,10 @@ export async function mountMapScene(
     },
     lookAt(x, z) {
       setView(lookingAt(view, x, z, extent));
+    },
+    camera: () => view,
+    setCamera(camera) {
+      setView(zoomed(camera, 0, extent, aspect()));
     },
     setVoxelOutlines(bodies) {
       const turned = (bodies === null) !== (outlineBodies === null);

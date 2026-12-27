@@ -1481,6 +1481,10 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
     heading: 'Run',
     text: 'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period: +1 TU. In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of their way, or one Fire, Blow, or Release; Backspace: End Phase. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
   },
+  {
+    heading: 'Flags',
+    text: 'F9: a Flag at the moment that shows, with whoever is selected and where the camera stands, also while the fight goes on and in its replay. The Fight tab or the Combat panel lists the Flags with their notes, and pressing the time of one goes back to it: exactly there, or, while the fight runs, to 30 Time Units before. The game records every fight of the Combat simulator V2 and of the Tactics simulator by itself, and one of the test suite once it has a Flag. The Simulators dialog of the Main menu lists them all, to be watched or fought again.',
+  },
   VIEW_HELP_PART,
 ];
 

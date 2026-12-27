@@ -33,6 +33,7 @@
     "ai:compare": "node scripts/ai-compare.ts",
     "ai:look": "node scripts/ai-look.ts",
     "ai:film": "node scripts/ai-film.ts",
+    "ai:flag": "node scripts/ai-flag.ts",
     "ai:same": "node scripts/ai-same.ts",
     "ai:test:draw": "node scripts/ai-test-draw.ts",
     "perf:tactical": "node scripts/perf-tactical.ts",

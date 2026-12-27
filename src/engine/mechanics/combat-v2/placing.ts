@@ -1,19 +1,12 @@
-/**
- * CSIM2, Run controls, Restart with new seed, and TSIM, Tactics panel, Place and Restart combat: the Place inputs that
- * put Combatants where they are to stand. Nothing here reads a browser.
- */
-import {
-  STARTING_AREA_LETTERS,
-  type TacticalCombatState,
-  type TacticalInput,
-  type TilePosition,
-} from '../../engine/index.ts';
+/** TCOMBAT, Placement: the Place inputs that put Combatants where they are to stand. */
+import { STARTING_AREA_LETTERS, type TilePosition } from './map.ts';
+import type { TacticalCombatState, TacticalInput } from './tactical-state.ts';
 
 /** A Place input of one Combatant. */
 export type PlaceInput = Extract<TacticalInput, { kind: 'place' }>;
 
-/** The Place input that puts each Combatant of `state` as it stands there. */
-export const placesOf = (state: TacticalCombatState): PlaceInput[] =>
+/** The Place input that puts each Combatant of `state` as they stand there. */
+export const placesOf = (state: Pick<TacticalCombatState, 'combatants'>): PlaceInput[] =>
   state.combatants.map(({ id, tile, facing, kneeling, lean }) => ({
     kind: 'place',
     combatant: id,
@@ -26,8 +19,8 @@ export const placesOf = (state: TacticalCombatState): PlaceInput[] =>
 /**
  * The Place inputs, in the order in which the rules take them, that put the Combatants of `state` as `places` say.
  * Start drew the Tiles the Combatants stand on, so a Combatant may stand on the Tile of another: each is put down only
- * once its Tile is free, and where each of those left waits for another, one steps aside first to a Tile of the Starting
- * area of its side that no Combatant stands on and none is put down on.
+ * once their Tile is free, and where each of those left waits for another, one steps aside first to a Tile of the
+ * Starting area of their side that no Combatant stands on and none is put down on.
  */
 export function placeInputs(places: readonly PlaceInput[], state: TacticalCombatState): PlaceInput[] {
   const pending = [...places];

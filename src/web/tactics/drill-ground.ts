@@ -4,7 +4,10 @@
  * hold no Tile object. Nothing here reads a browser.
  */
 import {
+  EMPTY_LETTER,
+  SIDES,
   STARTING_AREA_LETTERS,
+  STARTING_AREA_MIN_TILES,
   edgeOf,
   emptyCombatMap,
   layoutOf,
@@ -18,6 +21,7 @@ import {
   type Side,
   type Stance,
   type TacticalAiRules,
+  type TacticalCombatantSetup,
   type TilePosition,
 } from '../../engine/index.ts';
 
@@ -36,6 +40,12 @@ export interface DrillCombatant {
   /** The Tile that its Stance names, where it names one. */
   readonly stanceTile?: TilePosition;
   readonly kneeling?: boolean;
+  readonly lean?: Direction;
+  /**
+   * What they have in place of what a Drill gives a Combatant of their Combatant archetype, e.g. an Armor, Explosives,
+   * their exact current health, or their exhaustion.
+   */
+  readonly own?: Partial<Omit<TacticalCombatantSetup, 'weapon'>>;
 }
 
 /** TSIM, Drills: one Drill: its Combat map, by the kinds of Piece of the Game build, and its two sides. */
@@ -157,36 +167,57 @@ export class Ground {
 /** How many Tiles round the Tile of each Combatant of a Drill its Starting area holds. */
 export const AREA_MARGIN = 1;
 
+/** No Starting area reaches further from the Combatants of its side, however little room there is round them. */
+const AREA_MARGIN_MAX = 12;
+
 /**
  * The Combat map with the Starting area of each side: the Tiles of its Combatants and those around them that hold no
- * Tile object, so that a Combatant may start right behind one.
+ * Tile object, so that a Combatant may start right behind one. A Tile on which a Combatant starts belongs to their side,
+ * also right beside an opponent. Where a side has too few Tiles for a Starting area, it gets more of those of no side.
  */
-function withAreasAround(
+export function withAreasAround(
   map: CombatMap,
   kinds: PieceKinds,
   drill: Pick<Drill, 'agents' | 'enemies'>,
 ): CombatMap {
   const layout = layoutOf(map, kinds);
   const rows = map.startingAreas.map((row) => row.split(''));
-  const mark = (combatants: readonly DrillCombatant[], side: Side) => {
-    for (const combatant of combatants) {
-      if (combatant.tile === undefined) {
-        continue;
-      }
-      for (let dy = -AREA_MARGIN; dy <= AREA_MARGIN; dy += 1) {
-        for (let dx = -AREA_MARGIN; dx <= AREA_MARGIN; dx += 1) {
-          const x = combatant.tile.x + dx;
-          const y = combatant.tile.y + dy;
+  /** Gives a side the Tiles up to so many Tiles from its Combatants: any, or only those that `of` says. */
+  const mark = (side: Side, margin: number, of: (letter: string | undefined) => boolean = () => true) => {
+    for (const { tile } of drill[side]) {
+      for (let dy = -margin; tile !== undefined && dy <= margin; dy += 1) {
+        for (let dx = -margin; dx <= margin; dx += 1) {
+          const x = tile.x + dx;
+          const y = tile.y + dy;
           const row = rows[y];
-          if (row !== undefined && x >= 0 && x < row.length && tileObjectAt(layout, at(x, y)) === null) {
+          if (
+            row !== undefined &&
+            x >= 0 &&
+            x < row.length &&
+            of(row[x]) &&
+            tileObjectAt(layout, at(x, y)) === null
+          ) {
             row[x] = STARTING_AREA_LETTERS[side];
           }
         }
       }
     }
   };
-  mark(drill.agents, 'agents');
-  mark(drill.enemies, 'enemies');
+  for (const margin of [AREA_MARGIN, 0]) {
+    for (const side of SIDES) {
+      mark(side, margin);
+    }
+  }
+  for (let margin = AREA_MARGIN + 1; margin <= AREA_MARGIN_MAX; margin += 1) {
+    for (const side of SIDES) {
+      if (
+        rows.flat().filter((letter) => letter === STARTING_AREA_LETTERS[side]).length <
+        STARTING_AREA_MIN_TILES
+      ) {
+        mark(side, margin, (letter) => letter === EMPTY_LETTER);
+      }
+    }
+  }
   return { ...map, startingAreas: rows.map((row) => row.join('')) };
 }
 

@@ -43,10 +43,7 @@ export const FIGHTS_AT_ONCE = 8;
 
 /** What the fights are begun and played with: the operations of a Session, and what it gives of the Game build. */
 export interface Arena {
-  readonly tools: Pick<
-    Engine['session']['combatSimulator'],
-    'startTacticalCombat' | 'applyTacticalInput' | 'advanceTacticalCombat'
-  >;
+  readonly tools: Engine['session']['combatSimulator'];
   readonly content: SetupContent;
   readonly pieces: PieceCatalog;
   readonly maps: readonly CombatMap[];
@@ -142,10 +139,16 @@ export function suiteMapOf(
   return built;
 }
 
-/** A fight of the suite right after Begin, i.e. before anybody has done anything. */
-export function begunFight(arena: Arena, { id, mode, seed }: TestFight): TacticalCombatState {
+/**
+ * A fight of the suite right after Begin, i.e. before anybody has done anything. `test` is its test, or one that is not in
+ * the suite yet, e.g. the draft that `npm run ai:flag` makes of a Flag.
+ */
+export function begunFight(
+  arena: Arena,
+  { id, mode, seed }: TestFight,
+  test: SuiteTest = suiteTestOf(id),
+): TacticalCombatState {
   const { tools, content, values } = arena;
-  const test = suiteTestOf(id);
   const map = suiteMapOf(test, arena);
   if (map === null) {
     throw new Error(`The Game build has no Combat map of ${id}.`);
@@ -184,9 +187,13 @@ export const playOptionsOf = (
   still: stillSides(test),
 });
 
-/** Plays a fight of the suite to where it is over. */
-export const playFight = (arena: Arena, fight: TestFight): RecordedFight =>
-  answered(recordTacticalFight(arena.tools, begunFight(arena, fight), playOptionsOf(suiteTestOf(fight.id))));
+/** Plays a fight of the suite, or of a test that is not in it yet, to where it is over. */
+export const playFight = (
+  arena: Arena,
+  fight: TestFight,
+  test: SuiteTest = suiteTestOf(fight.id),
+): RecordedFight =>
+  answered(recordTacticalFight(arena.tools, begunFight(arena, fight, test), playOptionsOf(test)));
 
 /** The kinds of Nonsense that are counted by stops: whether somebody did one where they stopped. */
 const STOP_NONSENSE: Readonly<Partial<Record<NonsenseKind, (stop: RecordedStop) => boolean>>> = {
@@ -206,9 +213,12 @@ export function stopsOf(test: SuiteTest, { stops }: FightRecord): readonly Recor
 }
 
 /** What the pass condition reads of a fight that was played. */
-export function resultOf(fight: TestFight, record: FightRecord): TestResult {
+export function resultOf(
+  fight: TestFight,
+  record: FightRecord,
+  test: SuiteTest = suiteTestOf(fight.id),
+): TestResult {
   const { id, mode, seed } = fight;
-  const test = suiteTestOf(id);
   const stops = stopsOf(test, record);
   const outOf = (side: Side): number =>
     record.combatants.filter((each) => each.side === side && each.out !== null).length;

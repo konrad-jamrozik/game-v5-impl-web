@@ -54,7 +54,7 @@ import {
   type SightChoice,
 } from '../../src/web/combat-v2/combat-model.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
-import { TacticalRecording } from '../../src/web/combat-v2/tactical-runner.ts';
+import { CourseStates } from '../../src/web/combat-v2/tactical-runner.ts';
 import { openingTeams, setupContentOf, tacticalSetupOf } from '../../src/web/combat-v2/team-rows.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
@@ -557,7 +557,7 @@ describe('CSIM2: End and replay', () => {
     const content = setupContentOf(session)!;
     const map = ok(session.getCombatMaps())[0]!;
     const tools = createTacticalTools();
-    const recording = new TacticalRecording();
+    const recording = new CourseStates();
     const recorded = recording.tools(tools, 1);
     const played = (result: ReturnType<typeof recorded.advanceTacticalCombat>): TacticalCombatState => {
       if (!result.ok) {

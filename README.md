@@ -177,7 +177,15 @@ npm run ai:compare -- --mode simultaneous --tiers 1-4 plain "weigh.way=0.3"  # h
 npm run ai:film -- --test meeting --seed 3 --out meeting.png                 # one fight as a strip of pictures
 npm run ai:look -- --test two_rooms --seed 7 --from 0 --to 12                # every decision in one fight
 npm run ai:same -- --code <folder> --seeds 4                                 # which fights go otherwise than there
+npm run ai:flag -- 1                                                         # what happened at the newest Flag
 ```
+
+A Flag is a moment of a fight that the Game designer marked with `F9` on the Combat simulator V2, the Tactics simulator,
+or the Test suite screen. The game writes every Tactical recording, with its Flags, into the folder that they chose in
+the Simulators dialog of the Main menu. `npm run ai:flag` without anything else lists them. It looks for them in
+`~/OneDrive/personal/projects/ufo_game/tactical_recordings`, or in the folder that `GAME_V5_RECORDINGS` or
+`--folder <folder>` names. With `--cut-out` it writes the moment as the draft of a Tactical AI test, and with `--fight`
+it also says what comes of that draft on the seeds of a Test run.
 
 ## The terminal CLI
 
