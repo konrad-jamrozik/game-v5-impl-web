@@ -79,28 +79,29 @@ import {
   shotSpread,
   startSpread,
   unsteadinessOf,
+  type SpreadOfShot,
 } from './shots.ts';
 import { actOnNerve, checkNerve, dropOrder, rally } from './nerve.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import {
-  blastSuppression,
-  changeMorale,
+  blastComposureDamage,
+  changeMoraleDamage,
   endsTimeUnit,
   exertBlow,
   exertStep,
   exertThrow,
   isKnockedOut,
   isWaking,
-  moraleLostByFall,
-  moraleLostByTerror,
-  moraleLostByWound,
+  moraleDamageOfFall,
+  moraleDamageOfTerror,
+  moraleDamageOfWound,
   moraleWonByFall,
+  pressOn,
   settleDucking,
-  shotSuppression,
+  shotComposureDamage,
   spreadFactor,
   strainOfTimeUnit,
   stun,
-  suppress,
 } from './strain.ts';
 import { strikeChance, strikeReaches } from './strikes.ts';
 import { hasClearedWay, holdsFire, inTheWayOf, type InTheWay } from './tactical-ai.ts';
@@ -179,7 +180,7 @@ export interface Standing {
   readonly facing: Facing;
   readonly kneeling: boolean;
   readonly action: TacticalAction | null;
-  /** Its current health, in hundredths, and its exhaustion in whole points, rounded up, as a Combat rating reads it. */
+  /** Its current Health, in hundredths, and its exhaustion in whole points, rounded up, as a Combat rating reads it. */
   readonly health: number;
   readonly exhaustion: number;
 }
@@ -200,8 +201,8 @@ interface Sighted {
   readonly seen: Seen;
   /** The middle of the Weapon voxel that the shot leaves. */
   readonly muzzle: VoxelPoint;
-  /** TCOMBAT, Spread, Spread of a shot, in degrees. */
-  readonly spread: number;
+  /** TCOMBAT, Firing cone. */
+  readonly shot: SpreadOfShot;
   /** TCOMBAT, What a shot hits: the Hit chance of the shot, in thousandths. */
   readonly hitChance: number;
   /** The bodies that stop the shot, and whose each is: of every Combatant Able to fight but the shooter. */
@@ -224,27 +225,27 @@ interface FireOfTick {
 }
 
 /**
- * TCOMBAT, Spread, Spread of a shot: the Spread that a Fire of `shooter` at `target` gives its shot in the Tick that
+ * TCOMBAT, Firing cone: the Spreads that a Fire of `shooter` at `target` gives its shot in the Tick that
  * starts at the time of the state: the Spread of the weapon where it is settled on that target, and `start` otherwise,
- * times the Unsteadiness of the shooter after the Tick, its Spread factor, the Unseen attacker factor where the Tile of
- * the shooter does not lie in front of the target, and `unspotted_spread` where the target is not Spotted. `target` is
- * the one its side knows, and `found` what that one was as the Tick found it. Both the Fires of a Tick and
- * `getTacticalBodies` read it.
+ * times the Unsteadiness of the shooter after the Tick, what their Composure damage widens it by, the Unseen attacker
+ * factor where the Tile of the shooter does not lie in front of the target, `unspotted_spread` where the target is not
+ * Spotted, and the Level factor of their Shooting accuracy. `target` is the one its side knows, and `found` what that one
+ * was as the Tick found it. Both the Fires of a Tick and `getTacticalBodies` read it.
  */
 export function fireSpreadOf(
   sim: Sim,
   shooter: Unit,
   target: Unit,
   found: Pick<Standing, 'facing' | 'action'> | undefined,
-): number {
+): SpreadOfShot {
   return spreadWithWeapon(sim, shooter, target, found, weaponSpreadAt(shooter, target), sim.time);
 }
 
 /**
- * TCOMBAT, Spread, Spread of a shot: the Spread that the first Fire of the Aim which `shooter` makes at `target` will
+ * TCOMBAT, Firing cone: the Spreads that the first Fire of the Aim which `shooter` makes at `target` will
  * give its shot: the rest of the Aim narrows the Spread of the weapon as at a target that makes no Step, the
  * Unsteadiness is that after the Tick of the Fire, and all else is as it is at the time of the state, by which
- * `fireSpreadOf` forms the Spread of a shot in this Tick. `ends` is when the Aim ends.
+ * `fireSpreadOf` forms the Firing cone of a shot in this Tick. `ends` is when the Aim ends.
  */
 export function firstFireSpreadOf(
   sim: Sim,
@@ -252,11 +253,10 @@ export function firstFireSpreadOf(
   target: Unit,
   found: Pick<Standing, 'facing' | 'action'> | undefined,
   ends: number,
-): number {
+): SpreadOfShot {
   const { handling, kneeling } = shooter.c;
-  const accuracy = shooter.factors.shootingAccuracy;
-  const pace = aimPace(sim.rules, handling, accuracy, kneeling, 0);
-  const best = bestSpread(handling, accuracy);
+  const pace = aimPace(sim.rules, handling, kneeling, 0);
+  const best = bestSpread(handling);
   let spread = weaponSpreadAt(shooter, target);
   for (let time = sim.time; time < ends; time += TICK) {
     spread = narrowed(spread, best, pace, handling);
@@ -267,13 +267,11 @@ export function firstFireSpreadOf(
 /** TCOMBAT, Spread: the Spread of the weapon where it is settled on `target`, and `start` otherwise. */
 function weaponSpreadAt(shooter: Unit, target: Unit): number {
   const { handling, settled } = shooter.c;
-  return settled !== null && settled.target === target.c.id
-    ? settled.spread
-    : startSpread(handling, shooter.factors.shootingAccuracy);
+  return settled !== null && settled.target === target.c.id ? settled.spread : startSpread(handling);
 }
 
 /**
- * TCOMBAT, Spread, Spread of a shot: the Spread of the shot of a Fire in the Tick that starts at `time`, made with a
+ * TCOMBAT, Firing cone: the Firing cones of the shot of a Fire in the Tick that starts at `time`, made with a
  * weapon of the Spread `weaponSpread`.
  */
 function spreadWithWeapon(
@@ -283,12 +281,13 @@ function spreadWithWeapon(
   found: Pick<Standing, 'facing' | 'action'> | undefined,
   weaponSpread: number,
   time: number,
-): number {
+): SpreadOfShot {
   const c = shooter.c;
   // Unsteadiness: the time is counted from the Tick in which the last Step took effect.
   const last = c.lastStep;
   const unsteadiness = last === null ? 1 : unsteadinessOf(sim.rules, last.stepType, time + TICK - last.at);
   return shotSpread(sim.rules, c.handling, weaponSpread, unsteadiness, {
+    cone: shooter.stats.cone,
     spreadFactor: spreadFactor(sim, shooter),
     // Unseen attacker: the shot is made from a Tile that does not lie in front of the Combatant it is made at.
     unseenAttacker: found !== undefined && !wasInFrontOf(sim, target, found, c.tile),
@@ -327,17 +326,17 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
     let held = false;
     if (seen !== null && seen.visible) {
       const standing = found[target.place];
-      const spread = fireSpreadOf(picture, shooter, known, standing?.spotted === true ? standing : known.c);
+      const shot = fireSpreadOf(picture, shooter, known, standing?.spotted === true ? standing : known.c);
       // In a Turn-based Tactical combat whether a shot is held is settled before it costs anything.
-      held = !sim.turnBased && decidesFor(sim, shooter) && holdsFire(picture, shooter, known, seen, spread);
+      held = !sim.turnBased && decidesFor(sim, shooter) && holdsFire(picture, shooter, known, seen, shot);
       const owners = sim.units.filter((unit) => unit.able && unit !== shooter);
       sighted = held
         ? null
         : {
             seen,
             muzzle: weaponOfUnit(sim, shooter, known.c.tile, fromHip),
-            spread,
-            hitChance: hitChanceOf(seen, spread),
+            shot,
+            hitChance: hitChanceOf(seen, shot.spread, shot.trained),
             bodies: owners.map((unit) => struckBodyOf(sim, unit)),
             owners,
           };
@@ -381,7 +380,7 @@ function releasesOf(sim: Sim): ReleaseOfTick[] {
         const share = roll.uniform('tcombat.throw.distance', 0, 999_999) / 1_000_000;
         landing = landingOf(
           sim.ground,
-          sim.rules.sightRange,
+          sim.ground.sightRange,
           action.tile,
           throwScatterOf(sim, unit, action.tile),
           turn,
@@ -465,23 +464,26 @@ function givenAway(
   return shown;
 }
 
+/** TAI, Retreat of the Agents' side: how much skill (COMBAT, Combat rating) a level of Shooting accuracy counts for. */
+const SKILL_OF_LEVEL = 20;
+
 /**
  * TAI, Retreat of the Agents' side: the Combat rating (COMBAT, Combat rating) of a side of a Tactical combat as it
- * stands, i.e. of its Combatants Able to fight: the effective skill of each is
- * Round down(`shooting_accuracy` × current health / `health`), and its effective max health its `health`.
+ * stands, i.e. of its Combatants Able to fight: the effective skill of each is what their Shooting accuracy counts for
+ * times what is left of their Health, Round down.
  */
 export function ratingOf(sim: Sim, side: Side): number {
   return rateSide(
     sim.units
       .filter((unit) => unit.able && !unit.standIn && unit.c.side === side)
       .map(({ c }) => {
-        const { health, shootingAccuracy } = c.attributes;
+        const skillHundredths = SKILL_OF_LEVEL * c.attributes.shootingAccuracy;
         return {
-          effectiveSkill: Math.floor((shootingAccuracy * c.healthHundredths) / (100 * health)),
+          effectiveSkill: Math.floor((skillHundredths * c.healthHundredths) / (100 * c.mostHealthHundredths)),
           state: {
-            skillHundredths: 100 * shootingAccuracy,
+            skillHundredths,
             currentHealthHundredths: c.healthHundredths,
-            maxHealth: health,
+            maxHealth: Math.max(1, Math.round(c.mostHealthHundredths / 100)),
             exactExhaustionHundredths: c.exhaustionHundredths,
             weaponDamage: c.weaponDamage,
             armor: c.effectiveArmor,
@@ -643,9 +645,8 @@ export function settleAtStart(unit: Unit, action: TacticalAction): void {
       break;
     case 'aim':
     case 'fire': {
-      const start = startSpread(c.handling, unit.factors.shootingAccuracy);
       const settled = c.settled !== null && c.settled.target === action.target ? c.settled.spread : null;
-      c.settled = { target: action.target, spread: aimStart(settled, start) };
+      c.settled = { target: action.target, spread: aimStart(settled, startSpread(c.handling)) };
       break;
     }
     default:
@@ -732,7 +733,7 @@ function startActions(sim: Sim, found: readonly Standing[]): Started {
     }
     settleAtStart(unit, next.action);
   }
-  // Course of a Tactical combat: an Aim is held with the Spread of a shot in the Tick in which it started.
+  // Course of a Tactical combat: an Aim is held with the Firing cone of a shot in the Tick in which it started.
   for (const unit of sim.units) {
     const { action, side } = unit.c;
     if (action === null || action.kind !== 'aim' || action.started !== sim.time) {
@@ -742,8 +743,8 @@ function startActions(sim: Sim, found: readonly Standing[]): Started {
     const known = picture.byId.get(action.target);
     if (known !== undefined) {
       const standing = found[known.place];
-      const startSpread = fireSpreadOf(picture, unit, known, standing?.spotted === true ? standing : known.c);
-      unit.c.action = { ...action, startSpread };
+      const shot = fireSpreadOf(picture, unit, known, standing?.spotted === true ? standing : known.c);
+      unit.c.action = { ...action, startSpread: shot.spread };
     }
   }
   return { facings, bumped };
@@ -867,9 +868,8 @@ function progress(
       const target = sim.byId.get(action.target);
       const targetFound = target === undefined ? undefined : found[target.place];
       const crossing = targetFound === undefined ? 0 : crossingOf(sim, unit, targetFound);
-      const accuracy = unit.factors.shootingAccuracy;
-      const pace = aimPace(rules, c.handling, accuracy, c.kneeling, crossing);
-      const best = bestSpread(c.handling, accuracy);
+      const pace = aimPace(rules, c.handling, c.kneeling, crossing);
+      const best = bestSpread(c.handling);
       c.settled = { target: c.settled.target, spread: narrowed(c.settled.spread, best, pace, c.handling) };
     }
     if (action.kind === 'refill' && after < action.ends) {
@@ -941,7 +941,7 @@ function progress(
         }
         if (made && c.settled !== null) {
           // Spread, Kick: each Fire, once its shot is made, widens the Spread of the weapon.
-          const start = startSpread(c.handling, unit.factors.shootingAccuracy);
+          const start = startSpread(c.handling);
           c.settled = {
             target: c.settled.target,
             spread: kicked(rules, c.handling, c.settled.spread, start, c.kneeling),
@@ -1084,11 +1084,11 @@ function take(sim: Sim, unit: Unit, hit: HitResolution, stunAdded: number): Tact
 }
 
 /**
- * TSTRAIN, Suppression of a shot: what a shot that went from one point to another adds to each opponent of its shooter
- * that was Able to fight as the Tick found it, by how near the way of the shot passes the middle of the Tile on which
- * that opponent then stood. The distance to the Combatant the shot hit is 0.
+ * TSTRAIN, Composure damage of a shot: what a shot that went from one point to another does to each opponent of its
+ * shooter who was Able to fight as the Tick found them, by how near the way of the shot passes the middle of the Tile on
+ * which that opponent then stood. The distance to the Combatant the shot hit is 0.
  */
-function suppressAlong(
+function pressAlong(
   sim: Sim,
   found: readonly Standing[],
   shooter: Unit,
@@ -1112,7 +1112,7 @@ function suppressAlong(
       const along = square === 0 ? 0 : Math.max(0, Math.min(1, (x * dx + y * dy) / square));
       distance = hypot(x - along * dx, y - along * dy) / TILE_VOXELS;
     }
-    suppress(unit, shotSuppression(sim, shooter, unit, distance));
+    pressOn(unit, shotComposureDamage(sim, shooter, unit, distance));
   }
 }
 
@@ -1157,7 +1157,7 @@ function resolveBlows(sim: Sim, blows: readonly BlowOfTick[]): void {
 /**
  * TCOMBAT, What a shot hits: makes the shots of the Fires of a Tick, in the fixed order of their shooters. Each shot
  * leaves the middle of the Weapon voxel along the line to the Aim point, turned aside by a random outcome: with a
- * Probability of 1/2 it lies at most half the Spread of the shot away from that line, and otherwise more than half of
+ * Probability of 1/2 it lies at most half the Firing cone of the shot away from that line, and otherwise more than half of
  * it and at most the whole, and within either every direction is as likely as any other. It ends at the first thing
  * that stops its line, and a Combatant it hits takes the effects of a shot (Effects of a shot), by the one resolution
  * of a hit that an attack of a Combat has. Every shot of the Tick is stopped by the bodies as the Tick found them, so
@@ -1185,11 +1185,11 @@ function resolveShots(
         const inner = random.chance('tcombat.shot.half', HALF);
         const part = random.uniform('tcombat.shot.distance', 0, 999_999) / 1_000_000;
         const bearing = (random.uniform('tcombat.shot.bearing', 0, 359_999) / 180_000) * Math.PI;
-        const line = shotLine(sighted.seen, sighted.spread, strayOf(inner, part), bearing);
+        const line = shotLine(sighted.seen, sighted.shot, strayOf(inner, part), bearing);
         const end = traceShot(groundFound.fire, sighted.muzzle, line, sighted.bodies);
         const stop = end.stop;
         const struck = stop.kind === 'body' ? (sighted.owners[stop.body] as Unit) : null;
-        suppressAlong(sim, found, shooter, sighted.muzzle, end.at, struck);
+        pressAlong(sim, found, shooter, sighted.muzzle, end.at, struck);
         if (stop.kind !== 'body' || struck === null) {
           shots.push({
             at: end.at,
@@ -1238,7 +1238,7 @@ function resolveShots(
       from: fire.from,
       to: fire.to,
       muzzle: sighted?.muzzle ?? null,
-      spread: sighted?.spread ?? null,
+      spread: sighted?.shot.spread ?? null,
       hitChance: sighted?.hitChance ?? null,
       shots,
     });
@@ -1259,7 +1259,7 @@ function resolveShots(
 
 /**
  * TCOMBAT, Effects of a shot: a damage outcome of a Blast or of a burn takes from a Combatant what a shot that hits it
- * takes: its current armor absorbs what it can, and the rest removes current health.
+ * takes: its current armor absorbs what it can, and the rest removes current Health.
  */
 const harm = (sim: Sim, unit: Unit, damage: number, stunAdded = 0): TacticalHarmRecord =>
   take(sim, unit, damageEffects(damage, unit.c.currentArmor, unit.c.healthHundredths), stunAdded);
@@ -1277,7 +1277,7 @@ interface BlastOfTick {
  * TCOMBAT, Blast: the Blasts of the Explosives that burst in this Tick, after its Fires, in the order their Releases
  * took effect. Each step is made for all of them before the next: first each breaks its Voxel columns, and the Pieces
  * of which more than half are broken fall; then each harms the Combatants Able to fight near it, with the Pieces as the
- * first step left them, and presses on the nerve of those around it (TSTRAIN, Suppression); then each that has a
+ * first step left them, and does Composure damage to those around it (TSTRAIN); then each that has a
  * `burn_radius` leaves its Burning Tiles. A Combatant that an earlier Blast of the Tick left not Able to fight is
  * harmed by no later one. Returns whether a Voxel column broke.
  */
@@ -1323,7 +1323,7 @@ function blastsOf(sim: Sim): boolean {
       }
       const middle = middleOf(unit.c.tile);
       const distance = hypot(middle.x - point.x, middle.y - point.y) / TILE_VOXELS;
-      suppress(unit, blastSuppression(sim, blast.explosive.blastRadius / 100, unit, distance));
+      pressOn(unit, blastComposureDamage(sim, blast.explosive.blastRadius / 100, distance));
     }
   }
   let burning: BurningTile[] | null = null;
@@ -1630,10 +1630,10 @@ function noticeClearedWays(
 }
 
 /**
- * TSTRAIN, Morale: what happened in a Tick changes the Morale of each Combatant Able to fight that is there to see it,
- * i.e. whose Tile would have in sight the Tile of the Combatant it happened to. `fallen` are those that ceased to be
- * Able to fight, each with whether it was Spotted, and `first` those that are Spotted for the first time. The changes
- * of a Tick count together. Gives the Combatants that it left with less Morale than they had.
+ * TSTRAIN, Morale damage: what happened in a Tick changes the Morale damage of each Combatant Able to fight who is there
+ * to see it, i.e. whose Tile would have in sight the Tile of the Combatant it happened to. `fallen` are those that ceased
+ * to be Able to fight, each with whether it was Spotted, and `first` those that are Spotted for the first time. The
+ * changes of a Tick count together. Gives the Combatants whom it left with more Morale damage than they had.
  */
 function moraleOfTick(
   sim: Sim,
@@ -1652,9 +1652,9 @@ function moraleOfTick(
     for (const other of sim.units) {
       if (sees(other, unit)) {
         if (other.c.side === unit.c.side) {
-          change(other, -moraleLostByFall(sim, other, of));
+          change(other, moraleDamageOfFall(sim, of));
         } else if (spotted) {
-          change(other, moraleWonByFall(sim, of));
+          change(other, -moraleWonByFall(sim, of));
         }
       }
     }
@@ -1662,21 +1662,21 @@ function moraleOfTick(
   for (const unit of first) {
     for (const other of sim.units) {
       if (unit.c.terror > 0 && other.c.side !== unit.c.side && sees(other, unit)) {
-        change(other, -moraleLostByTerror(other, unit.c.terror));
+        change(other, moraleDamageOfTerror(unit.c.terror));
       }
     }
   }
   for (const unit of sim.units) {
     const removed = (found[unit.place]?.health ?? 0) - unit.c.healthHundredths;
     if (unit.able && removed > 0) {
-      change(unit, -moraleLostByWound(sim, unit, removed));
+      change(unit, moraleDamageOfWound(sim, unit, removed));
     }
   }
   const shaken: Unit[] = [];
   for (const [unit, by] of changes) {
-    const had = unit.c.moraleHundredths;
-    changeMorale(sim, unit, by);
-    if (unit.c.moraleHundredths < had) {
+    const had = unit.c.moraleDamageHundredths;
+    changeMoraleDamage(unit, by);
+    if (unit.c.moraleDamageHundredths > had) {
       shaken.push(unit);
     }
   }

@@ -3,11 +3,11 @@ import { RAW_GDR_FILES } from './generated/raw-gdrs.ts';
 import type { GdrCatalog } from './types.ts';
 
 export {
-  ATTRIBUTE_KEYS,
   buildGdrCatalog,
   COMBAT_GDR_VALUE_NAMES,
   COMBATANT_ARCHETYPES_FILE,
   combatantArchetypesGdrFile,
+  LEVEL_MAX,
   MAP_GENERATOR_DOORWAY,
   MAP_GENERATOR_WALL,
   SHOOTING_VALUES_FILES,

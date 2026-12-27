@@ -101,7 +101,7 @@ function dealtFrom(sim: Sim, unit: Unit, foe: TurnFoe): number {
 const busyAt = ({ lastStep }: Unit['c'], { busy }: TacticalJob): number => Math.max(busy, lastStep?.at ?? 0);
 
 /** What a Combatant has left of its health, from 0 to 1. */
-const healthOf = ({ c }: Unit): number => c.healthHundredths / (100 * c.attributes.health);
+const healthOf = ({ c }: Unit): number => c.healthHundredths / c.mostHealthHundredths;
 
 /** How much a weapon loses with the distance: 1 for one that does as well far off as near by. */
 function reachOf(sim: Sim, unit: Unit): number {

@@ -10,6 +10,7 @@
  */
 import { hypot } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
+import { sightRangeOfLevel } from './attributes.ts';
 import { COVER_DIRECTIONS, directionOf, shownShare } from './estimate.ts';
 import { facingStep, type Facing } from './geometry.ts';
 import { POSTURES, hasSight, postureIndex, type Ground } from './ground.ts';
@@ -148,6 +149,10 @@ const isKnown = (combatant: TacticalCombatant): boolean =>
 /** The body of a Combatant, to be compared with another. */
 const bodyText = ({ kneeling, lean }: TacticalCombatant): string => `${kneeling} ${lean ?? 'upright'}`;
 
+/** Whether a Combatant leans out only for a moment, to look past a corner on their way. */
+const looksPast = ({ lean, ai: { play } }: TacticalCombatant): boolean =>
+  lean !== null && play !== null && play.ahead !== null && play.lean === lean;
+
 /** From how much of their body a Combatant counts as standing in plain sight, and up to how much as sheltered. */
 const PLAIN = 0.6;
 const SHELTERED = 0.35;
@@ -219,6 +224,8 @@ interface Track {
   bodies: string[];
   facings: string[];
   tiles: string[];
+  /** How they lean out only to look past a corner, until they are back; null where they do not. */
+  looksPast: Direction | null;
   told: boolean;
   shotInPhase: boolean;
   steppedInPhase: boolean;
@@ -235,8 +242,12 @@ interface Track {
   hit: boolean;
   covers: boolean;
   furthest: number;
-  /** Where they stopped at the ends of their Phases, whether they had shot in them, and how many Steps they had made. */
+  /**
+   * Where they were at the ends of their Phases, whether they had shot in them, and how many Steps they had made, since the
+   * count of them began, and where they were then.
+   */
   ends: { readonly tile: TilePosition; readonly shot: boolean; readonly steps: number }[];
+  from: TilePosition;
   steps: number;
   /**
    * Whether they have made a Step, shot, or refilled their Magazine in this Phase, or have been shot at; and for how many
@@ -282,6 +293,7 @@ export function recordFight(
         bodies: [],
         facings: [],
         tiles: [],
+        looksPast: null,
         told: false,
         shotInPhase: false,
         steppedInPhase: false,
@@ -297,6 +309,7 @@ export function recordFight(
         covers: false,
         furthest: 0,
         ends: [],
+        from: each.tile,
         steps: 0,
         busy: false,
         idles: 0,
@@ -347,7 +360,7 @@ export function recordFight(
     const { kneeling, lean } = now.combatants.find((each) => each.id === id) as TacticalCombatant;
     const posture = postureIndex({ kneeling, lean });
     return shownOn(ground, from.y * width + from.x, posture, [
-      { at: to.y * width + to.x, range: rules.sightRange },
+      { at: to.y * width + to.x, range: ground.sightRange },
     ]);
   };
 
@@ -481,6 +494,10 @@ export function recordFight(
       if (is.action?.kind === 'refill' || is.refilled !== was.refilled || is.magazine > was.magazine) {
         (tracks.get(is.id) as Track).busy = true;
       }
+      if (is.magazine > was.magazine) {
+        // Whoever leaned out goes back behind their cover to reload, and out again.
+        anew(tracks.get(is.id) as Track, is);
+      }
     });
   };
 
@@ -523,6 +540,11 @@ export function recordFight(
     if (!isAble(after)) {
       return;
     }
+    if (!isAble(before)) {
+      // Whoever comes to finds themself in another body than before.
+      anew(track, after);
+      return;
+    }
     if (before.tile.x !== after.tile.x || before.tile.y !== after.tile.y) {
       steps.push({
         round: roundOf(now),
@@ -555,8 +577,11 @@ export function recordFight(
       }
       return;
     }
+    if (after.lean === null || looksPast(after)) {
+      track.looksPast = after.lean;
+    }
     const body = bodyText(after);
-    if (body !== track.bodies.at(-1)) {
+    if (body !== track.bodies.at(-1) && (after.lean === null || after.lean !== track.looksPast)) {
       const again = track.bodies.filter((each) => each === body).length;
       track.bodies.push(body);
       if (again >= 2 && !track.told && after.unnerved === null) {
@@ -618,7 +643,8 @@ export function recordFight(
       .filter((each) => each.side !== side && isKnown(each))
       .map((foe) => {
         const tile = foe.spotted ? foe.tile : (foe.contact?.tile ?? foe.tile);
-        return { foe, tile, at: tile.y * width + tile.x, range: rules.sightRange };
+        const range = sightRangeOfLevel(rules, foe.attributes.perception);
+        return { foe, tile, at: tile.y * width + tile.x, range };
       });
 
   /**
@@ -646,6 +672,12 @@ export function recordFight(
   const isOnTheWay = ({ lastStep }: TacticalCombatant, time: number): boolean =>
     !turnBased && lastStep !== null && lastStep.at > 0 && time - lastStep.at < STANDS;
 
+  /** Begins the count of where a Combatant goes from where they are now. */
+  const countAnew = (track: Track, { tile }: TacticalCombatant): void => {
+    track.ends = [];
+    track.from = tile;
+  };
+
   /** Writes down where the Combatants of a side stop, by the state at the end of their Phase. */
   const stop = (now: TacticalCombatState, side: Side, ground: Ground, round = roundOf(now)): void => {
     const own = now.combatants.filter((each) => each.side === side && isAble(each));
@@ -663,6 +695,13 @@ export function recordFight(
         (watcher) => seesIt.includes(watcher) || far(watcher.tile, each.tile) <= CLOSE,
       );
       const idle = idles(now, each, waitsForOne, round);
+      if (each.unnerved === null) {
+        track.ends.push({ tile: each.tile, shot: track.shotInPhase, steps: track.steps });
+      } else {
+        // Whoever has lost their nerve does not choose where to go, and comes back from there once they are calm again.
+        countAnew(track, each);
+      }
+      track.steps = 0;
       if (isOnTheWay(each, now.time)) {
         continue;
       }
@@ -728,10 +767,8 @@ export function recordFight(
         nearest: others.length === 0 ? null : Math.min(...others),
         idle,
       });
-      track.ends.push({ tile: each.tile, shot: track.shotInPhase, steps: track.steps });
-      track.steps = 0;
       const [d, c, b, a] = track.ends.slice(-4).reverse();
-      const from = a ?? { tile: starts.get(each.id) as TilePosition };
+      const from = a ?? { tile: track.from };
       if (
         b !== undefined &&
         c !== undefined &&
@@ -739,7 +776,7 @@ export function recordFight(
         [b, c, d].every((end) => !end.shot && end.steps > 0 && far(end.tile, from.tile) === 0)
       ) {
         note('toAndFro', each, `steps out of ${tileText(d.tile)} and back, Phase after Phase`, round);
-        track.ends = [];
+        countAnew(track, each);
         continue;
       }
       if (
@@ -758,7 +795,7 @@ export function recordFight(
           `goes from ${tileText(from.tile)} by ${tileText(b.tile)} and ${tileText(c.tile)} to ${tileText(d.tile)}`,
           round,
         );
-        track.ends = [];
+        countAnew(track, each);
         continue;
       }
       if (
@@ -778,7 +815,7 @@ export function recordFight(
           `goes between ${tileText(c.tile)} and ${tileText(d.tile)}, Phase after Phase`,
           round,
         );
-        track.ends = [];
+        countAnew(track, each);
       }
     }
   };

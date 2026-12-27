@@ -8,6 +8,8 @@
 import {
   DIRECTIONS,
   FACINGS,
+  LEVEL_DEFAULT,
+  LEVEL_MAX,
   SHOOTING_EDGES,
   SHOOTING_GROUND_SIZE,
   SHOOTING_TARGET_TILE,
@@ -32,11 +34,10 @@ export const SHOOTING_OPTIONS_SETTING = 'shootingSimulatorOptions';
 export const SHOOTING_TABS = ['shot', 'charts', 'values'] as const;
 export type ShootingTab = (typeof SHOOTING_TABS)[number];
 
-/** SSIM, Shooter and target: the least and the greatest Shooting accuracy of the shooter. */
-export const ACCURACY_LEAST = 40;
-export const ACCURACY_MOST = 800;
+/** SSIM, Shooter and target: the greatest level of the shooter in Shooting accuracy, in hundredths. */
+export const ACCURACY_MOST = LEVEL_MAX;
 
-/** SSIM, Spread and Hit chance: the least and the greatest Spread set by hand, in degrees, and its step. */
+/** SSIM, Firing cone and Hit chance: the least and the greatest Firing cone set by hand, in degrees, and its step. */
 export const HAND_SPREAD_LEAST = 0.1;
 export const HAND_SPREAD_MOST = 50;
 export const HAND_SPREAD_STEP = 0.1;
@@ -76,8 +77,8 @@ export interface ShootingControls {
   readonly weapon: string;
   /** Shooter and target, Shot type: null for the one the screen opens at for the Weapon. */
   readonly shotType: ShotType | null;
-  /** Shooter and target, Shooting accuracy: the `shooting_accuracy` of the shooter. */
-  readonly shootingAccuracy: number;
+  /** Shooter and target, Shooting accuracy: the level of the shooter, in hundredths. */
+  readonly shootingLevel: number;
   /** Shooter and target, Last Step: null for "None". */
   readonly lastStep: StepType | null;
   /** Shooter and target, Target crossing: null for "Stays". */
@@ -97,10 +98,10 @@ export interface ShootingControls {
   /** Shooter and target, Distance ring: the checkbox, and the distance "Ring here" keeps, or null to follow the shooter. */
   readonly ringShown: boolean;
   readonly ringDistance: number | null;
-  /** Spread and Hit chance: the "Set Spread by hand" checkbox, and the Spread of its slider and field, in degrees. */
+  /** Firing cone and Hit chance: the "Set Firing cone by hand" checkbox, and the Firing cone of its slider and field, in degrees. */
   readonly spreadByHand: boolean;
   readonly handSpread: number;
-  /** Spread and Hit chance, Sights view: the Aim point a click set, in Voxels, or null for that of the rules. */
+  /** Firing cone and Hit chance, Sights view: the Aim point a click set, in Voxels, or null for that of the rules. */
   readonly aimPoint: VoxelPoint | null;
   /** Charts: the Aim slider, in Ticks, or null for the Aim of the Shot type, at which it opens. */
   readonly chartAim: number | null;
@@ -158,7 +159,7 @@ export function openingShootingOptions(): ShootingOptions {
       targetFacing: null,
       weapon: '',
       shotType: null,
-      shootingAccuracy: 100,
+      shootingLevel: LEVEL_DEFAULT,
       lastStep: null,
       targetCrossing: null,
       shooterKneeling: false,
@@ -252,8 +253,7 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
   }
   const opening = openingShootingOptions().controls;
   const given = isRecord(held['controls']) ? held['controls'] : {};
-  // A Shooting accuracy stored before the field was named for the Attribute was stored as `skill`.
-  const accuracy = given['shootingAccuracy'] ?? given['skill'];
+  const level = given['shootingLevel'];
   const handSpread = given['handSpread'];
   const ringDistance = given['ringDistance'];
   const chartAim = given['chartAim'];
@@ -276,10 +276,7 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
       targetFacing: orNone(FACINGS, given['targetFacing']),
       weapon: typeof given['weapon'] === 'string' ? given['weapon'] : opening.weapon,
       shotType: orNone(SHOT_TYPES, given['shotType']),
-      shootingAccuracy:
-        isWhole(accuracy) && accuracy >= ACCURACY_LEAST && accuracy <= ACCURACY_MOST
-          ? accuracy
-          : opening.shootingAccuracy,
+      shootingLevel: isWhole(level) && level >= 0 && level <= ACCURACY_MOST ? level : opening.shootingLevel,
       lastStep: orNone(STEP_TYPES, given['lastStep']),
       targetCrossing: orNone(STEP_TYPES, given['targetCrossing']),
       shooterKneeling: onOff(given['shooterKneeling'], opening.shooterKneeling),

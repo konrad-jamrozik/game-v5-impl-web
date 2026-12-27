@@ -106,9 +106,9 @@ watching.tell = ({ weighing, play, all, foreseen }: Decided): void => {
     return `${foe.unit.standIn ? 'somebody' : nameOf(state, foe.unit.c.id)} at ${at(foe.at)}${down}`;
   });
   const health = Math.round(c.healthHundredths / 100);
-  const pressed = Math.round(c.suppressionHundredths / 100);
+  const pressed = Math.round(c.composureDamageHundredths / 100);
   console.log(
-    `${timeText(time)} ${c.name} (${c.id}) at ${at(unit.at)}${job === null ? '' : ` ${jobText(state, job)}`}${c.timeLeft === undefined ? '' : ` · Time left ${timeUnitsText(c.timeLeft)} TU`} · health ${health} · Suppression ${pressed}${c.ducking ? ', Ducking' : ''} · Magazine ${c.magazine} · care ${care.toFixed(2)}`,
+    `${timeText(time)} ${c.name} (${c.id}) at ${at(unit.at)}${job === null ? '' : ` ${jobText(state, job)}`}${c.timeLeft === undefined ? '' : ` · Time left ${timeUnitsText(c.timeLeft)} TU`} · Health ${health} · Composure damage ${pressed}${c.ducking ? ', Ducking' : ''} · Magazine ${c.magazine} · care ${care.toFixed(2)}`,
   );
   console.log(`          knows of ${known.length === 0 ? 'nobody' : known.join('; ')}`);
   console.log(

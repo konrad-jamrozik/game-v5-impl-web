@@ -421,9 +421,9 @@ export function timeLeftOfWholeLine(state: TacticalCombatState, combatant: Tacti
     : `Time left ${timeUnitsText(combatant.timeLeft ?? 0)} / ${timeUnitsText(state.rules.phaseTime)} TU`;
 }
 
-/** CSIM2, Fight, Combatants: current health over `health`, e.g. "24 / 30". */
+/** CSIM2, Fight, Combatants: current Health over the most they can have, e.g. "24 / 50". */
 export function healthLine(combatant: TacticalCombatant): string {
-  return `${pointsText(combatant.healthHundredths)} / ${combatant.attributes.health}`;
+  return `${pointsText(combatant.healthHundredths)} / ${pointsText(combatant.mostHealthHundredths)}`;
 }
 
 /** CSIM2, Fight, Combatants: the current armor while the Combatant has any, e.g. "+5". */
@@ -611,7 +611,7 @@ const unsteadinessText = (unsteadiness: number): string => `Unsteadiness ×${uns
  */
 export function steadinessLine(combatant: TacticalCombatant, unsteadiness: number | null): string | null {
   const parts = [
-    ...(combatant.settled === null ? [] : [spreadText(combatant.settled.spread)]),
+    ...(combatant.settled === null ? [] : [`Spread ${degreesText(combatant.settled.spread)}`]),
     ...(unsteadiness !== null && unsteadiness > 1 ? [unsteadinessText(unsteadiness)] : []),
   ];
   return parts.length === 0 ? null : parts.join(' · ');
@@ -688,8 +688,8 @@ export const HELD_BACK_LOOKS: readonly SymbolLook[] = (
 export const BAR_LOOKS: readonly Pick<SymbolLook, 'key' | 'colour' | 'name'>[] = [
   { key: 'energy', colour: 'var(--beam)', name: 'Energy' },
   { key: 'winded', colour: 'var(--danger)', name: 'Energy while Winded' },
-  { key: 'morale', colour: 'var(--text)', name: 'Morale' },
-  { key: 'suppression', colour: 'var(--warning)', name: 'Suppression' },
+  { key: 'morale', colour: 'var(--text)', name: 'Morale damage' },
+  { key: 'composure', colour: 'var(--warning)', name: 'Composure damage' },
   { key: 'stun', colour: 'var(--accent)', name: 'Stun' },
 ];
 
@@ -1435,27 +1435,27 @@ export const BLAST_HELP_LINE =
 
 /** CSIM2, Sight: the help line of the shade of the Line of sight select. */
 export const SIGHT_HELP_LINE =
-  'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of them, as far as their Sight range, that no Piece hides from them. The stronger the purple, the likelier they notice an opponent with a stealth of 100 who makes a Standard step there in the open. What lies behind them has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
+  'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of them, as far as their Sight range, that no Piece hides from them. The stronger the purple, the likelier they notice an opponent whose Stealth is as good as their own Perception and who makes a Standard step there in the open. What lies behind them has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
 
 /** CSIM2, What each side knows: the help line of the Show select and of the Contacts checkbox. */
 export const KNOWLEDGE_HELP_LINE =
-  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while they are Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of them. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact. Whether a Combatant notices an opponent whom they have in sight is a Detection roll: one for each Tile that the opponent enters, and while the opponent stays there another only from a better place, or after a throw. The Detection chance falls with the distance, toward the side, and with how much of the body is hidden, and it is greater the faster the opponent moves.';
+  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while they are Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of them. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact. Whether a Combatant notices an opponent whom they have in sight is a Detection roll: one for each Tile that the opponent enters, and while the opponent stays there another only from a better place, or after a throw. An opponent in the open is noticed from no farther than the Noticing distance, which is the greater the faster the opponent moves, and which grows with the Perception of the observer and falls with the Stealth of the opponent. Within it, the Detection chance falls toward the side and with how much of the body is hidden.';
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
-  'Right-click a Combatant, or their row, and press PoV in the menu to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Spread of their shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
+  'Right-click a Combatant, or their row, and press PoV in the menu to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Firing cone of their shot, a dashed circle half of that, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Firing cone as the Aim started, and the one that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Firing cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
 
 /** CSIM2, Combatant menu: the help line of what it tells besides opening the PoV view. */
 export const COMBATANT_MENU_HELP_LINE =
-  'Right-click a Combatant, or their row, to see what they do at the moment, e.g. aim a Snap shot, and how many of its Ticks have passed, what their Job is, and what they carry: their Weapon, their Armor with what is left of it, their Explosives, and how many Fires their Magazine still holds. A Combatant may Reload as often as they need to. Below stands what holds them back or wears them down, e.g. their Suppression or that they are Winded. In a Turn-based Tactical combat it also lists all that they do with the Time left that the last Phase of their side gave them, with the Time Units each takes: a tick marks what is done, a triangle what is under way, and a ring what is still to come. A Combatant settles their whole Phase at its start, so what is to come is known before it shows. The Shot cost of a shot holds its Raise, its Aim, and its Recover. Under it stand their Reaction shots in the Phase of the other side, which take of the same Time left. The menu tells everything about either side, as the Combat panel does.';
+  'Right-click a Combatant, or their row, to see what they do at the moment, e.g. aim a Snap shot, and how many of its Ticks have passed, what their Job is, and what they carry: their Weapon, their Armor with what is left of it, their Explosives, and how many Fires their Magazine still holds. A Combatant may Reload as often as they need to. Below stands what holds them back or wears them down, e.g. their Composure damage or that they are Winded. In a Turn-based Tactical combat it also lists all that they do with the Time left that the last Phase of their side gave them, with the Time Units each takes: a tick marks what is done, a triangle what is under way, and a ring what is still to come. A Combatant settles their whole Phase at its start, so what is to come is known before it shows. The Shot cost of a shot holds its Raise, its Aim, and its Recover. Under it stand their Reaction shots in the Phase of the other side, which take of the same Time left. The menu tells everything about either side, as the Combat panel does.';
 
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =
-  "Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils a Combatant's shots and slows their steps until it fades, and at its worst has them Ducking. Wounds, the fall of others of their side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose their nerve: they freeze, flee, or fire wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches their current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.";
+  "Sprint steps, throws, and Blows take Energy, and rest brings it back; a Winded Combatant cannot sprint. Whoever carries more than their Carrying capacity goes the slower. Shots and Blasts that pass close do Composure damage, which spoils a Combatant's shots and slows their steps until it fades, and has them Ducking once it reaches their Ducking threshold. Wounds, the fall of others of their side, and the sight of a terrible opponent do Morale damage, and a Combatant who has more of it than their Nerve threshold may lose their nerve: they freeze, flee, or fire wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches their current Health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.";
 
 /** CSIM2, Setup, Combat mode, and Fight: the help line of a Turn-based Tactical combat. */
 export const PHASES_HELP_LINE =
-  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of their side each Combatant has the same Time left, and all they do takes of it: each Step, which takes the less the greater their Speed, each change of their body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. They aim as in a Simultaneous one: the Aim narrows the Spread, and a further shot at the same target goes on from where the last one left the weapon, until the shooter moves, kneels, stands up, leans, or brings the weapon to another height, e.g. to the hip for a Hip shot. What they keep is for Reaction shots in the next Phase of the other side: they answer each thing that an opponent does in sight and in front of them with one shot at the most, once their Time left times their Reflexes is clearly more than that of the opponent, and they never answer one who is Ducking. Enough Suppression gets a Combatant down at once, in whichever Phase: they are Ducking, their Time left is gone, and they stay down until they do something in a Phase of their side. That Phase gives them only a part of their time, and their Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while their Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is their Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
+  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of their side each Combatant has the same Time left, and all they do takes of it: each Step, which takes the less the greater their Speed, each change of their body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. They aim as in a Simultaneous one: the Aim narrows the Spread, and a further shot at the same target goes on from where the last one left the weapon, until the shooter moves, kneels, stands up, leans, or brings the weapon to another height, e.g. to the hip for a Hip shot. What they keep is for Reaction shots in the next Phase of the other side: they answer each thing that an opponent does in sight and in front of them with one shot at the most, once their Time left times their Reflexes is clearly more than that of the opponent, and they never answer one who is Ducking. Composure damage that reaches their Ducking threshold gets a Combatant down at once, in whichever Phase: they are Ducking, their Time left is gone, and they stay down until they do something in a Phase of their side. That Phase gives them only a part of their time, and their Composure damage is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while their Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is their Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
 
 /** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -1463,7 +1463,7 @@ export const HELP_TITLE = 'Pointer and keys';
 /** CSIM2, Help dialog: the keys of the view, which it lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
-  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${JOBS_KEY}: Jobs. ${FIRE_TEAMS_KEY}: Fire teams. ${TACTICIAN_MARKS_KEY}: Tactician marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
+  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. V: Line of sight. G: Sight lines. A: Aim lines. S: Firing cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${JOBS_KEY}: Jobs. ${FIRE_TEAMS_KEY}: Fire teams. ${TACTICIAN_MARKS_KEY}: Tactician marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
 };
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
@@ -1491,14 +1491,14 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
 // ---------------------------------------------------------------------------------------------------------------
 // The Tactical log
 
-/** CSIM2, Log lines: the Spread of a shot in degrees with one decimal place, e.g. "Spread 7.8°". */
-export const spreadText = (spread: number): string => `Spread ${spread.toFixed(1)}°`;
+/** An angle as a line gives it, in degrees with one decimal place, e.g. "7.8°". */
+export const degreesText = (degrees: number): string => `${degrees.toFixed(1)}°`;
 
-/** CSIM2, Log lines: what some shots took of the Combatant they hit, e.g. "armor −4, health −9". */
+/** CSIM2, Log lines: what some shots took of the Combatant they hit, e.g. "armor −4, Health −9". */
 function harmText(shots: readonly TacticalShotRecord[]): string {
   const armor = shots.reduce((sum, shot) => sum + shot.armorRemoved, 0);
   const health = shots.reduce((sum, shot) => sum + shot.healthRemovedHundredths, 0);
-  return `${armor > 0 ? `armor ${MINUS}${armor}, ` : ''}health ${MINUS}${pointsText(health)}`;
+  return `${armor > 0 ? `armor ${MINUS}${armor}, ` : ''}Health ${MINUS}${pointsText(health)}`;
 }
 
 /**
@@ -1522,10 +1522,10 @@ function shotsByCombatant(entry: TacticalFireRecord): Map<string, TacticalShotRe
 }
 
 /**
- * CSIM2, Log lines: the line of a Fire, e.g. "Agent 1 → Soldier 2: Snap shot, Spread 7.8°, 26.6%, hits: armor −4,
- * health −9", or, for a Fire of several shots, "…, 26.6%, 3 of 8 hit: armor −4, health −9; 1 hits Soldier 5: health
+ * CSIM2, Log lines: the line of a Fire, e.g. "Agent 1 → Soldier 2: Snap shot, Firing cone 7.8°, 26.6%, hits: armor −4,
+ * Health −9", or, for a Fire of several shots, "…, 26.6%, 3 of 8 hit: armor −4, Health −9; 1 hits Soldier 5: Health
  * −3". A Fire that leaves a Combatant it hit dead or Incapacitated ends by saying so. That of a Reaction shot says that
- * it is one, e.g. "Soldier 2 → Agent 1: Reaction shot, Snap shot, Spread 7.8°, …".
+ * it is one, e.g. "Soldier 2 → Agent 1: Reaction shot, Snap shot, Firing cone 7.8°, …".
  */
 function fireText(state: TacticalCombatState, pieces: PieceCatalog, entry: TacticalFireRecord): string {
   const head = `${nameOf(state, entry.shooter)} → ${nameOf(state, entry.target)}: ${entry.reaction === true ? 'Reaction shot, ' : ''}${SHOT_TYPE_NAMES[entry.shotType]}`;
@@ -1533,7 +1533,7 @@ function fireText(state: TacticalCombatState, pieces: PieceCatalog, entry: Tacti
   if (first === undefined || entry.spread === null || entry.hitChance === null) {
     return `${head}, no shot`;
   }
-  const aimed = `${head}, ${spreadText(entry.spread)}, ${thousandthsText(entry.hitChance)}`;
+  const aimed = `${head}, Firing cone ${degreesText(entry.spread)}, ${thousandthsText(entry.hitChance)}`;
   const hits = shotsByCombatant(entry);
   const left = [...hits].map(([id, shots]) => {
     const condition = shots.at(-1)?.left;
@@ -1571,14 +1571,14 @@ function fireText(state: TacticalCombatState, pieces: PieceCatalog, entry: Tacti
 const stunText = (stun: number): string => `Stun +${stun}`;
 
 /**
- * CSIM2, Log lines: what a Blast, a burn, or a Blow did to a Combatant, e.g. "armor −4, health −19, Stun +12", and
+ * CSIM2, Log lines: what a Blast, a burn, or a Blow did to a Combatant, e.g. "armor −4, Health −19, Stun +12", and
  * "Stun +30" alone where it took nothing.
  */
 function harmOf(harm: TacticalHarmRecord): string {
   const took = harm.damage > 0 || harm.stun === 0;
   return [
     ...(harm.armorRemoved > 0 ? [`armor ${MINUS}${harm.armorRemoved}`] : []),
-    ...(took ? [`health ${MINUS}${pointsText(harm.healthRemovedHundredths)}`] : []),
+    ...(took ? [`Health ${MINUS}${pointsText(harm.healthRemovedHundredths)}`] : []),
     ...(harm.stun > 0 ? [stunText(harm.stun)] : []),
   ].join(', ');
 }
@@ -1614,7 +1614,7 @@ function leftText(state: TacticalCombatState, harm: TacticalHarmRecord): string 
 
 /**
  * CSIM2, Log lines: the line of a Blast, e.g. "Frag grenade of Agent 1 bursts at (12, 7): 3 Pieces fall, 2 more
- * break; Soldier 2: armor −4, health −19; Agent 3: health −6, Agent 3 is Incapacitated; 9 Tiles burn", each part only
+ * break; Soldier 2: armor −4, Health −19; Agent 3: Health −6, Agent 3 is Incapacitated; 9 Tiles burn", each part only
  * where the Blast did it, and ": no harm" where it did none of them.
  */
 function blastText(state: TacticalCombatState, entry: TacticalBlastRecord): string {
@@ -1632,7 +1632,7 @@ function blastText(state: TacticalCombatState, entry: TacticalBlastRecord): stri
 }
 
 /**
- * CSIM2, Log lines: the line of a Blow, e.g. "Agent 1 → Soldier 2: Strike, 60.0%, hits: health −12, Stun +20", "…,
+ * CSIM2, Log lines: the line of a Blow, e.g. "Agent 1 → Soldier 2: Strike, 60.0%, hits: Health −12, Stun +20", "…,
  * 60.0%, misses", or "…: Strike, finds nobody there" where its target was no longer on the Tile it struck.
  */
 function blowText(state: TacticalCombatState, entry: TacticalBlowRecord): string {
@@ -2655,8 +2655,8 @@ function landsAt(
 
 /**
  * CSIM2, Combatants on the Map view, Fallen: the time at which a Combatant that is not Able to fight ceased to be, and
- * what threw it then: the shot of the Fire, the Blow, or the Blast that felled it, by the share of its effective max
- * health that it took, or the burn or its own exhaustion, which throw it nowhere. One that fell Unconscious was thrown
+ * what threw it then: the shot of the Fire, the Blow, or the Blast that felled it, by the share of the most Health it
+ * can have that it took, or the burn or its own exhaustion, which throw it nowhere. One that fell Unconscious was thrown
  * by the Blow or the Blast of that time that stunned it. Null where no entry of the Tactical log felled it.
  * `strikes` is when that is seen to strike it, at which its fall starts: a shot strikes once its round has crossed.
  */
@@ -2668,8 +2668,7 @@ function felledBy(
   const { id } = combatant;
   // What throws it is as strong as what it took of it, of its health or as Stun.
   const took = (record: { readonly healthRemovedHundredths: number; readonly stun?: number }): number =>
-    Math.max(record.healthRemovedHundredths, (record.stun ?? 0) * 100) /
-    Math.max(1, combatant.attributes.health * 100);
+    Math.max(record.healthRemovedHundredths, (record.stun ?? 0) * 100) / combatant.mostHealthHundredths;
   // The time at which it fell Unconscious, once an entry that tells so is met.
   let stunnedAt: number | null = null;
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
@@ -3140,7 +3139,7 @@ export function figurePoses(
       fallen: 0,
       kneel: Math.max(kneel, drop),
       lean,
-      // Aim: the line runs to the Aim point, and the two lines beside it open by the Spread of the weapon.
+      // Aim: the line runs to the Aim point, and the two lines beside it open by the Firing cone.
       aim:
         aimPoint === null
           ? null
@@ -3853,25 +3852,25 @@ export interface ViewReadings {
   readonly goToPaths: ReadonlyMap<string, readonly TilePosition[]>;
   /** Orders by pointer, Blast: what the Blast of the marked Explosive would do at the Tile under the pointer. */
   readonly blast: BlastPreview | null;
-  /** Sight, Spread cone: the shot whose Spread cone the selected Combatant shows, while the cone is drawn. */
+  /** Sight, Firing cone: the shot whose Firing cone the selected Combatant shows, while the cone is drawn. */
   readonly cone?: SpreadConeShot | null;
 }
 
-/** CSIM2, Sight, Spread cone: the shot of the selected Combatant whose Spread cone is drawn. */
+/** CSIM2, Sight, Firing cone: the shot of the selected Combatant whose Firing cone is drawn. */
 export interface SpreadConeShot {
   readonly combatant: string;
   /** Whether it is a Hip shot, which leaves the weapon at the hip. */
   readonly fromHip: boolean;
   /** The Aim point, in Voxels. */
   readonly aimPoint: VoxelPoint;
-  /** The Spread of the shot, in degrees. */
+  /** The Firing cone of the shot, in degrees. */
   readonly spread: number;
   /** The Hit chance of the shot, in thousandths. */
   readonly hitChance: number;
 }
 
 /**
- * CSIM2, Sight, Spread cone, Not aiming: the Combatant at whom the cone of a selected Combatant that makes no Aim
+ * CSIM2, Sight, Firing cone, Not aiming: the Combatant at whom the cone of a selected Combatant that makes no Aim
  * points: of the Combatants of the other side that are Able to fight, the one under the pointer, or else the one its
  * Shoot order names, or else the nearest one to which it has a Line of fire, i.e. of which `shots`, from
  * `getTacticalShots` on its own Tile, has a shot. Null where there is none.
@@ -3904,9 +3903,9 @@ export function spreadConeTarget(
   return nearest?.target ?? null;
 }
 
-/** CSIM2, Sight, Spread cone: what stands beside the figure: the Spread in degrees and the Hit chance of the shot. */
+/** CSIM2, Sight, Firing cone: what stands beside the figure: that angle in degrees and the Hit chance of the shot. */
 export function spreadConeLabel(spread: number, hitChance: number): string {
-  return `${spread.toFixed(1)}° · ${thousandthsText(hitChance)}`;
+  return `${degreesText(spread)} · ${thousandthsText(hitChance)}`;
 }
 
 /** CSIM2, Symbols: the keys that press the Task symbols and Exposure symbols checkboxes. */
@@ -4073,7 +4072,7 @@ function figureSymbols(
         health:
           readings.healthBars && stands
             ? {
-                health: clamp01(healthHundredths / (combatant.attributes.health * 100)),
+                health: clamp01(healthHundredths / combatant.mostHealthHundredths),
                 armor: combatant.effectiveArmor > 0 ? clamp01(currentArmor / combatant.effectiveArmor) : null,
               }
             : null,
@@ -4391,7 +4390,7 @@ export function combatViewAt(input: {
   };
 }
 
-/** CSIM2, Sight, Spread cone: the cone the Map view draws of a shot of the selected Combatant. */
+/** CSIM2, Sight, Firing cone: the cone the Map view draws of a shot of the selected Combatant. */
 function spreadConeOf(shot: SpreadConeShot | null): SpreadCone | null {
   return shot === null
     ? null

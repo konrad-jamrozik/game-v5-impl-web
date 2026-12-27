@@ -247,7 +247,7 @@ function SightLine(props: NonNullable<HelpSceneContent['sightLines']>[number]) {
 const MUZZLE = { aside: 0.74, height: 1.46 } as const;
 const AIM_HEIGHT = 1.2;
 
-/** The lines of an Aim, in Warning, or the Spread cone, in Accent, with a faint fill and dashed lines at half of it. */
+/** The lines of an Aim, in Warning, or the Firing cone, in Accent, with a faint fill and dashed lines at half of it. */
 function Aim(props: NonNullable<HelpSceneContent['aims']>[number]) {
   const { cone, spread } = props;
   const colour = cone ? MAP_PALETTE.combat.ring : MAP_PALETTE.combat.aim;
@@ -516,7 +516,7 @@ const POV = { wide: 216, high: 132, horizon: 62, metre: 62 } as const;
 
 /**
  * The PoV view: the ground ahead of a Combatant, and while it aims, an opponent behind a Half-wall, with the circles of
- * the Spread and the cross at the Aim point.
+ * the Firing cone and the cross at the Aim point.
  */
 export function HelpPov({ content }: { content: HelpPovContent }) {
   const { wide, high, horizon, metre } = POV;

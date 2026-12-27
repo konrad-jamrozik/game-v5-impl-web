@@ -37,22 +37,25 @@ import {
 const A1 = 'agents-1';
 const E1 = 'enemies-1';
 
-/** The rules with a Strike chance that is always the same, so that a test knows whether a Blow hits. */
-const certain = (chance: 0 | 100) => ({
-  ...RULES,
-  leastStrikeChance: chance,
-  greatestStrikeChance: chance === 0 ? 1 : 100,
-  strikeChance: chance,
-});
-
 const STRAINING = { ...CONTENT, strain: { ...STRAIN, fightExhaustion: 0, stunFade: 0 } };
 
+/** Somebody with a Melee skill besides what a scene says of them. */
+const skilled = (placed: Placed, meleeSkill: number): Placed => ({
+  ...placed,
+  setup: { ...placed.setup, attributes: { ...placed.setup?.attributes, meleeSkill } },
+});
+
+/** A fight of two who stand beside each other. `sure` has a Blow of the Agent hit, or miss, for certain. */
 const beside = (
   agent: Placed,
   enemy: Placed,
-  parameters: typeof RULES = RULES,
+  sure: 'hits' | 'misses' | null = null,
   map = field(),
-): TacticalCombatState => begunByHand(scene(map, [agent], [enemy], SEED, STRAINING, { parameters }));
+): TacticalCombatState => {
+  const [own, other] = sure === 'hits' ? [10_000, 0] : [0, 10_000];
+  const both = sure === null ? [agent, enemy] : [skilled(agent, own), skilled(enemy, other)];
+  return begunByHand(scene(map, [both[0]!], [both[1]!], SEED, STRAINING));
+};
 
 const strike = (target: string): TacticalOrderRequest => ({ kind: 'strike', target });
 
@@ -65,41 +68,34 @@ const blowsOf = (state: TacticalCombatState): BlowEntry[] =>
   state.log.filter((entry): entry is BlowEntry => entry.kind === 'blow');
 
 describe('TCOMBAT: Strikes, Strike chance', () => {
-  /** The Strike chance of one Combatant against another that faces it, with the `melee_skill` of each. */
+  /** The Strike chance of one Combatant against another that faces it, with the Melee skill of each. */
   const chanceOf = (own: number, other: number, healthHundredths = 3000): number => {
-    const state = withValues(
-      beside(
-        { ...STRIKER, setup: { attributes: { meleeSkill: own } } },
-        { ...FACING_IT, setup: { attributes: { meleeSkill: other } } },
-      ),
-      A1,
-      { healthHundredths },
-    );
+    const state = withValues(beside(skilled(STRIKER, own), skilled(FACING_IT, other)), A1, {
+      healthHundredths,
+    });
     const sim = simOf(state, STRAINING);
     return strikeChance(sim, sim.units[0] as Unit, sim.units[1] as Unit, true);
   };
 
-  it('the worked example: an Attribute factor of 1.2 against one of 1 hits with 0.6, and from behind for certain', () => {
-    expect(chanceOf(144, 100)).toBe(600);
+  it('an equal hits with 0.5, each level above the other makes a striker 1.2 times as good, and one from behind hits for certain', () => {
+    // 1.2² / (1.2² + 1) and 1 / (1 + 1.2²), and with 8 levels more 1.2¹⁶ / (1.2¹⁶ + 1).
+    expect([chanceOf(600, 500), chanceOf(500, 600), chanceOf(1100, 300)]).toEqual([590, 409, 948]);
     const hits = after(ordered(beside(STRIKER, TURNED_AWAY), A1, strike(E1)), RULES.blowTime);
     expect(blowsOf(hits)).toMatchObject([{ strikeChance: 1000, harm: { fell: false } }]);
     const warded = after(ordered(beside(STRIKER, FACING_IT), A1, strike(E1)), RULES.blowTime);
     expect(blowsOf(warded)).toMatchObject([{ strikeChance: 500 }]);
   });
 
-  it('lies from least_strike_chance to greatest_strike_chance, rounds down to thousandths, and falls with a wound of the striker', () => {
-    expect(chanceOf(1, 1000)).toBe(50);
-    expect(chanceOf(1000, 1)).toBe(950);
-    // 0.5 × 1 / 1.22.
-    expect(chanceOf(100, 150)).toBe(409);
-    // A quarter of its health leaves the Attribute factor 0.5.
-    expect(chanceOf(100, 100, 750)).toBe(250);
+  it('falls with a wound of the striker', () => {
+    // Half of their Health takes 2 levels: 1 / (1 + 1.2⁴).
+    expect(chanceOf(500, 500, 1500)).toBe(325);
+    expect(chanceOf(700, 500, 1500)).toBe(500);
   });
 });
 
 describe('TCOMBAT: Strikes, a Blow', () => {
   it('a Strike turns the striker to its target and makes one Blow, which lasts blow_time, and then it ends', () => {
-    const state = beside({ ...STRIKER, values: { facing: 'north' } }, FACING_IT, certain(100));
+    const state = beside({ ...STRIKER, values: { facing: 'north' } }, FACING_IT, 'hits');
     const striking = ordered(state, A1, strike(E1));
     const starts = after(striking, 2 * RULES.rotationTime);
     expect(combatant(starts, A1)).toMatchObject({ facing: 'northEast' });
@@ -117,10 +113,10 @@ describe('TCOMBAT: Strikes, a Blow', () => {
   it('one that hits has the effects of a shot with blow_damage, whatever the Weapon, and adds blow_stun', () => {
     const armored: Placed = {
       ...FACING_IT,
-      setup: { attributes: { health: 60 }, effectiveArmor: 2 },
+      setup: { attributes: { toughness: 600 }, effectiveArmor: 2 },
     };
     const strong: Placed = { ...STRIKER, setup: { effectiveWeaponDamage: 500 } };
-    const struck = after(ordered(beside(strong, armored, certain(100)), A1, strike(E1)), RULES.blowTime);
+    const struck = after(ordered(beside(strong, armored, 'hits'), A1, strike(E1)), RULES.blowTime);
     const [blow] = blowsOf(struck);
     expect(blow).toMatchObject({
       time: RULES.blowTime,
@@ -143,20 +139,20 @@ describe('TCOMBAT: Strikes, a Blow', () => {
   });
 
   it('one that misses harms nobody, and the Tactical log holds it', () => {
-    const missed = after(ordered(beside(STRIKER, FACING_IT, certain(0)), A1, strike(E1)), RULES.blowTime);
+    const missed = after(ordered(beside(STRIKER, FACING_IT, 'misses'), A1, strike(E1)), RULES.blowTime);
     expect(blowsOf(missed)).toMatchObject([{ strikeChance: 0, harm: null }]);
     expect(combatant(missed, E1)).toMatchObject({ healthHundredths: 3000, stunHundredths: 0 });
   });
 
   it('hits nobody when the target is no longer there as it takes effect', () => {
-    const striking = after(ordered(beside(STRIKER, TURNED_AWAY, certain(100)), A1, strike(E1)), TICK);
+    const striking = after(ordered(beside(STRIKER, TURNED_AWAY, 'hits'), A1, strike(E1)), TICK);
     const gone = after(ordered(striking, E1, goTo(at(8, 3))), RULES.blowTime - TICK);
     expect(combatant(gone, E1).tile).toEqual(at(7, 3));
     expect(blowsOf(gone)).toMatchObject([{ target: E1, strikeChance: null, harm: null }]);
   });
 
   it('knocks a Combatant out that its Stun and its wound leave with no more health than Stun', () => {
-    const state = withValues(beside(STRIKER, FACING_IT, certain(100)), E1, { healthHundredths: 2400 });
+    const state = withValues(beside(STRIKER, FACING_IT, 'hits'), E1, { healthHundredths: 2400 });
     const struck = after(ordered(state, A1, strike(E1)), RULES.blowTime);
     // A Stun of 20 against a health of at most 24 less 5.
     expect(combatant(struck, E1)).toMatchObject({ unconscious: true, condition: 'incapacitated' });
@@ -167,7 +163,7 @@ describe('TCOMBAT: Strikes, a Blow', () => {
 describe('TCOMBAT: Strikes, whom a Strike reaches', () => {
   /** Whether a Strike of a Combatant on (5,3) reaches one on another Tile. */
   const reaches = (tile: { x: number; y: number }, map = field()): boolean => {
-    const sim = simOf(beside(STRIKER, { tile }, RULES, map), STRAINING);
+    const sim = simOf(beside(STRIKER, { tile }, null, map), STRAINING);
     return strikeReaches(sim, sim.units[0] as Unit, (sim.units[1] as Unit).at);
   };
 

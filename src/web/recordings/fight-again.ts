@@ -5,6 +5,8 @@
  * browser.
  */
 import {
+  LEVEL_DEFAULT,
+  allAt,
   combatantOfArchetype,
   decodeTacticalSetupSeed,
   deepEqual,
@@ -18,7 +20,10 @@ import {
   type TacticalInput,
 } from '../../engine/index.ts';
 import {
+  hasMissions,
+  isSameRow,
   keptTeams,
+  missionsToLevel,
   rowsOfTeam,
   withRowExplosive,
   withRowValue,
@@ -75,17 +80,40 @@ function fixedPart(combatant: TacticalCombatantSetup): object {
   return fixed;
 }
 
-/** The row of a Combatant, or null where they are of no Combatant archetype of `content`. */
-function rowOfCombatant(content: SetupContent, combatant: TacticalCombatantSetup): CombatantRow | null {
-  const { name, weapon, armor, currentHealth, exhaustion, explosives = {} } = combatant;
+/**
+ * The row of whoever has the Attributes of a Combatant: of a Combatant archetype with their level, or of an Agent whom
+ * some Missions bring to it. Null where there is none.
+ */
+function rowOfAttributes(content: SetupContent, combatant: TacticalCombatantSetup): CombatantRow | null {
+  const { name } = combatant;
+  const attributes = { ...allAt(LEVEL_DEFAULT), ...combatant.attributes };
+  const level = attributes.toughness;
   const kind = kindOfName(name);
-  const archetype = [...content.archetypes]
+  const ofLevel = [...content.archetypes]
     .sort((a, b) => Number(b.name === kind) - Number(a.name === kind))
-    .find((each) => deepEqual(fixedPart(combatantOfArchetype(each, name)), fixedPart(combatant)));
-  if (archetype === undefined) {
+    .filter((each) =>
+      deepEqual(fixedPart(combatantOfArchetype(each, name, level)), fixedPart({ ...combatant, attributes })),
+    );
+  for (const archetype of ofLevel) {
+    const row: CombatantRow = { archetype: archetype.id };
+    if (archetype.level === level) {
+      return row;
+    }
+    const missions = hasMissions(content, row) ? missionsToLevel(content, archetype, level) : null;
+    if (missions !== null) {
+      return withRowValue(content, row, 'missions', String(missions));
+    }
+  }
+  return null;
+}
+
+/** The row of a Combatant, or null where no row makes them. */
+function rowOfCombatant(content: SetupContent, combatant: TacticalCombatantSetup): CombatantRow | null {
+  const { weapon, armor, currentHealth, exhaustion, explosives = {} } = combatant;
+  let row = rowOfAttributes(content, combatant);
+  if (row === null) {
     return null;
   }
-  let row: CombatantRow = { archetype: archetype.id };
   row = withRowValue(content, row, 'weapon', weapon);
   row = withRowValue(content, row, 'armor', armor);
   if (currentHealth !== undefined) {
@@ -101,8 +129,8 @@ function rowOfCombatant(content: SetupContent, combatant: TacticalCombatantSetup
 }
 
 /**
- * The two teams of a setup as rows, so that the setup of the Combat simulator V2 can hold them; null where one of their
- * Combatants is of no Combatant archetype of `content`. `before` are the teams that the setup held.
+ * The two teams of a setup as rows, so that the setup of the Combat simulator V2 can hold them; null where no row makes
+ * one of their Combatants. `before` are the teams that the setup held.
  */
 export function teamsOfSetup(
   content: SetupContent,
@@ -110,12 +138,24 @@ export function teamsOfSetup(
   before: TeamsSetup,
 ): TeamsSetup | null {
   const sideOf = (side: Side): SideSetup | null => {
-    const rows = setup[side].map((combatant) => rowOfCombatant(content, combatant));
-    if (rows.includes(null)) {
-      return null;
+    const rows: CombatantRow[] = [];
+    for (const combatant of setup[side]) {
+      const row = rowOfCombatant(content, combatant);
+      if (row === null) {
+        return null;
+      }
+      rows.push(row);
     }
-    const team = content.teams.find((each) => deepEqual(rowsOfTeam(content, each.id), rows));
-    return { team: team?.id ?? before[side].team, rows: rows as CombatantRow[] };
+    for (const { id } of content.teams) {
+      const ofTeam = rowsOfTeam(content, id);
+      const isTeam =
+        ofTeam.length === rows.length &&
+        ofTeam.every((row, place) => isSameRow(content, row, rows[place] ?? row));
+      if (isTeam) {
+        return { team: id, rows: ofTeam };
+      }
+    }
+    return { team: before[side].team, rows };
   };
   const agents = sideOf('agents');
   const enemies = sideOf('enemies');

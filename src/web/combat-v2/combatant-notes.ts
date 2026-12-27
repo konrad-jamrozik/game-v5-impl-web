@@ -188,7 +188,7 @@ export function effectsOn(
     return effects;
   }
   const turnBased = state.turn !== null;
-  const { tile, unnerved, energyHundredths, moraleHundredths, suppressionHundredths } = combatant;
+  const { tile, unnerved, energyHundredths, composureDamageHundredths } = combatant;
   if (state.burning.some((each) => each.tile.x === tile.x && each.tile.y === tile.y)) {
     add(
       'burning',
@@ -212,21 +212,22 @@ export function effectsOn(
           : 'Keeps their head down until they act',
       turnBased
         ? 'The fire of their opponents has them down. They lost the Time left that they had then, make no Reaction shot, and have less time in the next Phase of their side.'
-        : 'The fire of their opponents holds them down until their Suppression has fallen.',
+        : 'The fire of their opponents holds them down until enough of their Composure damage has faded.',
     );
   }
-  if (suppressionHundredths > 0) {
+  const pointsOf = (hundredths: number): number => Math.floor(hundredths / 100);
+  if (composureDamageHundredths > 0 && strain !== undefined) {
     // In a Turn-based Tactical combat it spoils nothing little by little: it has them Ducking or not.
     const factors =
-      strain === undefined || (strain.spreadFactor === 1 && strain.stepFactor === 1)
-        ? `Has them Ducking from ${Math.round(state.strain.duckingStart / 100)} on`
-        : `Spread ×${strain.spreadFactor.toFixed(2)}, time of a Step ×${strain.stepFactor.toFixed(2)}`;
+      strain.spreadFactor === 1 && strain.stepFactor === 1
+        ? 'Has them Ducking at their Ducking threshold'
+        : `Firing cone ×${strain.spreadFactor.toFixed(2)}, time of a Step ×${strain.stepFactor.toFixed(2)}`;
     add(
-      'suppression',
-      `Suppression ${Math.floor(suppressionHundredths / 100)}`,
+      'composure',
+      `Composure damage ${pointsOf(composureDamageHundredths)} / ${pointsOf(strain.duckingThresholdHundredths)}`,
       'warning',
       factors,
-      'How much the fire of their opponents presses on them, from 0 to 100.',
+      'How much fire comes close to them, beside their Ducking threshold.',
     );
   }
   const capacity = strain?.energyCapacityHundredths ?? 0;
@@ -241,13 +242,23 @@ export function effectsOn(
       `Hard exertion took their Energy. Once Winded they make no Sprint step until they have ${state.strain.windedShare}% of it again.`,
     );
   }
-  if (moraleHundredths < state.strain.nerveMorale) {
+  if (strain !== undefined && strain.moraleDamageHundredths > 0) {
+    const over = strain.moraleDamageHundredths > strain.nerveThresholdHundredths;
     add(
       'morale',
-      `Morale ${Math.floor(moraleHundredths / 100)}`,
-      'warning',
-      'May lose their nerve at the next loss',
-      `Below a Morale of ${Math.round(state.strain.nerveMorale / 100)}, each further loss may have them lose their nerve, the likelier the lower it is.`,
+      `Morale damage ${pointsOf(strain.moraleDamageHundredths)} / ${pointsOf(strain.nerveThresholdHundredths)}`,
+      over ? 'warning' : 'plain',
+      over ? 'May lose their nerve at the next loss' : 'Bears it so far',
+      'What they have seen and suffered, beside their Nerve threshold. Above that each further Morale damage may have them lose their nerve, the likelier the more it is.',
+    );
+  }
+  if (strain !== undefined && strain.paceLeft < 1) {
+    add(
+      'load',
+      'Too heavy a load',
+      'plain',
+      `Goes at ${Math.round(100 * strain.paceLeft)}% of their pace`,
+      `They carry ${hundredthsText(strain.weightHundredths)} kg, more than their Carrying capacity of ${hundredthsText(strain.carryingCapacityHundredths)} kg.`,
     );
   }
   if (combatant.stunHundredths > 0) {
@@ -256,15 +267,15 @@ export function effectsOn(
       `Stun ${Math.floor(100 * stunShare(combatant))}%`,
       'warning',
       'Unconscious at 100%',
-      'Their Stun beside their current health. They fall Unconscious once it is as much.',
+      'Their Stun beside their current Health. They fall Unconscious once it is as much.',
     );
   }
-  if (strain !== undefined && strain.maximumMoraleHundredths < 10_000) {
+  if (strain !== undefined && pointsOf(combatant.exhaustionHundredths) > state.strain.exhaustionFree) {
     add(
       'exhaustion',
-      `Exhaustion ${Math.floor(combatant.exhaustionHundredths / 100)}`,
+      `Exhaustion ${pointsOf(combatant.exhaustionHundredths)}`,
       'plain',
-      `Maximum Morale ${Math.floor(strain.maximumMoraleHundredths / 100)}, Energy recovery ${hundredthsText(strain.energyRecoveryHundredths)}`,
+      `Does Morale damage, Energy recovery ${hundredthsText(strain.energyRecoveryHundredths)}`,
       'What the whole fight has taken out of them, which no rest in the fight brings back.',
     );
   }

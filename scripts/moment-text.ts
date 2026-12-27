@@ -230,7 +230,7 @@ export function combatantLines(
       const head = [
         `${name} (${id})${selected.includes(id) ? ', selected' : ''} at ${tileName(tile)}, facing ${FACING_NAMES[facing]}`,
         ...bodyLines(combatant),
-        `health ${healthLine(combatant)}${armor === null ? '' : ` ${armor}`}`,
+        `Health ${healthLine(combatant)}${armor === null ? '' : ` ${armor}`}`,
       ].join(' · ');
       const job = does.get(id) ?? 'nothing';
       const known = knownLine(state, combatant);

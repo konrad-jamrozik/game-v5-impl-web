@@ -6,7 +6,8 @@
  *
  * The Combatants act one after another, each by what the ones before them really came to: first those who pin opponents,
  * then those who shoot as they see best, and then those who go round or go in, who so find the opponents Ducking and with
- * no Time left for Reaction shots. A Combatant carries out the whole of what they have settled, e.g. they go, get down, and
+ * no Time left for Reaction shots. Only whoever is to go round and is still in the open with cover near by acts before all
+ * others. A Combatant carries out the whole of what they have settled, e.g. they go, get down, and
  * shoot, and weighs anew only what comes after a shot or after something that they did not count on. So they do not go back
  * on themselves.
  */
@@ -53,7 +54,7 @@ const TURNS: Readonly<Record<JobKind, number>> = {
 const ORDERS = 16;
 const ANEW = 5;
 /** How often a Combatant that stops to look turns at the most: to one side, to the other, and behind it. */
-export const LOOKS_ABOUT = 3;
+const LOOKS_ABOUT = 3;
 
 /** The Plan and the Job of a Combatant. */
 export function jobOf(
@@ -88,6 +89,23 @@ function settlePlay(
     bodiesChanged(turns.sim);
   }
   return { weighing, play };
+}
+
+/**
+ * Whether a Combatant who is to go round an opponent stands in the open before that one while there is cover near by. They
+ * take that cover first and shoot from there, so they act before the others, while there is somebody to shoot at.
+ */
+function isCaughtInTheOpen(turns: Turns, unit: Unit): boolean {
+  const { plan, job } = jobOf(turns, unit);
+  if (plan === null || (job?.kind !== 'goRound' && job?.kind !== 'goIn') || unit.c.ducking) {
+    return false;
+  }
+  const { uncoveredTo } = weighingOf(turns, unit, job, plan, roundOf(turns, plan), {
+    turned: false,
+    ducking: false,
+    ahead: null,
+  });
+  return uncoveredTo.length > 0;
 }
 
 /** Whether what a Combatant came to do is over because something happened that it did not count on. */
@@ -250,7 +268,7 @@ function act(turns: Turns, unit: Unit, been: Been): boolean {
 /** Has a Combatant that is done look toward where the opponents are most likely to come from. */
 function lookOut(turns: Turns, unit: Unit): void {
   const { c } = unit;
-  if (c.ducking || timeLeftOf(unit) < turns.sim.rules.rotationTime) {
+  if (c.ducking || timeLeftOf(unit) < unit.stats.rotationTime) {
     return;
   }
   const facing = facingOut(turns, unit);
@@ -278,7 +296,7 @@ export function decideNext(turns: Turns): void {
     }
     const { job } = jobOf(turns, each);
     const off = foes.reduce((nearest, foe) => Math.min(nearest, squareOf(each, foe)), 1e6);
-    const turn = 1e7 * TURNS[job?.kind ?? 'attack'] + off;
+    const turn = 1e7 * (isCaughtInTheOpen(turns, each) ? -1 : TURNS[job?.kind ?? 'attack']) + off;
     if (turn < first) {
       first = turn;
       unit = each;
@@ -289,7 +307,9 @@ export function decideNext(turns: Turns): void {
     return;
   }
   const { id } = unit.c;
-  const spotted = new Set(sim.units.filter((foe) => foe.able && foe.c.side !== side && isSpotted(sim, foe)));
+  const spottedNow = (): Unit[] =>
+    sim.units.filter((foe) => foe.able && foe.c.side !== side && isSpotted(sim, foe));
+  const spotted = new Set(spottedNow());
   turns.looked = withSight(sim, unit, turns.looked);
   // Whoever comes to see another opponent goes on at once, with what the side now has it do.
   const been: Been = { from: unit.at, tiles: new Set([unit.at]), back: false, reloads: null };
@@ -303,12 +323,15 @@ export function decideNext(turns: Turns): void {
     return;
   }
   turns.done = [...turns.done, id];
+  const seen = new Set(spottedNow());
   if (unit.able) {
     lookOut(turns, unit);
   }
+  // Whoever sees an opponent only now that they have turned there acts on it with the Time that they have left.
+  const isAgain = unit.able && spottedNow().some((foe) => !seen.has(foe));
   const { reloads } = been;
   // Each Refill spends of its Time left, so this ends.
-  while (reloads !== null && unit.able && reloadsNow(reloads, timeLeftOf(unit))) {
+  while (reloads !== null && !isAgain && unit.able && reloadsNow(reloads, timeLeftOf(unit))) {
     if (!carryOut(turns, unit, { kind: 'reload' }, 'ai').acted) {
       break;
     }
@@ -319,15 +342,13 @@ export function decideNext(turns: Turns): void {
     keepSearch(sim, side, [unit], turns.looked);
   }
   // Whoever has an opponent in sight that was not Spotted before is asked again.
-  const found = sim.units.filter(
-    (foe) => foe.able && foe.c.side !== side && isSpotted(sim, foe) && !spotted.has(foe),
-  );
+  const found = spottedNow().filter((foe) => !spotted.has(foe));
   if (found.length > 0) {
     const again = new Set(
       ownOf(sim, side)
         .filter(
           (other) =>
-            other !== unit &&
+            (other !== unit || isAgain) &&
             timeLeftOf(other) >= reactionCost(sim.rules) &&
             found.some((foe) => hasSight(sim.ground, other.at, foe.at, other.sightRange)),
         )

@@ -22600,260 +22600,35 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "attributes/attribute_parameters.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_parameters",
+        "type": "AttributeParameters",
+        "level_cost": 100,
+        "level_cost_growth": {
+          "$decimal": "1.5"
+        },
+        "mission_points": 200
+      }
+    ]
+  },
+  {
     "path": "attributes/combatant_archetypes.yaml",
     "gdrs": [
       {
-        "id": "regular_archetype",
+        "id": "agent_archetype",
         "type": "CombatantArchetype",
-        "name": "Regular",
-        "description": "A trained soldier, against whom every other is measured.",
+        "name": "Agent",
+        "description": "Somebody the Agency hired, the better the more Missions they have survived.",
         "side": "agents",
-        "health": 30,
-        "strength": 100,
-        "speed": 100,
-        "endurance": 100,
-        "shooting_accuracy": 100,
-        "throwing_accuracy": 100,
-        "melee_skill": 100,
-        "stealth": 100,
-        "composure": 100,
-        "willpower": 100,
-        "reflexes": 100,
-        "perception": 100,
+        "level": 3,
         "weapon": "rifle",
         "armor": "padded_jacket",
         "explosives": {
           "$entries": [
             [
               "frag_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "recruit_archetype",
-        "type": "CombatantArchetype",
-        "name": "Recruit",
-        "description": "Fit enough, and not used to being shot at.",
-        "side": "agents",
-        "health": 28,
-        "strength": 95,
-        "speed": 100,
-        "endurance": 85,
-        "shooting_accuracy": 65,
-        "throwing_accuracy": 70,
-        "melee_skill": 70,
-        "stealth": 85,
-        "composure": 55,
-        "willpower": 60,
-        "reflexes": 80,
-        "perception": 80,
-        "weapon": "rifle",
-        "armor": "standard_uniform",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "veteran_archetype",
-        "type": "CombatantArchetype",
-        "name": "Veteran",
-        "description": "Has seen it all, and is neither held down nor shaken easily.",
-        "side": "agents",
-        "health": 32,
-        "strength": 105,
-        "speed": 100,
-        "endurance": 120,
-        "shooting_accuracy": 180,
-        "throwing_accuracy": 150,
-        "melee_skill": 150,
-        "stealth": 140,
-        "composure": 230,
-        "willpower": 230,
-        "reflexes": 160,
-        "perception": 160,
-        "weapon": "augmented_rifle",
-        "armor": "ballistic_vest",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              1
-            ],
-            [
-              "stun_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "lightweight_scout_archetype",
-        "type": "CombatantArchetype",
-        "name": "Lightweight scout",
-        "description": "Sees first and goes unseen, and runs far as long as they carry little.",
-        "side": "agents",
-        "health": 26,
-        "strength": 70,
-        "speed": 130,
-        "endurance": 160,
-        "shooting_accuracy": 100,
-        "throwing_accuracy": 90,
-        "melee_skill": 70,
-        "stealth": 210,
-        "composure": 90,
-        "willpower": 90,
-        "reflexes": 130,
-        "perception": 200,
-        "weapon": "submachine_gun",
-        "armor": "standard_uniform",
-        "explosives": {
-          "$entries": [
-            [
-              "stun_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "explosive_runner_archetype",
-        "type": "CombatantArchetype",
-        "name": "Explosive runner",
-        "description": "The fastest there is, and soon out of breath. Brings a charge to a wall and is gone.",
-        "side": "agents",
-        "health": 28,
-        "strength": 75,
-        "speed": 155,
-        "endurance": 55,
-        "shooting_accuracy": 90,
-        "throwing_accuracy": 110,
-        "melee_skill": 130,
-        "stealth": 110,
-        "composure": 120,
-        "willpower": 90,
-        "reflexes": 160,
-        "perception": 100,
-        "weapon": "submachine_gun",
-        "armor": "standard_uniform",
-        "explosives": {
-          "$entries": [
-            [
-              "c4_charge",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "heavy_infantry_archetype",
-        "type": "CombatantArchetype",
-        "name": "Heavy infantry",
-        "description": "Carries a machine gun with ease and is hard to stop, but slow, loud, and the last to notice anything.",
-        "side": "agents",
-        "health": 40,
-        "strength": 210,
-        "speed": 80,
-        "endurance": 150,
-        "shooting_accuracy": 90,
-        "throwing_accuracy": 90,
-        "melee_skill": 120,
-        "stealth": 50,
-        "composure": 170,
-        "willpower": 130,
-        "reflexes": 75,
-        "perception": 75,
-        "weapon": "machine_gun",
-        "armor": "reinforced_ballistic_vest"
-      },
-      {
-        "id": "assault_specialist_archetype",
-        "type": "CombatantArchetype",
-        "name": "Assault specialist",
-        "description": "Made for one short rush that ends hand to hand.",
-        "side": "agents",
-        "health": 34,
-        "strength": 170,
-        "speed": 125,
-        "endurance": 60,
-        "shooting_accuracy": 90,
-        "throwing_accuracy": 110,
-        "melee_skill": 230,
-        "stealth": 80,
-        "composure": 170,
-        "willpower": 130,
-        "reflexes": 150,
-        "perception": 90,
-        "weapon": "shotgun",
-        "armor": "ballistic_vest",
-        "explosives": {
-          "$entries": [
-            [
-              "stun_grenade",
-              2
-            ]
-          ]
-        }
-      },
-      {
-        "id": "marksman_archetype",
-        "type": "CombatantArchetype",
-        "name": "Marksman",
-        "description": "Sees far, shoots straight, and stays calm, and is lost hand to hand.",
-        "side": "agents",
-        "health": 28,
-        "strength": 90,
-        "speed": 95,
-        "endurance": 100,
-        "shooting_accuracy": 270,
-        "throwing_accuracy": 80,
-        "melee_skill": 60,
-        "stealth": 160,
-        "composure": 160,
-        "willpower": 100,
-        "reflexes": 100,
-        "perception": 230,
-        "weapon": "sniper_rifle",
-        "armor": "padded_jacket"
-      },
-      {
-        "id": "grenadier_archetype",
-        "type": "CombatantArchetype",
-        "name": "Grenadier",
-        "description": "Throws far and to where they mean to, and carries a rocket for a wall.",
-        "side": "agents",
-        "health": 30,
-        "strength": 160,
-        "speed": 95,
-        "endurance": 110,
-        "shooting_accuracy": 90,
-        "throwing_accuracy": 320,
-        "melee_skill": 110,
-        "stealth": 85,
-        "composure": 110,
-        "willpower": 110,
-        "reflexes": 100,
-        "perception": 100,
-        "weapon": "submachine_gun",
-        "armor": "padded_jacket",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              3
-            ],
-            [
-              "incendiary_grenade",
-              1
-            ],
-            [
-              "rocket",
               1
             ]
           ]
@@ -22863,20 +22638,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "initiate_archetype",
         "type": "CombatantArchetype",
         "name": "Initiate",
-        "description": "A believer with a pistol, who runs when it goes badly.",
+        "description": "A believer with a pistol, who has learned little else than to believe.",
         "side": "enemies",
-        "health": 24,
-        "strength": 90,
-        "speed": 95,
-        "endurance": 80,
-        "shooting_accuracy": 50,
-        "throwing_accuracy": 60,
-        "melee_skill": 80,
-        "stealth": 70,
-        "composure": 45,
-        "willpower": 45,
-        "reflexes": 70,
-        "perception": 70,
+        "level": 2,
         "weapon": "basic_pistol",
         "armor": "basic_clothing"
       },
@@ -22884,20 +22648,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "operative_archetype",
         "type": "CombatantArchetype",
         "name": "Operative",
-        "description": "Used to work unnoticed, and shoots from where nobody looks.",
+        "description": "Has done this before, and brings a Submachine gun and a Stun grenade.",
         "side": "enemies",
-        "health": 26,
-        "strength": 90,
-        "speed": 110,
-        "endurance": 110,
-        "shooting_accuracy": 100,
-        "throwing_accuracy": 90,
-        "melee_skill": 110,
-        "stealth": 220,
-        "composure": 90,
-        "willpower": 90,
-        "reflexes": 130,
-        "perception": 120,
+        "level": 3,
         "weapon": "submachine_gun",
         "armor": "basic_clothing",
         "explosives": {
@@ -22913,20 +22666,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "handler_archetype",
         "type": "CombatantArchetype",
         "name": "Handler",
-        "description": "Watches people for a living, notices who comes, and stays when the others run.",
+        "description": "Tells the others what to do, and knows how to use a pistol.",
         "side": "enemies",
-        "health": 28,
-        "strength": 90,
-        "speed": 100,
-        "endurance": 90,
-        "shooting_accuracy": 110,
-        "throwing_accuracy": 90,
-        "melee_skill": 90,
-        "stealth": 130,
-        "composure": 120,
-        "willpower": 160,
-        "reflexes": 110,
-        "perception": 190,
+        "level": 4,
         "weapon": "combat_pistol",
         "armor": "padded_jacket",
         "explosives": {
@@ -22939,53 +22681,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         }
       },
       {
-        "id": "zealot_archetype",
-        "type": "CombatantArchetype",
-        "name": "Zealot",
-        "description": "Shoots badly and comes on through any fire, because no loss shakes them.",
-        "side": "enemies",
-        "health": 30,
-        "strength": 110,
-        "speed": 120,
-        "endurance": 130,
-        "shooting_accuracy": 50,
-        "throwing_accuracy": 80,
-        "melee_skill": 160,
-        "stealth": 60,
-        "composure": 350,
-        "willpower": 600,
-        "reflexes": 110,
-        "perception": 80,
-        "terror": 3,
-        "weapon": "submachine_gun",
-        "armor": "basic_clothing",
-        "explosives": {
-          "$entries": [
-            [
-              "incendiary_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
         "id": "soldier_archetype",
         "type": "CombatantArchetype",
         "name": "Soldier",
-        "description": "A trained soldier, the match of a Regular of the Agents.",
+        "description": "A trained soldier.",
         "side": "enemies",
-        "health": 30,
-        "strength": 100,
-        "speed": 100,
-        "endurance": 100,
-        "shooting_accuracy": 100,
-        "throwing_accuracy": 100,
-        "melee_skill": 100,
-        "stealth": 100,
-        "composure": 100,
-        "willpower": 100,
-        "reflexes": 100,
-        "perception": 100,
+        "level": 5,
         "weapon": "rifle",
         "armor": "padded_jacket",
         "explosives": {
@@ -22998,87 +22699,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         }
       },
       {
-        "id": "gunner_archetype",
-        "type": "CombatantArchetype",
-        "name": "Gunner",
-        "description": "Holds the ground in front of a machine gun, and is slow to leave their place.",
-        "side": "enemies",
-        "health": 34,
-        "strength": 180,
-        "speed": 80,
-        "endurance": 130,
-        "shooting_accuracy": 110,
-        "throwing_accuracy": 80,
-        "melee_skill": 90,
-        "stealth": 50,
-        "composure": 180,
-        "willpower": 140,
-        "reflexes": 80,
-        "perception": 90,
-        "weapon": "machine_gun",
-        "armor": "ballistic_vest"
-      },
-      {
-        "id": "enforcer_archetype",
-        "type": "CombatantArchetype",
-        "name": "Enforcer",
-        "description": "Deadly hand to hand and hard to scare, but sees little and shoots worse.",
-        "side": "enemies",
-        "health": 44,
-        "strength": 220,
-        "speed": 100,
-        "endurance": 110,
-        "shooting_accuracy": 60,
-        "throwing_accuracy": 90,
-        "melee_skill": 300,
-        "stealth": 70,
-        "composure": 220,
-        "willpower": 200,
-        "reflexes": 110,
-        "perception": 70,
-        "terror": 5,
-        "weapon": "shotgun",
-        "armor": "ballistic_vest"
-      },
-      {
-        "id": "watcher_archetype",
-        "type": "CombatantArchetype",
-        "name": "Watcher",
-        "description": "Waits with a sniper rifle and sees from far away who comes, and is lost once found.",
-        "side": "enemies",
-        "health": 26,
-        "strength": 80,
-        "speed": 100,
-        "endurance": 100,
-        "shooting_accuracy": 250,
-        "throwing_accuracy": 70,
-        "melee_skill": 60,
-        "stealth": 190,
-        "composure": 130,
-        "willpower": 90,
-        "reflexes": 90,
-        "perception": 260,
-        "weapon": "sniper_rifle",
-        "armor": "basic_clothing"
-      },
-      {
         "id": "lieutenant_archetype",
         "type": "CombatantArchetype",
         "name": "Lieutenant",
-        "description": "Leads soldiers, and keeps their head when the soldiers lose theirs.",
+        "description": "Leads soldiers, and is better than any of them.",
         "side": "enemies",
-        "health": 32,
-        "strength": 110,
-        "speed": 100,
-        "endurance": 120,
-        "shooting_accuracy": 150,
-        "throwing_accuracy": 110,
-        "melee_skill": 110,
-        "stealth": 100,
-        "composure": 170,
-        "willpower": 190,
-        "reflexes": 130,
-        "perception": 130,
+        "level": 6,
         "weapon": "augmented_rifle",
         "armor": "reinforced_ballistic_vest",
         "explosives": {
@@ -23094,20 +22720,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "elite_archetype",
         "type": "CombatantArchetype",
         "name": "Elite",
-        "description": "Has no weakness, and wears Tactical armor as if it were nothing.",
+        "description": "One of the best there are, in Tactical armor.",
         "side": "enemies",
-        "health": 40,
-        "strength": 180,
-        "speed": 110,
-        "endurance": 170,
-        "shooting_accuracy": 220,
-        "throwing_accuracy": 150,
-        "melee_skill": 180,
-        "stealth": 110,
-        "composure": 260,
-        "willpower": 260,
-        "reflexes": 180,
-        "perception": 150,
+        "level": 8,
         "terror": 6,
         "weapon": "augmented_rifle",
         "armor": "tactical_armor",
@@ -23128,20 +22743,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "commander_archetype",
         "type": "CombatantArchetype",
         "name": "Commander",
-        "description": "Leads elites, and misses nothing that happens on the ground.",
+        "description": "Leads elites, with a Laser pistol in hand.",
         "side": "enemies",
-        "health": 36,
-        "strength": 130,
-        "speed": 105,
-        "endurance": 130,
-        "shooting_accuracy": 240,
-        "throwing_accuracy": 140,
-        "melee_skill": 140,
-        "stealth": 120,
-        "composure": 320,
-        "willpower": 350,
-        "reflexes": 170,
-        "perception": 210,
+        "level": 9,
         "terror": 8,
         "weapon": "laser_pistol",
         "armor": "battle_suit",
@@ -23160,18 +22764,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "High commander",
         "description": "A Commander who has outlived every other.",
         "side": "enemies",
-        "health": 42,
-        "strength": 140,
-        "speed": 105,
-        "endurance": 140,
-        "shooting_accuracy": 300,
-        "throwing_accuracy": 160,
-        "melee_skill": 180,
-        "stealth": 120,
-        "composure": 420,
-        "willpower": 450,
-        "reflexes": 200,
-        "perception": 230,
+        "level": 10,
         "terror": 12,
         "weapon": "laser_rifle",
         "armor": "reinforced_battle_suit",
@@ -23190,18 +22783,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Cult leader",
         "description": "Thinks that nothing can happen to them, and the sight of them shakes everybody else.",
         "side": "enemies",
-        "health": 60,
-        "strength": 200,
-        "speed": 115,
-        "endurance": 250,
-        "shooting_accuracy": 300,
-        "throwing_accuracy": 200,
-        "melee_skill": 400,
-        "stealth": 120,
-        "composure": 900,
-        "willpower": 1000,
-        "reflexes": 250,
-        "perception": 250,
+        "level": 11,
         "terror": 25,
         "weapon": "augmented_laser_rifle",
         "armor": "augmented_battle_suit",
@@ -23224,400 +22806,842 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "TacticalCombatTeam",
         "name": "Field team",
         "side": "agents",
-        "combatants": {
-          "$entries": [
-            [
-              "regular_archetype",
-              3
-            ],
-            [
-              "heavy_infantry_archetype",
-              1
-            ],
-            [
-              "marksman_archetype",
-              1
-            ],
-            [
-              "grenadier_archetype",
-              1
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                3
+              ],
+              [
+                "missions",
+                5
+              ]
             ]
-          ]
-        }
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                1
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "machine_gun"
+              ],
+              [
+                "armor",
+                "ballistic_vest"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": []
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                1
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "sniper_rifle"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": []
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                1
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "submachine_gun"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      3
+                    ],
+                    [
+                      "incendiary_grenade",
+                      1
+                    ],
+                    [
+                      "rocket",
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
       },
       {
         "id": "recruit_team",
         "type": "TacticalCombatTeam",
         "name": "Recruits",
         "side": "agents",
-        "combatants": {
-          "$entries": [
-            [
-              "recruit_archetype",
-              8
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                8
+              ],
+              [
+                "armor",
+                "standard_uniform"
+              ]
             ]
-          ]
-        }
+          }
+        ]
       },
       {
         "id": "veteran_team",
         "type": "TacticalCombatTeam",
         "name": "Veterans",
         "side": "agents",
-        "combatants": {
-          "$entries": [
-            [
-              "veteran_archetype",
-              4
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                4
+              ],
+              [
+                "missions",
+                20
+              ],
+              [
+                "weapon",
+                "augmented_rifle"
+              ],
+              [
+                "armor",
+                "ballistic_vest"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      1
+                    ],
+                    [
+                      "stun_grenade",
+                      1
+                    ]
+                  ]
+                }
+              ]
             ]
-          ]
-        }
+          }
+        ]
       },
       {
         "id": "assault_team",
         "type": "TacticalCombatTeam",
         "name": "Assault team",
         "side": "agents",
-        "combatants": {
-          "$entries": [
-            [
-              "assault_specialist_archetype",
-              3
-            ],
-            [
-              "heavy_infantry_archetype",
-              2
-            ],
-            [
-              "explosive_runner_archetype",
-              1
-            ],
-            [
-              "grenadier_archetype",
-              1
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                3
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "shotgun"
+              ],
+              [
+                "armor",
+                "ballistic_vest"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "stun_grenade",
+                      2
+                    ]
+                  ]
+                }
+              ]
             ]
-          ]
-        }
-      },
-      {
-        "id": "recon_team",
-        "type": "TacticalCombatTeam",
-        "name": "Recon team",
-        "side": "agents",
-        "combatants": {
-          "$entries": [
-            [
-              "lightweight_scout_archetype",
-              2
-            ],
-            [
-              "marksman_archetype",
-              2
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                2
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "machine_gun"
+              ],
+              [
+                "armor",
+                "ballistic_vest"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": []
+                }
+              ]
             ]
-          ]
-        }
-      },
-      {
-        "id": "every_agent_team",
-        "type": "TacticalCombatTeam",
-        "name": "One of each",
-        "side": "agents",
-        "combatants": {
-          "$entries": [
-            [
-              "regular_archetype",
-              1
-            ],
-            [
-              "recruit_archetype",
-              1
-            ],
-            [
-              "veteran_archetype",
-              1
-            ],
-            [
-              "lightweight_scout_archetype",
-              1
-            ],
-            [
-              "explosive_runner_archetype",
-              1
-            ],
-            [
-              "heavy_infantry_archetype",
-              1
-            ],
-            [
-              "assault_specialist_archetype",
-              1
-            ],
-            [
-              "marksman_archetype",
-              1
-            ],
-            [
-              "grenadier_archetype",
-              1
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                1
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "submachine_gun"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "c4_charge",
+                      1
+                    ]
+                  ]
+                }
+              ]
             ]
-          ]
-        }
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                1
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "submachine_gun"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      3
+                    ],
+                    [
+                      "incendiary_grenade",
+                      1
+                    ],
+                    [
+                      "rocket",
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
       },
       {
         "id": "hq_garrison_team",
         "type": "TacticalCombatTeam",
         "name": "HQ garrison",
         "side": "agents",
-        "combatants": {
-          "$entries": [
-            [
-              "veteran_archetype",
-              4
-            ],
-            [
-              "regular_archetype",
-              12
-            ],
-            [
-              "heavy_infantry_archetype",
-              4
-            ],
-            [
-              "marksman_archetype",
-              3
-            ],
-            [
-              "grenadier_archetype",
-              3
-            ],
-            [
-              "lightweight_scout_archetype",
-              2
-            ],
-            [
-              "assault_specialist_archetype",
-              2
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                4
+              ],
+              [
+                "missions",
+                20
+              ],
+              [
+                "weapon",
+                "augmented_rifle"
+              ],
+              [
+                "armor",
+                "ballistic_vest"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      1
+                    ],
+                    [
+                      "stun_grenade",
+                      1
+                    ]
+                  ]
+                }
+              ]
             ]
-          ]
-        }
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                14
+              ],
+              [
+                "missions",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                4
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "machine_gun"
+              ],
+              [
+                "armor",
+                "ballistic_vest"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": []
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                3
+              ],
+              [
+                "missions",
+                10
+              ],
+              [
+                "weapon",
+                "sniper_rifle"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": []
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                3
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "submachine_gun"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      3
+                    ],
+                    [
+                      "incendiary_grenade",
+                      1
+                    ],
+                    [
+                      "rocket",
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "agent_archetype"
+              ],
+              [
+                "count",
+                2
+              ],
+              [
+                "missions",
+                5
+              ],
+              [
+                "weapon",
+                "shotgun"
+              ],
+              [
+                "armor",
+                "ballistic_vest"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "stun_grenade",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
       },
       {
         "id": "patrol_team",
         "type": "TacticalCombatTeam",
         "name": "Patrol",
         "side": "enemies",
-        "combatants": {
-          "$entries": [
-            [
-              "soldier_archetype",
-              5
-            ],
-            [
-              "lieutenant_archetype",
-              1
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "soldier_archetype"
+              ],
+              [
+                "count",
+                5
+              ]
             ]
-          ]
-        }
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "lieutenant_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          }
+        ]
       },
       {
         "id": "cell_team",
         "type": "TacticalCombatTeam",
         "name": "Cell",
         "side": "enemies",
-        "combatants": {
-          "$entries": [
-            [
-              "initiate_archetype",
-              5
-            ],
-            [
-              "operative_archetype",
-              2
-            ],
-            [
-              "handler_archetype",
-              1
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "initiate_archetype"
+              ],
+              [
+                "count",
+                5
+              ]
             ]
-          ]
-        }
-      },
-      {
-        "id": "strongpoint_team",
-        "type": "TacticalCombatTeam",
-        "name": "Strongpoint",
-        "side": "enemies",
-        "combatants": {
-          "$entries": [
-            [
-              "soldier_archetype",
-              3
-            ],
-            [
-              "gunner_archetype",
-              2
-            ],
-            [
-              "watcher_archetype",
-              1
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "operative_archetype"
+              ],
+              [
+                "count",
+                2
+              ]
             ]
-          ]
-        }
-      },
-      {
-        "id": "raider_team",
-        "type": "TacticalCombatTeam",
-        "name": "Raiders",
-        "side": "enemies",
-        "combatants": {
-          "$entries": [
-            [
-              "enforcer_archetype",
-              2
-            ],
-            [
-              "zealot_archetype",
-              4
-            ],
-            [
-              "operative_archetype",
-              2
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "handler_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
             ]
-          ]
-        }
+          }
+        ]
       },
       {
         "id": "elite_guard_team",
         "type": "TacticalCombatTeam",
         "name": "Elite guard",
         "side": "enemies",
-        "combatants": {
-          "$entries": [
-            [
-              "elite_archetype",
-              4
-            ],
-            [
-              "commander_archetype",
-              1
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "elite_archetype"
+              ],
+              [
+                "count",
+                4
+              ]
             ]
-          ]
-        }
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "commander_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          }
+        ]
       },
       {
         "id": "every_enemy_team",
         "type": "TacticalCombatTeam",
         "name": "One of each",
         "side": "enemies",
-        "combatants": {
-          "$entries": [
-            [
-              "initiate_archetype",
-              1
-            ],
-            [
-              "operative_archetype",
-              1
-            ],
-            [
-              "handler_archetype",
-              1
-            ],
-            [
-              "zealot_archetype",
-              1
-            ],
-            [
-              "soldier_archetype",
-              1
-            ],
-            [
-              "gunner_archetype",
-              1
-            ],
-            [
-              "enforcer_archetype",
-              1
-            ],
-            [
-              "watcher_archetype",
-              1
-            ],
-            [
-              "lieutenant_archetype",
-              1
-            ],
-            [
-              "elite_archetype",
-              1
-            ],
-            [
-              "commander_archetype",
-              1
-            ],
-            [
-              "high_commander_archetype",
-              1
-            ],
-            [
-              "cult_leader_archetype",
-              1
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "initiate_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
             ]
-          ]
-        }
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "operative_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "handler_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "soldier_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "lieutenant_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "elite_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "commander_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "high_commander_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "cult_leader_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          }
+        ]
       },
       {
         "id": "hq_assault_team",
         "type": "TacticalCombatTeam",
         "name": "HQ assault",
         "side": "enemies",
-        "combatants": {
-          "$entries": [
-            [
-              "initiate_archetype",
-              30
-            ],
-            [
-              "operative_archetype",
-              14
-            ],
-            [
-              "handler_archetype",
-              8
-            ],
-            [
-              "zealot_archetype",
-              8
-            ],
-            [
-              "soldier_archetype",
-              18
-            ],
-            [
-              "gunner_archetype",
-              5
-            ],
-            [
-              "enforcer_archetype",
-              4
-            ],
-            [
-              "watcher_archetype",
-              3
-            ],
-            [
-              "lieutenant_archetype",
-              4
-            ],
-            [
-              "elite_archetype",
-              4
-            ],
-            [
-              "high_commander_archetype",
-              1
+        "combatants": [
+          {
+            "$entries": [
+              [
+                "archetype",
+                "initiate_archetype"
+              ],
+              [
+                "count",
+                36
+              ]
             ]
-          ]
-        }
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "operative_archetype"
+              ],
+              [
+                "count",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "handler_archetype"
+              ],
+              [
+                "count",
+                8
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "soldier_archetype"
+              ],
+              [
+                "count",
+                26
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "lieutenant_archetype"
+              ],
+              [
+                "count",
+                4
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "elite_archetype"
+              ],
+              [
+                "count",
+                4
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "archetype",
+                "high_commander_archetype"
+              ],
+              [
+                "count",
+                1
+              ]
+            ]
+          }
+        ]
       }
     ]
   },
@@ -44427,8 +44451,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "unspotted_weight": {
           "$decimal": "0.35"
         },
-        "suppression_value": {
-          "$decimal": "0.03"
+        "ducking_value": {
+          "$decimal": "2.5"
         },
         "stun_weight": {
           "$decimal": "0.6"
@@ -112105,7 +112129,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "3.5"
         },
         "damage": 40,
-        "stun": 10,
+        "stun": 17,
         "weight": {
           "$decimal": "0.4"
         },
@@ -112150,7 +112174,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "4.5"
         },
         "damage": 0,
-        "stun": 45,
+        "stun": 75,
         "weight": {
           "$decimal": "0.3"
         },
@@ -112172,7 +112196,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "3.5"
         },
         "damage": 60,
-        "stun": 15,
+        "stun": 25,
         "weight": 6,
         "blast": "rocket"
       },
@@ -112192,7 +112216,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "5.5"
         },
         "damage": 120,
-        "stun": 30,
+        "stun": 50,
         "weight": 4,
         "blast": "charge"
       }
@@ -220524,15 +220548,32 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_combat_parameters",
         "type": "TacticalCombatParameters",
+        "exact_level": 5,
+        "low_level_penalty": {
+          "$decimal": "0.2"
+        },
+        "health_per_level": 10,
+        "wound_levels": 4,
+        "standard_pace": {
+          "$decimal": "0.2"
+        },
+        "standard_pace_per_level": {
+          "$decimal": "0.02"
+        },
+        "throw_range": 10,
+        "throw_range_per_level": 1,
+        "strike_growth": {
+          "$decimal": "1.2"
+        },
+        "sight_range": 25,
+        "sight_range_per_level": 1,
         "cautious_step": {
           "$entries": [
             [
-              "step_time",
-              60
-            ],
-            [
-              "diagonal_step_time",
-              85
+              "pace",
+              {
+                "$decimal": "0.67"
+              }
             ],
             [
               "unsteadiness",
@@ -220543,12 +220584,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "standard_step": {
           "$entries": [
             [
-              "step_time",
-              40
-            ],
-            [
-              "diagonal_step_time",
-              57
+              "pace",
+              1
             ],
             [
               "unsteadiness",
@@ -220561,12 +220598,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "sprint_step": {
           "$entries": [
             [
-              "step_time",
-              26
-            ],
-            [
-              "diagonal_step_time",
-              37
+              "pace",
+              {
+                "$decimal": "1.5"
+              }
             ],
             [
               "unsteadiness",
@@ -220656,11 +220691,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "burst_interval": 8,
         "scoped_sight_angle": 15,
-        "sight_range": 30,
-        "reference_attribute": 100,
-        "attribute_exponent": {
-          "$decimal": "0.5"
-        },
         "incapacitated_health_share": {
           "$decimal": "0.1"
         },
@@ -220679,15 +220709,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "unsteadiness_half_time": 30,
         "blow_time": 25,
         "blow_damage": 10,
-        "strike_chance": {
-          "$decimal": "0.5"
-        },
-        "least_strike_chance": {
-          "$decimal": "0.05"
-        },
-        "greatest_strike_chance": {
-          "$decimal": "0.95"
-        },
         "throw_scatter": {
           "$decimal": "0.1"
         },
@@ -221085,31 +221106,25 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_detection_parameters",
         "type": "TacticalDetectionParameters",
-        "certain_distance": 20,
-        "distance_fade": 10,
+        "cautious_noticing_distance": 16,
+        "standard_noticing_distance": 20,
+        "sprint_noticing_distance": 25,
+        "noticing_distance_per_level": 2,
         "certain_angle": 45,
         "angle_fade": 15,
-        "cautious_detection": {
-          "$decimal": "0.8"
-        },
-        "standard_detection": 1,
-        "sprint_detection": {
-          "$decimal": "1.25"
-        },
         "close_distance": 3,
-        "far_distance": 13,
-        "close_distance_per_perception": {
-          "$decimal": "0.06"
-        },
-        "far_distance_per_perception": {
-          "$decimal": "0.25"
-        },
+        "side_distance": 13,
+        "hiding_distance": 3,
+        "hiding_distance_per_level": 2,
         "fire_noise": 40,
         "sprint_noise": 8,
         "standard_noise": 5,
         "cautious_noise": 1,
         "door_noise": 8,
         "blow_noise": 6,
+        "noise_per_level": {
+          "$decimal": "0.5"
+        },
         "contact_time": 6000
       }
     ]
@@ -221120,28 +221135,27 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_strain_parameters",
         "type": "TacticalStrainParameters",
-        "carrying_capacity": 40,
+        "carrying_capacity": 5,
         "armor_weight": {
           "$decimal": "0.3"
         },
-        "energy_capacity": 100,
+        "least_pace": {
+          "$decimal": "0.05"
+        },
+        "energy_capacity": 10,
         "energy_recovery": {
-          "$decimal": "0.16"
+          "$decimal": "0.05"
         },
-        "cautious_energy": {
-          "$decimal": "0.2"
+        "sprint_energy": 1,
+        "throw_energy": {
+          "$decimal": "1.5"
         },
-        "standard_energy": {
-          "$decimal": "0.5"
-        },
-        "sprint_energy": 2,
-        "throw_energy": 3,
-        "blow_energy": 6,
+        "blow_energy": 3,
         "winded_share": {
           "$decimal": "0.25"
         },
         "exertion_exhaustion": {
-          "$decimal": "0.02"
+          "$decimal": "0.04"
         },
         "fight_exhaustion": {
           "$decimal": "0.01"
@@ -221150,42 +221164,48 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "recovery_loss": {
           "$decimal": "0.01"
         },
-        "morale_loss": {
+        "exhaustion_morale_damage": {
           "$decimal": "0.5"
         },
         "collapse_exhaustion": 100,
-        "shot_suppression": 2,
-        "suppression_radius": {
+        "shot_composure_damage": 10,
+        "composure_damage_radius": {
           "$decimal": "1.5"
         },
-        "blast_suppression": 80,
+        "blast_composure_damage": 40,
         "blast_reach": 2,
-        "ducking_suppression": {
+        "ducking_composure_share": {
           "$decimal": "0.25"
         },
-        "suppression_fade": {
-          "$decimal": "0.7"
-        },
-        "suppression_spread": 1,
-        "suppression_slowdown": {
+        "ducking_threshold": 5,
+        "ducking_end": {
           "$decimal": "0.5"
         },
-        "ducking_start": 50,
-        "ducking_end": 25,
-        "fall_morale": 160,
-        "fall_morale_most": 20,
-        "win_morale": 80,
-        "win_morale_most": 10,
-        "wound_morale": 40,
-        "nerve_morale": 50,
+        "composure_fade": {
+          "$decimal": "1.4"
+        },
+        "ducking_spread": {
+          "$decimal": "0.5"
+        },
+        "ducking_slowdown": {
+          "$decimal": "0.25"
+        },
+        "fall_morale_damage": 160,
+        "fall_morale_damage_most": 20,
+        "win_morale_damage": 80,
+        "win_morale_damage_most": 10,
+        "wound_morale_damage": 40,
+        "nerve_threshold": 10,
         "unnerved_time": 1500,
-        "rally_morale": 60,
+        "rally_share": {
+          "$decimal": "0.8"
+        },
         "freezing_weight": 2,
         "fleeing_weight": 2,
         "firing_wildly_weight": 1,
-        "blow_stun": 25,
+        "blow_stun": 42,
         "stun_fade": {
-          "$decimal": "0.1"
+          "$decimal": "0.17"
         },
         "waking_share": {
           "$decimal": "0.5"

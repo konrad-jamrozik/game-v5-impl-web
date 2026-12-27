@@ -71,18 +71,18 @@ export function turnBetween(from: number, to: number, share: number): number {
 // Figures
 
 /**
- * CSIM2, Combatants on the Map view, Aim: the line from the weapon of a figure to the Aim point, with the Spread of
- * the weapon, by which the two lines beside it open.
+ * CSIM2, Combatants on the Map view, Aim: the line from the weapon of a figure to the Aim point, with the Firing cone,
+ * by which the two lines beside it open.
  */
 export interface FigureAim {
   /** The Aim point. */
   readonly target: ScenePoint;
-  /** The Spread of the weapon, in degrees. */
+  /** The Firing cone, in degrees. */
   readonly spread: number;
-  /** SSIM, Spread and Hit chance, On the Map view: whether a faint fill lies between the two lines beside it. */
+  /** SSIM, Firing cone and Hit chance, On the Map view: whether a faint fill lies between the two lines beside it. */
   readonly fill?: boolean;
   /**
-   * SSIM, Spread and Hit chance, On the Map view: whether dashed lines stand at half the Spread to either side, within
+   * SSIM, Firing cone and Hit chance, On the Map view: whether dashed lines stand at half the Firing cone to either side, within
    * which half the shots fall.
    */
   readonly half?: boolean;
@@ -245,16 +245,16 @@ export interface AimLines {
   readonly from: ScenePoint;
   /** The Aim point. */
   readonly to: ScenePoint;
-  /** Where the two lines beside it end: as long as it, turned by the Spread to its left and to its right. */
+  /** Where the two lines beside it end: as long as it, turned by the Firing cone to its left and to its right. */
   readonly beside: readonly [ScenePoint, ScenePoint];
-  /** SSIM, On the Map view: where the two lines at half the Spread to its left and to its right end. */
+  /** SSIM, On the Map view: where the two lines at half the Firing cone to its left and to its right end. */
   readonly half: readonly [ScenePoint, ScenePoint];
 }
 
 /**
  * CSIM2, Combatants on the Map view, Aim: the lines of the Aim of a figure: one from its muzzle to the Aim point, and
- * two beside it that open from the muzzle by the Spread of the weapon to either side, so that they close as the Aim
- * narrows the Spread. Null while it aims at nothing.
+ * two beside it that open from the muzzle by the Firing cone to either side, so that they close as the Aim
+ * narrows the Firing cone. Null while it aims at nothing.
  */
 export function aimLine(pose: FigurePose): AimLines | null {
   if (pose.aim === null) {
@@ -279,8 +279,8 @@ export function aimLine(pose: FigurePose): AimLines | null {
 }
 
 /**
- * CSIM2, Sight, Spread cone: the Spread cone of the selected Combatant: from its weapon to an Aim point, with the
- * Spread of the shot, and what stands beside its figure.
+ * CSIM2, Sight, Firing cone: the Firing cone of the selected Combatant: from its weapon to an Aim point, with the
+ * Firing cone of the shot, and what stands beside its figure.
  */
 export interface SpreadCone {
   /** The Combatant whose figure it opens from. */
@@ -289,14 +289,14 @@ export interface SpreadCone {
   readonly fromHip: boolean;
   /** The Aim point. */
   readonly target: ScenePoint;
-  /** The Spread of the shot, in degrees. */
+  /** The Firing cone of the shot, in degrees. */
   readonly spread: number;
-  /** The Spread in degrees and the Hit chance of the shot, which stand beside the figure. */
+  /** The Firing cone in degrees and the Hit chance of the shot, which stand beside the figure. */
   readonly label: string;
 }
 
 /**
- * CSIM2, Sight, Spread cone: the lines of the Spread cone of a figure, drawn as the Shooting simulator draws an Aim on
+ * CSIM2, Sight, Firing cone: the lines of the Firing cone of a figure, drawn as the Shooting simulator draws an Aim on
  * its Map view: from the weapon held level, at the hip for a Hip shot and raised for every other, and turned toward the
  * Aim point, whether or not the figure aims, so that the cone opens from where a shot would leave.
  */
@@ -718,7 +718,7 @@ export interface CombatView {
   readonly harms: readonly BlastHarm[];
   /** Orders by pointer, Blast: what the Blast of the Use explosive under the pointer would do, or null while none is shown. */
   readonly blastPreview: BlastPreview | null;
-  /** Sight, Spread cone: the Spread cone of the selected Combatant, or null while none is drawn. */
+  /** Sight, Firing cone: the Firing cone of the selected Combatant, or null while none is drawn. */
   readonly cone?: SpreadCone | null;
   /** Plans and Jobs: what is marked of what the Tactical AI has the sides do; none where left out. */
   readonly commands?: CommandMarks | null;

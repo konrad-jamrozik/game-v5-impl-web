@@ -4,9 +4,14 @@
  * Nothing here reads a browser.
  */
 import {
+  ATTRIBUTES,
+  ATTRIBUTE_NAMES,
+  LEVEL_DEFAULT,
   STARTING_AREA_LETTERS,
   combatantOfArchetype,
+  mostHealthOf,
   placeInputs,
+  type Attributes,
   type CombatMap,
   type CombatMode,
   type CombatantArchetypeGdr,
@@ -21,6 +26,7 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { hash } from '../combat-replay-shots.ts';
+import { levelText } from '../combat-v2/archetypes.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
 import { TACTICAL_AI_TESTS } from './tactical-ai-tests.ts';
 import {
@@ -71,22 +77,22 @@ const FLANK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
     [21, 11, 19, 8, 17, 5, 15, 2].map((x) => at(x, 35)),
     () => ({ kneeling: true }),
   ),
-  // Enforcers hit little and take a lot, so that they are not down before one Fire team has got round them.
+  // They hit little and take a lot, so that they are not down before one Fire team has got round them.
   enemies: squad(RIFLE, 'south', [at(4, 7), at(8, 7), at(12, 7), at(16, 7)], () => ({
-    archetype: 'enforcer_archetype',
+    attributes: { toughness: 1000, shootingAccuracy: 200 },
     stance: 'holdPosition',
     kneeling: true,
   })),
 };
 
 const FALL_BACK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
-  // Each Agent starts so near `fall_back_health_fraction`, 0.35 of its `health`, that one hit mostly brings it below that
-  // or down. The Stance of the last is set, so that it stays in the fight once it is hit.
+  // Each Agent starts so wounded that one hit mostly has them fall back or puts them down. The Stance of the last is set,
+  // so that they stay in the fight once they are hit.
   agents: squad(
     RIFLE,
     'north',
     [at(9, 41), at(12, 41), at(15, 41), at(9, 43), at(12, 43), at(15, 43)],
-    (index) => ({ health: 75, ...(index === 5 ? { stance: 'advance' } : {}) }),
+    (index) => ({ health: 50, ...(index === 5 ? { stance: 'advance' } : {}) }),
   ),
   enemies: squad(RIFLE, 'south', [at(8, 7), at(12, 7), at(16, 7)], () => ({ stance: 'holdPosition' })),
 };
@@ -121,7 +127,7 @@ const NERVE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
     RIFLE,
     'north',
     [at(8, 32), at(11, 32), at(14, 32), at(17, 32), at(8, 34), at(11, 34), at(14, 34), at(17, 34)],
-    () => ({ archetype: 'recruit_archetype' }),
+    () => ({ archetype: 'agent_archetype' }),
   ),
   enemies: [
     ...squad(MACHINE_GUN, 'south', [at(12, 8)], () => ({
@@ -146,7 +152,7 @@ const CLOSE_QUARTERS_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
   ].map((place) => ({
     ...place,
     weapon: COMBAT_PISTOL,
-    archetype: 'enforcer_archetype',
+    attributes: { toughness: 1000, shootingAccuracy: 200 },
     stance: 'holdPosition' as const,
   })),
 };
@@ -289,7 +295,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
   {
     id: 'covering_fire',
     name: 'Covering fire',
-    shows: 'Suppression: two Machine guns that hold the Enemies down while the Rifles come on.',
+    shows: 'Composure damage: two Machine guns that hold the Enemies down while the Rifles come on.',
     map: built('covering_fire', 'Covering fire', { width: 30, height: 38 }, COVERING_FIRE_SIDES, (ground) =>
       ground
         // The Half-walls behind which the Enemies kneel, and those behind which the Machine guns stand.
@@ -338,7 +344,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
   {
     id: 'nerve',
     name: 'Nerve',
-    shows: 'Morale and Nerve checks: recruits against an Enemy whose sight alone shakes them.',
+    shows: 'Morale damage and Nerve checks: Recruits against an Enemy whose sight alone shakes them.',
     map: built('nerve', 'Nerve', { width: 26, height: 36 }, NERVE_SIDES, (ground) =>
       ground
         .edges(HALF_WALL, at(7, 8), at(17, 8), 'south')
@@ -437,9 +443,12 @@ export function drillMap(drill: Drill, kinds: PieceKinds, builtIn: readonly Comb
 export const drillName = (side: Side, index: number): string =>
   `${side === 'agents' ? 'Agent' : 'Enemy'} ${index + 1}`;
 
-/** TSIM, Drills: the Combatant archetype of a Combatant of each side where the Drill names none: a trained soldier. */
+/**
+ * TSIM, Drills: the Combatant archetype of a Combatant of each side where the Drill names none. It gives them only its
+ * name: they have the level of a trained soldier in each Attribute, on whichever side they are.
+ */
 const DRILL_ARCHETYPES: Readonly<Record<Side, string>> = {
-  agents: 'regular_archetype',
+  agents: 'agent_archetype',
   enemies: 'soldier_archetype',
 };
 
@@ -459,19 +468,38 @@ function drillArchetype(content: SetupContent, side: Side, combatant: DrillComba
   return archetype;
 }
 
-/** TSIM, Drills: the current health of a Combatant: all of its `health`, or the share of it that the Drill says. */
-const drillHealth = (archetype: CombatantArchetypeGdr, combatant: DrillCombatant): number =>
-  Math.max(1, Math.floor((archetype.attributes.health * (combatant.health ?? 100)) / 100));
+/** TSIM, Drills: the level that a Combatant has in each Attribute but those that the Drill names. */
+const drillLevel = (archetype: CombatantArchetypeGdr, combatant: DrillCombatant): number =>
+  combatant.level ?? (combatant.archetype === undefined ? LEVEL_DEFAULT : archetype.level);
+
+/** TSIM, Drills: the most Health that a Combatant can have, and that with which they start, each as whole points. */
+function drillHealth(
+  content: SetupContent,
+  archetype: CombatantArchetypeGdr,
+  combatant: DrillCombatant,
+): { readonly most: number; readonly current: number } {
+  const toughness = combatant.attributes?.toughness ?? drillLevel(archetype, combatant);
+  const most = Math.floor(mostHealthOf(content.rules, toughness) / 100);
+  return { most, current: Math.max(1, Math.floor((most * (combatant.health ?? 100)) / 100)) };
+}
+
+/** The Attributes in which a Combatant differs from their level, e.g. ", Toughness 10.0". */
+const attributesText = (attributes: Readonly<Partial<Attributes>>): string =>
+  ATTRIBUTES.flatMap((attribute) => {
+    const level = attributes[attribute];
+    return level === undefined ? [] : [`, ${ATTRIBUTE_NAMES[attribute]} ${levelText(level)}`];
+  }).join('');
 
 /**
- * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Recruit · Rifle · 28 / 28 · Hold
- * position".
+ * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Agent · Level 5.0 · Rifle · 50 / 50 ·
+ * Hold position".
  */
 export interface DrillLine {
   readonly name: string;
-  /** The `name` and the `description` of its Combatant archetype. */
+  /** The `name` and the `description` of their Combatant archetype. */
   readonly archetype: string;
   readonly description: string;
+  readonly level: string;
   readonly weapon: string;
   readonly health: string;
   readonly stance: Stance | null;
@@ -480,13 +508,15 @@ export interface DrillLine {
 export const drillLines = (content: SetupContent, drill: Drill, side: Side): DrillLine[] =>
   drill[side].map((combatant, index) => {
     const archetype = drillArchetype(content, side, combatant);
-    const { name, currentHealth, attributes } = combatant.own ?? {};
+    const { name, currentHealth } = combatant.own ?? {};
+    const { most, current } = drillHealth(content, archetype, combatant);
     return {
       name: name ?? drillName(side, index),
       archetype: archetype.name,
       description: archetype.description,
+      level: `Level ${levelText(drillLevel(archetype, combatant))}${attributesText(combatant.attributes ?? {})}`,
       weapon: content.weapons.find((item) => item.id === combatant.weapon)?.name ?? combatant.weapon,
-      health: `${Math.floor(currentHealth ?? drillHealth(archetype, combatant))} / ${(attributes ?? archetype.attributes).health}`,
+      health: `${Math.floor(currentHealth ?? current)} / ${most}`,
       stance: combatant.stance ?? null,
     };
   });
@@ -513,12 +543,20 @@ export function drillSetup(
   const side = (which: Side): readonly TacticalCombatantSetup[] =>
     drill[which].map((combatant, index) => {
       const archetype = drillArchetype(content, which, combatant);
+      const { attributes, ...values } = combatantOfArchetype(
+        archetype,
+        drillName(which, index),
+        drillLevel(archetype, combatant),
+      );
       return {
-        ...combatantOfArchetype(archetype, drillName(which, index)),
+        ...values,
+        attributes: { ...attributes, ...combatant.attributes },
         weapon: combatant.weapon,
         armor: DRILL_CLOTHING[which],
         explosives: {},
-        currentHealth: drillHealth(archetype, combatant),
+        ...(combatant.health === undefined
+          ? {}
+          : { currentHealth: drillHealth(content, archetype, combatant).current }),
         ...combatant.own,
       };
     });

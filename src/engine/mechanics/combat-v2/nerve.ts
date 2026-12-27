@@ -8,7 +8,7 @@ import { seededRandom } from '../../random.ts';
 import { areaOf, pathField, tileAt } from './ground.ts';
 import type { TilePosition } from './map.ts';
 import { aimTime, floorDiv, isFromHip, type ShotType } from './shots.ts';
-import { maximumMorale, stepTimesOf } from './strain.ts';
+import { calmDown, moraleDamageOf, stepTimesOf } from './strain.ts';
 import { breakOff, decideBy, giveOrder, stepTypeNow } from './tactical-orders.ts';
 import { bodiesChanged, lineOfFire, pictureOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
 import { UNDECIDED, type UnnervedKind } from './tactical-state.ts';
@@ -32,18 +32,19 @@ function unnerve(sim: Sim, unit: Unit, kind: UnnervedKind, until: number): void 
 }
 
 /**
- * TSTRAIN, Losing one's nerve: the Nerve check that a Combatant makes after a Tick which left it with less Morale than
- * before and with less than `nerve_morale`, unless it is Unnerved or not Able to fight.
+ * TSTRAIN, Losing one's nerve: the Nerve check that a Combatant makes after a Tick which did them Morale damage and left
+ * them with more of it than their Nerve threshold, unless they are Unnerved or not Able to fight.
  */
 export function checkNerve(sim: Sim, unit: Unit): void {
-  const { nerveMorale, unnervedTime, freezingWeight, fleeingWeight, firingWildlyWeight } = sim.strain;
-  const short = nerveMorale - unit.c.moraleHundredths;
-  if (short <= 0 || !unit.able || unit.c.unnerved !== null) {
+  const { unnervedTime, freezingWeight, fleeingWeight, firingWildlyWeight } = sim.strain;
+  const { nerveThreshold } = unit.stats;
+  const above = moraleDamageOf(sim, unit) - nerveThreshold;
+  if (above <= 0 || !unit.able || unit.c.unnerved !== null) {
     return;
   }
   const random = seededRandom(seedRng(`${sim.seed}#nerve#${sim.time}#${unit.c.id}`), []);
   let outcome: UnnervedKind | null = null;
-  if (random.chance('tstrain.nerve', ratio(short, nerveMorale))) {
+  if (random.chance('tstrain.nerve', ratio(above, nerveThreshold))) {
     const kinds: readonly (readonly [UnnervedKind, number])[] = [
       ['freezing', freezingWeight],
       ['fleeing', fleeingWeight],
@@ -56,15 +57,14 @@ export function checkNerve(sim: Sim, unit: Unit): void {
     time: sim.time,
     kind: 'nerve',
     combatant: unit.c.id,
-    probability: floorDiv(1000 * short, nerveMorale),
+    probability: floorDiv(1000 * above, nerveThreshold),
     outcome,
   });
 }
 
 /**
- * TSTRAIN, Losing one's nerve: once `unnerved_time` has passed a Combatant has its wits again, with no Tactical order
- * and with a Morale of at least `rally_morale`, or of its Maximum Morale where that is less. A decision falls due for
- * it at once (TAI, Decisions).
+ * TSTRAIN, Losing one's nerve: once `unnerved_time` has passed a Combatant has their wits again, with no Tactical order
+ * and with no more Morale damage than `calmDown` leaves them. A decision falls due for them at once (TAI, Decisions).
  */
 export function rally(sim: Sim, unit: Unit): void {
   const { unnerved } = unit.c;
@@ -74,10 +74,7 @@ export function rally(sim: Sim, unit: Unit): void {
   unit.c.unnerved = null;
   unit.c.order = null;
   breakOff(unit);
-  unit.c.moraleHundredths = Math.max(
-    unit.c.moraleHundredths,
-    Math.min(sim.strain.rallyMorale, maximumMorale(sim, unit)),
-  );
+  calmDown(sim, unit);
   if (unit.able) {
     decideBy(unit, sim.time);
   }

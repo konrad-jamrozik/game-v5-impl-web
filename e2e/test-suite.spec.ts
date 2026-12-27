@@ -23,8 +23,8 @@ test('TSUITE, The same fight: the browser plays the fights of the Test run, what
   await page.goto('/?tactics-simulator');
   await id(page, 'tsim-tab-values').click();
   await id(page, 'tsim-values-of').selectOption('strain');
-  await id(page, 'tsim-value-field-ducking_start').fill('60');
-  await id(page, 'tsim-value-field-ducking_start').press('Enter');
+  await id(page, 'tsim-value-field-ducking_threshold').fill('9');
+  await id(page, 'tsim-value-field-ducking_threshold').press('Enter');
   await expect(id(page, 'tsim-values-count')).toHaveText('1 Tactics value differs from the Game build.');
 
   const arena = await openArena();

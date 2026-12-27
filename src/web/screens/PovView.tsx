@@ -1,5 +1,5 @@
 /**
- * CSIM2, PoV view: the Tactical combat as the selected Combatant sees it over its weapon, with a circle of the Spread, a
+ * CSIM2, PoV view: the Tactical combat as the selected Combatant sees it over its weapon, with a circle of the Firing cone, a
  * dashed circle of half of it, and a cross at the Aim point from the start of an Aim to the end of the Recover. It
  * stands in a corner of the Map view, or over the whole of it while it is enlarged, and follows what the Map view
  * draws: a fight that runs or is paused, and its replay.
@@ -32,7 +32,7 @@ export function PovView(props: {
   message: string | null;
   /** The name and the side of the Combatant, and what it does; null while no Combatant is selected. */
   heading: { readonly name: string; readonly side: Side; readonly doing: string } | null;
-  /** The Spread and the Hit chance of the shot it aims, or null outside an Aim. */
+  /** The Firing cone and the Hit chance of the shot it aims, or null outside an Aim. */
   shot: string | null;
   /** Progress of the shot: what the second line of its head reads, or null while there is nothing to read. */
   progress: ShotProgress | null;
@@ -188,7 +188,7 @@ export function PovView(props: {
           width={size.width}
           height={size.height}
           role="img"
-          aria-label="Spread"
+          aria-label="Firing cone"
         >
           {!offered || camera === null || aim === null || look === null || look.spread === null ? null : (
             <SpreadCircles
@@ -223,7 +223,7 @@ export function PovView(props: {
           sound="select"
           className={props.aimCircles ? 'pov-view-circles combat-marked' : 'pov-view-circles'}
           pressed={props.aimCircles}
-          tooltip="During an Aim, also show the Spread as the Aim started and the Spread that its first Fire will have"
+          tooltip="During an Aim, also show the Firing cone as the Aim started and the one that its first Fire will have"
           onClick={props.onAimCircles}
         >
           Aim circles

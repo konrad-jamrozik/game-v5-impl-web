@@ -5,7 +5,7 @@
  * when it is shown.
  *
  * Every Combatant has the same time in a Phase, `phase_time`. What they do takes of their Time left what it takes of
- * the time in a Simultaneous Tactical combat, so one with a greater `speed` spends less on each Step. An Aim is that of
+ * the time in a Simultaneous Tactical combat, so one with a greater Speed spends less on each Step. An Aim is that of
  * a Simultaneous Tactical combat too, except that time passes for the shooter alone. Only what a Volley takes of the
  * Time left differs: it is the Shot cost, which stands for raising the weapon, the Aim, and the Recover.
  */
@@ -31,7 +31,7 @@ import {
   type ShotType,
 } from './shots.ts';
 import { withSight } from './search.ts';
-import { isKnockedOut, settleDucking, strainOfTimeUnit } from './strain.ts';
+import { isKnockedOut, isPressed, settleDucking, strainOfTimeUnit } from './strain.ts';
 import { holdsFire, shotChoices } from './tactical-ai.ts';
 import { giveOrder, nextOf } from './tactical-orders.ts';
 import {
@@ -394,10 +394,9 @@ export function shoot(
   c.facing = facingNearest(known.c.tile.x - c.tile.x, known.c.tile.y - c.tile.y);
   bodiesChanged(sim);
   const aim = aimTime(rules, handling, shotType);
-  const accuracy = unit.factors.shootingAccuracy;
   const weaponAtStart = aimStart(
     c.settled !== null && c.settled.target === target.c.id ? c.settled.spread : null,
-    startSpread(handling, accuracy),
+    startSpread(handling),
   );
   const order: TacticalOrder = orderShown({ kind: 'shoot', target: target.c.id, shotType }, 'ai');
   c.order = order;
@@ -405,11 +404,11 @@ export function shoot(
   // Whoever draws the Aim shows how it narrows from the Spread it starts with to that of its first Fire.
   sim.time = base;
   c.settled = { target: target.c.id, spread: weaponAtStart };
-  const spreadAtStart = fireSpreadOf(picture, unit, known, known.c);
+  const spreadAtStart = fireSpreadOf(picture, unit, known, known.c).spread;
   sim.time = base + aim;
-  const spread = aimedSpread(rules, handling, shotType, accuracy, c.kneeling, weaponAtStart);
+  const spread = aimedSpread(rules, handling, shotType, c.kneeling, weaponAtStart);
   c.settled = { target: target.c.id, spread };
-  const spreadAtFire = fireSpreadOf(picture, unit, known, known.c);
+  const spreadAtFire = fireSpreadOf(picture, unit, known, known.c).spread;
   const moments: Made[] = [];
   /** The Spread that the kick of each Fire leaves. */
   const spreadsAfter: number[] = [];
@@ -424,7 +423,7 @@ export function shoot(
     );
     const made = madeSince(turns);
     moments.push(made);
-    spreadsAfter.push(fireSpreadOf(picture, unit, known, known.c));
+    spreadsAfter.push(fireSpreadOf(picture, unit, known, known.c).spread);
     if (!made.log.some((entry) => entry.kind === 'fire' && entry.shots.length > 0) || c.magazine === 0) {
       // It has nothing to shoot at any more, or nothing to shoot with.
       break;
@@ -529,7 +528,7 @@ export function shoot(
     });
     show(turns, at, made, concerned[place] as Set<number>, passed[place] as Set<number>);
   }
-  // What was drawn is the Spread of the shot. From here on the weapon has its own again, with which the rules go on.
+  // What was drawn is the Firing cone of the shot. From here on the weapon has its own again, with which the rules go on.
   drawDone(paid, unit, { settled: c.settled });
   show(turns, over, paid, [unit.place], []);
 }
@@ -659,7 +658,7 @@ export const mayReact = (sim: Sim, unit: Unit, to: Unit): boolean =>
   isSpotted(sim, to) &&
   hasUnitInSight(sim, unit, to);
 
-/** TCOMBAT, Reaction shot: what is compared of two Combatants: the Time left of one times its `reflexes`. */
+/** TCOMBAT, Reaction shot: what is compared of two Combatants: the Time left of one times their Reflexes. */
 export const reactionOf = (unit: Unit): number => timeLeftOf(unit) * unit.c.attributes.reflexes;
 
 /**
@@ -675,9 +674,9 @@ export function reactionShot(sim: Sim, unit: Unit, to: Unit): ShotType | null {
   }
   const left = timeLeftOf(unit);
   let best: { readonly shotType: ShotType; readonly worth: number; readonly time: number } | null = null;
-  for (const { shotType, seen, worth, time, spread } of shotChoices(picture, unit, known)) {
+  for (const { shotType, seen, worth, time, first } of shotChoices(picture, unit, known)) {
     const shots = Math.floor(left / time);
-    if (shots === 0 || worth <= 0 || holdsFire(picture, unit, known, seen, spread)) {
+    if (shots === 0 || worth <= 0 || holdsFire(picture, unit, known, seen, first)) {
       continue;
     }
     const all = worth * Math.min(shots, unit.c.magazine / sim.rules.shotTypes[shotType].fires);
@@ -690,7 +689,7 @@ export function reactionShot(sim: Sim, unit: Unit, to: Unit): ShotType | null {
 
 /**
  * TCOMBAT, Reaction shot: once a Combatant has made a Tactical action, the opponents that see it answer: the one with
- * the greatest Time left times `reflexes` shoots where that is more than `reaction_lead` times what the Combatant itself
+ * the greatest Time left times Reflexes shoots where that is more than `reaction_lead` times what the Combatant itself
  * has, then the next, each at most once, until none has that much or the Combatant is Ducking, as there is nothing to
  * answer any more. So whoever has all of its time does the first of what it does before anybody answers, e.g. it leans
  * round a corner and shoots. Nobody answers a Reaction shot. Returns whether anybody shot.
@@ -914,8 +913,8 @@ function actUnnerved(turns: Turns, unit: Unit): void {
 
 /**
  * TCOMBAT, Phases: starts the Phase of `turns.side`: each of its Combatants has all its time again, or its
- * `ducking_time_share` where its Suppression is one that has it Ducking, and is free of its Suppression; those that
- * stand on a Burning Tile take a burn, and each Unnerved one does what it does.
+ * `ducking_time_share` where its Composure damage is one that has it Ducking, and is free of its Composure damage; those
+ * that stand on a Burning Tile take a burn, and each Unnerved one does what it does.
  */
 export function startPhase(turns: Turns): void {
   const { sim, side } = turns;
@@ -926,9 +925,8 @@ export function startPhase(turns: Turns): void {
   for (const unit of sim.units) {
     if (unit.c.side === side) {
       const { phaseTime, duckingTimeShare } = sim.rules;
-      const isPressed = unit.c.suppressionHundredths >= sim.strain.duckingStart;
-      unit.c.timeLeft = isPressed ? Math.floor((phaseTime * duckingTimeShare) / 100) : phaseTime;
-      unit.c.suppressionHundredths = 0;
+      unit.c.timeLeft = isPressed(unit) ? Math.floor((phaseTime * duckingTimeShare) / 100) : phaseTime;
+      unit.c.composureDamageHundredths = 0;
       if (unit.c.released === true) {
         unit.c.released = false;
       }
@@ -951,6 +949,18 @@ export function startPhase(turns: Turns): void {
   }
 }
 
+/** TSTRAIN, Energy: in how many Time Units of the Phase that ends a Combatant made no Sprint step. */
+function unitsOfRest({ made, sim }: Turns, unit: Unit): number {
+  const sprinted = made.reduce(
+    (sum, { combatant, action, cost, reaction }) =>
+      combatant === unit.c.id && !reaction && action.kind === 'step' && action.stepType === 'sprint'
+        ? sum + cost
+        : sum,
+    0,
+  );
+  return Math.floor((sim.rules.phaseTime - sprinted) / TIME_UNIT);
+}
+
 /**
  * TCOMBAT, Phases: ends the Phase under way and starts that of the other side. Each Combatant of the side that
  * acted has the strain of a whole Phase, e.g. it regains Energy, and keeps its Time left for Reaction shots, unless
@@ -967,8 +977,9 @@ export function endPhase(turns: Turns): void {
     if (unit.c.side !== turns.side || (!unit.able && !unit.c.unconscious)) {
       continue;
     }
+    const rests = unitsOfRest(turns, unit);
     for (let units = Math.floor(phaseTime / TIME_UNIT); units > 0; units -= 1) {
-      strainOfTimeUnit(sim, unit);
+      strainOfTimeUnit(sim, unit, units <= rests);
     }
     const spent = phaseTime - timeLeftOf(unit);
     for (let burns = burnsBetween(sim, spent, phaseTime); burns > 0; burns -= 1) {

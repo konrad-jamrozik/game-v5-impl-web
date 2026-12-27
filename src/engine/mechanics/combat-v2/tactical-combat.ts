@@ -11,6 +11,7 @@ import {
   tacticalStrainParametersOfValue,
   weaponHandlingsOfValues,
   type ArmorGdr,
+  type AttributeParametersGdr,
   type CombatantArchetypeGdr,
   type GdrCatalog,
   type TacticalCombatTeamGdr,
@@ -19,7 +20,7 @@ import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { hundredthsOf } from '../combat/detached-combat.ts';
-import { ATTRIBUTE_DEFAULT, ATTRIBUTE_MAX, TERROR_MAX } from './attributes.ts';
+import { LEVEL_MAX, TERROR_MAX, levelFactor, mostHealthOf } from './attributes.ts';
 import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
 import {
   BODY_BUILDS,
@@ -71,6 +72,7 @@ import {
   aimTime,
   carryOfShot,
   fireSpreads,
+  handledBy,
   isFromHip,
   narrowed,
   shotTime,
@@ -177,6 +179,8 @@ export interface TacticalContent extends TacticalBuild {
   readonly ai: TacticalAiRules;
   readonly detection: TacticalDetectionRules;
   readonly strain: TacticalStrainRules;
+  /** ATTR, AttributeParameters: by which a Mission raises the level of an Agent. */
+  readonly attributes: AttributeParametersGdr;
   /** ATTR, CombatantArchetype and TacticalCombatTeam: each in their authored order. */
   readonly archetypes: readonly CombatantArchetypeGdr[];
   readonly teams: readonly TacticalCombatTeamGdr[];
@@ -199,6 +203,7 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
     ai: tacticalAiRulesOf(gdrs.tacticalAiParameters),
     detection: tacticalDetectionRulesOf(gdrs.tacticalDetectionParameters),
     strain: tacticalStrainRulesOf(gdrs.tacticalStrainParameters),
+    attributes: gdrs.attributeParameters,
     archetypes: gdrs.combatantArchetypes,
     teams: gdrs.tacticalCombatTeams,
     handlings: gdrs.weaponHandlings.map((gdr) => weaponHandlingOf(gdr)),
@@ -250,7 +255,7 @@ export function shootingValuesOf(
   return { handlings, rules };
 }
 
-/** One Fire of a shot a Combatant would have: the Spread of its shot, in degrees, and its Hit chance, in thousandths. */
+/** One Fire of a shot a Combatant would have: the Firing cone of its shot, in degrees, and its Hit chance, in thousandths. */
 export interface TacticalFireOption {
   readonly spread: number;
   readonly hitChance: number;
@@ -332,6 +337,7 @@ type Supplied = Pick<
   | 'armor'
   | 'attributes'
   | 'terror'
+  | 'mostHealthHundredths'
   | 'healthHundredths'
   | 'exhaustionHundredths'
   | 'weaponDamage'
@@ -352,6 +358,7 @@ function suppliedOf(
   room: number,
   handlings: readonly WeaponHandling[],
   content: TacticalContent,
+  { rules, mode }: { readonly rules: TacticalRules; readonly mode: CombatMode },
 ): Supplied[] | Rejection {
   const sideName = SIDE_NAMES[side];
   if (!Array.isArray(value)) {
@@ -372,14 +379,15 @@ function suppliedOf(
     if (!isRecord(entry) || typeof entry['name'] !== 'string' || entry['name'].trim() === '') {
       return reject('value_out_of_range', `${where} needs a name.`);
     }
-    // Combatants, Attributes: its `health` is always supplied, and each other Attribute that is not is 100.
-    const attributes = attributesOfValue(entry['attributes'], ATTRIBUTE_DEFAULT);
+    // Combatants, Attributes: each that is not supplied has the level of a trained soldier.
+    const attributes = attributesOfValue(entry['attributes'] ?? {});
     if (attributes === null) {
       return reject(
         'value_out_of_range',
-        `${where} needs their health, and each Attribute they are given is one of the twelve and a whole number from 1 to ${ATTRIBUTE_MAX}.`,
+        `${where}: each Attribute they are given is one of the twelve, and its level a whole number of hundredths from 0 to ${LEVEL_MAX}, of Toughness at least 1.`,
       );
     }
+    const mostHealthHundredths = mostHealthOf(rules, attributes.toughness);
     const terror = entry['terror'] ?? 0;
     if (!isTerror(terror)) {
       return reject(
@@ -410,13 +418,13 @@ function suppliedOf(
     if (!isWhole(effectiveArmor, 0, VALUE_MAX)) {
       return reject('value_out_of_range', `${where}: their effective armor is a whole number of at least 0.`);
     }
-    // Combatants, Current health and exhaustion: its `health` and 0, unless others are supplied.
+    // Combatants, Current health and exhaustion: the most Health they can have and 0, unless others are supplied.
     const healthHundredths =
-      entry['currentHealth'] === undefined ? attributes.health * 100 : hundredthsOf(entry['currentHealth']);
-    if (healthHundredths === null || healthHundredths > attributes.health * 100) {
+      entry['currentHealth'] === undefined ? mostHealthHundredths : hundredthsOf(entry['currentHealth']);
+    if (healthHundredths === null || healthHundredths > mostHealthHundredths) {
       return reject(
         'value_out_of_range',
-        `${where}: their current health is from 0 to their health, with at most two digits after the decimal point.`,
+        `${where}: their current Health is from 0 to the most they can have, with at most two digits after the decimal point.`,
       );
     }
     const exhaustionHundredths = entry['exhaustion'] === undefined ? 0 : hundredthsOf(entry['exhaustion']);
@@ -444,10 +452,13 @@ function suppliedOf(
       ...(invincible === true ? { invincible } : {}),
       name: entry['name'],
       weapon: handling.weapon,
-      handling,
+      // Handling time: in a Turn-based Tactical combat a shot costs whoever makes it the same.
+      handling:
+        mode === 'turnBased' ? handling : handledBy(handling, levelFactor(rules, attributes.reflexes)),
       armor: armor.id,
       attributes,
       terror,
+      mostHealthHundredths,
       healthHundredths,
       exhaustionHundredths,
       weaponDamage,
@@ -565,10 +576,10 @@ function combatantsAtStart(
         currentArmor: entry.effectiveArmor,
         ...damageOutcomesOf(entry, build),
         condition: conditionOf({ ...entry, unconscious: false }, read),
-        // Its Energy and its Morale are those `refreshed` gives it, once the rest of the state is there to read.
+        // Its Energy is that `refreshed` gives it, once the rest of the state is there to read.
         energyHundredths: 0,
-        suppressionHundredths: 0,
-        moraleHundredths: 0,
+        composureDamageHundredths: 0,
+        moraleDamageHundredths: 0,
         stunHundredths: 0,
         winded: false,
         ducking: false,
@@ -626,8 +637,9 @@ export function startTacticalCombat(
     );
   }
   // TCOMBAT, Combat mode: Simultaneous unless the setup says otherwise.
-  const mode = setup['mode'] ?? 'simultaneous';
-  if (!COMBAT_MODES.some((each): each is CombatMode => each === mode)) {
+  const asked = setup['mode'] ?? 'simultaneous';
+  const mode = COMBAT_MODES.find((each) => each === asked);
+  if (mode === undefined) {
     return malformed('The Combat mode of a setup is Simultaneous or Turn-based.');
   }
   const turnBased = mode === 'turnBased';
@@ -675,11 +687,12 @@ export function startTacticalCombat(
   if (setup['plainView'] !== undefined && typeof setup['plainView'] !== 'boolean') {
     return malformed('Whether the Tactical combat is in Plain view is true or false.');
   }
-  const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, content);
+  const read = { rules, mode };
+  const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, content, read);
   if (!Array.isArray(agents)) {
     return agents;
   }
-  const enemies = suppliedOf(setup['enemies'], 'enemies', room('enemies'), handlings, content);
+  const enemies = suppliedOf(setup['enemies'], 'enemies', room('enemies'), handlings, content, read);
   if (!Array.isArray(enemies)) {
     return enemies;
   }
@@ -699,10 +712,13 @@ export function startTacticalCombat(
   const sim = simOf(
     {
       format: TACTICAL_COMBAT_FORMAT,
-      mode: mode as CombatMode,
+      mode: mode,
       turn: null,
       made: [],
       map,
+      handlings: handlings.filter(({ weapon }) =>
+        combatants.some((combatant) => combatant.weapon === weapon),
+      ),
       rules,
       ai,
       detection,
@@ -731,9 +747,9 @@ export function startTacticalCombat(
     },
     content,
   );
-  // TSTRAIN, Energy and Morale: a Combatant starts with all it can have of either.
+  // TSTRAIN, Energy: a Combatant starts with all they can have.
   for (const unit of sim.units) {
-    refreshed(sim, unit);
+    refreshed(unit);
   }
   return stateOf(sim);
 }
@@ -744,9 +760,9 @@ export type Lasting = Pick<TacticalContent, 'rules' | 'ai' | 'strain' | 'explosi
 /**
  * TCOMBAT, Phases: a Phase of each side together stand for one span of time, while the time of the rules grows
  * with each of the two. So what lasts for a time whoever acts meanwhile lasts twice as long by it, e.g. how long a side
- * goes on fighting an opponent of whom they have lost sight. Flames burn for `burn_rounds` instead. And Suppression neither
- * fades nor spoils anything little by little: it has a Combatant Ducking or not, and goes when their side acts, so each shot
- * counts in full.
+ * goes on fighting an opponent of whom they have lost sight. Flames burn for `burn_rounds` instead. And Composure damage
+ * neither fades nor spoils anything little by little: it has a Combatant Ducking or not, and goes when their side acts, so
+ * each shot counts in full.
  */
 export function lastingThroughPhases({ rules, ai, strain, explosives }: Lasting): Lasting {
   // A state holds no longer time than this for any of them.
@@ -757,10 +773,10 @@ export function lastingThroughPhases({ rules, ai, strain, explosives }: Lasting)
     strain: {
       ...strain,
       unnervedTime: twice(strain.unnervedTime),
-      duckingSuppression: 100,
-      suppressionFade: 0,
-      suppressionSpread: 0,
-      suppressionSlowdown: 0,
+      duckingComposureShare: 100,
+      composureFade: 0,
+      duckingSpread: 0,
+      duckingSlowdown: 0,
     },
     explosives: explosives.map((explosive) =>
       explosive.burnTime === null
@@ -1578,7 +1594,7 @@ export function tacticalShots(
     const unseenAttacker = !inFrontOf(sim, target, tile);
     const step = c.action !== null && c.action.kind === 'step' ? c.action : null;
     const conditions: AimConditions = {
-      accuracy: shooter.factors.shootingAccuracy,
+      cone: shooter.stats.cone,
       kneeling: posture.kneeling,
       settled: null,
       lastStep: !here
@@ -1604,9 +1620,9 @@ export function tacticalShots(
         shotType,
         aimTime: aimTime(sim.rules, c.handling, shotType),
         time: shotTime(sim.rules, c.handling, shotType),
-        fires: fireSpreads(sim.rules, c.handling, shotType, from).map((spread) => ({
+        fires: fireSpreads(sim.rules, c.handling, shotType, from).map(({ spread, trained }) => ({
           spread,
-          hitChance: hitChanceOf(seen, spread),
+          hitChance: hitChanceOf(seen, spread, trained),
         })),
         distance: tileDistance(tile, target.c.tile),
         unseenAttacker,
@@ -1696,12 +1712,12 @@ export interface TacticalBody {
    */
   readonly aimPoint: VoxelPoint | null;
   /**
-   * TCOMBAT, Spread, Spread of a shot: the Spread, in degrees, that a Fire at the Combatant it aims at would give a shot
+   * TCOMBAT, Firing cone: the Spread, in degrees, that a Fire at the Combatant it aims at would give a shot
    * in the Tick that starts at the time of the state; null wherever `aimPoint` is null.
    */
   readonly spread: number | null;
   /**
-   * TCOMBAT, Tactical combat in the Session API: during an Aim the Spreads of a shot, in degrees, between which `spread`
+   * TCOMBAT, Tactical combat in the Session API: during an Aim the Firing cones of a shot, in degrees, between which `spread`
    * narrows: that in the Tick in which the Aim started, or null where the state does not hold it, and that of its first
    * Fire, were the target to make no Step and nothing else to change until then; null outside an Aim and wherever
    * `aimPoint` is null.
@@ -1715,13 +1731,13 @@ export interface TacticalBody {
  * and between them each Tick of the Aim narrows it as the rule does. An Aim that is shown longer or shorter than it
  * takes goes through the same course in that time.
  */
-function shownSpreadOf(sim: Sim, { c, factors }: Unit): number | null {
+function shownSpreadOf(sim: Sim, { c }: Unit): number | null {
   const { action, settled, handling } = c;
   if (settled === null || action?.kind !== 'aim' || action.startSpread === null) {
     return settled?.spread ?? null;
   }
   const lasts = aimTime(sim.rules, handling, action.shotType);
-  const pace = aimPace(sim.rules, handling, factors.shootingAccuracy, c.kneeling, 0);
+  const pace = aimPace(sim.rules, handling, c.kneeling, 0);
   const leftAfter = (ticks: number): number => narrowed(1, 0, pace * ticks, handling);
   const atEnd = leftAfter(lasts);
   if (atEnd >= 1) {
@@ -1764,20 +1780,23 @@ export function tacticalBodies(
     const sighted = seen === null || !seen.visible || target === undefined ? null : target;
     const found = sighted === null ? undefined : { facing: sighted.c.facing, action: sighted.c.action };
     // Phases: the rules have made the shot already, so its Spread is on its way to the one it was made with.
-    const spread =
+    const shown = sighted === null || !sim.turnBased ? null : shownSpreadOf(sim, unit);
+    const shot =
       sighted === null
         ? null
-        : sim.turnBased
-          ? shownSpreadOf(sim, unit)
-          : fireSpreadOf(known, unit, sighted, found);
+        : !sim.turnBased
+          ? fireSpreadOf(known, unit, sighted, found)
+          : shown === null
+            ? null
+            : { spread: shown, trained: shown / unit.stats.cone };
     return {
       combatant: c.id,
       kneelsUp,
       low,
       height: bodyShape(stance, c.facing, null, figureOfUnit(unit)).top,
       unsteadiness: unsteadinessAt(sim, unit, sim.time),
-      aimPoint: seen === null || spread === null ? null : aimPointOf(seen, spread),
-      spread,
+      aimPoint: seen === null || shot === null ? null : aimPointOf(seen, shot.trained),
+      spread: shot?.spread ?? null,
       aim:
         sighted === null || c.action?.kind !== 'aim'
           ? null
@@ -1787,7 +1806,7 @@ export function tacticalBodies(
               : { startSpread: c.action.startSpread, fireSpread: c.settled.spread }
             : {
                 startSpread: c.action.startSpread,
-                fireSpread: firstFireSpreadOf(known, unit, sighted, found, c.action.ends),
+                fireSpread: firstFireSpreadOf(known, unit, sighted, found, c.action.ends).spread,
               },
     };
   });
@@ -1802,8 +1821,8 @@ export interface SightTile {
   /** How many of the Combatants asked about have the Tile in sight, at least 1. */
   readonly count: number;
   /**
-   * The greatest Detection chance, in percent, that one of those has for a Combatant with a `stealth` of 100 that makes
-   * a Standard step onto the Tile, in the open.
+   * The greatest Detection chance, in percent, that one of those has for somebody whose Stealth is their own Perception
+   * and who makes a Standard step onto the Tile, in the open.
    */
   readonly chance: number;
 }
@@ -2059,7 +2078,7 @@ export function pieceBreaking(
   if (!isWhole(radius, 0, BREACH_RADIUS_MOST)) {
     return malformed('A breach radius is a whole number of hundredths of a Tile, at most 20 Tiles.');
   }
-  const ground = groundOf(map, [], content.rules, broken, content.pieces);
+  const ground = groundOf(map, [], groundRulesOf(content.rules, []), broken, content.pieces);
   return breakingOf(ground, broken, point, radius).pieces.map(({ edge, tile, piece, columns, fell }) => ({
     edge,
     tile,

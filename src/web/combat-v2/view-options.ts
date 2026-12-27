@@ -67,7 +67,7 @@ export interface ViewOptions {
   readonly panel: PanelChoice;
   /** Fight, Run controls: the Speed. */
   readonly speed: number;
-  /** Sight: the Line of sight select, the Sight lines checkbox, the Aim lines checkbox, and the Spread cone checkbox. */
+  /** Sight: the Line of sight select, the Sight lines checkbox, the Aim lines checkbox, and the Firing cone checkbox. */
   readonly sightOf: SightChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;

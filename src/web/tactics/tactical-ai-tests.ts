@@ -6,12 +6,13 @@
  * To add one, write its ground and its sides, put it into the Test tier of what it needs, and say what must come of
  * it by Test expectations. A test is written before the Tactical AI is changed, and fails until it is.
  */
-import type {
-  CombatMode,
-  FightRecord,
-  NonsenseKind,
-  RecordedShot,
-  TilePosition,
+import {
+  TIME_UNIT,
+  type CombatMode,
+  type FightRecord,
+  type NonsenseKind,
+  type RecordedShot,
+  type TilePosition,
 } from '../../engine/index.ts';
 import {
   CRATE,
@@ -97,7 +98,7 @@ export function limitText({ of }: Pick<NonsenseLimit, 'of'>, most: number): stri
 
 export const NONSENSE: Readonly<Record<NonsenseKind, NonsenseLimit>> = {
   fidget: {
-    text: 'Kneels, stands up, leans, or turns back and forth on one Tile at least twice in a Phase, without a shot or a new Contact',
+    text: 'Kneels, stands up, leans, or turns back and forth on one Tile at least twice in a Phase, without a shot, a Reload, a look past a corner, or a new Contact',
     of: 'fights',
     most: 0,
   },
@@ -289,6 +290,20 @@ const isFromNearCover = (fight: FightRecord, { by, from, shown }: RecordedShot):
   return shown <= 0.5 && Math.max(Math.abs(from.x - start.x), Math.abs(from.y - start.y)) <= COVER_STEPS;
 };
 
+/** The Tiles behind the Sandbags of `nearest_cover`, and how long whoever takes cover there stays, in Time Units. */
+const COVERED_TILES = [at(4, 19), at(5, 19), at(11, 19), at(12, 19)];
+const TAKES_COVER = 10;
+
+/** Whether a Combatant took cover behind those Sandbags before a time, e.g. before they went on from there. */
+const hasTakenCover = (fight: FightRecord, id: string, before: number): boolean => {
+  const steps = fight.steps.filter((step) => step.by === id && step.time <= before);
+  return steps.some(
+    ({ to, time }, place) =>
+      COVERED_TILES.some(({ x, y }) => to.x === x && to.y === y) &&
+      (steps[place + 1]?.time ?? before) - time >= TAKES_COVER * TIME_UNIT,
+  );
+};
+
 /** An Enemy who keeps to their Tile, and so is where the test needs them. */
 const STAYS = { holdRadius: 0 };
 const holds = () => ({ stance: 'holdPosition' as const });
@@ -426,13 +441,19 @@ export const TACTICAL_AI_TESTS: readonly TacticalAiTest[] = [
           holds: (fight) => fight.shots.some((shot) => shot.side === 'agents' && shot.round <= 3),
         },
         {
-          // From where they first shoot is their own choice, and nothing in it is left to chance.
-          text: `No Agent shoots before they are behind cover: the first shot of each is made at most ${COVER_STEPS} Steps from where they started, with at most half of their body in sight of the Enemy`,
+          // From where they first shoot is their own choice, and nothing in it is left to chance. Where the Enemy keeps
+          // their head down there is nobody to shoot at from there, so whoever took cover first may well go on.
+          text: `No Agent shoots before they took cover: the first shot of each is made at most ${COVER_STEPS} Steps from where they started, with at most half of their body in sight of the Enemy, or after they stayed behind the Sandbags there for ${TAKES_COVER} Time Units`,
           share: 1,
           holds: (fight) =>
             fight.combatants.every((each) => {
               const first = fight.shots.find((shot) => shot.by === each.id);
-              return each.side !== 'agents' || first === undefined || isFromNearCover(fight, first);
+              return (
+                each.side !== 'agents' ||
+                first === undefined ||
+                isFromNearCover(fight, first) ||
+                hasTakenCover(fight, each.id, first.time)
+              );
             }),
         },
         {
@@ -1058,7 +1079,7 @@ export const NORMAL_MAPS: readonly NormalMap[] = [
     name: 'Town block',
     map: 'town_block',
     agents: 'recruit_team',
-    enemies: 'raider_team',
+    enemies: 'cell_team',
     rounds: 40,
     expects: [decided(40, 0.7)],
     allows: MANY_CORNERS,

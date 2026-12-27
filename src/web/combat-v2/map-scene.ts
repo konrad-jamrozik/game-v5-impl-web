@@ -221,7 +221,7 @@ export interface MapSceneHandle {
   /** CSIM2, Camera, Turn: turns the camera steadily to the left (1) or to the right (-1) until told 0. */
   setKeyTurn(direction: -1 | 0 | 1): void;
   /**
-   * SSIM, Spread and Hit chance, Sights view: shows the scene through the camera of the sights, in place of the camera
+   * SSIM, Firing cone and Hit chance, Sights view: shows the scene through the camera of the sights, in place of the camera
    * of the Map view, or through the camera of the Map view again for null.
    */
   setSights(sights: SightsCamera | null): void;
@@ -503,12 +503,12 @@ const FRAME_SIZE = 2.5;
 const FRAME_HEIGHT = 0.9;
 /** CSIM2, Log lines: one pulse of the frame takes this long, in milliseconds. */
 const FRAME_PULSE = 1100;
-/** SSIM, Spread and Hit chance, On the Map view: at most this many Aims are filled at once. */
+/** SSIM, Firing cone and Hit chance, On the Map view: at most this many Aims are filled at once. */
 const AIM_FILLS = 8;
-/** SSIM, On the Map view: the dashes of the lines at half the Spread, and the gaps between them, are this long. */
+/** SSIM, On the Map view: the dashes of the lines at half the Firing cone, and the gaps between them, are this long. */
 const AIM_DASH = 0.35;
 const AIM_GAP = 0.25;
-/** CSIM2, Sight, Spread cone: what stands beside the figure stands this high above the floor, in metres. */
+/** CSIM2, Sight, Firing cone: what stands beside the figure stands this high above the floor, in metres. */
 const CONE_LABEL_HEIGHT = 0.8;
 /** The picture of what stands there is this wide, in its heights: enough for its widest text, e.g. "45.0° · 100.0%". */
 const CONE_LABEL_WIDTH = 5;
@@ -516,7 +516,7 @@ const CONE_LABEL_WIDTH = 5;
 const SIGHTS_NEAR = 0.05;
 
 /**
- * SSIM, Spread and Hit chance, Sights view: a camera that sees as a shooter does: from `eye`, toward `target`, with an
+ * SSIM, Firing cone and Hit chance, Sights view: a camera that sees as a shooter does: from `eye`, toward `target`, with an
  * angle of view from its top edge to its bottom edge of `fov` degrees. Points are in metres, as in `combat-view.ts`.
  */
 export interface SightsCamera {
@@ -524,7 +524,7 @@ export interface SightsCamera {
   readonly target: ScenePoint;
   readonly fov: number;
   /**
-   * SSIM, Spread and Hit chance, Sights view: how many times the view is zoomed in, from 1, at which it shows what the
+   * SSIM, Firing cone and Hit chance, Sights view: how many times the view is zoomed in, from 1, at which it shows what the
    * camera above sees, and the point of that view, in pixels right of and below its middle, that the middle of the
    * view shows; at 1 where left out.
    */
@@ -1341,7 +1341,7 @@ export async function mountMapScene(
     tongues: poolOf(coneGeometry, combatMaterials.glow, { order: 10 }),
   };
   /**
-   * SSIM, Spread and Hit chance, On the Map view: the faint fill between the two lines beside the line of an Aim that
+   * SSIM, Firing cone and Hit chance, On the Map view: the faint fill between the two lines beside the line of an Aim that
    * asks for one, a triangle from the weapon to the ends of those lines, over everything as the lines are.
    */
   const aimFillPositions = new Float32Array(AIM_FILLS * 9);
@@ -1360,7 +1360,7 @@ export async function mountMapScene(
   aimFill.frustumCulled = false;
   aimFill.renderOrder = 9;
   combat.add(aimFill);
-  /** CSIM2, Sight, Spread cone: the faint fill of the cone, in Accent, as the fill of an Aim is drawn. */
+  /** CSIM2, Sight, Firing cone: the faint fill of the cone, in Accent, as the fill of an Aim is drawn. */
   const coneFillPositions = new Float32Array(9);
   const coneFillGeometry = new THREE.BufferGeometry();
   coneFillGeometry.setAttribute('position', new THREE.BufferAttribute(coneFillPositions, 3));
@@ -2461,7 +2461,7 @@ export async function mountMapScene(
     sprite.visible = true;
   };
   /**
-   * CSIM2, Sight, Spread cone: the Spread and the Hit chance beside the figure of the selected Combatant, in Accent on a
+   * CSIM2, Sight, Firing cone: the Firing cone and the Hit chance beside the figure of the selected Combatant, in Accent on a
    * dark ground, turned to the camera and seen through walls. Its picture is drawn again whenever its text changes,
    * during an Aim as often as every frame, so it is as wide as the widest text: its texture keeps its size, and the
    * graphics card only writes it anew.
@@ -2638,7 +2638,7 @@ export async function mountMapScene(
     looks.chunks.begin();
     /** SSIM, On the Map view: how many Aims have their fill written. */
     let aimFills = 0;
-    /** CSIM2, Sight, Spread cone: whether the cone is drawn. */
+    /** CSIM2, Sight, Firing cone: whether the cone is drawn. */
     let coned = false;
     // Blasts on the Map view: the Blasts that have burst at the time drawn, in the order of their Releases.
     const burst = (view?.blasts ?? []).filter(
@@ -2722,17 +2722,17 @@ export async function mountMapScene(
         const aim = aimLine(pose);
         if (aim !== null) {
           putBetween(pools.faint, aim.from, aim.to, AIM_WIDTH, combatColours.aim);
-          // The two lines beside it open from the weapon by the Spread, and close as the Aim narrows it.
+          // The two lines beside it open from the weapon by the Firing cone, and close as the Aim narrows it.
           for (const beside of aim.beside) {
             putBetween(pools.fainter, aim.from, beside, AIM_SPREAD_WIDTH, combatColours.aim);
           }
-          // SSIM, On the Map view: dashed lines at half the Spread to either side, within which half the shots fall.
+          // SSIM, On the Map view: dashed lines at half the Firing cone to either side, within which half the shots fall.
           if (pose.aim?.half === true) {
             for (const half of aim.half) {
               putDashes(pools.fainter, aim.from, half, AIM_SPREAD_WIDTH, combatColours.aim);
             }
           }
-          // SSIM, On the Map view: between them a faint fill, so that the Spread reads far off.
+          // SSIM, On the Map view: between them a faint fill, so that the Firing cone reads far off.
           if (pose.aim?.fill === true && aimFills < AIM_FILLS) {
             aimFillPositions.set(
               [
@@ -2751,7 +2751,7 @@ export async function mountMapScene(
             aimFills += 1;
           }
         }
-        // CSIM2, Sight, Spread cone: as the Shooting simulator draws an Aim, in Accent, with the Spread and the Hit
+        // CSIM2, Sight, Firing cone: as the Shooting simulator draws an Aim, in Accent, with the Firing cone and the Hit
         // chance beside the figure.
         const cone = view.cone ?? null;
         const coneLines = cone !== null && cone.combatant === figure.id ? spreadConeLines(pose, cone) : null;

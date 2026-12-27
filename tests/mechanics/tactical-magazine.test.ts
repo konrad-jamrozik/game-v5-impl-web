@@ -11,6 +11,7 @@ import type {
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import {
   CONTENT,
+  DUCKING_AT,
   RULES,
   SEED,
   TEST_RIFLE,
@@ -29,6 +30,7 @@ import {
   shootAt,
   type Asked,
   type CombatantValues,
+  STEPS,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -51,8 +53,8 @@ const facing = (
   begunByHand(
     scene(
       field(24),
-      [{ tile: at(4, 2), setup: { attributes: { health: 1000 }, ...setup }, values }],
-      [{ tile: at(12, 2), setup: { attributes: { health: 1000 } }, values: watcher }],
+      [{ tile: at(4, 2), setup: { attributes: { toughness: 10_000 }, ...setup }, values }],
+      [{ tile: at(12, 2), setup: { attributes: { toughness: 10_000 } }, values: watcher }],
       SEED,
       CONTENT,
       asked,
@@ -103,7 +105,7 @@ describe('TCOMBAT: Magazine', () => {
 
   it('in a Turn-based fight the rest of a Refill follows in the next Phase', () => {
     // After one Step the Time left does not suffice for the whole Refill.
-    const done = PHASE - RULES.standardStep.stepTime;
+    const done = PHASE - STEPS.standard.straight;
     const gone = ordered(facing({ magazine: 0 }, TURN_BASED), A1, goTo(at(3, 2)));
     const first = after(ordered(gone, A1, RELOAD), LONG);
     expect(combatant(first, A1)).toMatchObject({ magazine: 0, refilled: done, timeLeft: 0 });
@@ -118,7 +120,7 @@ describe('TCOMBAT: Magazine', () => {
 
   it('whoever is Ducking keeps their head down over a Refill', () => {
     const down = { magazine: 0, carry: 'atHip', ducking: true, kneeling: true } as const;
-    const start = facing({ ...down, suppressionHundredths: CONTENT.strain.duckingStart }, TURN_BASED);
+    const start = facing({ ...down, composureDamageHundredths: DUCKING_AT }, TURN_BASED);
     expect(combatant(after(ordered(start, A1, RELOAD), LONG), A1)).toMatchObject({
       magazine: FULL,
       ducking: true,

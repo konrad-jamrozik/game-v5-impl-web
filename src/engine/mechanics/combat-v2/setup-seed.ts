@@ -120,8 +120,8 @@ function ownValuesOf(content: TacticalContent, state: TacticalCombatState): Tact
       );
     }
   }
-  const handlings = new Map(state.combatants.map(({ weapon, handling }) => [weapon, handling]));
-  const weaponHandlings = [...handlings].flatMap(([weapon, handling]) => {
+  const weaponHandlings = state.handlings.flatMap((handling) => {
+    const { weapon } = handling;
     const values = otherThan(handling, handlingOf(content, state.mode, weapon) ?? {});
     return isEmpty(values) ? [] : [{ ...values, weapon }];
   });

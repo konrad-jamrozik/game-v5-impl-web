@@ -1,6 +1,6 @@
 /**
  * SSIM, Charts: what the charts of the Charts tab measure, for every Weapon at once, by the controls of the Shot tab
- * and the ground as it stands. Every Spread is that of `getAimSpreads` or `getVolleys`, and every Hit chance that of
+ * and the ground as it stands. Every Firing cone is that of `getAimSpreads` or `getVolleys`, and every Hit chance that of
  * `getShotPicture` for the shooter placed by the Place input on the Tile it is measured from, so that cover bends the
  * curves; this module only chooses the Tiles and gathers what the engine answers.
  */
@@ -20,6 +20,7 @@ import {
   hitChancesOf,
   shooterPlacedAt,
   type AimControls,
+  type AimedSpread,
   type CombatSimulatorTools,
   type PlacedCombat,
 } from './measure.ts';
@@ -90,14 +91,14 @@ export function tilesOnLine(
   return tiles;
 }
 
-/** SSIM, Charts, Spread against the time of the Aim: each Weapon's Spread after each Tick of the Aim, 0 to 240. */
+/** SSIM, Charts, Firing cone against the time of the Aim: that of each Weapon after each Tick of the Aim, 0 to 240. */
 export function aimSeries(
   tools: CombatSimulatorTools,
   values: ShootingValues,
   controls: AimControls,
   distance: number,
-): ReadonlyMap<string, readonly number[]> {
-  const series = new Map<string, readonly number[]>();
+): ReadonlyMap<string, readonly AimedSpread[]> {
+  const series = new Map<string, readonly AimedSpread[]>();
   for (const handling of values.handlings) {
     const result = tools.getAimSpreads(
       handling,
@@ -106,7 +107,11 @@ export function aimSeries(
       CHART_AIM_MOST,
     );
     if (result.ok) {
-      series.set(handling.weapon, result.value.spreads);
+      const { spreads, trained } = result.value;
+      series.set(
+        handling.weapon,
+        spreads.map((spread, tick) => ({ spread, trained: trained[tick] ?? spread })),
+      );
     }
   }
   return series;
@@ -144,27 +149,29 @@ export function distanceSeries(
   combat: PlacedCombat,
   states: readonly (TacticalCombatState | null)[],
   aim: number,
-  aimSpreads: ReadonlyMap<string, readonly number[]>,
+  aimSpreads: ReadonlyMap<string, readonly AimedSpread[]>,
 ): ReadonlyMap<string, readonly (number | null)[]> {
   const series = new Map<string, (number | null)[]>(values.handlings.map((item) => [item.weapon, []]));
   states.forEach((state, place) => {
     const distance = CHART_DISTANCE_LEAST + place;
-    const spreads = values.handlings.map((handling) => {
+    const shots = values.handlings.map((handling): AimedSpread | null => {
       if (controls.targetCrossing === null) {
         return aimSpreads.get(handling.weapon)?.[aim] ?? null;
       }
-      // A target that crosses the view crosses it faster the nearer it is, so the Spread differs by distance.
+      // A target that crosses the view crosses it faster the nearer it is, so the Firing cone differs by distance.
       const result = tools.getAimSpreads(handling, values.parameters, aimShooterOf(controls, distance), aim);
-      return result.ok ? (result.value.spreads[aim] ?? null) : null;
+      const spread = result.ok ? result.value.spreads[aim] : undefined;
+      const trained = result.ok ? result.value.trained[aim] : undefined;
+      return spread === undefined || trained === undefined ? null : { spread, trained };
     });
-    const asked = spreads.filter((spread): spread is number => spread !== null);
+    const asked = shots.filter((shot): shot is AimedSpread => shot !== null);
     const chances =
       state === null || !combat.ok
         ? null
         : hitChancesOf(tools, state, combat.shooter, combat.target, asked, null, aim === 0);
     let next = 0;
     values.handlings.forEach((handling, index) => {
-      const has = spreads[index] !== null && spreads[index] !== undefined;
+      const has = shots[index] !== null && shots[index] !== undefined;
       const chance = has && chances !== null ? (chances[next] ?? null) : null;
       if (has) {
         next += 1;
@@ -209,8 +216,8 @@ export function hitsExpected(
   distance: number,
 ): ReadonlyMap<string, Readonly<Record<ShotType, number | null>>> {
   const fired = new Map<string, Partial<Record<ShotType, readonly VolleyFire[]>>>();
-  /** The Spreads of the Fires of Hip shots, and those of all others. */
-  const spreads = { hip: new Set<number>(), raised: new Set<number>() };
+  /** The Fires of Hip shots, and all others, by their Firing cone. */
+  const spreads = { hip: new Map<number, AimedSpread>(), raised: new Map<number, AimedSpread>() };
   for (const handling of values.handlings) {
     const row: Partial<Record<ShotType, readonly VolleyFire[]>> = {};
     for (const shotType of handling.shotTypes) {
@@ -218,22 +225,22 @@ export function hitsExpected(
       if (volleys !== null) {
         row[shotType] = volleys.fires;
         for (const fire of volleys.fires) {
-          spreads[isFromHip(shotType) ? 'hip' : 'raised'].add(fire.spread);
+          spreads[isFromHip(shotType) ? 'hip' : 'raised'].set(fire.spread, fire);
         }
       }
     }
     fired.set(handling.weapon, row);
   }
-  // Each Spread is asked about once, however many Fires have it.
+  // Each Firing cone is asked about once, however many Fires have it.
   const chancesOf = (from: 'hip' | 'raised'): ReadonlyMap<number, number> | null => {
-    const asked = [...spreads[from]];
+    const asked = [...spreads[from].values()];
     const chances =
       state === null || !combat.ok
         ? null
         : hitChancesOf(tools, state, combat.shooter, combat.target, asked, null, from === 'hip');
     return chances === null
       ? null
-      : new Map(asked.map((spread, index): [number, number] => [spread, chances[index] ?? 0]));
+      : new Map(asked.map(({ spread }, index): [number, number] => [spread, chances[index] ?? 0]));
   };
   const hip = chancesOf('hip');
   const raised = chancesOf('raised');

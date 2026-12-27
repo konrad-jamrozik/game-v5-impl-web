@@ -1473,7 +1473,7 @@ export function CombatSimulatorV2({
     return result.ok ? result.value : NO_BODIES;
   }, [tools, showing, drawnState]);
   const actorBody = bodies.find((body) => body.combatant === actorId) ?? null;
-  // CSIM2, Sight, Spread cone: the shot of the selected Combatant whose cone is drawn, worked out for the planned state,
+  // CSIM2, Sight, Firing cone: the shot of the selected Combatant whose cone is drawn, worked out for the planned state,
   // so that a running fight asks for it a few times a second, and only while the cone or the PoV view is on.
   const coneState = (spreadConeOn || povOn) && actorAble ? plannedState : null;
   const coneActor =
@@ -1483,8 +1483,8 @@ export function CombatSimulatorV2({
   const coneAimsAt = coneActor === null ? null : aimTargetOf(coneActor);
   // From an Aim to its Recover the weapon stays at the hip for a Hip shot and raised for every other.
   const coneCarry = coneActor?.carry ?? null;
-  // Aiming: the Combatant it aims at, the Aim point of that Aim, and the Spread that a Fire would give a shot in this
-  // Tick, from `getTacticalBodies`, with the Hit chance of that Spread at that Aim point.
+  // Aiming: the Combatant it aims at, the Aim point of that Aim, and the Firing cone that a Fire would give a shot in this
+  // Tick, from `getTacticalBodies`, with the Hit chance of that Firing cone at that Aim point.
   const aimingCone = useMemo((): SpreadConeShot | null => {
     if (coneState === null || actorId === null || coneAimsAt === null) {
       return null;
@@ -1537,7 +1537,7 @@ export function CombatSimulatorV2({
     if (coneState === null || actorId === null || coneTarget === null || coneFire === null) {
       return null;
     }
-    // The Aim point of a shot of that Shot type with the Spread of that Fire.
+    // The Aim point of a shot of that Shot type with the Firing cone of that Fire.
     const fromHip = isFromHip(coneShotType);
     const picture = tools.getShotPicture(
       coneState,
@@ -1558,7 +1558,7 @@ export function CombatSimulatorV2({
           hitChance: coneFire.hitChance,
         };
   }, [tools, coneState, actorId, coneTarget, coneFire, coneShotType]);
-  // Aiming: the Aim point and the Spread follow every state drawn, so that the cone narrows as the Aim does, and the Hit
+  // Aiming: the Aim point and the Firing cone follow every state drawn, so that the cone narrows as the Aim does, and the Hit
   // chance the planned state.
   const cone =
     coneAimsAt === null
@@ -4660,7 +4660,7 @@ export function CombatSimulatorV2({
                   id: 'pov',
                   label: 'PoV',
                   tooltip:
-                    'Show the fight over the weapon of this Combatant, with the Spread of their shot as they aim',
+                    'Show the fight over the weapon of this Combatant, with the Firing cone of their shot as they aim',
                   press: () => {
                     select(menuOf.id);
                     setOptions({ povOn: true });

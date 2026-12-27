@@ -8,13 +8,14 @@
  * the distance between two points as seen from above.
  */
 import { cos, hypot, sin } from '../../../kernel/index.ts';
+import { throwRangeOf } from './attributes.ts';
 import { TILE_VOXELS, bodyHolds, bodyOf, mayKneelUp, type Body, type VoxelPoint } from './bodies.ts';
 import { fallsWith, type BrokenPiece, type Explosive } from './explosives.ts';
 import { lineIsFree, traceShot, walkPieces, type ColumnVisit } from './fire.ts';
 import { FACINGS, NORTH_SIGHT, WEST_SIGHT, facingNearest, inFront, type Facing } from './geometry.ts';
 import { hasSight, tileAt, tileIndex, weaponOn, type Ground } from './ground.ts';
 import { hasTile, type EdgePosition, type TilePosition } from './map.ts';
-import { floorDiv, tileDistance } from './shots.ts';
+import { tileDistance } from './shots.ts';
 import { bodyOfUnit, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalBlastPiece } from './tactical-state.ts';
 import {
@@ -74,11 +75,14 @@ export type ReleaseRefusal =
 
 /**
  * TCOMBAT, Release: the greatest distance, in Tiles, of a Tile to which a Combatant sends an Explosive that is not
- * `set`: the `range`, which the Attribute factor of its `strength` multiplies for a `thrown` one.
+ * `set`: its `range`, which is that of somebody of the `exact_level` for a `thrown` one, so that whoever throws farther
+ * than they do throws it farther in the same measure.
  */
-export const reachOf = (unit: Unit, explosive: Explosive): number =>
+export const reachOf = ({ rules }: Sim, unit: Unit, explosive: Explosive): number =>
   explosive.delivery === 'thrown'
-    ? floorDiv((explosive.range ?? 0) * unit.factors.strength, 100)
+    ? Math.floor(
+        ((explosive.range ?? 0) * unit.stats.throwRange) / throwRangeOf(rules, rules.exactLevel) + 1e-9,
+      )
     : (explosive.range ?? 0);
 
 /**
@@ -98,7 +102,8 @@ export function releaseRefusal(
   if (unit.c.released === true) {
     return 'releasedAlready';
   }
-  const far = (): boolean => tileDistance(unit.c.tile, tileAt(sim.ground, tile)) > reachOf(unit, explosive);
+  const far = (): boolean =>
+    tileDistance(unit.c.tile, tileAt(sim.ground, tile)) > reachOf(sim, unit, explosive);
   switch (explosive.delivery) {
     case 'set':
       return tile === unit.at ? null : 'anotherTile';
@@ -131,7 +136,7 @@ export function facingOnceTurned(from: TilePosition, facing: Facing, tile: TileP
  * Combatant may come down.
  */
 export const throwScatterOf = (sim: Sim, unit: Unit, tile: TilePosition): number =>
-  (sim.rules.throwScatter * tileDistance(unit.c.tile, tile)) / unit.factors.throwingAccuracy;
+  (sim.rules.throwScatter / 100) * tileDistance(unit.c.tile, tile) * unit.stats.scatter;
 
 /**
  * TCOMBAT, Release, Throw scatter: the Tile on which a thrown Explosive comes down, for the point that lies `reach` ×

@@ -90,17 +90,17 @@ export const TEXT_LINE = 1.06;
 export const AIM_WIDTH = 0.03;
 export const AIM_SPREAD_WIDTH = 0.02;
 /**
- * What is faint, e.g. the line of an Aim and the lines of the Spread cone, is this opaque, and what is fainter, e.g. the
+ * What is faint, e.g. the line of an Aim and the lines of the Firing cone, is this opaque, and what is fainter, e.g. the
  * two lines beside that of an Aim, this opaque.
  */
 export const FAINT_OPACITY = 0.5;
 export const FAINTER_OPACITY = 0.22;
 /**
- * SSIM, Spread and Hit chance, On the Map view, and CSIM2, Spread cone: the faint fill between the two lines beside the
- * line of an Aim, and that of the Spread cone, is this opaque.
+ * SSIM, Firing cone and Hit chance, On the Map view, and CSIM2, Firing cone: the faint fill between the two lines beside the
+ * line of an Aim, and that of the Firing cone, is this opaque.
  */
 export const AIM_FILL_OPACITY = 0.12;
-/** CSIM2, Sight, Spread cone: the lines of the cone are this wide. */
+/** CSIM2, Sight, Firing cone: the lines of the cone are this wide. */
 export const CONE_WIDTH = 0.035;
 /** CSIM2, Orders by pointer, Selection: the inner and the outer radius of the ring of the selected Combatant. */
 export const SELECTED_RING = [0.34, 0.46] as const;
@@ -182,13 +182,13 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
     stroke: 'M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 2V8M12 16V22M2 12H8M16 12H22',
     fill: '',
   },
-  // Spread cone: two lines that open from a weapon, with dashed lines at half of their angle between them.
+  // Firing cone: two lines that open from a weapon, with dashed lines at half of their angle between them.
   spread: {
     stroke:
       'M3 12L21 4.5M3 12L21 19.5M11.1 10.4L14.7 9.7M17.4 9.2L21 8.5M11.1 13.6L14.7 14.3M17.4 14.8L21 15.5',
     fill: 'M3 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   },
-  // PoV: a view with the circle of a Spread in it.
+  // PoV: a view with the circle of a Firing cone in it.
   sights: { stroke: 'M2.5 4.5H21.5V19.5H2.5ZM12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0', fill: '' },
   // Sight lines: a line between two Combatants.
   line: {
@@ -234,7 +234,7 @@ export const HELD_BACK_SYMBOLS: Readonly<Record<HeldBack, SymbolId>> = {
 export const EXPOSURE_TIME = 20;
 
 /**
- * CSIM2, Symbols: the severity of the Exposure of a Combatant, in percent: the share of its current health that the
+ * CSIM2, Symbols: the severity of the Exposure of a Combatant, in percent: the share of its current Health that the
  * Exposure would take in 20 Time Units, at most 100%. Both are given in hundredths.
  */
 export function exposureSeverity(exposureHundredths: number, healthHundredths: number): number {
@@ -302,7 +302,7 @@ export type SymbolColour = 'text' | 'warning' | 'accent' | 'danger';
 const POSITIVE: readonly [number, number, number] = [0xb7, 0xc7, 0x7a];
 
 /**
- * CSIM2, Symbols, Health bars: the colour of a Health bar by the share that current health is of effective max
+ * CSIM2, Symbols, Health bars: the colour of a Health bar by the share that current Health is of the most
  * health, from 0 to 1: that of the share it falls short of on the Danger scale, with Positive as the neutral end.
  */
 export function healthBarHex(share: number): string {
@@ -311,7 +311,7 @@ export function healthBarHex(share: number): string {
 
 /** CSIM2, Symbols, Health bars: how full the Health bar of a Combatant is, each from 0 to 1. */
 export interface HealthBar {
-  /** The share that its current health is of its `health`. */
+  /** The share that its current Health is of the most it can have. */
   readonly health: number;
   /** The share that its current armor is of its effective armor; null for a Combatant that has none. */
   readonly armor: number | null;

@@ -6,21 +6,22 @@ import type { TacticalParametersKind } from '../../engine/index.ts';
 
 const AI_NOTES: Readonly<Record<string, string>> = {
   reaction_delay:
-    'from something happening to the decision it brings, with reflexes of 100; every time is in Ticks, of which a Time Unit has 10',
+    'the Reaction time of a Soldier, from something happening to the decision it brings; every time is in Ticks, of which a Time Unit has 10',
   unseen_reaction_delay:
     'the reaction_delay of a Combatant when the opponent who brought it stands on a Tile that does not lie in front of the Combatant',
   rethink_time: 'the longest a Combatant goes without deciding again',
   hold_radius: 'how far, in Tiles, a Holding Combatant goes from where they came to have that Task',
   unspotted_weight:
     'how much hitting an opponent counts where they are only thought to be, i.e. are not Spotted',
-  suppression_value: 'what each point of Suppression that a shot brings counts for, as health',
-  stun_weight: 'what each point of Stun that a Blast or a Blow brings counts for, as health',
+  ducking_value:
+    'what it counts for, as Health, that shots bring somebody all the way to their Ducking threshold, and a part of that for a part of the way',
+  stun_weight: 'what each point of Stun that a Blast or a Blow brings counts for, as Health',
   friendly_fire_weight:
     "how much the chance of a shot to hit one of the shooter's own side weighs against its Hit chance",
   expected_burns:
     'how many burns a decision counts for an opponent whom the flames of an Explosive would catch',
   cover_value:
-    'what a decision counts, as health, for an opponent whose cover the Blast of an Explosive would bring down',
+    'what a decision counts, as Health, for an opponent whose cover the Blast of an Explosive would bring down',
   least_explosive_tokens: 'the fewest Explosive tokens a side holds at Begin',
   combatants_per_explosive_token:
     'beyond least_explosive_tokens, a side holds one Explosive token for each 8 of its Combatants: 4 for a side of 30',
@@ -28,26 +29,28 @@ const AI_NOTES: Readonly<Record<string, string>> = {
 };
 
 const DETECTION_NOTES: Readonly<Record<string, string>> = {
-  certain_distance:
-    'up to how many Tiles straight ahead a Combatant notices for certain an opponent of their own measure who makes a Standard step in the open',
-  distance_fade: 'over how many Tiles past that the chance falls to 0: 10% less with each Tile, so 0 at 30',
-  certain_angle: 'up to how many degrees to either side they notice that opponent for certain',
+  cautious_noticing_distance:
+    'from how many Tiles away on somebody in the open is noticed who makes a Cautious step, or none, where their Stealth and the Perception of the other are equal',
+  standard_noticing_distance: 'the same for a Standard step, and for a throw',
+  sprint_noticing_distance: 'the same for a Sprint step',
+  noticing_distance_per_level:
+    'by how many Tiles each level of Perception above the Stealth of the other adds to these distances, and each below it takes off',
+  certain_angle: 'up to how many degrees to either side somebody is noticed for certain',
   angle_fade: 'over how many degrees past that the chance falls to 0: at 60, where their Line of sight ends',
-  cautious_detection:
-    'what a Cautious step, or none, multiplies both certain_distance and certain_angle by: 16 Tiles and 36 degrees',
-  standard_detection: 'what a Standard step, or a throw, multiplies them by',
-  sprint_detection: 'what a Sprint step multiplies them by: 25 Tiles and 56 degrees',
   close_distance: 'up to how many Tiles away neither the side nor cover hides anyone',
-  far_distance: 'from how many Tiles away both hide in full, and evenly more from close_distance on',
-  close_distance_per_perception:
-    'by how many Tiles each point of perception above 100 takes close_distance farther out for cover: at a perception of 180, to 7.8',
-  far_distance_per_perception: 'the same for far_distance: at a perception of 180, to 33',
-  fire_noise: 'how far off, in Tiles, a Fire is heard',
-  sprint_noise: 'how far off, in Tiles, a Sprint step is heard',
-  standard_noise: 'how far off, in Tiles, a Standard step is heard',
-  cautious_noise: 'how far off, in Tiles, a Cautious step is heard: by nobody but a neighbour',
-  door_noise: 'how far off, in Tiles, a Step that opens a Door is heard at least',
-  blow_noise: 'how far off, in Tiles, a Blow is heard',
+  side_distance: 'from how many Tiles away the side hides in full, and evenly more from close_distance on',
+  hiding_distance:
+    'from how many Tiles away cover hides in full from somebody with a Perception of 0, and evenly more from close_distance on',
+  hiding_distance_per_level: 'how many Tiles each level of Perception adds to that: 13 Tiles for a Soldier',
+  fire_noise: 'how far off, in Tiles, a Fire is heard, whoever makes it and whoever listens',
+  sprint_noise:
+    'how far off, in Tiles, a Sprint step is heard where the Stealth of the one and the Perception of the other are equal',
+  standard_noise: 'the same for a Standard step',
+  cautious_noise: 'the same for a Cautious step: heard by nobody but a neighbour',
+  door_noise: 'the same for a Step that opens a Door, at least',
+  blow_noise: 'the same for a Blow',
+  noise_per_level:
+    'by how many Tiles each level of Stealth above the Perception of the other makes that shorter, and each below it longer',
   contact_time:
     'how long a side keeps a Contact of an opponent whom it neither sees nor hears: 600 Time Units',
 };
@@ -63,57 +66,60 @@ const PLAN_NOTES: Readonly<Record<string, string>> = {
 };
 
 const STRAIN_NOTES: Readonly<Record<string, string>> = {
-  carrying_capacity: 'the weight, in kilograms, that a Combatant with a strength of 100 carries with ease',
+  carrying_capacity:
+    'the Carrying capacity of each level of Strength, in kilograms: a Recruit 15, and a Soldier 25',
   armor_weight: 'the weight, in kilograms, of each point of effective armor: a Ballistic vest of 20 weighs 6',
-  energy_capacity: 'the Energy capacity of a Combatant with an endurance of 100',
-  energy_recovery: 'the Energy that such a Combatant, rested, regains in each Time Unit',
-  cautious_energy: 'the Energy of a straight Cautious step, of 6 Time Units, in which 0.96 comes back',
-  standard_energy: 'the Energy of a straight Standard step, of 4 Time Units, in which 0.64 comes back',
-  sprint_energy:
-    'the Energy of a straight Sprint step, of 2.6 Time Units, in which 0.42 comes back: some 60 Tiles at a run before a rested Combatant is out of breath',
+  least_pace:
+    'the share of their pace that is left to somebody who carries twice their Carrying capacity or more',
+  energy_capacity: 'the Energy capacity of each level of Endurance',
+  energy_recovery:
+    'the Energy that comes back for each level of Endurance in each Time Unit without a Sprint step: a quarter of the Energy capacity in 50',
+  sprint_energy: 'the Energy of a straight Sprint step: a rested Soldier has the breath for 50 of them',
   throw_energy: 'the Energy of a throw',
   blow_energy: 'the Energy of a Blow',
   winded_share: 'the share of their Energy capacity at which a Winded Combatant has their breath back',
   exertion_exhaustion: 'the exhaustion that each point of Energy taken adds',
   fight_exhaustion: 'the exhaustion that each Time Unit adds: 4 in a fight of 400',
-  exhaustion_free: 'the exhaustion up to which neither Energy recovery nor Maximum Morale suffers',
+  exhaustion_free: 'the exhaustion up to which it costs nothing',
   recovery_loss:
     'the share of their Energy recovery that each point of exhaustion above exhaustion_free takes',
-  morale_loss: 'the Maximum Morale that each point of exhaustion above exhaustion_free takes',
+  exhaustion_morale_damage:
+    'the Morale damage of each point of exhaustion above exhaustion_free, as long as the exhaustion lasts',
   collapse_exhaustion:
-    'the exhaustion at which a Combatant is Incapacitated, however much health they have left',
-  shot_suppression:
-    'the Suppression that a shot which passes at no distance adds for each point of its damage: 28 for a Rifle',
-  suppression_radius: 'the distance, in Tiles, beyond which a shot adds no Suppression',
-  blast_suppression: 'the Suppression that a Blast adds at its Blast point',
-  blast_reach: 'how many times the blast_radius of an Explosive the Suppression of its Blast reaches',
-  ducking_suppression:
-    'what of the Suppression of a shot counts for a Combatant who is Ducking already, in a Simultaneous Tactical combat',
-  suppression_fade:
-    'the Suppression that a Combatant loses in each Time Unit of a Simultaneous Tactical combat: from 100 to nothing in 143',
-  suppression_spread:
-    'how much a Suppression of 100 adds to the Spread factor: at 1 the Spread is twice as wide',
-  suppression_slowdown:
-    'how much a Suppression of 100 adds to the Step factor: at 0.5 a Step takes half as long again',
-  ducking_start: 'the Suppression at which a Combatant starts Ducking',
-  ducking_end: 'the Suppression at which a Combatant ceases to be Ducking',
-  fall_morale:
-    'the Morale that a side loses with one of its Combatants, shared by as many as it had at Begin: 20 each on a side of 8, and 4 each on one of 40',
-  fall_morale_most: 'the most of fall_morale that one Combatant loses',
-  win_morale:
-    'the Morale that a side gains with the fall of an opponent, shared by as many as the other side had at Begin',
-  win_morale_most: 'the most of win_morale that one Combatant gains',
-  wound_morale: 'the Morale that a Combatant would lose with all their health',
-  nerve_morale: 'the Morale below which a loss brings a Nerve check',
+    'the exhaustion at which a Combatant is Incapacitated, however much Health they have left',
+  shot_composure_damage:
+    'the Composure damage of a shot of an opponent that hits, whatever its Weapon; the 8 pellets of a Shotgun do it together',
+  composure_damage_radius:
+    'the distance, in Tiles, from which on a shot that passes does none, and evenly more the nearer it passes',
+  blast_composure_damage: 'the Composure damage of a Blast at its Blast point',
+  blast_reach: 'how many times the blast_radius of an Explosive the Composure damage of its Blast reaches',
+  ducking_composure_share: 'the share of that which a shot does to a Combatant who is Ducking already',
+  ducking_threshold:
+    'the Ducking threshold of each level of Composure: a Recruit is Ducking after two close shots at once, and a Soldier after three',
+  ducking_end: 'the share of their Ducking threshold at which a Combatant ceases to be Ducking',
+  composure_fade:
+    'how much of their Composure damage a Combatant loses in each Time Unit of a Simultaneous Tactical combat, in percent of their Ducking threshold',
+  ducking_spread: 'how much wider their Firing cone is at the Ducking threshold: at 0.5 half again as wide',
+  ducking_slowdown: 'how much longer a Step takes them at the Ducking threshold',
+  fall_morale_damage:
+    'the Morale damage that the fall of a Combatant does to their side, shared by as many as it had at Begin: 20 each on a side of 8, and 4 each on one of 40',
+  fall_morale_damage_most: 'the most of fall_morale_damage that one Combatant takes',
+  win_morale_damage:
+    'the Morale damage that the fall of an opponent takes off a side, shared by as many as the other side had at Begin',
+  win_morale_damage_most: 'the most of win_morale_damage that it takes off one Combatant',
+  wound_morale_damage: 'the Morale damage that the loss of all their Health would do to a Combatant',
+  nerve_threshold:
+    'the Nerve threshold of each level of Willpower, above which new Morale damage brings a Nerve check',
   unnerved_time: 'how long a Combatant is Unnerved, in Ticks: 150 Time Units',
-  rally_morale: 'the least Morale with which a Combatant has their wits again',
+  rally_share:
+    'the most Morale damage with which a Combatant has their wits again, as a share of their Nerve threshold',
   freezing_weight: 'how likely Freezing is against Fleeing and Firing wildly',
   fleeing_weight: 'how likely Fleeing is against Freezing and Firing wildly',
   firing_wildly_weight: 'how likely Firing wildly is against Freezing and Fleeing',
   blow_stun: 'the Stun of a Blow that hits',
   stun_fade: 'the Stun that a Combatant loses in each Time Unit',
   waking_share:
-    'the share of their current health down to which their Stun falls before an Unconscious Combatant comes to',
+    'the share of their current Health down to which their Stun falls before an Unconscious Combatant comes to',
 };
 
 export const VALUE_NOTES: Readonly<Record<TacticalParametersKind, Readonly<Record<string, string>>>> = {

@@ -67,7 +67,7 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
-import type { CombatantArchetypeGdr, TacticalCombatTeamGdr } from '../gdr/index.ts';
+import type { AttributeParametersGdr, CombatantArchetypeGdr, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import { recordFight, type RecordedFight } from './mechanics/combat-v2/fight-record.ts';
@@ -212,21 +212,35 @@ export {
   type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
 export { placeInputs, placesOf, type PlaceInput } from './mechanics/combat-v2/placing.ts';
-export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
+export {
+  STEP_TYPES,
+  STEP_TYPE_NAMES,
+  plainStepTimes,
+  type StepTimes,
+  type StepType,
+} from './mechanics/combat-v2/movement.ts';
 export {
   ATTRIBUTES,
-  ATTRIBUTE_DEFAULT,
-  ATTRIBUTE_MAX,
+  ATTRIBUTE_ABBREVIATIONS,
+  ATTRIBUTE_GROUPS,
   ATTRIBUTE_NAMES,
+  LEVEL_DEFAULT,
+  LEVEL_MAX,
   TERROR_MAX,
+  allAt,
+  averageLevel,
+  levelAfterMissions,
+  levelWord,
+  mostHealthOf,
   type Attribute,
   type Attributes,
 } from './mechanics/combat-v2/attributes.ts';
-export {
-  ATTRIBUTE_KEYS,
-  type CombatantArchetypeGdr,
-  type CombatantSide,
-  type TacticalCombatTeamGdr,
+export type {
+  AttributeParametersGdr,
+  CombatantArchetypeGdr,
+  CombatantSide,
+  TacticalCombatTeamGdr,
+  TacticalCombatTeamRowGdr,
 } from '../gdr/index.ts';
 export type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
 // PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
@@ -610,7 +624,9 @@ export interface Engine {
        * of the rules for a shot of that Spread, and the Probability in thousandths, Round down, that a shot ends at the
        * target, i.e. its Hit chance, at another Combatant, at a Piece, and at the ground or the rim. Where no
        * `aimPoint` is given and the shooter sees nothing of the target, `ends` is empty. With `fromHip` they are Hip
-       * shots, which leave from lower down than every other shot.
+       * shots, which leave from lower down than every other shot. `trained` are the Spreads of the same shots by
+       * somebody whose Level factor is 1, at whose Aim points everybody aims, as `getAimSpreads` and `getVolleys` give
+       * them; the Spreads themselves unless they are given.
        */
       getShotPicture(
         state: TacticalCombatState,
@@ -619,9 +635,10 @@ export interface Engine {
         spreads: readonly number[],
         aimPoint?: VoxelPoint | null,
         fromHip?: boolean,
+        trained?: readonly number[],
       ): Result<ShotPicture>;
       /**
-       * TCOMBAT, Tactical combat in the Session API: the Spread of the shot that a Fire would make after each Tick of
+       * TCOMBAT, Tactical combat in the Session API: the Firing cone of the shot that a Fire would make after each Tick of
        * an Aim, from 0 to `ticks` Ticks, and the time of the Raise before the Aim, for a Weapon handling and
        * TacticalCombatParameters given as values, e.g. as `getWeaponHandlings` and `getTacticalCombatParameters`
        * return them or with edits. With `fromHip` the Raise is that before a Hip shot, whose Aim takes no time.
@@ -636,7 +653,7 @@ export interface Engine {
       /**
        * TCOMBAT, Tactical combat in the Session API: what the shooter of `getAimSpreads` makes with a Shot type in
        * `span` Ticks at a target that stays: its Raise, then Volleys one after another, each after a Lower and a Raise
-       * where `lowered` is true. The Spread of the weapon times the Unsteadiness at each time, each Fire, and when the
+       * where `lowered` is true. The Firing cone of a shot at each time, each Fire, and when the
        * Aim, the Fires, and the Recover of each Volley begin and end.
        */
       getVolleys(
@@ -695,6 +712,11 @@ export interface Engine {
       /** ATTR, TacticalCombatTeam: every TacticalCombatTeam of the Game build, in their authored order. */
       getTacticalCombatTeams(): Result<readonly TacticalCombatTeamGdr[]>;
       /**
+       * ATTR, AttributeParameters: the AttributeParameters of the Game build with all its properties, by which whoever
+       * supplies an Agent tells their level from the Missions they have survived.
+       */
+      getAttributeParameters(): Result<AttributeParametersGdr>;
+      /**
        * TDETECT, TacticalDetectionParameters: the TacticalDetectionParameters of the Game build with all its
        * properties, as a Tactical combat holds them.
        */
@@ -705,8 +727,8 @@ export interface Engine {
        */
       getTacticalStrainParameters(): Result<TacticalStrainRules>;
       /**
-       * TSTRAIN, Tactical Strain in the Session API: for each Combatant, what the rules of what a fight does to it give
-       * and the state does not hold, e.g. its Energy capacity and its Relative Load.
+       * TSTRAIN, Tactical Strain in the Session API: for each Combatant, what the rules of what a fight does to them
+       * give and the state does not hold, e.g. their Energy capacity and what is left of their pace with their load.
        */
       getTacticalStrain(state: TacticalCombatState): Result<readonly TacticalStrain[]>;
       /**
@@ -1005,17 +1027,17 @@ export function shootingValuesGdrText(
 ): readonly { readonly path: string; readonly text: string }[] {
   return shootingValuesGdrFiles(
     handlings as unknown as readonly Readonly<Record<string, unknown>>[],
-    parameters as unknown as Readonly<Record<string, unknown>>,
+    parameters,
     RAW_GDR_FILES,
   );
 }
 
 /**
  * CSIM2, Combatant archetypes, Copy as GDR text: the text of the Game build's GDR file `combatant_archetypes.yaml`, with
- * its path under `content/`, with the Attributes and the `terror` of the Combatant archetypes given in place of theirs.
+ * its path under `content/`, with the level and the `terror` of the Combatant archetypes given in place of theirs.
  */
 export function combatantArchetypesGdrText(
-  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'attributes' | 'terror'>[],
+  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'level' | 'terror'>[],
 ): { readonly path: string; readonly text: string } {
   return combatantArchetypesGdrFile(archetypes, RAW_GDR_FILES);
 }
@@ -1295,6 +1317,12 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatTeams', null) as Result<
             readonly TacticalCombatTeamGdr[]
           >,
+        getAttributeParameters: () =>
+          core.combatSimulatorTool(
+            CONTROLLER,
+            'getAttributeParameters',
+            null,
+          ) as Result<AttributeParametersGdr>,
         getTacticalDetectionParameters: () =>
           core.combatSimulatorTool(
             CONTROLLER,
@@ -1353,7 +1381,15 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'getExplosives', null) as Result<readonly Explosive[]>,
         getTacticalCombatParameters: () =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatParameters', null) as Result<TacticalRules>,
-        getShotPicture: (state, shooter, target, spreads, aimPoint = null, fromHip = false) =>
+        getShotPicture: (
+          state,
+          shooter,
+          target,
+          spreads,
+          aimPoint = null,
+          fromHip = false,
+          trained = spreads,
+        ) =>
           core.combatSimulatorTool(CONTROLLER, 'getShotPicture', {
             state,
             shooter,
@@ -1361,6 +1397,7 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             spreads,
             aimPoint,
             fromHip,
+            trained,
           }) as Result<ShotPicture>,
         getAimSpreads: (handling, parameters, shooter, ticks, fromHip = false) =>
           core.combatSimulatorTool(CONTROLLER, 'getAimSpreads', {

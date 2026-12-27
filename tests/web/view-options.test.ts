@@ -78,7 +78,9 @@ describe('CSIM2: View options', () => {
           team: 'field_team',
           rows: [
             {
-              archetype: 'marksman_archetype',
+              archetype: 'agent_archetype',
+              given: { missions: 5, weapon: 'shotgun', explosives: { stun_grenade: 2 } },
+              missions: '7',
               weapon: 'rifle',
               armor: 'padded_jacket',
               currentHealth: '12.5',
@@ -89,7 +91,7 @@ describe('CSIM2: View options', () => {
         },
         enemies: { team: 'patrol_team', rows: [{ archetype: 'soldier_archetype' }] },
       },
-      archetypes: { marksman_archetype: { health: 33, terror: 5 } },
+      archetypes: { agent_archetype: { level: 330, terror: 5 } },
       legendExpanded: false,
       crownsShown: false,
       voxelsShown: true,
@@ -140,8 +142,8 @@ describe('CSIM2: View options', () => {
     ).toEqual(OPENING_VIEW_OPTIONS);
     // Combatant archetypes: a value that its field would not take is dropped.
     expect(
-      viewOptionsOf('{"archetypes":{"a":{"speed":0,"stealth":120,"size":3},"b":{"terror":101},"c":7}}'),
-    ).toEqual({ ...OPENING_VIEW_OPTIONS, archetypes: { a: { stealth: 120 } } });
+      viewOptionsOf('{"archetypes":{"a":{"level":-5,"terror":12,"size":3},"b":{"terror":101},"c":7}}'),
+    ).toEqual({ ...OPENING_VIEW_OPTIONS, archetypes: { a: { terror: 12 } } });
     expect(viewOptionsOf('not JSON')).toEqual(OPENING_VIEW_OPTIONS);
     expect(viewOptionsOf(null)).toEqual(OPENING_VIEW_OPTIONS);
   });

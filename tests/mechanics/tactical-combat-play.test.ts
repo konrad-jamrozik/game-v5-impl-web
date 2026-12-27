@@ -10,12 +10,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap } from '../../src/engine/index.ts';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
 import { edgeOf, startingAreaAt, startingAreaTiles } from '../../src/engine/mechanics/combat-v2/map.ts';
-import {
-  STEP_TYPES,
-  madeRaised,
-  stepTypeTimes,
-  type StepType,
-} from '../../src/engine/mechanics/combat-v2/movement.ts';
+import { STEP_TYPES, madeRaised, type StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import { TICK, aimTime, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   ADVANCE_MAX_TICKS,
@@ -73,6 +68,8 @@ import {
   withObject,
   withArea,
   type CombatantValues,
+  STEPS,
+  toughnessFor,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -84,7 +81,7 @@ const E2 = 'enemies-2';
 const BOUNDS = damageBounds(TEST_DAMAGE, gdrs.combatParameters);
 
 /** A Combatant that the least damage outcome of such a hit leaves dead. */
-const FRAIL = { attributes: { health: BOUNDS.lo } };
+const FRAIL = { attributes: { toughness: toughnessFor(BOUNDS.lo) } };
 
 /** Every shot hits, with the least damage outcome. */
 const HITS = fixedShots(true, BOUNDS.lo);
@@ -233,11 +230,11 @@ describe('TCOMBAT: Combatants', () => {
     });
   });
 
-  it('are Incapacitated at a current health of at most incapacitated_health_share of their health, and from an exhaustion of collapse_exhaustion on', () => {
+  it('are Incapacitated at a current Health of at most incapacitated_health_share of the most they can have, and from an exhaustion of collapse_exhaustion on', () => {
     const conditionOf = (values: CombatantValues): string =>
       combatant(startedWith(field(), combatants(1, values), combatants(1)), A1).condition;
-    const attributes = { health: 40 };
-    const most = (PARAMETERS.incapacitatedHealthShare * attributes.health) / 100;
+    const attributes = { toughness: toughnessFor(40) };
+    const most = (PARAMETERS.incapacitatedHealthShare * 40) / 100;
     expect(conditionOf({ attributes, currentHealth: 0 })).toBe('dead');
     expect(conditionOf({ attributes, currentHealth: most })).toBe('incapacitated');
     expect(conditionOf({ attributes, currentHealth: most + 0.01 })).toBe('ableToFight');
@@ -354,7 +351,7 @@ describe('TCOMBAT: Time', () => {
     expect(combatant(next, other).action).toBeNull();
     // The Step winner derives from the seed alone, so the same Tactical combat has the same one.
     expect(after(state, TICK)).toEqual(next);
-    const there = after(state, RULES.standardStep.stepTime);
+    const there = after(state, STEPS.standard.straight);
     expect(combatant(there, winner).tile).toEqual(at(0, 1));
     // No Path leads to a Tile on which a Combatant stands, so the Go to of the other failed.
     expect(combatant(there, other)).toMatchObject({ tile: combatant(placed, other).tile, order: null });
@@ -364,20 +361,21 @@ describe('TCOMBAT: Time', () => {
 describe('TCOMBAT: Step', () => {
   const state = begunByHand(started(field(), 1, 1));
 
-  it('a diagonal Step lasts diagonal_step_time, and a Step gives the Facing of its direction', () => {
+  it('a diagonal Step lasts as much longer as it is, and a Step gives the Facing of its direction', () => {
+    expect(STEPS.standard).toMatchObject({ straight: 40, diagonal: 57 });
     const going = ordered(state, A1, goTo(at(1, 1)));
     expect(combatant(after(going, TICK), A1)).toMatchObject({
       facing: 'southEast',
-      action: { kind: 'step', ends: RULES.standardStep.diagonalStepTime },
+      action: { kind: 'step', ends: STEPS.standard.diagonal },
     });
-    expect(combatant(after(going, RULES.standardStep.diagonalStepTime - TICK), A1).tile).toEqual(at(0, 0));
-    expect(combatant(after(going, RULES.standardStep.diagonalStepTime), A1).tile).toEqual(at(1, 1));
+    expect(combatant(after(going, STEPS.standard.diagonal - TICK), A1).tile).toEqual(at(0, 0));
+    expect(combatant(after(going, STEPS.standard.diagonal), A1).tile).toEqual(at(1, 1));
   });
 
   it('Path: a Go to takes a Path of the least time, whose time is the sum of the times of its Steps', () => {
     // The worked example: 3 straight Steps and 2 diagonal Steps.
     const path = tacticalPath(CONTENT, state, A1, at(5, 2), 'standard') as TacticalPath;
-    expect(path.time).toBe(3 * RULES.standardStep.stepTime + 2 * RULES.standardStep.diagonalStepTime);
+    expect(path.time).toBe(3 * STEPS.standard.straight + 2 * STEPS.standard.diagonal);
     expect(path.tiles).toHaveLength(5);
     expect(path.tiles.at(-1)).toEqual(at(5, 2));
     const going = ordered(state, A1, goTo(at(5, 2)));
@@ -400,7 +398,7 @@ describe('TCOMBAT: Step', () => {
     }
     map = withPiece(map, at(5, 0), 'east', 'door');
     const door = edgeOf(at(5, 0), 'east');
-    const through = RULES.standardStep.stepTime + RULES.doorOpeningTime;
+    const through = STEPS.standard.straight + RULES.doorOpeningTime;
     const going = ordered(begunByHand(standing(started(map, 1, 1), A1, at(5, 0))), A1, goTo(at(6, 0)));
     const opening = after(going, RULES.doorOpeningTime - TICK);
     expect(opening.openDoors).toEqual([]);
@@ -421,7 +419,7 @@ describe('TCOMBAT: Step', () => {
     expect(combatant(back, A1).action).toMatchObject({
       kind: 'step',
       door: null,
-      ends: through + RULES.standardStep.stepTime,
+      ends: through + STEPS.standard.straight,
     });
     expect(back.openDoors).toEqual([door]);
   });
@@ -433,22 +431,22 @@ describe('TCOMBAT: Step type', () => {
   /** The time a Go to of a Combatant whose weapon is lowered spends before its first Step: that of the Raise. */
   const before = (stepType: StepType): number => (madeRaised(stepType) ? TEST_RIFLE.raise : 0);
 
-  it('a Step lasts the step_time of its Step type, or its diagonal_step_time, and is made by that Step type', () => {
+  it('a Step lasts the time of its Step type, and is made by that Step type', () => {
     for (const stepType of STEP_TYPES) {
-      const times = stepTypeTimes(RULES, stepType);
+      const times = STEPS[stepType];
       const starts = before(stepType);
       const straight = ordered(state, A1, goTo(at(1, 0), stepType));
       expect(combatant(after(straight, starts + TICK), A1).action, stepType).toEqual({
         kind: 'step',
         stepType,
         started: starts,
-        ends: starts + times.stepTime,
+        ends: starts + times.straight,
         to: at(1, 0),
         door: null,
         doorOpensAt: null,
       });
-      expect(combatant(after(straight, starts + times.stepTime - TICK), A1).tile).toEqual(at(0, 0));
-      expect(combatant(after(straight, starts + times.stepTime), A1)).toMatchObject({
+      expect(combatant(after(straight, starts + times.straight - TICK), A1).tile).toEqual(at(0, 0));
+      expect(combatant(after(straight, starts + times.straight), A1)).toMatchObject({
         tile: at(1, 0),
         order: null,
       });
@@ -457,7 +455,7 @@ describe('TCOMBAT: Step type', () => {
         kind: 'step',
         stepType,
         started: starts,
-        ends: starts + times.diagonalStepTime,
+        ends: starts + times.diagonal,
       });
     }
   });
@@ -470,12 +468,12 @@ describe('TCOMBAT: Step type', () => {
       started: 0,
       ends: TEST_RIFLE.raise,
     });
-    const first = TEST_RIFLE.raise + RULES.cautiousStep.stepTime;
+    const first = TEST_RIFLE.raise + STEPS.cautious.straight;
     for (const time of [TEST_RIFLE.raise + TICK, first, first + TICK]) {
       expect(combatant(after(going, time), A1).carry, `${time}`).toBe('raised');
     }
     // The Go to ends with the weapon raised.
-    expect(combatant(after(going, first + RULES.cautiousStep.stepTime), A1)).toMatchObject({
+    expect(combatant(after(going, first + STEPS.cautious.straight), A1)).toMatchObject({
       tile: at(2, 0),
       carry: 'raised',
       order: null,
@@ -514,10 +512,10 @@ describe('TCOMBAT: Step type', () => {
 
   it('Path: is of the Step type that is asked for, by whose times it has its time', () => {
     for (const stepType of STEP_TYPES) {
-      const times = stepTypeTimes(RULES, stepType);
-      // The worked example: 3 straight Steps and 2 diagonal Steps.
+      const times = STEPS[stepType];
+      // 3 straight Steps and 2 diagonal Steps.
       const path = tacticalPath(CONTENT, state, A1, at(5, 2), stepType) as TacticalPath;
-      expect(path.time, stepType).toBe(3 * times.stepTime + 2 * times.diagonalStepTime);
+      expect(path.time, stepType).toBe(3 * times.straight + 2 * times.diagonal);
       expect(path.tiles).toHaveLength(5);
       // A Go to with the Step type takes the time of the Path after the Raise it starts with, when it starts with one.
       const going = ordered(state, A1, goTo(at(5, 2), stepType));
@@ -534,7 +532,7 @@ describe('TCOMBAT: Step type', () => {
     // A Standard step under way, when the Combatant is given a Go to that names the Cautious step.
     const stepping = after(ordered(state, A1, goTo(at(3, 0))), TICK);
     const careful = ordered(stepping, A1, goTo(at(3, 0), 'cautious'));
-    const stepped = RULES.standardStep.stepTime;
+    const stepped = STEPS.standard.straight;
     expect(combatant(careful, A1).action).toMatchObject({
       kind: 'step',
       stepType: 'standard',
@@ -549,7 +547,7 @@ describe('TCOMBAT: Step type', () => {
       kind: 'step',
       stepType: 'cautious',
       started: stepped + TEST_RIFLE.raise,
-      ends: stepped + TEST_RIFLE.raise + RULES.cautiousStep.stepTime,
+      ends: stepped + TEST_RIFLE.raise + STEPS.cautious.straight,
     });
   });
 
@@ -593,27 +591,17 @@ describe('TCOMBAT: Step type', () => {
     expect(refused(withValues(stepping, A1, { action: { ...action, stepType: 'crawl' } as never }))).toBe(
       'malformed_input',
     );
-    // Each time of the Standard step is at most that of the Cautious step and at least that of the Sprint step.
+    // The pace of the Standard step is at least that of the Cautious step and at most that of the Sprint step.
     const { cautiousStep, standardStep, sprintStep } = RULES;
-    const withStandard = (times: typeof standardStep): unknown => ({
+    const withStandard = (pace: number): unknown => ({
       ...stepping,
-      rules: { ...RULES, standardStep: times },
+      rules: { ...RULES, standardStep: { ...standardStep, pace } },
     });
-    for (const inOrder of [cautiousStep, sprintStep]) {
+    for (const inOrder of [cautiousStep.pace, sprintStep.pace]) {
       expect(isRejection(advanceTacticalCombat(CONTENT, withStandard(inOrder), 1))).toBe(false);
     }
-    const outOfOrder = [
-      {
-        ...standardStep,
-        stepTime: cautiousStep.stepTime + 1,
-        diagonalStepTime: cautiousStep.diagonalStepTime,
-      },
-      { ...standardStep, diagonalStepTime: cautiousStep.diagonalStepTime + 1 },
-      { ...standardStep, stepTime: sprintStep.stepTime - 1 },
-      { ...standardStep, stepTime: sprintStep.stepTime, diagonalStepTime: sprintStep.diagonalStepTime - 1 },
-    ];
-    for (const times of outOfOrder) {
-      expect(refused(withStandard(times)), JSON.stringify(times)).toBe('malformed_input');
+    for (const outOfOrder of [cautiousStep.pace - 1, sprintStep.pace + 1]) {
+      expect(refused(withStandard(outOfOrder)), `${outOfOrder}`).toBe('malformed_input');
     }
   });
 });
@@ -800,7 +788,7 @@ describe('TCOMBAT: Kneeling and Lean', () => {
       tile: at(0, 0),
       action: { kind: 'step', to: at(1, 0), started: stepping },
     });
-    expect(combatant(after(going, stepping + RULES.standardStep.stepTime), A1)).toMatchObject({
+    expect(combatant(after(going, stepping + STEPS.standard.straight), A1)).toMatchObject({
       tile: at(1, 0),
       order: null,
     });
@@ -839,9 +827,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(31);
+    expect(state.format).toBe(32);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [30, 29, 32]) {
+    for (const format of [31, 30, 33]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.
@@ -883,7 +871,7 @@ describe('TCOMBAT: Tactical orders', () => {
     const stepping = after(ordered(state, A1, goTo(at(0, 3))), TICK);
     const facing = ordered(stepping, A1, face('west'));
     expect(combatant(facing, A1).action).toMatchObject({ kind: 'step', to: at(0, 1) });
-    const done = after(facing, RULES.standardStep.stepTime - TICK);
+    const done = after(facing, STEPS.standard.straight - TICK);
     expect(combatant(done, A1)).toMatchObject({ tile: at(0, 1), facing: 'south', action: null });
     expect(combatant(after(done, TICK), A1).action).toMatchObject({ kind: 'rotation', to: 'southWest' });
   });
@@ -897,14 +885,14 @@ describe('TCOMBAT: Tactical orders', () => {
   it('Go to waits for the Combatant that is leaving the Tile its next Step goes to', () => {
     const leaving = after(ordered(state, A2, goTo(at(2, 0))), TICK);
     const following = ordered(leaving, A1, goTo(at(1, 0)));
-    expect(combatant(after(following, RULES.standardStep.stepTime - 2 * TICK), A1)).toMatchObject({
+    expect(combatant(after(following, STEPS.standard.straight - 2 * TICK), A1)).toMatchObject({
       action: null,
       order: { kind: 'goTo' },
     });
     // The Step of the second Agent takes effect at step_time, and the first Agent starts its own in the next Tick.
-    expect(combatant(after(following, RULES.standardStep.stepTime), A1).action).toMatchObject({
+    expect(combatant(after(following, STEPS.standard.straight), A1).action).toMatchObject({
       kind: 'step',
-      started: RULES.standardStep.stepTime,
+      started: STEPS.standard.straight,
       to: at(1, 0),
     });
   });

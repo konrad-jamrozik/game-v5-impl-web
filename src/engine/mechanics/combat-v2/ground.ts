@@ -60,7 +60,6 @@ import {
   STEP_TYPES,
   allowedStep,
   plainStepTimes,
-  stepTypeTimes,
   type StepRules,
   type StepTimes,
   type StepType,
@@ -87,8 +86,8 @@ export interface Ground {
   /** The number of Tiles. */
   readonly size: number;
   /**
-   * For each Step type: how long its Steps last for a Combatant whose `speed` and Step factor change none of them, in
-   * which the ways of TAI are measured.
+   * For each Step type: how long its Steps last for somebody of the `exact_level` whom nothing slows, in which the ways
+   * of TAI are measured.
    */
   readonly steps: Readonly<Record<StepType, StepTimes>>;
   /** At `8 × tile + facing`: the Tile to which a Step toward that Facing goes; -1 where the ground allows none. */
@@ -311,11 +310,7 @@ function build(
     width,
     height,
     size,
-    steps: {
-      cautious: plainStepTimes(rules, 'cautious'),
-      standard: plainStepTimes(rules, 'standard'),
-      sprint: plainStepTimes(rules, 'sprint'),
-    },
+    steps: rules.steps,
     stepTo: parts.stepTo,
     stepOpens: parts.stepOpens,
     area,
@@ -719,10 +714,23 @@ function derived(
   return ground;
 }
 
-/** What a ground is built by: the times of the Steps, and how far Line of sight reaches. */
-export interface GroundRules extends StepRules {
+/** What a ground is built by. */
+export interface GroundRules {
+  /** The times of the Steps of each Step type, by which a way is measured that no one Combatant goes. */
+  readonly steps: Readonly<Record<StepType, StepTimes>>;
+  /** How far Line of sight reaches, in Tiles. */
   readonly sightRange: number;
 }
+
+/** The rules by which a ground is built on which Line of sight reaches so many Tiles. */
+export const groundRulesFor = (rules: StepRules, sightRange: number): GroundRules => ({
+  steps: {
+    cautious: plainStepTimes(rules, 'cautious'),
+    standard: plainStepTimes(rules, 'standard'),
+    sprint: plainStepTimes(rules, 'sprint'),
+  },
+  sightRange,
+});
 
 /** The rows of sight of the grounds built, by where Sight is Blocked in them; see `sight` of `Ground`. */
 const sightRows = new Map<string, (Uint8Array | undefined)[]>();
@@ -787,10 +795,9 @@ function fixedKey(map: CombatMap, rules: GroundRules, pieces: PieceCatalog): str
     pieces.serial,
     rules.sightRange,
     ...STEP_TYPES.flatMap((stepType) => {
-      const times = stepTypeTimes(rules, stepType);
-      return [times.stepTime, times.diagonalStepTime];
+      const { straight, diagonal, door } = rules.steps[stepType];
+      return [straight, diagonal, door];
     }),
-    rules.doorOpeningTime,
     mapKey(map),
   ].join('|');
   let name = fixedNames.get(text);

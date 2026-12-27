@@ -21,6 +21,7 @@ import {
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import {
   CONTENT,
+  DUCKING_AT,
   PARAMETERS,
   RULES,
   SEED,
@@ -47,6 +48,7 @@ import {
   type Asked,
   type CombatantValues,
   type Placed,
+  STEPS,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -55,7 +57,7 @@ const A3 = 'agents-3';
 const E1 = 'enemies-1';
 
 const PHASE = RULES.phaseTime;
-const STEP = RULES.standardStep.stepTime;
+const STEP = STEPS.standard.straight;
 
 /** The Shot costs of the Test rifle, which every Combatant of these scenes holds. */
 const [, SNAP_COST, , BURST_COST] = [50, 70, 120, 90] as const;
@@ -74,7 +76,7 @@ const on = (
   explosives: CombatantValues['explosives'] = {},
 ): Placed => ({
   tile: at(x, y),
-  setup: { attributes: { health: 1000, ...attributes }, explosives },
+  setup: { attributes: { toughness: 10_000, ...attributes }, explosives },
   values,
 });
 
@@ -105,10 +107,10 @@ describe('TCOMBAT: Phases', () => {
     expect(rejected(begunByHand(started()), END)).toBe('no_phases');
   });
 
-  it('Time left: the same for everybody, of which a Step takes less from a Combatant of greater speed', () => {
-    const start = firstPhase([on(2, 1), on(2, 5, { speed: 400 })], [on(20, 6, {}, LOOKS_AWAY)]);
+  it('Time left: the same for everybody, of which a Step takes less from a Combatant of greater Speed', () => {
+    const start = firstPhase([on(2, 1), on(2, 5, { speed: 1125 })], [on(20, 6, {}, LOOKS_AWAY)]);
     expect(start.combatants.map((item) => item.timeLeft)).toEqual([PHASE, PHASE, PHASE]);
-    // The Attribute factor of a speed of 400 is 2, so its Steps last half as long.
+    // The Standard pace of a Speed of 11.25 is 0.5 here, twice that of a Speed of 5, so their Steps last half as long.
     const gone = shown(ordered(ordered(start, A1, goTo(at(5, 1))), A2, goTo(at(5, 5))));
     expect(combatant(gone, A1)).toMatchObject({ tile: at(5, 1), timeLeft: PHASE - 3 * STEP });
     expect(combatant(gone, A2)).toMatchObject({ tile: at(5, 5), timeLeft: PHASE - (3 * STEP) / 2 });
@@ -229,29 +231,28 @@ describe('TCOMBAT: Phases', () => {
   });
 
   it('Ducking: takes the Time left, leaves a share of the next Phase of its side, and lasts until it does something there', () => {
-    const { duckingStart } = CONTENT.strain;
-    const pressed = (suppressionHundredths: number): TacticalCombatState =>
-      firstPhase([on(2, 2)], [on(20, 2, {}, { ...LOOKS_AWAY, suppressionHundredths })]);
-    // Under fire in the Phase of the other side: it is Ducking at once, and has less time in its own. Its Suppression
-    // stays until that starts.
-    const during = shown(ordered(pressed(duckingStart), A1, goTo(at(3, 2))));
+    const pressed = (composureDamageHundredths: number): TacticalCombatState =>
+      firstPhase([on(2, 2)], [on(20, 2, {}, { ...LOOKS_AWAY, composureDamageHundredths })]);
+    // Under fire in the Phase of the other side: it is Ducking at once, and has less time in its own. Its Composure
+    // damage stays until that starts.
+    const during = shown(ordered(pressed(DUCKING_AT), A1, goTo(at(3, 2))));
     expect(combatant(during, E1)).toMatchObject({
       ducking: true,
       kneeling: true,
-      suppressionHundredths: duckingStart,
+      composureDamageHundredths: DUCKING_AT,
       timeLeft: 0,
     });
     const theirs = shown(applied(during, END));
     expect(combatant(theirs, E1)).toMatchObject({
       ducking: true,
-      suppressionHundredths: 0,
+      composureDamageHundredths: 0,
       timeLeft: (PHASE * RULES.duckingTimeShare) / 100,
     });
     expect(combatant(shown(ordered(theirs, E1, goTo(at(20, 3)))), E1).ducking).toBe(false);
-    // With less Suppression it is not, and has all of it.
-    expect(combatant(shown(applied(pressed(duckingStart - 1), END)), E1)).toMatchObject({
+    // With less Composure damage it is not, and has all of it.
+    expect(combatant(shown(applied(pressed(DUCKING_AT - 1), END)), E1)).toMatchObject({
       ducking: false,
-      suppressionHundredths: 0,
+      composureDamageHundredths: 0,
       timeLeft: PHASE,
     });
   });
@@ -274,8 +275,7 @@ describe('TCOMBAT: Phases', () => {
   });
 
   it('Ducking: comes at once in the Phase of its own side as well, and nobody answers one that is Ducking', () => {
-    const { duckingStart } = CONTENT.strain;
-    const start = firstPhase([on(4, 2, {}, { suppressionHundredths: duckingStart })], [on(12, 2)]);
+    const start = firstPhase([on(4, 2, {}, { composureDamageHundredths: DUCKING_AT })], [on(12, 2)]);
     const gone = shown(ordered(start, A1, goTo(at(4, 5))));
     expect(combatant(gone, A1)).toMatchObject({ tile: at(4, 3), ducking: true, timeLeft: 0 });
     expect(firesOf(gone)).toEqual([]);
@@ -284,7 +284,7 @@ describe('TCOMBAT: Phases', () => {
   });
 
   it('Energy comes back when the Phase of its side ends, and at no other time', () => {
-    const start = firstPhase([on(2, 2, {}, { energyHundredths: 5000 })], [on(20, 2, {}, LOOKS_AWAY)]);
+    const start = firstPhase([on(2, 2, {}, { energyHundredths: 2000 })], [on(20, 2, {}, LOOKS_AWAY)]);
     const energy = (state: TacticalCombatState): number => combatant(state, A1).energyHundredths;
     const gone = shown(ordered(start, A1, goTo(at(6, 2))));
     expect(energy(gone)).toBeLessThanOrEqual(energy(start));
@@ -320,9 +320,8 @@ describe('TCOMBAT: Phases', () => {
   });
 
   it('Burning Tiles: one that comes to be Ducking in the Phase of its side takes the burns of the time it loses', () => {
-    const { duckingStart } = CONTENT.strain;
     const start = firstPhase(
-      [on(4, 2, {}, { suppressionHundredths: duckingStart })],
+      [on(4, 2, {}, { composureDamageHundredths: DUCKING_AT })],
       [on(20, 6, {}, LOOKS_AWAY)],
     );
     const burning = { ...start, burning: [{ tile: at(4, 2), since: 0, until: 10 * PHASE }] };
@@ -362,7 +361,7 @@ describe('TCOMBAT: Reaction shot', () => {
   ): TacticalCombatState =>
     shown(ordered(firstPhase([on(4, 2, mover)], [on(12, 2, {}, watcher)]), A1, goTo(at(4, 5))));
 
-  it('is made where the Time left times reflexes of who watches is above that of who acts, and stops a Go to', () => {
+  it('is made where the Time left times the Reflexes of who watches is above that of who acts, and stops a Go to', () => {
     // A1 has less Time left than E1 from its first Step on.
     const state = crossed({});
     expect(firesOf(state).length).toBeGreaterThan(0);
@@ -372,13 +371,13 @@ describe('TCOMBAT: Reaction shot', () => {
   });
 
   it('is not made where it is not above it', () => {
-    // After three Steps A1 has 80 Ticks left: with a reflexes of 250 it comes to as much as the 200 of E1 with 100.
-    const state = crossed({ reflexes: 250 });
+    // After three Steps A1 has 80 Ticks left: with Reflexes of 12.5 it comes to as much as the 200 of E1 with 5.
+    const state = crossed({ reflexes: 1250 });
     expect(firesOf(state)).toEqual([]);
     expect(combatant(state, A1)).toMatchObject({ tile: at(4, 5), timeLeft: PHASE - 3 * STEP });
     expect(timeLeft(state, E1)).toBe(PHASE);
     // With a little less it is above it once A1 has made the third Step.
-    expect(firesOf(crossed({ reflexes: 249 })).length).toBeGreaterThan(0);
+    expect(firesOf(crossed({ reflexes: 1249 })).length).toBeGreaterThan(0);
   });
 
   it('needs a lead of reaction_lead over what the Combatant that acts has left', () => {
@@ -391,17 +390,16 @@ describe('TCOMBAT: Reaction shot', () => {
   });
 
   it('is made at most once by each opponent for one thing that a Combatant does', () => {
-    // After its first shot E1 still has far more Time left times reflexes than A1.
-    const start = firstPhase([on(4, 2)], [on(12, 2, { reflexes: 400 })]);
+    // After its first shot E1 still has far more Time left times Reflexes than A1.
+    const start = firstPhase([on(4, 2)], [on(12, 2, { reflexes: 2000 })]);
     const state = shown(ordered(start, A1, goTo(at(4, 3))));
     expect(firesOf(state).filter(({ fire }) => fire === 0)).toHaveLength(1);
   });
 
   it('is made by nobody who looks away, is Ducking, or has no time left for a shot', () => {
-    const { duckingStart } = CONTENT.strain;
     for (const watcher of [
       LOOKS_AWAY,
-      { suppressionHundredths: duckingStart },
+      { composureDamageHundredths: DUCKING_AT },
       { timeLeft: SNAP_COST / 7 },
     ]) {
       const state = crossed({}, watcher);

@@ -2,12 +2,13 @@
  * SSIM: how the Shooting simulator asks the engine what it shows. Each function calls operations of
  * `session.combatSimulator` with the Shooting values and the controls, and holds no rule of its own: the ground is
  * built by `shootingGround`, the Tactical combat started and placed by `startTacticalCombat` and the Place input, the
- * Leans a select offers are those the Place input allows, and the Spread and the Hit chance are those of
+ * Leans a select offers are those the Place input allows, and the Firing cone and the Hit chance are those of
  * `getAimSpreads` and `getShotPicture`.
  */
 import {
   DIRECTIONS,
   HIT_COUNTS_SHOTS_MAX,
+  LEVEL_DEFAULT,
   SHOOTING_GROUND_SIZE,
   SHOT_PICTURE_SPREADS_MAX,
   VOLLEYS_SPAN_MAX,
@@ -47,7 +48,7 @@ export type CombatSimulatorTools = Engine['session']['combatSimulator'];
 /** The controls by which the Combatants are placed. */
 export type PlacementControls = Pick<
   ShootingControls,
-  | 'shootingAccuracy'
+  | 'shootingLevel'
   | 'shooterTile'
   | 'shooterKneeling'
   | 'shooterLean'
@@ -61,11 +62,20 @@ export type PlacementControls = Pick<
   | 'secondTile'
 >;
 
-/** The controls by which the Spread of the shooter is measured. */
+/** The controls by which the Firing cone of the shooter is measured. */
 export type AimControls = Pick<
   ShootingControls,
-  'shootingAccuracy' | 'shooterKneeling' | 'lastStep' | 'targetCrossing'
+  'shootingLevel' | 'shooterKneeling' | 'lastStep' | 'targetCrossing'
 >;
+
+/**
+ * The Firing cone of a shot, in degrees, and that of the same shot by somebody whose Level factor is 1, at whose Aim point
+ * everybody aims.
+ */
+export interface AimedSpread {
+  readonly spread: number;
+  readonly trained: number;
+}
 
 /**
  * SSIM, Shooter and target: the Tactical combat in Placement with the Combatants placed as the controls say, the
@@ -194,15 +204,7 @@ export function placedCombat(
   seed: string = PLACEMENT_SEED,
 ): PlacedCombat {
   const started = tools.startTacticalCombat(
-    shootingSetup(
-      content,
-      map,
-      values,
-      handling.weapon,
-      controls.shootingAccuracy,
-      controls.secondAgent,
-      seed,
-    ),
+    shootingSetup(content, map, values, handling.weapon, controls.shootingLevel, controls.secondAgent, seed),
   );
   if (!started.ok) {
     return { ok: false, message: started.error.message };
@@ -377,7 +379,7 @@ export const secondMayStand = (
 
 /** The shooter of `getAimSpreads` and `getVolleys` that the controls describe, with its target `distance` Tiles away. */
 export const aimShooterOf = (controls: AimControls, distance: number): AimShooter => ({
-  shootingAccuracy: controls.shootingAccuracy,
+  shootingAccuracy: controls.shootingLevel,
   kneeling: controls.shooterKneeling,
   lastStepType: controls.lastStep,
   targetSteps:
@@ -387,7 +389,7 @@ export const aimShooterOf = (controls: AimControls, distance: number): AimShoote
 });
 
 /**
- * SSIM, Spread and Hit chance: the Spread of the first Fire of a Volley of the Shot type, as `getAimSpreads` gives it
+ * SSIM, Firing cone and Hit chance: the Firing cone of the first Fire of a Volley of the Shot type, as `getAimSpreads` gives it
  * after the Aim of that Shot type, for the shooter of the controls at `distance` Tiles from the target; or the engine's
  * message where it refuses.
  */
@@ -398,7 +400,7 @@ export function aimedSpread(
   shotType: ShotType,
   controls: AimControls,
   distance: number,
-): { readonly ok: true; readonly spread: number } | { readonly ok: false; readonly message: string } {
+): ({ readonly ok: true } & AimedSpread) | { readonly ok: false; readonly message: string } {
   const ticks = aimTime(values.parameters, handling, shotType);
   const result = tools.getAimSpreads(
     handling,
@@ -411,22 +413,24 @@ export function aimedSpread(
     return { ok: false, message: result.error.message };
   }
   const spread = result.value.spreads[ticks];
-  return spread === undefined
-    ? { ok: false, message: 'The engine gave no Spread for the Aim of the Shot type.' }
-    : { ok: true, spread };
+  const trained = result.value.trained[ticks];
+  return spread === undefined || trained === undefined
+    ? { ok: false, message: 'The engine gave no Firing cone for the Aim of the Shot type.' }
+    : { ok: true, spread, trained };
 }
 
-/** The widest Spread `getShotPicture` is asked about, in degrees. */
+/** The widest Firing cone `getShotPicture` is asked about, in degrees. */
 const SPREAD_MOST = 90;
+const withinMost = (spread: number): number => Math.min(SPREAD_MOST, Math.max(0, spread));
 
 /**
- * SSIM, Spread and Hit chance, Readout: where a shot of the Spread would end, as `getShotPicture` gives it, from the hip
+ * SSIM, Firing cone and Hit chance, Readout: where a shot of the Firing cone would end, as `getShotPicture` gives it, from the hip
  * for a Hip shot.
  */
 export function shotPictureOf(
   tools: CombatSimulatorTools,
   combat: PlacedCombat,
-  spread: number,
+  { spread, trained }: AimedSpread,
   aimPoint: VoxelPoint | null,
   fromHip: boolean,
 ): { readonly ok: true; readonly picture: ShotPicture } | { readonly ok: false; readonly message: string } {
@@ -437,9 +441,10 @@ export function shotPictureOf(
     combat.state,
     combat.shooter,
     combat.target,
-    [Math.min(SPREAD_MOST, Math.max(0, spread))],
+    [withinMost(spread)],
     aimPoint,
     fromHip,
+    [withinMost(trained)],
   );
   return result.ok ? { ok: true, picture: result.value } : { ok: false, message: result.error.message };
 }
@@ -449,7 +454,7 @@ export const distanceToTarget = (tile: TilePosition, target: TilePosition): numb
   tileDistance(tile, target);
 
 /**
- * The Hit chance of a shot of each Spread of `spreads`, in thousandths, as `getShotPicture` gives it for the shooter and
+ * The Hit chance of each of `shots` by its Firing cone, in thousandths, as `getShotPicture` gives it for the shooter and
  * the target of `state`, from the hip for Hip shots, asked in as few calls as it permits; null where the shooter sees
  * nothing of the target from there or the engine refuses.
  */
@@ -458,16 +463,22 @@ export function hitChancesOf(
   state: TacticalCombatState,
   shooter: string,
   target: string,
-  spreads: readonly number[],
+  shots: readonly AimedSpread[],
   aimPoint: VoxelPoint | null,
   fromHip: boolean,
 ): readonly number[] | null {
   const chances: number[] = [];
-  for (let from = 0; from < spreads.length; from += SHOT_PICTURE_SPREADS_MAX) {
-    const part = spreads
-      .slice(from, from + SHOT_PICTURE_SPREADS_MAX)
-      .map((spread) => Math.min(SPREAD_MOST, Math.max(0, spread)));
-    const result = tools.getShotPicture(state, shooter, target, part, aimPoint, fromHip);
+  for (let from = 0; from < shots.length; from += SHOT_PICTURE_SPREADS_MAX) {
+    const part = shots.slice(from, from + SHOT_PICTURE_SPREADS_MAX);
+    const result = tools.getShotPicture(
+      state,
+      shooter,
+      target,
+      part.map(({ spread }) => withinMost(spread)),
+      aimPoint,
+      fromHip,
+      part.map(({ trained }) => withinMost(trained)),
+    );
     if (!result.ok || result.value.ends.length !== part.length) {
       return null;
     }
@@ -478,7 +489,7 @@ export function hitChancesOf(
 
 /** The shooter by which the Shooting values are checked; what the engine checks of them does not depend on it. */
 const CHECKING_SHOOTER: AimShooter = {
-  shootingAccuracy: 100,
+  shootingAccuracy: LEVEL_DEFAULT,
   kneeling: false,
   lastStepType: null,
   targetSteps: null,
@@ -545,7 +556,7 @@ const TWO_VOLLEYS_SPAN = 4000;
 
 /**
  * SSIM, Hit counts: where a Volley of the Shot type makes more than one shot, the Hit counts of `getHitCounts` over the
- * Hit chances of its shots, as `getShotPicture` gives them for the Spreads of the Fires of `getVolleys`, for the first
+ * Hit chances of its shots, as `getShotPicture` gives them for the Firing cones of the Fires of `getVolleys`, for the first
  * Volley from a lowered weapon and for the second of Volleys that aim again at once; null where a Volley makes one shot
  * or the shooter sees nothing of the target.
  */
@@ -585,7 +596,7 @@ export function volleyHitCounts(
       combat.state,
       combat.shooter,
       combat.target,
-      fires.map((fire) => fire.spread),
+      fires,
       aimPoint,
       isFromHip(shotType),
     );

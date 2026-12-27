@@ -23,16 +23,16 @@ describe('CSIM2: Combatant archetypes', () => {
   it('a value changed stands in place of that of the Game build until it is that again or Reset is pressed', async () => {
     const archetypes = await archetypesOfBuild();
     const [first, second, ...rest] = archetypes;
-    const speed = first!.attributes.speed + 5;
-    const changed = withArchetypeEdit(first!, NO_ARCHETYPE_EDITS, 'speed', speed);
+    const level = first!.level + 5;
+    const changed = withArchetypeEdit(first!, NO_ARCHETYPE_EDITS, 'level', level);
     const both = withArchetypeEdit(second!, changed, 'terror', 7);
     expect(archetypesWith(archetypes, both)).toEqual([
-      { ...first!, attributes: { ...first!.attributes, speed } },
+      { ...first!, level },
       { ...second!, terror: 7 },
       ...rest,
     ]);
     expect(archetypeEditCount(both)).toBe(2);
-    expect(withArchetypeEdit(first!, both, 'speed', first!.attributes.speed)).toEqual(
+    expect(withArchetypeEdit(first!, both, 'level', first!.level)).toEqual(
       withoutArchetypeEdits(both, first!.id),
     );
     expect(withoutArchetypeEdits(changed, first!.id)).toEqual(NO_ARCHETYPE_EDITS);
@@ -40,8 +40,10 @@ describe('CSIM2: Combatant archetypes', () => {
 
   it('a field takes only a value that a CombatantArchetype permits', () => {
     expect(
-      ['1', '1000', '0', '1001', '99.5', '', 'fast'].map((text) => archetypeValueOfText('speed', text)),
-    ).toEqual([1, 1000, null, null, null, null, null]);
+      ['0', '5.2', '5.25', '100', '100.01', '5.255', '-1', '', 'fast'].map((text) =>
+        archetypeValueOfText('level', text),
+      ),
+    ).toEqual([0, 520, 525, 10_000, null, null, null, null, null]);
     expect(['0', '100', '101'].map((text) => archetypeValueOfText('terror', text))).toEqual([0, 100, null]);
   });
 
@@ -49,10 +51,10 @@ describe('CSIM2: Combatant archetypes', () => {
     const archetypes = await archetypesOfBuild();
     const [first] = archetypes;
     const kept = keptArchetypeEdits(archetypes, {
-      gone_archetype: { speed: 120 },
-      [first!.id]: { speed: first!.attributes.speed, stealth: first!.attributes.stealth + 1 },
+      gone_archetype: { level: 120 },
+      [first!.id]: { level: first!.level, terror: first!.terror + 1 },
     });
-    expect(kept).toEqual({ [first!.id]: { stealth: first!.attributes.stealth + 1 } });
+    expect(kept).toEqual({ [first!.id]: { terror: first!.terror + 1 } });
   });
 
   it('Copy as GDR text copies the GDR file after a line naming it, with the changed values in it', async () => {
@@ -63,12 +65,10 @@ describe('CSIM2: Combatant archetypes', () => {
     expect([...unchanged.keys()]).toEqual([path]);
     expect(documentsOf(unchanged.get(path) ?? '')).toEqual(gdrs);
 
-    const edits = { [archetypes[0]!.id]: { shootingAccuracy: 133, terror: 12 } };
+    const edits = { [archetypes[0]!.id]: { level: 640, terror: 12 } };
     const changed = filesOf(archetypesCopyText(archetypes, edits));
     expect(documentsOf(changed.get(path) ?? '')).toEqual(
-      gdrs.map((gdr) =>
-        gdr['id'] === archetypes[0]!.id ? { ...gdr, shooting_accuracy: 133, terror: 12 } : gdr,
-      ),
+      gdrs.map((gdr) => (gdr['id'] === archetypes[0]!.id ? { ...gdr, level: 6.4, terror: 12 } : gdr)),
     );
   });
 });

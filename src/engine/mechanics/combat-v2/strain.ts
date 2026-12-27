@@ -1,17 +1,14 @@
 /**
- * TSTRAIN: what a Tactical combat does to a Combatant besides wounding it: what it carries and what that costs, its
- * Energy and its exhaustion, its Suppression, its Morale, and its Stun. What a Combatant does that loses its nerve is
- * in `nerve.ts`.
+ * TSTRAIN: what a Tactical combat does to a Combatant besides wounding them: what they carry and how much that slows
+ * them, their Energy and their exhaustion, their Composure damage, their Morale damage, and their Stun. What a Combatant
+ * does who loses their nerve is in `nerve.ts`.
  *
- * Every amount here is a whole number of hundredths, and each quotient is rounded once, as its rule rounds it. Nothing
- * of it changes a Combatant that is invincible.
+ * Every amount that a state holds is a whole number of hundredths, and each is rounded once, as its rule rounds it.
+ * Nothing of it changes a Combatant who is invincible.
  */
-import type { StepTimes, StepType } from './movement.ts';
-import { TICK, TIME_UNIT, floorDiv } from './shots.ts';
+import { DIAGONAL, TICK, TIME_UNIT, stepTimesAt, type StepTimes, type StepType } from './movement.ts';
+import { floorDiv } from './shots.ts';
 import { bodiesChanged, refresh, type Sim, type Unit } from './tactical-sim.ts';
-
-/** 100 in hundredths: the most Suppression, and the most Morale. */
-const FULL = 10_000;
 
 /** What takes the last of a product of floating-point numbers that a whole number lies on from it. */
 const SLACK = 1e-9;
@@ -25,75 +22,72 @@ export function weightCarried(sim: Sim, unit: Unit): number {
   return weight;
 }
 
-/** TSTRAIN, Load: the Relative Load of a Combatant, in hundredths. */
-export const relativeLoad = (sim: Sim, unit: Unit): number =>
-  floorDiv(weightCarried(sim, unit) * 10_000, sim.strain.carryingCapacity * unit.factors.strength);
+/**
+ * TSTRAIN, Load: what is left of the pace of somebody who carries a weight with a Carrying capacity: all of it up to
+ * that, and above it less by the share of it that they carry too much, down to `least_pace`.
+ */
+export const paceLeftWith = (leastPace: number, weight: number, capacity: number): number =>
+  weight <= capacity ? 1 : Math.max(leastPace / 100, capacity === 0 ? 0 : 2 - weight / capacity);
 
-/** TSTRAIN, Energy: the Energy capacity of a Combatant. */
-export const energyCapacity = (sim: Sim, unit: Unit): number =>
-  floorDiv(sim.strain.energyCapacity * unit.factors.endurance, 100);
+/** TSTRAIN, Load: what is left of the pace of a Combatant with what they carry. */
+export const paceLeft = (sim: Sim, unit: Unit): number =>
+  paceLeftWith(sim.strain.leastPace, weightCarried(sim, unit), unit.stats.carryingCapacity);
 
-/** The exhaustion of a Combatant above that which costs it nothing, in hundredths. */
+/** The exhaustion of a Combatant above that which costs them nothing, in hundredths. */
 const exhaustionFelt = (sim: Sim, unit: Unit): number =>
   Math.max(0, unit.c.exhaustionHundredths - 100 * sim.strain.exhaustionFree);
 
-/** TSTRAIN, Energy: the Energy recovery of a Combatant. */
+/** TSTRAIN, Energy: what comes back to a Combatant in each Time Unit in which they make no Sprint step. */
 export function energyRecovery(sim: Sim, unit: Unit): number {
   const kept = Math.max(0, 10_000 - sim.strain.recoveryLoss * exhaustionFelt(sim, unit));
-  return floorDiv(sim.strain.energyRecovery * unit.factors.endurance * kept, 1_000_000);
+  return floorDiv(unit.stats.energyRecovery * kept, 10_000);
 }
 
-/** TSTRAIN, Morale: the Maximum Morale of a Combatant. */
-export const maximumMorale = (sim: Sim, unit: Unit): number =>
-  Math.max(0, floorDiv(1_000_000 - sim.strain.moraleLoss * exhaustionFelt(sim, unit), 100));
+/** TSTRAIN, Composure damage: that of a Combatant as a share of their Ducking threshold, from 0 to PRESSED_MOST. */
+export const pressedShare = (unit: Unit): number =>
+  unit.c.composureDamageHundredths / unit.stats.duckingThreshold;
 
-/** TSTRAIN, Suppression: the Spread factor of a Combatant, and its Step factor. */
+/** TSTRAIN, Composure damage: the most that anybody has, in Ducking thresholds of theirs. */
+export const PRESSED_MOST = 2;
+
+/** TSTRAIN, Composure damage of a shot: what a Fire does that hits somebody, as a share of their Ducking threshold. */
+export const pressOfHit = ({ strain }: Sim, unit: Unit): number =>
+  strain.shotComposureDamage / unit.stats.duckingThreshold;
+
+/** TSTRAIN, Composure damage: how many times as wide it makes the Firing cone of a Combatant, and as long a Step. */
 export const spreadFactor = (sim: Sim, unit: Unit): number =>
-  1 + (sim.strain.suppressionSpread * unit.c.suppressionHundredths) / 1_000_000;
+  1 + (sim.strain.duckingSpread / 100) * Math.min(1, pressedShare(unit));
 export const stepFactor = (sim: Sim, unit: Unit): number =>
-  1 + (sim.strain.suppressionSlowdown * unit.c.suppressionHundredths) / 1_000_000;
+  1 + (sim.strain.duckingSlowdown / 100) * Math.min(1, pressedShare(unit));
 
 /**
- * TCOMBAT, Step, Time: how long the Steps of a Step type take a Combatant, as it is now: each time of the content,
- * times its Step factor and divided by the Attribute factor of its `speed`, rounded up. Opening a Door takes everyone
- * as long.
+ * TCOMBAT, Step, Time: how long the Steps of a Step type take a Combatant, as they are now: by their Standard pace, by
+ * what is left of it with what they carry, and by their Composure damage.
  */
-export function stepTimesOf(sim: Sim, unit: Unit, stepType: StepType): StepTimes {
-  const { straight, diagonal, door } = sim.ground.steps[stepType];
-  const slowed = 1_000_000 + sim.strain.suppressionSlowdown * unit.c.suppressionHundredths;
-  const divisor = 10_000 * unit.factors.speed;
-  const lasts = (time: number): number => -floorDiv(-time * slowed, divisor);
-  return { straight: lasts(straight), diagonal: lasts(diagonal), door };
-}
-
-/** TSTRAIN, Energy, Exertion: the Energy of a straight Step of a Step type. */
-const stepEnergy = (sim: Sim, stepType: StepType): number =>
-  stepType === 'sprint'
-    ? sim.strain.sprintEnergy
-    : stepType === 'standard'
-      ? sim.strain.standardEnergy
-      : sim.strain.cautiousEnergy;
-
-/** TSTRAIN, Energy: what an exertion of `energy` × `times` / `per` would take from a Combatant that has enough. */
-const energyTaken = (sim: Sim, unit: Unit, energy: number, times: number, per: number): number =>
-  floorDiv(energy * times * (100 + relativeLoad(sim, unit)), 100 * per);
+export const stepTimesOf = (sim: Sim, unit: Unit, stepType: StepType): StepTimes =>
+  stepTimesAt(
+    sim.rules,
+    stepType,
+    unit.stats.standardPace * paceLeft(sim, unit),
+    sim.strain.duckingSlowdown === 0 ? 1 : stepFactor(sim, unit),
+  );
 
 /**
- * TSTRAIN, Energy, Out of breath: a Combatant is Winded once its Energy is less than a straight Sprint step would take
- * from it, until it is at least that again and at least `winded_share` of its Energy capacity.
+ * TSTRAIN, Energy, Out of breath: a Combatant is Winded once their Energy is less than a straight Sprint step takes,
+ * until it is at least that again and at least `winded_share` of their Energy capacity.
  */
 function settleBreath(sim: Sim, unit: Unit): void {
   const energy = unit.c.energyHundredths;
-  if (energy < energyTaken(sim, unit, stepEnergy(sim, 'sprint'), 1, 1)) {
+  if (energy < sim.strain.sprintEnergy) {
     unit.c.winded = true;
-  } else if (unit.c.winded && energy * 100 >= sim.strain.windedShare * energyCapacity(sim, unit)) {
+  } else if (unit.c.winded && energy * 100 >= sim.strain.windedShare * unit.stats.energyCapacity) {
     unit.c.winded = false;
   }
 }
 
 /**
- * TSTRAIN, Exhaustion of a fight: the exhaustion of a Combatant rises. Its Morale falls to its Maximum Morale with it,
- * and it may drop from it, which the Tactical log tells with the `time` after the Tick.
+ * TSTRAIN, Exhaustion of a fight: the exhaustion of a Combatant rises, and they may drop from it, which the Tactical log
+ * tells with the `time` after the Tick.
  */
 function tire(sim: Sim, unit: Unit, exhaustion: number, time: number): void {
   if (exhaustion <= 0) {
@@ -101,65 +95,70 @@ function tire(sim: Sim, unit: Unit, exhaustion: number, time: number): void {
   }
   const wasAble = unit.able;
   unit.c.exhaustionHundredths += exhaustion;
-  unit.c.moraleHundredths = Math.min(unit.c.moraleHundredths, maximumMorale(sim, unit));
   refresh(sim, unit);
   if (wasAble && !unit.able) {
     sim.log.push({ time, kind: 'collapsed', combatant: unit.c.id });
   }
 }
 
-function exert(sim: Sim, unit: Unit, energy: number, times = 1, per = 1): void {
-  if (unit.c.invincible === true) {
+function exert(sim: Sim, unit: Unit, energy: number): void {
+  if (unit.c.invincible === true || energy === 0) {
     return;
   }
-  const taken = Math.min(unit.c.energyHundredths, energyTaken(sim, unit, energy, times, per));
+  const taken = Math.min(unit.c.energyHundredths, energy);
   unit.c.energyHundredths -= taken;
   settleBreath(sim, unit);
   tire(sim, unit, floorDiv(sim.strain.exertionExhaustion * taken, 100), sim.time + TICK);
 }
 
-/** TSTRAIN, Energy, Exertion: a Step of a Combatant takes effect in this Tick, a throw of it, or a Blow. */
+/**
+ * TSTRAIN, Energy, Exertion: a Step of a Combatant takes effect in this Tick, a throw of theirs, or a Blow. Of the Steps
+ * only a Sprint step takes Energy, a diagonal one as much more as it is longer.
+ */
 export function exertStep(sim: Sim, unit: Unit, stepType: StepType, diagonal: boolean): void {
-  const times = sim.ground.steps[stepType];
-  exert(sim, unit, stepEnergy(sim, stepType), diagonal ? times.diagonal : 1, diagonal ? times.straight : 1);
+  if (stepType === 'sprint') {
+    exert(sim, unit, Math.round(sim.strain.sprintEnergy * (diagonal ? DIAGONAL : 1)));
+  }
 }
 export const exertThrow = (sim: Sim, unit: Unit): void => exert(sim, unit, sim.strain.throwEnergy);
 export const exertBlow = (sim: Sim, unit: Unit): void => exert(sim, unit, sim.strain.blowEnergy);
 
 /**
- * TSTRAIN, Suppression of a shot: what a shot adds to a Combatant whom it passes at a distance along the ground, in
- * Tiles: the `suppression_radius` and further away nothing, and less to one who is Ducking already. The shooter is of the
- * other side.
+ * TSTRAIN, Composure damage of a shot: what a shot of an opponent does to a Combatant whom it passes at a distance along
+ * the ground, in Tiles, and 0 where it hits: evenly less the farther it passes, nothing from the
+ * `composure_damage_radius` on, and less to somebody who is Ducking already. The shots of one Fire share it.
  */
-export function shotSuppression(sim: Sim, shooter: Unit, unit: Unit, distance: number): number {
-  const reach = sim.strain.suppressionRadius / 100;
+export function shotComposureDamage(sim: Sim, shooter: Unit, unit: Unit, distance: number): number {
+  const reach = sim.strain.composureDamageRadius / 100;
   if (distance >= reach) {
     return 0;
   }
-  const counts = unit.c.ducking ? sim.strain.duckingSuppression : 100;
-  const whole = sim.strain.shotSuppression * shooter.c.weaponDamage * counts;
-  const shared = (shooter.c.handling.pellets ?? 1) * unit.factors.composure;
-  return distance === 0
-    ? floorDiv(whole, shared)
-    : Math.floor((whole * (1 - distance / reach)) / shared + SLACK);
+  const counts = unit.c.ducking ? sim.strain.duckingComposureShare / 100 : 1;
+  const whole = (sim.strain.shotComposureDamage * counts) / (shooter.c.handling.pellets ?? 1);
+  return Math.floor(whole * (1 - distance / reach) + SLACK);
 }
 
-/** TSTRAIN, Suppression of a Blast: what one adds to a Combatant at a distance along the ground, in Tiles. */
-export function blastSuppression(sim: Sim, blastRadius: number, unit: Unit, distance: number): number {
+/** TSTRAIN, Composure damage of a Blast: what one does to a Combatant at a distance along the ground, in Tiles. */
+export function blastComposureDamage(sim: Sim, blastRadius: number, distance: number): number {
   const reach = (sim.strain.blastReach / 100) * blastRadius;
-  return distance >= reach
-    ? 0
-    : Math.floor(
-        (sim.strain.blastSuppression * 100 * (1 - distance / reach)) / unit.factors.composure + SLACK,
-      );
+  return distance >= reach ? 0 : Math.floor(sim.strain.blastComposureDamage * (1 - distance / reach) + SLACK);
 }
 
-/** TSTRAIN, Suppression: a Combatant gains Suppression, up to 100. */
-export function suppress(unit: Unit, suppression: number): void {
+/** TSTRAIN, Composure damage: a Combatant takes some, up to twice their Ducking threshold. */
+export function pressOn(unit: Unit, damage: number): void {
   if (unit.c.invincible !== true) {
-    unit.c.suppressionHundredths = Math.min(FULL, unit.c.suppressionHundredths + suppression);
+    unit.c.composureDamageHundredths = Math.min(
+      PRESSED_MOST * unit.stats.duckingThreshold,
+      unit.c.composureDamageHundredths + damage,
+    );
   }
 }
+
+/** TSTRAIN, Composure damage: how much of it goes from a Combatant in each Time Unit. */
+export const composureFade = (sim: Sim, unit: Unit): number =>
+  sim.strain.composureFade === 0
+    ? 0
+    : Math.max(1, Math.round((unit.stats.duckingThreshold * sim.strain.composureFade) / 10_000));
 
 /** TSTRAIN, Stun: a Combatant gains Stun, a whole number of it. */
 export function stun(unit: Unit, added: number): void {
@@ -168,33 +167,38 @@ export function stun(unit: Unit, added: number): void {
   }
 }
 
-/** TSTRAIN, Stun: whether what a Tick did to a Combatant knocks it out. */
+/** TSTRAIN, Stun: whether what a Tick did to a Combatant knocks them out. */
 export const isKnockedOut = (unit: Unit): boolean =>
   unit.c.healthHundredths > 0 &&
   unit.c.stunHundredths > 0 &&
   unit.c.stunHundredths >= unit.c.healthHundredths;
 
-/** TSTRAIN, Stun: whether the Stun of an Unconscious Combatant has fallen so far that it would come to. */
+/** TSTRAIN, Stun: whether the Stun of an Unconscious Combatant has fallen so far that they would come to. */
 export const isWaking = (sim: Sim, unit: Unit): boolean =>
   unit.c.stunHundredths * 100 <= sim.strain.wakingShare * unit.c.healthHundredths;
 
+/** TSTRAIN, Energy: whether a Combatant makes a Sprint step in the Time Unit that ends now. */
+const isSprinting = (sim: Sim, { c }: Unit): boolean =>
+  (c.action?.kind === 'step' && c.action.stepType === 'sprint') ||
+  (c.lastStep !== null && c.lastStep.stepType === 'sprint' && c.lastStep.at > sim.time - TIME_UNIT);
+
 /**
- * TSTRAIN: what happens to a Combatant once in each Time Unit, after the Tick that ends it: it regains its Energy
- * recovery, up to its Energy capacity, some of its Suppression and of its Stun goes, and its exhaustion rises. In a
- * Turn-based Tactical combat its Suppression stays until a Phase of its side starts.
+ * TSTRAIN: what happens to a Combatant once in each Time Unit, after the Tick that ends it: they regain their Energy
+ * recovery, up to their Energy capacity, unless they were making a Sprint step, some of their Composure damage and of
+ * their Stun goes, and their exhaustion rises. In a Turn-based Tactical combat no Composure damage fades.
  */
-export function strainOfTimeUnit(sim: Sim, unit: Unit): void {
+export function strainOfTimeUnit(sim: Sim, unit: Unit, rests = !isSprinting(sim, unit)): void {
   if (unit.c.invincible === true) {
     return;
   }
   const { strain } = sim;
-  unit.c.energyHundredths = Math.min(
-    energyCapacity(sim, unit),
-    unit.c.energyHundredths + energyRecovery(sim, unit),
-  );
-  if (!sim.turnBased) {
-    unit.c.suppressionHundredths = Math.max(0, unit.c.suppressionHundredths - strain.suppressionFade);
+  if (rests) {
+    unit.c.energyHundredths = Math.min(
+      unit.stats.energyCapacity,
+      unit.c.energyHundredths + energyRecovery(sim, unit),
+    );
   }
+  unit.c.composureDamageHundredths = Math.max(0, unit.c.composureDamageHundredths - composureFade(sim, unit));
   unit.c.stunHundredths = Math.max(0, unit.c.stunHundredths - strain.stunFade);
   settleBreath(sim, unit);
   tire(sim, unit, strain.fightExhaustion, sim.time);
@@ -203,16 +207,20 @@ export function strainOfTimeUnit(sim: Sim, unit: Unit): void {
 /** Whether a Tick ends a Time Unit, so that what happens once in each happens after it (TCOMBAT, Time). */
 export const endsTimeUnit = (time: number): boolean => time % TIME_UNIT === 0;
 
+/** TSTRAIN, Composure damage: whether that of a Combatant has come to their Ducking threshold. */
+export const isPressed = (unit: Unit): boolean =>
+  unit.c.composureDamageHundredths >= unit.stats.duckingThreshold;
+
 /**
- * TSTRAIN, Suppression: a Combatant is Ducking from the Tick in which its Suppression comes to be at least
- * `ducking_start` until it is at most `ducking_end`. In a Turn-based Tactical combat it gets down behind its cover at
- * once, in whichever Phase, loses its Time left, and goes on Ducking until it does something in a Phase of its own side
+ * TSTRAIN, Composure damage: a Combatant is Ducking from the Tick in which it comes to their Ducking threshold until it
+ * is at most `ducking_end` of that. In a Turn-based Tactical combat they get down behind their cover at once, in
+ * whichever Phase, lose their Time left, and go on Ducking until they do something in a Phase of their own side
  * (`carryOut`). Gives whether that changed.
  */
 export function settleDucking(sim: Sim, unit: Unit): boolean {
-  const { suppressionHundredths, ducking } = unit.c;
+  const { ducking } = unit.c;
   if (sim.turnBased) {
-    if (ducking || suppressionHundredths < sim.strain.duckingStart) {
+    if (ducking || !isPressed(unit)) {
       return false;
     }
     unit.c.ducking = true;
@@ -223,8 +231,8 @@ export function settleDucking(sim: Sim, unit: Unit): boolean {
     return true;
   }
   const now = ducking
-    ? suppressionHundredths > sim.strain.duckingEnd
-    : suppressionHundredths >= sim.strain.duckingStart;
+    ? 100 * unit.c.composureDamageHundredths > sim.strain.duckingEnd * unit.stats.duckingThreshold
+    : isPressed(unit);
   if (now === ducking) {
     return false;
   }
@@ -234,54 +242,68 @@ export function settleDucking(sim: Sim, unit: Unit): boolean {
 }
 
 /**
- * TSTRAIN, Morale: what each event takes from the Morale of a Combatant that sees it, or adds to it. `of` is how many
- * Combatants the side of the one that fell had at Begin.
+ * TSTRAIN, Morale damage: what each event does to a Combatant who sees it, or takes off again. `of` is how many
+ * Combatants the side of the one who fell had at Begin.
  */
-export const moraleLostByFall = (sim: Sim, unit: Unit, of: number): number => {
-  const { fallMorale, fallMoraleMost } = sim.strain;
-  const { willpower } = unit.factors;
-  return fallMorale <= fallMoraleMost * of
-    ? floorDiv(fallMorale * 100, of * willpower)
-    : floorDiv(fallMoraleMost * 100, willpower);
-};
+export const moraleDamageOfFall = (sim: Sim, of: number): number =>
+  Math.min(sim.strain.fallMoraleDamageMost, floorDiv(sim.strain.fallMoraleDamage, of));
 export const moraleWonByFall = (sim: Sim, of: number): number =>
-  Math.min(sim.strain.winMoraleMost, floorDiv(sim.strain.winMorale, of));
-export const moraleLostByTerror = (unit: Unit, terror: number): number =>
-  floorDiv(terror * 10_000, unit.factors.willpower);
-export const moraleLostByWound = (sim: Sim, unit: Unit, healthRemovedHundredths: number): number =>
-  floorDiv(
-    sim.strain.woundMorale * healthRemovedHundredths,
-    unit.c.attributes.health * unit.factors.willpower,
+  Math.min(sim.strain.winMoraleDamageMost, floorDiv(sim.strain.winMoraleDamage, of));
+export const moraleDamageOfTerror = (terror: number): number => 100 * terror;
+export const moraleDamageOfWound = (sim: Sim, unit: Unit, healthRemovedHundredths: number): number =>
+  floorDiv(sim.strain.woundMoraleDamage * healthRemovedHundredths, unit.c.mostHealthHundredths);
+
+/** TSTRAIN, Morale damage: what the exhaustion of a Combatant adds to it, as long as it lasts. */
+const moraleDamageOfExhaustion = (sim: Sim, unit: Unit): number =>
+  floorDiv(sim.strain.exhaustionMoraleDamage * exhaustionFelt(sim, unit), 100);
+
+/** TSTRAIN, Morale damage: all that a Combatant has, at most twice their Nerve threshold. */
+export const moraleDamageOf = (sim: Sim, unit: Unit): number =>
+  Math.min(
+    2 * unit.stats.nerveThreshold,
+    unit.c.moraleDamageHundredths + moraleDamageOfExhaustion(sim, unit),
   );
 
 /**
- * TSTRAIN, Morale: the Morale of a Combatant changes by what the events of a Tick together add to it, which is less
- * than 0 where they take more than they add. It stays from 0 to the Maximum Morale.
+ * TSTRAIN, Morale damage: that of a Combatant changes by what the events of a Tick together do to them, which is less
+ * than 0 where they take off more than they do.
  */
-export function changeMorale(sim: Sim, unit: Unit, change: number): void {
+export function changeMoraleDamage(unit: Unit, change: number): void {
   if (unit.c.invincible !== true) {
-    unit.c.moraleHundredths = Math.max(
+    unit.c.moraleDamageHundredths = Math.max(
       0,
-      Math.min(maximumMorale(sim, unit), unit.c.moraleHundredths + change),
+      Math.min(2 * unit.stats.nerveThreshold, unit.c.moraleDamageHundredths + change),
     );
   }
 }
 
-/** TSTRAIN, Energy and Morale: a Combatant as it is at Begin, with all the Energy and all the Morale it can have. */
-export function refreshed(sim: Sim, unit: Unit): void {
-  unit.c.energyHundredths = energyCapacity(sim, unit);
-  unit.c.moraleHundredths = maximumMorale(sim, unit);
+/** TSTRAIN, Losing one's nerve: a Combatant who has their wits again has at most `rally_share` of their threshold. */
+export function calmDown(sim: Sim, unit: Unit): void {
+  const most = floorDiv(sim.strain.rallyShare * unit.stats.nerveThreshold, 100);
+  unit.c.moraleDamageHundredths = Math.min(
+    unit.c.moraleDamageHundredths,
+    Math.max(0, most - moraleDamageOfExhaustion(sim, unit)),
+  );
+}
+
+/** TSTRAIN, Energy: a Combatant as they are at Begin, with all the Energy they can have. */
+export function refreshed(unit: Unit): void {
+  unit.c.energyHundredths = unit.stats.energyCapacity;
 }
 
 /** TSTRAIN, Tactical Strain in the Session API: what follows from these rules for one Combatant. */
 export interface TacticalStrain {
   readonly combatant: string;
-  /** The weight it carries, in hundredths of a kilogram, and its Relative Load, in hundredths. */
+  /** The weight they carry and their Carrying capacity, in hundredths of a kilogram, and what is left of their pace. */
   readonly weightHundredths: number;
-  readonly relativeLoadHundredths: number;
+  readonly carryingCapacityHundredths: number;
+  readonly paceLeft: number;
   readonly energyCapacityHundredths: number;
   readonly energyRecoveryHundredths: number;
-  readonly maximumMoraleHundredths: number;
+  readonly duckingThresholdHundredths: number;
+  /** Their Morale damage with what their exhaustion adds, and their Nerve threshold. */
+  readonly moraleDamageHundredths: number;
+  readonly nerveThresholdHundredths: number;
   readonly spreadFactor: number;
   readonly stepFactor: number;
 }
@@ -289,10 +311,13 @@ export interface TacticalStrain {
 export const strainOf = (sim: Sim, unit: Unit): TacticalStrain => ({
   combatant: unit.c.id,
   weightHundredths: weightCarried(sim, unit),
-  relativeLoadHundredths: relativeLoad(sim, unit),
-  energyCapacityHundredths: energyCapacity(sim, unit),
+  carryingCapacityHundredths: unit.stats.carryingCapacity,
+  paceLeft: paceLeft(sim, unit),
+  energyCapacityHundredths: unit.stats.energyCapacity,
   energyRecoveryHundredths: energyRecovery(sim, unit),
-  maximumMoraleHundredths: maximumMorale(sim, unit),
+  duckingThresholdHundredths: unit.stats.duckingThreshold,
+  moraleDamageHundredths: moraleDamageOf(sim, unit),
+  nerveThresholdHundredths: unit.stats.nerveThreshold,
   spreadFactor: spreadFactor(sim, unit),
   stepFactor: stepFactor(sim, unit),
 });

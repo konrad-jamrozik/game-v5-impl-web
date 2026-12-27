@@ -126,7 +126,7 @@ export function DrillTab(props: {
             {drillLines(content, drill, side).map((line) => (
               <p key={line.name} className="combat-panel-line">
                 <strong>{line.name}</strong> · <span title={line.description}>{line.archetype}</span> ·{' '}
-                {line.weapon} · {line.health}
+                {line.level} · {line.weapon} · {line.health}
                 {line.stance === null ? null : ` · ${STANCE_NAMES[line.stance]}`}
               </p>
             ))}

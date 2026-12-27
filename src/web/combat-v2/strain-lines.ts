@@ -1,7 +1,8 @@
 /**
  * CSIM2, Fight, Strain and Attributes: what that part of the Combat panel reads of the selected Combatant: the bars of
- * what the fight has done to it, what follows from its load and its exhaustion, its twelve Attributes, and what the
- * other side knows of it. The values come from the state and from `getTacticalStrain`, and nothing here decides them.
+ * what the fight has done to them, what follows from their load and their exhaustion, their twelve Attributes, and what
+ * the other side knows of them. The values come from the state and from `getTacticalStrain`, and nothing here decides
+ * them.
  */
 import {
   ATTRIBUTES,
@@ -13,7 +14,7 @@ import {
   type TacticalCombatant,
   type TacticalStrain,
 } from '../../engine/index.ts';
-import { ATTRIBUTE_NOTES } from './archetypes.ts';
+import { ATTRIBUTE_NOTES, levelLine } from './archetypes.ts';
 import { ableToFight, hundredthsText, tileName, wholeTimeUnits } from './combat-model.ts';
 import { stunShare } from './held-back.ts';
 
@@ -44,9 +45,10 @@ const percentOf = (part: number, whole: number): number =>
   whole <= 0 ? 0 : Math.max(0, Math.min(100, (100 * part) / whole));
 
 /**
- * CSIM2, Fight, Strain and Attributes, Bars: the Energy beside its Energy capacity, in Beam, and in Danger while the
- * Combatant is Winded; its Morale beside its Maximum Morale, in Text; its Suppression, in Warning; and its Stun beside
- * its current health, in Accent.
+ * CSIM2, Fight, Strain and Attributes, Bars: the Energy beside their Energy capacity, in Beam, and in Danger while the
+ * Combatant is Winded; their Morale damage beside their Nerve threshold, in Text; their Composure damage beside their
+ * Ducking threshold, in Warning; and their Stun beside their current Health, in Accent. The bar of a damage is full at
+ * its threshold.
  */
 export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain): StrainBar[] {
   // Only in a Turn-based Tactical combat has a Combatant a Time left.
@@ -56,27 +58,27 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       key: 'energy',
       name: 'Energy',
       value: besideMost(combatant.energyHundredths, strain.energyCapacityHundredths),
-      explain: `Energy: what they have left for hard exertion right now, beside their Energy capacity. Steps, throws, and Blows take it, and they regain ${hundredthsText(strain.energyRecoveryHundredths)} ${turnBased ? 'for each Time Unit of a Phase once that has ended' : 'in each Time Unit'}.${combatant.winded ? ' They are Winded, so they make no Sprint step.' : ''}`,
+      explain: `Energy: what they have left for hard exertion right now, beside their Energy capacity. Sprint steps, throws, and Blows take it, and they regain ${hundredthsText(strain.energyRecoveryHundredths)} ${turnBased ? 'for each Time Unit of a Phase without a Sprint step once that has ended' : 'in each Time Unit without a Sprint step'}.${combatant.winded ? ' They are Winded, so they make no Sprint step.' : ''}`,
       width: percentOf(combatant.energyHundredths, strain.energyCapacityHundredths),
       colour: combatant.winded ? 'var(--danger)' : 'var(--beam)',
     },
     {
       key: 'morale',
-      name: 'Morale',
-      value: besideMost(combatant.moraleHundredths, strain.maximumMoraleHundredths),
+      name: 'Morale damage',
+      value: besideMost(strain.moraleDamageHundredths, strain.nerveThresholdHundredths),
       explain:
-        'Morale: how willing they are to fight on, beside their Maximum Morale. Their wounds, the fall of others of their side, and the first sight of a terrible opponent take it. Once a loss leaves it low, each further loss may have them lose their nerve.',
-      width: percentOf(combatant.moraleHundredths, 10_000),
+        'Morale damage: what they have seen and suffered, beside their Nerve threshold. Their wounds, the fall of others of their side, the first sight of a terrible opponent, and exhaustion do it. Above their Nerve threshold each further Morale damage may have them lose their nerve.',
+      width: percentOf(strain.moraleDamageHundredths, strain.nerveThresholdHundredths),
       colour: 'var(--text)',
     },
     {
-      key: 'suppression',
-      name: 'Suppression',
-      value: tenthsText(combatant.suppressionHundredths),
+      key: 'composure',
+      name: 'Composure damage',
+      value: besideMost(combatant.composureDamageHundredths, strain.duckingThresholdHundredths),
       explain: turnBased
-        ? 'Suppression: how much the fire of their opponents has pressed on them since the last Phase of their side started, from 0 to 100. Much of it has them Ducking at once: they lose their Time left, make no Reaction shot, and have less time in the next Phase of their side. It is gone once that starts.'
-        : 'Suppression: how much the fire of their opponents presses on them at the moment, from 0 to 100. It spoils their shots and slows their steps, at its worst has them Ducking, and fades once no fire comes near.',
-      width: percentOf(combatant.suppressionHundredths, 10_000),
+        ? 'Composure damage: how much fire has come close to them since the last Phase of their side started, beside their Ducking threshold. At that they are Ducking at once: they lose their Time left, make no Reaction shot, and have less time in the next Phase of their side. It is gone once that starts.'
+        : 'Composure damage: how much fire comes close to them at the moment, beside their Ducking threshold. It widens their Firing cone and slows their steps, has them Ducking at their Ducking threshold, and fades once no fire comes near.',
+      width: percentOf(combatant.composureDamageHundredths, strain.duckingThresholdHundredths),
       colour: 'var(--warning)',
     },
     {
@@ -84,7 +86,7 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       name: 'Stun',
       value: besideMost(combatant.stunHundredths, combatant.healthHundredths),
       explain:
-        'Stun: the harm that dazes and does not wound, beside their current health. They fall Unconscious once their Stun is as much as their current health.',
+        'Stun: the harm that dazes and does not wound, beside their current Health. They fall Unconscious once their Stun is as much as their current Health.',
       width: 100 * stunShare(combatant),
       colour: 'var(--accent)',
     },
@@ -92,35 +94,35 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
 }
 
 /**
- * CSIM2, Fight, Strain and Attributes, Values: what it carries and what that costs, its exhaustion, how its Suppression
- * changes its shots and its steps, and the `terror` of one that has any.
+ * CSIM2, Fight, Strain and Attributes, Values: what they carry and what that costs, their exhaustion, how their
+ * Composure damage changes their shots and their steps, and the `terror` of one who has any.
  */
 export function strainValues(combatant: TacticalCombatant, strain: TacticalStrain): StrainValue[] {
   return [
     {
-      key: 'relative-load',
-      name: 'Relative Load',
-      value: hundredthsText(strain.relativeLoadHundredths),
-      explain: `Relative Load: how much of what they can carry with ease they carry, which makes every exertion take more Energy. They carry ${tenthsText(strain.weightHundredths)} kg: their Weapon, their armor, and their Explosives.`,
+      key: 'load',
+      name: 'Load',
+      value: `${besideMost(strain.weightHundredths, strain.carryingCapacityHundredths)} kg`,
+      explain: `Load: what their Weapon, their armor, and their Explosives weigh, beside their Carrying capacity. ${strain.paceLeft < 1 ? `It is too much, so they go at ${Math.round(100 * strain.paceLeft)}% of their pace.` : 'Only what is more than that slows them down.'}`,
     },
     {
       key: 'exhaustion',
       name: 'Exhaustion',
       value: tenthsText(combatant.exhaustionHundredths),
       explain:
-        'Exhaustion: what the whole fight has taken out of them, which no rest in the fight brings back. Above what costs them nothing, it lowers their Energy recovery and their Maximum Morale.',
+        'Exhaustion: what the whole fight has taken out of them, which no rest in the fight brings back. Above what costs them nothing, it lowers their Energy recovery and does Morale damage.',
     },
     {
       key: 'spread-factor',
       name: 'Spread factor',
       value: factorText(strain.spreadFactor),
-      explain: 'Spread factor: what their Suppression multiplies the Spread of their shots by.',
+      explain: 'Spread factor: what their Composure damage multiplies their Firing cone by.',
     },
     {
       key: 'step-factor',
       name: 'Step factor',
       value: factorText(strain.stepFactor),
-      explain: 'Step factor: what their Suppression multiplies the time of their Steps by.',
+      explain: 'Step factor: what their Composure damage multiplies the time of their Steps by.',
     },
     ...(combatant.terror === 0
       ? []
@@ -129,7 +131,7 @@ export function strainValues(combatant: TacticalCombatant, strain: TacticalStrai
             key: 'terror',
             name: 'Terror',
             value: String(combatant.terror),
-            explain: 'Terror: the Morale that the first sight of them takes from each opponent.',
+            explain: 'Terror: the Morale damage that the first sight of them does to each opponent.',
           },
         ]),
   ];
@@ -137,13 +139,13 @@ export function strainValues(combatant: TacticalCombatant, strain: TacticalStrai
 
 /**
  * CSIM2, Fight, Strain and Attributes, Attributes: the twelve Attributes in the order of their table: the physical
- * ones, those of what a Combatant has learned for a fight, and those of its mind and its senses, four of each.
+ * ones, the Combat skills, and those of the mind and the senses, four of each, e.g. "Average 5.2".
  */
 export const attributeValues = (combatant: TacticalCombatant): StrainValue[] =>
   ATTRIBUTES.map((attribute) => ({
     key: attribute,
     name: ATTRIBUTE_NAMES[attribute],
-    value: String(combatant.attributes[attribute]),
+    value: levelLine(attribute, combatant.attributes[attribute]),
     explain: ATTRIBUTE_NOTES[attribute],
   }));
 

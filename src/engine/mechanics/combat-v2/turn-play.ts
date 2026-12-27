@@ -80,7 +80,7 @@ import {
   shotTime,
   type ShotType,
 } from './shots.ts';
-import { spreadFactor, stepTimesOf } from './strain.ts';
+import { pressedShare, spreadFactor, stepTimesOf } from './strain.ts';
 import {
   bestExplosiveOf,
   bestStrikeOf,
@@ -113,6 +113,7 @@ import {
   barest,
   comesIntoView,
   downAt,
+  fadeOf,
   drawToFight,
   fadesIn,
   hipReachOf,
@@ -317,6 +318,8 @@ interface Lists {
   readonly runs: Uint8Array;
   readonly walked: Int32Array;
   readonly ran: Int32Array;
+  /** While `uncoveredTo` names somebody: for how much of `ran` the way there is in sight of one of them. */
+  readonly bared: Int32Array;
   readonly nth: Int32Array;
   readonly hurt: Float64Array;
   /** How likely somebody whom nobody knows of waits for it on the way, and whether it stops on a Tile to look about. */
@@ -354,6 +357,7 @@ function listsFor(size: number): Lists {
       runs: new Uint8Array(size),
       walked: new Int32Array(size),
       ran: new Int32Array(size),
+      bared: new Int32Array(size),
       nth: new Int32Array(size),
       hurt: new Float64Array(size),
       lurk: new Float64Array(size),
@@ -395,11 +399,19 @@ function careOf({ sim, side, quiet }: Course, fights: boolean): number {
   return begins * Math.max(TURN_AI.boldest, pow(TURN_AI.bolder, long));
 }
 
-/** For how many Phases a Combatant has had nothing to do, those of both sides counted, as `quiet` counts them. */
+/**
+ * For how many Phases a Combatant has had nothing to do, those of both sides counted, as `quiet` counts them. In a
+ * Turn-based Tactical combat the first of its side does not count: there nobody can do anything until the next.
+ */
 const idlesOf = ({ sim, number }: Course, job: TacticalJob | null): number =>
   job === null
     ? 0
-    : 2 * Math.max(0, Math.ceil(((number - 1) * sim.rules.phaseTime - job.busy) / phasesApart(sim)) - 1);
+    : 2 *
+      Math.max(
+        0,
+        Math.ceil(((number - 1) * sim.rules.phaseTime - job.busy) / phasesApart(sim)) -
+          (sim.turnBased ? 1 : 0),
+      );
 
 /** Whether a side that knows of no opponent has lost sight of one a few Phases ago. */
 export const isGone = ({ sim, side, quiet }: Course): boolean =>
@@ -464,7 +476,7 @@ interface Live {
    * costs to come into the view of that one; null for none.
    */
   readonly unpinned: { readonly foe: TurnFoe; readonly price: number } | null;
-  /** By how many places of a table of Open Hit chances their Suppression widens their shots. */
+  /** By how many places of a table of Open Hit chances their Composure damage widens their shots. */
   readonly nerves: number;
   /** What `glimpsedAt` gave so far, by `tile × 10 + posture`. */
   readonly glimpses: Map<number, number>;
@@ -567,6 +579,8 @@ export interface Weighing {
   readonly turned: boolean;
   /** Whether it is Ducking, and so goes on to where it does nothing. */
   readonly ducking: boolean;
+  /** The opponents who have the Combatant in plain sight while there is cover near by to shoot from; none otherwise. */
+  uncoveredTo: readonly TurnFoe[];
 }
 
 /**
@@ -600,6 +614,77 @@ function bareOn(
     : 0;
 }
 
+/** Up to what share of their body somebody may show who is behind cover. */
+const COVERS = 0.5;
+
+/**
+ * The opponents who are up, further off than what is close by, and have the Combatant in plain sight where they are, if
+ * there is a Tile near by with cover against all of them from which one of them can be shot at; none otherwise.
+ */
+function uncoveredToOf(weighing: Weighing): readonly TurnFoe[] {
+  const { picture, foes, unit, live, ducking, job, lists: kept } = weighing;
+  const { ground } = picture;
+  const { width } = ground;
+  const { ways, ran, bared } = kept;
+  const x = unit.at % width;
+  const y = Math.floor(unit.at / width);
+  // In a Turn-based Tactical combat whoever keeps their head down now is up again in their next Phase.
+  const up = foes.filter(
+    (foe) =>
+      (live === null || foe.wakes <= 0) &&
+      !foe.unit.standIn &&
+      (foe.x - x) ** 2 + (foe.y - y) ** 2 > TURN_AI.coverFrom ** 2 &&
+      hasSight(ground, foe.at, unit.at, foe.range),
+  );
+  if (
+    ducking ||
+    job?.kind === 'fallBack' ||
+    up.length === 0 ||
+    barest(ground, up, unit.at, postureIndex(postureOf(unit))) <= COVERS
+  ) {
+    return [];
+  }
+  for (let place = 1; place < ways.count; place += 1) {
+    const tile = ways.reached[place] as number;
+    if ((ran[tile] as number) > TURN_AI.coverNear || live?.taken.has(tile) === true) {
+      continue;
+    }
+    for (const posture of posturesAt(ground, tile)) {
+      if (
+        barest(ground, up, tile, posture) <= COVERS &&
+        up.some(
+          (foe) =>
+            estimateOf(ground, tile, posture, foe.at, foe.posture, 'target', unit.sightRange).shown > 0,
+        )
+      ) {
+        bared[unit.at] = 0;
+        for (let nth = 1; nth < ways.count; nth += 1) {
+          const to = ways.reached[nth] as number;
+          const from = ways.from[to] as number;
+          const isBare = up.some((foe) => hasSight(ground, foe.at, to, foe.range));
+          bared[to] = (bared[from] as number) + (isBare ? (ran[to] as number) - (ran[from] as number) : 0);
+        }
+        return up;
+      }
+    }
+  }
+  return [];
+}
+
+/**
+ * What it costs that a play shoots from a Tile in plain sight of opponents while there is cover near by, or goes past that
+ * cover on in their sight.
+ */
+const uncoveredBy = (
+  { uncoveredTo, picture, unit, lists: kept }: Weighing,
+  { tile, posture, foe }: Pick<Play, 'tile' | 'posture' | 'foe'>,
+): number =>
+  uncoveredTo.length > 0 &&
+  ((tile !== unit.at && (kept.bared[tile] as number) > TURN_AI.coverNear) ||
+    (foe !== null && barest(picture.ground, uncoveredTo, tile, posture) > COVERS))
+    ? TURN_AI.uncovered
+    : 0;
+
 /** What it comes to that the Combatant rests on a Tile, upright or Kneeling; gives its place in the lists. */
 function restOn(weighing: Weighing, tile: number, kneeling: boolean): number {
   const { lists: kept, picture, unit, stands, job } = weighing;
@@ -625,7 +710,7 @@ function restOn(weighing: Weighing, tile: number, kneeling: boolean): number {
   kept.gains[place] = Math.max(0, gains);
   let worth = Math.min(0, gains) - beside - TURN_AI.open * kept.open.at(tile);
   if (tile !== unit.at) {
-    worth -= TURN_AI.back * backTo(weighing, x, y);
+    worth -= (weighing.live === null ? TURN_AI.back : TURN_AI.returns) * backTo(weighing, x, y);
   }
   worth -= bareOn(weighing, tile, kneeling);
   if (weighing.hidden !== null) {
@@ -691,8 +776,9 @@ function elsewhere({ apart, unit, live }: Weighing, tile: number): number {
 }
 
 /** How near a Tile is to where the Combatant came from in its last Phases, from 0 to 1. */
-function backTo({ picture, job }: Weighing, x: number, y: number): number {
+function backTo({ picture, job, live }: Weighing, x: number, y: number): number {
   const { width } = picture.ground;
+  const within = live === null ? TURN_AI.trail : TURN_AI.returnsTo;
   let nearest = 0;
   for (const from of job?.kind === 'fallBack' ? [] : (job?.trail ?? [])) {
     if (from === job?.way[0]) {
@@ -700,7 +786,7 @@ function backTo({ picture, job }: Weighing, x: number, y: number): number {
       continue;
     }
     const square = ((from % width) - x) ** 2 + (Math.floor(from / width) - y) ** 2;
-    nearest = Math.max(nearest, closeness(square, TURN_AI.trail));
+    nearest = Math.max(nearest, closeness(square, within));
   }
   return nearest;
 }
@@ -1192,7 +1278,7 @@ interface Answer {
   readonly harm: number;
   /** How likely one of them has the Combatant Ducking, so that it does nothing more. */
   readonly stops: number;
-  /** What the opponent has to answer with, i.e. its Time left times its `reflexes`, and what each answer takes of it. */
+  /** What the opponent has to answer with, i.e. their Time left times their Reflexes, and what each answer takes of it. */
   readonly score: number;
   readonly each: number;
   /** How many it has given before the first shot. */
@@ -1230,12 +1316,7 @@ function stopsOn({ picture, unit }: Weighing, foe: TurnFoe, tile: number): numbe
   const { width } = picture.ground;
   const off = hypot(foe.x - (tile % width), foe.y - Math.floor(tile / width));
   return (
-    foe.certainty *
-    downAt(
-      picture,
-      unit.c.ducking ? 0 : unit.c.suppressionHundredths,
-      pressOf(picture, foe.unit, foe.answer, unit, off),
-    )
+    foe.certainty * downAt(unit.c.ducking ? 0 : pressedShare(unit), pressOf(picture, foe.answer, unit, off))
   );
 }
 
@@ -1329,15 +1410,13 @@ function bestShots(
   const pin = weighing.pins[foes.indexOf(foe)] as number;
   const drawn = weighing.draws[foes.indexOf(foe)] as number;
   const off = hypot(foe.x - (tile % width), foe.y - Math.floor(tile / width));
-  // One who has the Suppression for it already is not pinned any better by more shots. In a Simultaneous Tactical combat
-  // their Suppression goes meanwhile, so whoever would keep them down has to go on.
+  // One who has the Composure damage for it already is not pinned any better by more shots. In a Simultaneous Tactical
+  // combat it goes meanwhile, so whoever would keep them down has to go on.
   const pressedAfter = (time: number): number =>
-    live === null
-      ? foe.pressed
-      : Math.max(0, foe.pressed - (picture.strain.suppressionFade * Math.min(span, time)) / TIME_UNIT);
+    live === null ? foe.pressed : Math.max(0, foe.pressed - fadeOf(picture) * Math.min(span, time));
   // How likely one who keeps their head down for so long still does so at the end.
   const keepsDown = (wakes: number): number => Math.max(0, Math.min(1, (2 * wakes) / span - 1));
-  const wasDown = live !== null && foe.down ? keepsDown(foe.wakes) : downAt(picture, pressedAfter(span), 0);
+  const wasDown = live !== null && foe.down ? keepsDown(foe.wakes) : downAt(pressedAfter(span), 0);
   const inTheOpen = tableInTheOpen(UPRIGHT);
   const length = lengthPlaceOf((foe.x - (tile % width)) ** 2 + (foe.y - Math.floor(tile / width)) ** 2);
   let best: { worth: number; shot: number; shots: number } | null = null;
@@ -1359,7 +1438,7 @@ function bestShots(
     }
     const ownHarm = (OWN_COUNTS * own * unit.c.weaponDamage * 100) / (1000 * weighing.tough);
     const each = does * TURN_AI.deals;
-    const press = pressOf(picture, unit, plan, foe.unit, off);
+    const press = pressOf(picture, plan, foe.unit, off);
     const volley = plan.places.length;
     // A shot goes on however long it takes where no Phase ends it. What of it is done already takes no more time.
     const brings = live === null ? 0 : bringTime(weighing, carry, shot) - begunBy(shot);
@@ -1421,7 +1500,7 @@ function bestShots(
       const over = begun + shots * time;
       const isDown =
         live === null
-          ? downAt(picture, pressedAfter(over), pressed)
+          ? downAt(pressedAfter(over), pressed)
           : made *
               (isLow
                 ? keepsDown(
@@ -1430,11 +1509,11 @@ function bestShots(
                       over +
                         fadesIn(
                           picture,
-                          pressedAfter(over) + (pressed * picture.strain.duckingSuppression) / 100,
+                          pressedAfter(over) + (pressed * picture.strain.duckingComposureShare) / 100,
                         ),
                     ),
                   )
-                : downAt(picture, pressedAfter(over), pressed)) +
+                : downAt(pressedAfter(over), pressed)) +
             (1 - made) * wasDown;
       down = Math.max(down, isDown);
       const share = dealt / foe.tough;
@@ -1828,7 +1907,7 @@ export function weighingOf(
     unknown: hidden === null ? 0 : hidden.reduce((sum, likely) => sum + likely, 0),
     ahead: null,
     care,
-    reserve: reactionCost(rules) + rules.rotationTime,
+    reserve: reactionCost(rules) + unit.stats.rotationTime,
     watch:
       (job?.kind === 'goRound' ? 0.2 : 1) *
       care *
@@ -1848,8 +1927,10 @@ export function weighingOf(
     reach: picture.turnBased ? timeLeftOf(unit) : sent || job?.kind === 'fallBack' ? TURN_AI.farOff : span,
     turned,
     ducking,
+    uncoveredTo: [],
   };
   reachOf(weighing);
+  weighing.uncoveredTo = uncoveredToOf(weighing);
   if (hidden !== null && job !== null && (GOES.has(job.kind) || (idles > 0 && LEAVES.has(job.kind)))) {
     weighing.ahead = ahead === undefined ? aheadOf(weighing) : ahead;
   }
@@ -1880,8 +1961,7 @@ function pressedBy(picture: Sim, units: readonly Unit[]): Map<string, Pressing> 
     const before = by.get(play.target);
     by.set(play.target, {
       time: Math.max(before?.time ?? 0, play.shots * plan.time),
-      adds:
-        (before?.adds ?? 0) + play.shots * pressOf(picture, unit, plan, foe, Math.sqrt(squareOf(unit, foe))),
+      adds: (before?.adds ?? 0) + play.shots * pressOf(picture, plan, foe, Math.sqrt(squareOf(unit, foe))),
     });
   }
   return by;
@@ -1972,7 +2052,7 @@ function liveOf(
     const off = foe.certainty < 1 ? 0 : offFrom(c.facing, x - foe.x, y - foe.y);
     const turns = Math.min(off, 8 - off);
     const notices = turns > 2 ? ai.unseenReactionDelay : ai.reactionDelay;
-    delays[k] = (100 * notices) / foe.unit.factors.reflexes + picture.rules.rotationTime * turns;
+    delays[k] = notices * foe.unit.stats.quickness + foe.unit.stats.rotationTime * turns;
     // Whoever looks right at them needs no time to notice them, and has them in their sights where they shoot already.
     seen[k] =
       foe.answer !== null && !foe.down && reactionAt(picture, foe, unit.at, here) > 0
@@ -2000,7 +2080,7 @@ function liveOf(
     seen,
     after,
     seenAt: new Float32Array(foes.length * Math.min(TILES, ground.size)),
-    runs: fights && isFresh(picture, unit),
+    runs: fights && isFresh(unit),
     taken,
     goal,
     unpinned:
@@ -2269,7 +2349,7 @@ function reachOf(weighing: Weighing): void {
   const { c } = unit;
   const steps = stepTimesOf(picture, unit, 'standard');
   const sprint = stepTimesOf(picture, unit, 'sprint');
-  const fresh = isFresh(picture, unit);
+  const fresh = isFresh(unit);
   const lead =
     live !== null
       ? setsOutIn(picture, unit)
@@ -2312,7 +2392,7 @@ function reachOf(weighing: Weighing): void {
     const before = nth[from] as number;
     nth[tile] = place;
     const step = stepPlace(ground, from, tile);
-    const start = before === 0 ? lead : looks[from] === 1 ? LOOK_TURNS * rules.rotationTime : 0;
+    const start = before === 0 ? lead : looks[from] === 1 ? LOOK_TURNS * unit.stats.rotationTime : 0;
     const walk = (walked[from] as number) + start + stepTimeAt(ground, steps, step);
     walked[tile] = walk;
     run[place] = (run[before] as number) + start + stepTimeAt(ground, sprint, step);
@@ -2340,7 +2420,7 @@ function reachOf(weighing: Weighing): void {
       if (
         unseen > 0 &&
         (live !== null ||
-          rules.phaseTime * rules.referenceAttribute > leadOf(picture) * (left - time[tile]) * reflexes)
+          rules.phaseTime * rules.exactLevel > leadOf(picture) * (left - time[tile]) * reflexes)
       ) {
         // Whoever waits there shoots at one at a time, and those who come along shoot back.
         const along =
@@ -2556,6 +2636,7 @@ function decidedOn(weighing: Weighing): Omit<Decided, 'weighing'> {
         (stuck[tile] as number) +
         goesOnTo(weighing, tile) -
         unpinnedAt(weighing, tile) -
+        uncoveredBy(weighing, { tile, posture, foe: null }) -
         (tile === unit.at
           ? RISES
           : weighing.leaves + TURN_AI.step * (1 + stepsTo(ways, tile)) + (runs[tile] === 1 ? 0.01 : 0)),
@@ -2599,7 +2680,7 @@ function decidedOn(weighing: Weighing): Omit<Decided, 'weighing'> {
       // One for each plan, in their order.
       const choices = shotTypes.map((each) => offered.find(({ shotType }) => shotType === each) ?? null);
       const turning =
-        rules.rotationTime *
+        unit.stats.rotationTime *
         turnsToward(c.facing, foe.x - (unit.at % width), foe.y - Math.floor(unit.at / width));
       const shown = seenShare(ground, unit.at, here, foe.at, foe.posture);
       const shots = bestShots(
@@ -2639,7 +2720,7 @@ function decidedOn(weighing: Weighing): Omit<Decided, 'weighing'> {
       }
       if (shots !== null) {
         consider({
-          worth: shots.worth,
+          worth: shots.worth - uncoveredBy(weighing, { tile: unit.at, posture: here, foe }),
           tile: unit.at,
           posture: here,
           foe,
@@ -3013,7 +3094,7 @@ function forecastFor(weighing: Weighing, live: Live, all: readonly Play[]): Fore
       plans: foe.plans,
       range: foe.range,
       doing: doingNow(picture, foe.unit, places, false, [unit, ...near]),
-      reacts: (100 * picture.ai.reactionDelay) / foe.unit.factors.reflexes,
+      reacts: picture.ai.reactionDelay * foe.unit.stats.quickness,
       notices,
       noticed: Math.max(0, notices - (live.seen[k] as number)),
       awaits:
@@ -3139,7 +3220,7 @@ function doingOf(weighing: Weighing, forecast: Forecast, play: Play): Doing {
   const turning =
     foe === null
       ? 0
-      : rules.rotationTime *
+      : unit.stats.rotationTime *
         turnsToward(
           stays ? c.facing : facingOfWay(ground, ways, play.tile),
           foe.x - (play.tile % width),
@@ -3261,6 +3342,7 @@ function worthOn(weighing: Weighing, { worth, lives, holds }: Foreseen, at: Play
     goesOnTo(weighing, tile) -
     (at.along === undefined ? unpinnedAt(weighing, tile) : 0) -
     (comesInLine(weighing, at) ? TURN_AI.blocks : 0) -
+    uncoveredBy(weighing, at) -
     waits -
     costs
   );
@@ -3360,7 +3442,7 @@ function foreseenBest(
     let most = 0;
     for (const each of offered) {
       const plan = shoots[shotTypes.indexOf(each)] as ShotPlan;
-      const presses = pressOf(picture, unit, plan, foe.unit, off) / plan.time;
+      const presses = pressOf(picture, plan, foe.unit, off) / plan.time;
       if (presses > most) {
         most = presses;
         shotType = each;
@@ -3421,7 +3503,7 @@ function foreseenBest(
           foreseen.goes *
             (worthOn(weighing, foreseen, play) -
               loses(foreseen.goesAt) -
-              (first.play.foe === null ? lingers : 0)) +
+              (first.play.foe === null ? lingers : uncoveredBy(weighing, first.play))) +
           (1 - foreseen.goes) * worthOn(weighing, foreseen, first.play),
       });
     }
@@ -3440,7 +3522,9 @@ function foreseenBest(
         play: { ...first.play, shots: 1 },
         doing: first.doing,
         worth:
-          foreseenWorth(weighing, forecast, { ...first.doing, shots: 1, then: doing }, play) - loses(takes),
+          foreseenWorth(weighing, forecast, { ...first.doing, shots: 1, then: doing }, play) -
+          loses(takes) -
+          uncoveredBy(weighing, first.play),
       });
     }
   }
@@ -3574,7 +3658,7 @@ function weighShotsElsewhere(
   bestSoFar: () => number,
 ): void {
   const { picture, breadth, unit, left, live, foes, lists: kept, turned } = weighing;
-  const { ground, rules } = picture;
+  const { ground } = picture;
   const { width } = ground;
   const { c } = unit;
   const { ways, time, runs, ran, nth, hurt, stopped, stuck } = kept;
@@ -3664,7 +3748,7 @@ function weighShotsElsewhere(
         if (shown === 0) {
           continue;
         }
-        const turning = rules.rotationTime * turnsToward(facing, foe.x - x, foe.y - y);
+        const turning = unit.stats.rotationTime * turnsToward(facing, foe.x - x, foe.y - y);
         const isPast = isInTheWay(weighing, x, y, foe);
         const first =
           (isHere ? 1 : live !== null ? MEANWHILE : isRun ? OUT_OF_BREATH : UNSTEADY) *
@@ -3697,7 +3781,11 @@ function weighShotsElsewhere(
             first: live === null ? first : isHere ? 1 : MEANWHILE,
             isRun,
             isPast,
-            worth: got(tile, shots.worth) + goesOnTo(weighing, tile) - unpinnedAt(weighing, tile),
+            worth:
+              got(tile, shots.worth) +
+              goesOnTo(weighing, tile) -
+              unpinnedAt(weighing, tile) -
+              uncoveredBy(weighing, { tile, posture, foe }),
           });
         }
       }
@@ -3747,6 +3835,7 @@ function weighShotsElsewhere(
           got(tile, shots.worth) +
           goesOnTo(weighing, tile) -
           unpinnedAt(weighing, tile) -
+          uncoveredBy(weighing, { tile, posture, foe }) -
           (tile === unit.at ? RISES : TURN_AI.step * (1 + stepsTo(ways, tile))),
         tile,
         posture,
@@ -3890,7 +3979,8 @@ function weighHandToHand(
   const { order, value } = bestExplosiveOf(picture, unit, named);
   if (order !== null && order.kind === 'bomb') {
     const explosive = picture.explosives.get(order.explosive);
-    const turning = rules.rotationTime * turnsToward(facing, order.tile.x - tile.x, order.tile.y - tile.y);
+    const turning =
+      unit.stats.rotationTime * turnsToward(facing, order.tile.x - tile.x, order.tile.y - tile.y);
     const time = (explosive?.releaseTime ?? 0) + turning;
     if (time <= left) {
       const harm =

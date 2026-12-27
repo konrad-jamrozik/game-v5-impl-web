@@ -2,12 +2,15 @@
  * TREC, Cut-outs: a Drill made from one moment of a Tactical combat, e.g. the moment of a Flag: the ground round those it
  * is about, with everybody on it who is Able to fight, as they stand, are hurt, are tired, and are equipped at that
  * moment. It is a Tactical combat that begins there, so it holds nothing of what happened before: neither what the sides
- * know of each other, nor their Morale, their Suppression, their Tactical orders, and what is on fire. The Tactics
- * simulator fights it, and `npm run ai:flag` writes it as code. Nothing here reads a browser.
+ * know of each other, nor their Morale damage, their Composure damage, their Tactical orders, and what is on fire. The
+ * Tactics simulator fights it, and `npm run ai:flag` writes it as code. Nothing here reads a browser.
  */
 import {
+  ATTRIBUTES,
   EMPTY_LETTER,
+  LEVEL_DEFAULT,
   SIDES,
+  allAt,
   combatMapProblems,
   combatantOfArchetype,
   deepEqual,
@@ -15,6 +18,7 @@ import {
   tacticalSetupSeedOf,
   tilesFilled,
   withEdgePiece,
+  type Attributes,
   type CombatMap,
   type PieceCatalog,
   type Result,
@@ -250,17 +254,27 @@ function pieceOf(map: CombatMap, box: Box, name: string): { map: CombatMap; from
   };
 }
 
-/** The Combatant archetype that a Combatant is of, or, for one of none, the one that is named as they are. */
-function archetypeOf(
-  content: SetupContent,
-  { name, attributes }: TacticalCombatantSetup,
-): string | undefined {
+/** The Combatant archetype that is named as a Combatant is, or, where none is, one that has their level. */
+function archetypeOf(content: SetupContent, { name, attributes }: TacticalCombatantSetup) {
   const kind = kindOfName(name);
-  const same = content.archetypes.filter((each) =>
-    deepEqual(combatantOfArchetype(each, name).attributes, attributes),
+  return (
+    content.archetypes.find((each) => each.name === kind) ??
+    content.archetypes.find((each) => deepEqual(combatantOfArchetype(each, name).attributes, attributes))
   );
-  const named = content.archetypes.find((each) => each.name === kind);
-  return (same.find((each) => each.name === kind) ?? same[0] ?? named)?.id;
+}
+
+/** What a Drill says of the Attributes of a Combatant whose Combatant archetype gives them the level `given`. */
+function levelsOf(attributes: Attributes, given: number): Pick<DrillCombatant, 'level' | 'attributes'> {
+  const [first] = ATTRIBUTES;
+  const isAlike = ATTRIBUTES.every((attribute) => attributes[attribute] === attributes[first]);
+  const level = isAlike ? attributes[first] : given;
+  const others = ATTRIBUTES.filter((attribute) => attributes[attribute] !== level);
+  return {
+    ...(level === given ? {} : { level }),
+    ...(others.length === 0
+      ? {}
+      : { attributes: Object.fromEntries(others.map((attribute) => [attribute, attributes[attribute]])) }),
+  };
 }
 
 /** One Combatant of a Cut-out: `began` is what they began the Tactical combat as. */
@@ -273,7 +287,6 @@ function cutCombatant(
   const { tile, facing, kneeling, lean, stanceChoice, stanceGiven, currentArmor, effectiveArmor } = combatant;
   const moved = ({ x, y }: TilePosition): TilePosition => ({ x: x - from.x, y: y - from.y });
   const archetype = archetypeOf(content, began);
-  const given = content.archetypes.find(({ id }) => id === archetype);
   const { weapon, attributes, terror, ...rest } = began;
   const stanceTile = stanceGiven === null || stanceGiven.tile === null ? null : moved(stanceGiven.tile);
   const onMap =
@@ -281,7 +294,8 @@ function cutCombatant(
     isIn({ west: 0, east: map.width - 1, north: 0, south: map.height - 1 }, stanceTile);
   return {
     weapon,
-    ...(archetype === undefined ? {} : { archetype }),
+    ...(archetype === undefined ? {} : { archetype: archetype.id }),
+    ...levelsOf({ ...allAt(LEVEL_DEFAULT), ...attributes }, archetype?.level ?? LEVEL_DEFAULT),
     tile: moved(tile),
     facing,
     ...(kneeling ? { kneeling } : {}),
@@ -291,8 +305,7 @@ function cutCombatant(
     ...(onMap ? { stanceTile } : {}),
     own: {
       ...rest,
-      ...(given !== undefined && deepEqual(given.attributes, attributes) ? {} : { attributes }),
-      ...(given !== undefined && given.terror === (terror ?? 0) ? {} : { terror: terror ?? 0 }),
+      ...(archetype?.terror === (terror ?? 0) ? {} : { terror: terror ?? 0 }),
       explosives: combatant.explosives,
       currentHealth: combatant.healthHundredths / 100,
       exhaustion: combatant.exhaustionHundredths / 100,

@@ -264,6 +264,9 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       if (tool === 'getTacticalAiParameters') {
         return tactical.ai;
       }
+      if (tool === 'getAttributeParameters') {
+        return tactical.attributes;
+      }
       if (tool === 'getCombatantArchetypes') {
         return tactical.archetypes;
       }
@@ -288,6 +291,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
           given['spreads'],
           given['aimPoint'],
           given['fromHip'],
+          given['trained'],
         );
       }
       if (tool === 'getAimSpreads') {

@@ -170,7 +170,7 @@ export function comesAlong(forecast: Forecast, target: number, taken: ReadonlySe
           )
         : c.facing;
       const turning =
-        rules.rotationTime *
+        unit.stats.rotationTime *
         turnsToward(
           facing,
           (foe.at % width) - (tile % width),

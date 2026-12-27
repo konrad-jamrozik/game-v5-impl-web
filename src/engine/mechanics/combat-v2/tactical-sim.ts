@@ -6,7 +6,7 @@
  * It also holds the Tactical combat as each side knows it (TCOMBAT, Contacts): `pictureOf` gives it, and every rule of
  * what a side or one of its Combatants decides, aims at, or plans reads that in place of the Tactical combat itself.
  */
-import { attributeFactor, attributeFactorsOf, type AttributeFactors } from './attributes.ts';
+import { sightRangeOfLevel } from './attributes.ts';
 import {
   WEAPON_CARRIES,
   bodyBuildOf,
@@ -26,6 +26,7 @@ import {
   bodyNumbers,
   bodyOn,
   groundOf,
+  groundRulesFor,
   isOpenTo,
   tileAt,
   tileIndex,
@@ -36,7 +37,8 @@ import {
 } from './ground.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
 import { SIDES, hasTile, otherSide, type EdgePosition, type Side, type TilePosition } from './map.ts';
-import { floorDiv, unsteadinessOf, withinRange } from './shots.ts';
+import { unsteadinessOf, withinRange } from './shots.ts';
+import { statsOf, woundedStats, type Stats } from './stats.ts';
 import {
   conditionOf,
   isDucking,
@@ -69,8 +71,8 @@ export interface Unit {
   at: number;
   /** Whether it is Able to fight. */
   able: boolean;
-  /** TCOMBAT, Attribute factors: its Attribute factors with the health it has, in hundredths. */
-  factors: AttributeFactors;
+  /** ATTR, Stats: what their Attributes come to with the wounds they have. */
+  stats: Stats;
   /** TCOMBAT, Line of sight: its Sight range, in Tiles, which nothing in a fight changes. */
   readonly sightRange: number;
   /**
@@ -165,14 +167,6 @@ function loweredFigureOf(build: TacticalBuild, { weapon, effectiveArmor }: Tacti
   });
 }
 
-/**
- * TCOMBAT, Line of sight: the Sight range, in Tiles, of a Combatant with a `perception`:
- *
- *     Sight range = Round down(sight_range × max(1, perception factor))
- */
-export const sightRangeOf = (rules: TacticalRules, perception: number): number =>
-  floorDiv(rules.sightRange * Math.max(100, attributeFactor(rules, perception)), 100);
-
 /** What `groundRulesOf` gave for some rules, by how far the ground is to be asked about sight. */
 const groundRulesKept = new WeakMap<TacticalRules, Map<number, GroundRules>>();
 
@@ -185,9 +179,9 @@ export function groundRulesOf(
   rules: TacticalRules,
   combatants: readonly Pick<TacticalCombatant, 'attributes'>[],
 ): GroundRules {
-  let sightRange = rules.sightRange;
+  let sightRange = 1;
   for (const { attributes } of combatants) {
-    sightRange = Math.max(sightRange, sightRangeOf(rules, attributes.perception));
+    sightRange = Math.max(sightRange, sightRangeOfLevel(rules, attributes.perception));
   }
   let kept = groundRulesKept.get(rules);
   if (kept === undefined) {
@@ -196,7 +190,7 @@ export function groundRulesOf(
   }
   let found = kept.get(sightRange);
   if (found === undefined) {
-    found = { ...rules, sightRange: sightRange + 1 };
+    found = groundRulesFor(rules, sightRange + 1);
     kept.set(sightRange, found);
   }
   return found;
@@ -211,16 +205,19 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     state.broken,
     build.pieces,
   );
-  const units = state.combatants.map((combatant, place): Unit => ({
-    place,
-    c: { ...combatant },
-    at: tileIndex(ground, combatant.tile),
-    able: combatant.condition === 'ableToFight',
-    factors: attributeFactorsOf(state.rules, combatant),
-    sightRange: sightRangeOf(state.rules, combatant.attributes.perception),
-    figure: loweredFigureOf(build, combatant),
-    standIn: false,
-  }));
+  const units = state.combatants.map((combatant, place): Unit => {
+    const stats = statsOf(state, combatant);
+    return {
+      place,
+      c: { ...combatant },
+      at: tileIndex(ground, combatant.tile),
+      able: combatant.condition === 'ableToFight',
+      stats,
+      sightRange: stats.sightRange,
+      figure: loweredFigureOf(build, combatant),
+      standIn: false,
+    };
+  });
   const sim: Mutable<Sim> = {
     build,
     from: state,
@@ -275,6 +272,7 @@ export function stateOf(sim: Sim): TacticalCombatState {
     turn: sim.from.turn,
     made: sim.from.made,
     map: sim.from.map,
+    handlings: sim.from.handlings,
     rules: sim.rules,
     ai: sim.ai,
     detection: sim.detection,
@@ -437,7 +435,7 @@ function knownAs(sim: Sim, unit: Unit): Unit {
     c: { ...c, condition: conditionOf(c, sim) },
     at: tileIndex(sim.ground, c.tile),
     able: contact !== null,
-    factors: attributeFactorsOf(sim.rules, c),
+    stats: woundedStats(sim.rules, unit.stats, c),
     sightRange: unit.sightRange,
     figure: unit.figure,
     standIn: false,
@@ -478,6 +476,7 @@ export function setStandIn(sim: Sim, side: Side, tile: TilePosition | null): voi
   if (tile === null || like === undefined) {
     return;
   }
+  const stats = statsOf(sim.from, like);
   const unit: Unit = {
     place: picture.units.length,
     c: {
@@ -496,8 +495,8 @@ export function setStandIn(sim: Sim, side: Side, tile: TilePosition | null): voi
     },
     at: tileIndex(sim.ground, tile),
     able: true,
-    factors: attributeFactorsOf(sim.rules, like),
-    sightRange: sightRangeOf(sim.rules, like.attributes.perception),
+    stats,
+    sightRange: stats.sightRange,
     figure: loweredFigureOf(sim.build, like),
     standIn: true,
   };
@@ -505,9 +504,13 @@ export function setStandIn(sim: Sim, side: Side, tile: TilePosition | null): voi
   picture.byId.set(STAND_IN, unit);
 }
 
-/** TCOMBAT, Combatants out of the fight: works out again what a Combatant is, after the fight did something to it. */
+/**
+ * TCOMBAT, Combatants out of the fight and Wounds: works out again what a Combatant is and what their wounds leave of
+ * their Stats, after the fight did something to them.
+ */
 export function refresh(sim: Sim, unit: Unit): void {
   const wasAble = unit.able;
+  unit.stats = woundedStats(sim.rules, unit.stats, unit.c);
   unit.c.condition = conditionOf(unit.c, sim);
   unit.able = unit.c.condition === 'ableToFight';
   if (wasAble !== unit.able) {
@@ -529,11 +532,11 @@ export function regrounded(sim: Sim): void {
 }
 
 /**
- * TCOMBAT, What a shot hits, Armor and health: a hit took something from the current health of a Combatant, so what
- * follows from it is worked out again, its Attribute factors among it.
+ * TCOMBAT, Wounds: a hit took something from the current Health of a Combatant, so what follows from it is worked out
+ * again, their Stats among it.
  */
 export function wounded(sim: Sim, unit: Unit): void {
-  unit.factors = attributeFactorsOf(sim.rules, unit.c);
+  unit.stats = woundedStats(sim.rules, unit.stats, unit.c);
   refresh(sim, unit);
 }
 

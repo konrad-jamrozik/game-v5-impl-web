@@ -38,7 +38,7 @@ function openRates(handling: WeaponHandling, plans: ShooterPlans): Int32Array {
     kept = new Map();
     openRatesKept.set(handling, kept);
   }
-  const key = `${plans.accuracy} ${plans.damage}`;
+  const key = `${plans.cone} ${plans.damage}`;
   let rates = kept.get(key);
   if (rates === undefined) {
     const table = tableInTheOpen(0);

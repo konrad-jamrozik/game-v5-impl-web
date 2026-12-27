@@ -28,7 +28,7 @@ export interface Fight {
 
 export const BENCHMARK: readonly Fight[] = [
   { id: 'compound', map: 'compound', agents: 'field_team', enemies: 'patrol_team' },
-  { id: 'town_block', map: 'town_block', agents: 'recruit_team', enemies: 'raider_team' },
+  { id: 'town_block', map: 'town_block', agents: 'recruit_team', enemies: 'cell_team' },
   { id: 'depot-hq', map: 'depot', agents: 'hq_garrison_team', enemies: 'hq_assault_team' },
 ];
 

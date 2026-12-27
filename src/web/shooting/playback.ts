@@ -1,7 +1,7 @@
 /**
- * SSIM, Spread and Hit chance, Volley playback: one Volley of the Shot type from a lowered weapon, as `getVolleys` gives
+ * SSIM, Firing cone and Hit chance, Volley playback: one Volley of the Shot type from a lowered weapon, as `getVolleys` gives
  * it, played on the views of the Shooting simulator without any time of its Tactical combat passing. `getVolleys` gives
- * the Spread of each Tick, each Fire, and when the parts of the Volley begin; this module reads them at a time of the
+ * the Firing cone of each Tick, each Fire, and when the parts of the Volley begin; this module reads them at a time of the
  * playback, and draws the shooter's figure at that time as the Combat simulator V2 draws a figure that raises, aims,
  * fires, and recovers (CSIM2, Combatants on the Map view). It holds no rule.
  */
@@ -21,7 +21,7 @@ import type { ShotKind } from '../combat-replay.ts';
 import { turnBetween, type FigurePose, type ScenePoint } from '../combat-v2/combat-view.ts';
 import { muzzlePoint } from '../combat-v2/figure-rig.ts';
 import type { ShotEffect } from '../combat-v2/shot-effects.ts';
-import { aimShooterOf, type AimControls, type CombatSimulatorTools } from './measure.ts';
+import { aimShooterOf, type AimControls, type AimedSpread, type CombatSimulatorTools } from './measure.ts';
 import type { ShootingValues } from './options.ts';
 
 /** SSIM, Volley playback, Time bar: the parts of the time of a Volley, in their order. */
@@ -50,10 +50,10 @@ export interface VolleyPlay {
   readonly starts: Readonly<Record<VolleyPart, number>>;
   /** When the Recover has taken effect: the last time of the playback. */
   readonly end: number;
-  /** The Spread of the weapon times the Unsteadiness of the shooter at each time from 0 to `end`, in degrees. */
-  readonly spreads: readonly number[];
-  /** Each Fire of the Volley: its time and the Spread of its shot, in degrees. */
-  readonly fires: readonly { readonly time: number; readonly spread: number }[];
+  /** The Firing cone of a shot at each time from 0 to `end`. */
+  readonly spreads: readonly AimedSpread[];
+  /** Each Fire of the Volley: its time and the Firing cone of its shot. */
+  readonly fires: readonly (AimedSpread & { readonly time: number })[];
 }
 
 /** How long `getVolleys` is asked about first, in Ticks; a Volley that lasts longer is asked about again. */
@@ -78,7 +78,7 @@ export function volleyPlayOf(
     if (!result.ok) {
       return { ok: false, message: result.error.message };
     }
-    const { spreads, fires, volleys } = result.value;
+    const { spreads, trained, fires, volleys } = result.value;
     const first = volleys[0];
     if (first === undefined || first.end > span) {
       if (span >= VOLLEYS_SPAN_MAX) {
@@ -94,10 +94,12 @@ export function volleyPlayOf(
         to: carryOfShot(shotType),
         starts: { raise: 0, aim: first.aim, fires: first.fires, recover: first.recover },
         end: first.end,
-        spreads: spreads.slice(0, first.end + 1),
+        spreads: spreads
+          .slice(0, first.end + 1)
+          .map((spread, time) => ({ spread, trained: trained[time] ?? spread })),
         fires: fires
           .filter((fire) => fire.volley === 0)
-          .map((fire) => ({ time: fire.time, spread: fire.spread })),
+          .map((fire) => ({ time: fire.time, spread: fire.spread, trained: fire.trained })),
       },
     };
   }
@@ -131,25 +133,25 @@ function shareOf(play: VolleyPlay, part: VolleyPart, time: number): number {
 const tickOf = (play: VolleyPlay, time: number): number => Math.min(play.end, Math.max(0, Math.floor(time)));
 
 /**
- * SSIM, Volley playback, Views: the Spread shown at a time: in the Tick of a Fire the Spread of its shot, and in every
+ * SSIM, Volley playback, Views: the Firing cone shown at a time: in the Tick of a Fire the Firing cone of its shot, and in every
  * other Tick the Spread of the weapon times the Unsteadiness.
  */
 export function spreadAt(play: VolleyPlay, time: number): number {
   const tick = tickOf(play, time);
   const fire = play.fires.find((item) => item.time === tick);
-  return fire?.spread ?? play.spreads[tick] ?? 0;
+  return fire?.spread ?? play.spreads[tick]?.spread ?? 0;
 }
 
-/** SSIM, Sights view: the widest Spread that the playback shows, in degrees, to which the Sights view is fitted. */
+/** SSIM, Sights view: the widest Firing cone that the playback shows, in degrees, to which the Sights view is fitted. */
 export const widestSpread = (play: VolleyPlay): number =>
-  Math.max(...play.spreads, ...play.fires.map((fire) => fire.spread));
+  Math.max(...[...play.spreads, ...play.fires].map(({ spread }) => spread));
 
 /** SSIM, Volley playback, Time bar: the time of the first Fire, which the views show while nothing is played. */
 export const firstFireTime = (play: VolleyPlay): number => play.fires[0]?.time ?? play.starts.fires;
 
 /**
- * SSIM, Volley playback, Views: where a shot of each Spread that the playback shows would end, as `getShotPicture`
- * gives it, by the Spread; null where the shooter sees nothing of the target or the engine refuses. Each Spread is
+ * SSIM, Volley playback, Views: where a shot of each Firing cone that the playback shows would end, as `getShotPicture`
+ * gives it, by the Firing cone; null where the shooter sees nothing of the target or the engine refuses. Each Firing cone is
  * asked once, in as few calls as `getShotPicture` permits.
  */
 export function playEndsOf(
@@ -160,7 +162,9 @@ export function playEndsOf(
   play: VolleyPlay,
   aimPoint: VoxelPoint | null,
 ): ReadonlyMap<number, ShotEnds> | null {
-  const spreads = [...new Set([...play.spreads, ...play.fires.map((fire) => fire.spread)])];
+  // The Firing cone of each shot goes with that of somebody whose Level factor is 1, so the one tells the other.
+  const trainedOf = new Map([...play.spreads, ...play.fires].map(({ spread, trained }) => [spread, trained]));
+  const spreads = [...trainedOf.keys()];
   const ends = new Map<number, ShotEnds>();
   for (let from = 0; from < spreads.length; from += SHOT_PICTURE_SPREADS_MAX) {
     const part = spreads.slice(from, from + SHOT_PICTURE_SPREADS_MAX);
@@ -171,6 +175,7 @@ export function playEndsOf(
       part.map((spread) => Math.min(SPREAD_MOST, spread)),
       aimPoint,
       play.to === 'atHip',
+      part.map((spread) => Math.min(SPREAD_MOST, trainedOf.get(spread) ?? spread)),
     );
     if (!result.ok || !result.value.seesTarget || result.value.ends.length !== part.length) {
       return null;
@@ -185,7 +190,7 @@ export function playEndsOf(
   return ends;
 }
 
-/** The widest Spread `getShotPicture` is asked about, in degrees. */
+/** The widest Firing cone `getShotPicture` is asked about, in degrees. */
 const SPREAD_MOST = 90;
 
 /** SSIM, Volley playback, Time bar: a time in Ticks as Time Units with one decimal, e.g. "2.4". */
@@ -203,7 +208,7 @@ export const carryAt = (play: VolleyPlay, time: number): WeaponCarry =>
  * SSIM, Volley playback, Views: the shooter's figure at a time of the playback, as the Combat simulator V2 draws a
  * figure at that time of its Raise, its Aim, its Fires, and its Recover: it raises its weapon over the Raise, for a Hip
  * shot to the hip, turns to the Aim point over the Aim, holds it there through the Fires, and over the Recover its
- * weapon comes forward from the kick and it turns back. The Aim lines show the Spread of the time throughout, with their
+ * weapon comes forward from the kick and it turns back. The Aim lines show the Firing cone of the time throughout, with their
  * fill and their half lines.
  */
 export function playedPose(
@@ -240,7 +245,7 @@ export function playedPose(
 
 /**
  * SSIM, Volley playback, Views: the Fires made by a time of the playback, as the Combat simulator V2 draws a shot. No
- * rule says where a shot of the playback would end, so each flies to the Aim point, the middle of its Spread, and is
+ * rule says where a shot of the playback would end, so each flies to the Aim point, the middle of its Firing cone, and is
  * gone there, with no hit and no mark.
  */
 export function playedShots(

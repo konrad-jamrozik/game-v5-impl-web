@@ -906,28 +906,19 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
   const decimal = (text: string) => ({ $decimal: text });
 
   /** The properties of a Step type, as a GDR file holds a nested mapping. */
-  const stepTimes = (stepTime: number, diagonalStepTime: number, unsteadiness: unknown = 1) => ({
+  const stepType = (pace: unknown, unsteadiness: unknown = 1) => ({
     $entries: [
-      ['step_time', stepTime],
-      ['diagonal_step_time', diagonalStepTime],
+      ['pace', pace],
       ['unsteadiness', unsteadiness],
     ],
   });
   const STEP_TYPE_PROPERTIES = ['cautious_step', 'standard_step', 'sprint_step'] as const;
-  /** The three Step types, each with the same times. */
-  const stepTypes = (stepTime: number, diagonalStepTime: number) =>
-    Object.fromEntries(
-      STEP_TYPE_PROPERTIES.map((property) => [property, stepTimes(stepTime, diagonalStepTime)]),
-    );
-  /**
-   * The three Step types with Fixture values: a Cautious step of 60 and 80 Ticks, a Sprint step of 20 and 30 Ticks,
-   * and a Standard step of the times given.
-   */
-  const withStandardStep = (stepTime: number, diagonalStepTime: number) =>
+  /** The three Step types with Fixture values: a Cautious step at 0.5, a Sprint step at 2, and a Standard step. */
+  const withStandardStep = (pace: unknown) =>
     parametersWith({
-      cautious_step: stepTimes(60, 80),
-      standard_step: stepTimes(stepTime, diagonalStepTime),
-      sprint_step: stepTimes(20, 30),
+      cautious_step: stepType(decimal('0.5')),
+      standard_step: stepType(pace),
+      sprint_step: stepType(2),
     });
   /** The properties of a Shot type, as a GDR file holds a nested mapping. */
   const shotType = (aim: unknown, fires: unknown) => ({
@@ -946,15 +937,6 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
   ] as const;
 
   it('a time of a Tactical action of 10,000 Ticks builds, and a longer one is a defect of the Game build', () => {
-    expect(parametersWith(stepTypes(10_000, 10_000))).not.toThrow();
-    for (const property of STEP_TYPE_PROPERTIES) {
-      expect(parametersWith(stepTypes(10_000, 10_001))).toThrow(
-        new RegExp(`TacticalCombatParameters: ${property}\\.diagonal_step_time must be at most 10000`),
-      );
-      expect(parametersWith(stepTypes(10_001, 10_001))).toThrow(
-        new RegExp(`TacticalCombatParameters: ${property}\\.step_time must be at most 10000`),
-      );
-    }
     for (const property of [
       'door_opening_time',
       'rotation_time',
@@ -1001,67 +983,31 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
     }
   });
 
-  it('Step types: the Game build holds the values of each of the three, in the order the rules ask for', () => {
-    const { cautiousStep, standardStep, sprintStep } = gdrs.tacticalCombatParameters;
-    for (const stepType of [cautiousStep, standardStep, sprintStep]) {
-      expect(stepType.stepTime).toBeGreaterThanOrEqual(1);
-      expect(stepType.diagonalStepTime).toBeGreaterThanOrEqual(stepType.stepTime);
-      // An Unsteadiness is a factor of at least 1, held in hundredths.
-      expect(stepType.unsteadiness).toBeGreaterThanOrEqual(100);
-    }
-    for (const time of ['stepTime', 'diagonalStepTime'] as const) {
-      expect(standardStep[time]).toBeLessThanOrEqual(cautiousStep[time]);
-      expect(standardStep[time]).toBeGreaterThanOrEqual(sprintStep[time]);
-    }
-  });
-
-  it('Step types: a step_time is at least 1, a diagonal_step_time at least it, an unsteadiness at least 1, and a Step type holds only the three', () => {
-    expect(parametersWith(stepTypes(1, 1))).not.toThrow();
-    expect(parametersWith(stepTypes(0, 1))).toThrow();
-    // One build names the defect of each of the three Step types.
-    let shorter = '';
-    try {
-      parametersWith(stepTypes(2, 1))();
-    } catch (error) {
-      shorter = (error as Error).message;
-    }
+  it('Step types: a pace is more than 0, an unsteadiness is at least 1, and a Step type holds only the two', () => {
     for (const property of STEP_TYPE_PROPERTIES) {
-      // Each Step type with the same times, so that the order the rules ask for holds whichever is changed.
-      const one = (value: unknown) => parametersWith({ ...stepTypes(60, 80), [property]: value });
-      expect(shorter).toMatch(
-        new RegExp(
-          `TacticalCombatParameters: ${property}\\.diagonal_step_time must be at least ${property}\\.step_time`,
-        ),
-      );
-      expect(one(stepTimes(60, 80, decimal('1.25')))).not.toThrow();
-      expect(one(stepTimes(60, 80, decimal('0.99')))).toThrow();
-      expect(one(stepTimes(60, 80, decimal('1.255')))).toThrow();
-      expect(one({ $entries: stepTimes(1, 1).$entries.slice(0, 2) })).toThrow();
-      expect(one({ $entries: [...stepTimes(1, 1).$entries, ['crawl_time', 1]] })).toThrow();
+      const one = (value: unknown) =>
+        parametersWith({
+          ...Object.fromEntries(STEP_TYPE_PROPERTIES.map((each) => [each, stepType(1)])),
+          [property]: value,
+        });
+      expect(one(stepType(1, decimal('1.25')))).not.toThrow();
+      expect(one(stepType(0))).toThrow();
+      expect(one(stepType(1, decimal('0.99')))).toThrow();
+      expect(one(stepType(1, decimal('1.255')))).toThrow();
+      expect(one({ $entries: stepType(1).$entries.slice(0, 1) })).toThrow();
+      expect(one({ $entries: [...stepType(1).$entries, ['step_time', 1]] })).toThrow();
       expect(one(1)).toThrow();
     }
-    // The times of a Step are those of a Step type, and no property of the GDR itself.
-    expect(parametersWith({ step_time: 40 })).toThrow();
-    expect(parametersWith({ diagonal_step_time: 57 })).toThrow();
   });
 
-  it('Step types: each time of the Standard step is at most that of the Cautious step and at least that of the Sprint step', () => {
-    expect(withStandardStep(40, 50)).not.toThrow();
-    // A Standard step may have the times of either of the other two.
-    expect(withStandardStep(60, 80)).not.toThrow();
-    expect(withStandardStep(20, 30)).not.toThrow();
-    expect(withStandardStep(61, 80)).toThrow(
-      /TacticalCombatParameters: standard_step\.step_time must be at most cautious_step\.step_time/,
-    );
-    expect(withStandardStep(60, 81)).toThrow(
-      /TacticalCombatParameters: standard_step\.diagonal_step_time must be at most cautious_step\.diagonal_step_time/,
-    );
-    expect(withStandardStep(19, 30)).toThrow(
-      /TacticalCombatParameters: standard_step\.step_time must be at least sprint_step\.step_time/,
-    );
-    expect(withStandardStep(20, 29)).toThrow(
-      /TacticalCombatParameters: standard_step\.diagonal_step_time must be at least sprint_step\.diagonal_step_time/,
-    );
+  it('Step types: the pace of the Standard step is at least that of the Cautious step and at most that of the Sprint step', () => {
+    // A Standard step may have the pace of either of the other two.
+    for (const pace of [decimal('0.5'), 1, 2]) {
+      expect(withStandardStep(pace)).not.toThrow();
+    }
+    for (const pace of [decimal('0.49'), decimal('2.01')]) {
+      expect(withStandardStep(pace)).toThrow(/TacticalCombatParameters: .*standard_step\.pace/);
+    }
   });
 
   it('Shot types: the Game build holds an aim and a fires for each of the six', () => {
@@ -1112,12 +1058,22 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       ['scoped_sight_angle', decimal('0.01'), true],
       ['scoped_sight_angle', 0, false],
       ['scoped_sight_angle', decimal('60.01'), false],
-      ['reference_attribute', 1, true],
-      ['reference_attribute', 0, false],
-      ['reference_attribute', decimal('99.5'), false],
-      ['attribute_exponent', 1, true],
-      ['attribute_exponent', 0, false],
-      ['attribute_exponent', decimal('1.01'), false],
+      ['exact_level', decimal('0.01'), true],
+      ['exact_level', 0, false],
+      ['exact_level', 101, false],
+      ['low_level_penalty', 0, true],
+      ['low_level_penalty', decimal('-0.01'), false],
+      ['health_per_level', 1, true],
+      ['health_per_level', 0, false],
+      ['health_per_level', decimal('9.5'), false],
+      ['wound_levels', 0, true],
+      ['standard_pace', decimal('0.01'), true],
+      ['standard_pace', 0, false],
+      ['standard_pace_per_level', 0, true],
+      ['throw_range', 1, true],
+      ['throw_range', 0, false],
+      ['sight_range', 1, true],
+      ['sight_range', 0, false],
       ['kneeling_aim_factor', 1, true],
       ['kneeling_aim_factor', decimal('0.99'), false],
       ['kneeling_kick_factor', 0, true],
@@ -1131,11 +1087,8 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       ['unspotted_spread', decimal('0.99'), false],
       ['blow_damage', 0, true],
       ['blow_damage', decimal('2.5'), false],
-      ['least_strike_chance', 0, true],
-      ['least_strike_chance', 1, false],
-      ['greatest_strike_chance', 1, true],
-      ['greatest_strike_chance', 0, false],
-      ['greatest_strike_chance', decimal('1.01'), false],
+      ['strike_growth', 1, true],
+      ['strike_growth', decimal('0.99'), false],
       ['reaction_lead', 1, true],
       ['reaction_lead', decimal('0.99'), false],
       ['phase_time', 1, true],
@@ -1156,7 +1109,7 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       }
     }
     // The properties of the rules that are gone are no properties of the GDR.
-    for (const property of ['settle_time', 'distance_penalty', 'reference_skill', 'skill_exponent']) {
+    for (const property of ['reference_attribute', 'attribute_exponent', 'strike_chance']) {
       expect(parametersWith({ [property]: 1 })).toThrow();
     }
   });

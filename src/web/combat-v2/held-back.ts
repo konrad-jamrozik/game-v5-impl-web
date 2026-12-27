@@ -64,17 +64,18 @@ export function heldBackTag(
 /** CSIM2, Symbols, Strain bars: the Energy of a Combatant has a bar while it is below this share of its capacity. */
 export const ENERGY_SHOWN_BELOW = 0.9;
 
-/** The share that a Stun is of the current health of a Combatant, at which it falls Unconscious. */
+/** The share that a Stun is of the current Health of a Combatant, at which they fall Unconscious. */
 export const stunShare = (
   combatant: Pick<TacticalCombatant, 'stunHundredths' | 'healthHundredths'>,
 ): number =>
   combatant.healthHundredths <= 0 ? 0 : Math.min(1, combatant.stunHundredths / combatant.healthHundredths);
 
 /**
- * CSIM2, Symbols, Strain bars: the bars of a Combatant from the top down, each only while it tells something: its
- * Energy while that is below 90% of its Energy capacity, in Beam, and in Danger while it is Winded; its Morale while
- * that is below its Maximum Morale, in Text; its Suppression, in Warning; and its Stun, beside its current health, in
- * Accent. One that is Unconscious has the bar of its Stun alone, and one otherwise not Able to fight has none.
+ * CSIM2, Symbols, Strain bars: the bars of a Combatant from the top down, each only while it tells something: their
+ * Energy while that is below 90% of their Energy capacity, in Beam, and in Danger while they are Winded; their Morale
+ * damage beside their Nerve threshold, in Text; their Composure damage beside their Ducking threshold, in Warning; and
+ * their Stun, beside their current Health, in Accent. One who is Unconscious has the bar of their Stun alone, and one
+ * otherwise not Able to fight has none.
  */
 export function strainStrips(
   combatant: TacticalCombatant,
@@ -92,12 +93,14 @@ export function strainStrips(
     if (energy < ENERGY_SHOWN_BELOW || combatant.winded) {
       strips.push({ share: Math.min(1, energy), colour: combatant.winded ? 'danger' : 'beam' });
     }
-    if (combatant.moraleHundredths < strain.maximumMoraleHundredths) {
-      strips.push({ share: combatant.moraleHundredths / 10_000, colour: 'text' });
+    const morale = strain.moraleDamageHundredths / strain.nerveThresholdHundredths;
+    if (morale > 0) {
+      strips.push({ share: Math.min(1, morale), colour: 'text' });
     }
-  }
-  if (combatant.suppressionHundredths > 0) {
-    strips.push({ share: combatant.suppressionHundredths / 10_000, colour: 'warning' });
+    const composure = combatant.composureDamageHundredths / strain.duckingThresholdHundredths;
+    if (composure > 0) {
+      strips.push({ share: Math.min(1, composure), colour: 'warning' });
+    }
   }
   return [...strips, ...stunned];
 }

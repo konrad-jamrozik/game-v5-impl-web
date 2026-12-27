@@ -1,7 +1,7 @@
 /**
  * TAI, Forecast: what comes of what a Combatant may do next in a Simultaneous Tactical combat, played ahead for some
  * seconds in a model far rougher than the fight itself. It draws no random outcome: every Fire does its share of the harm
- * and of the Suppression that it does on the whole, harm wears down the Probability that whoever takes it still fights,
+ * and of the Composure damage that it does on the whole, harm wears down the Probability that whoever takes it still fights,
  * and with it what that one does. But it keeps the time exactly: who has their weapon up first, whose Aim is broken off
  * since shots have them Ducking, and who is behind cover before the first Fire. So it tells what no rate of harm tells: that
  * it is better to shoot first and go then, that one may go while another keeps an opponent down, and that whoever kneels
@@ -25,10 +25,11 @@ import {
 } from './estimate.ts';
 import type { StepType } from './movement.ts';
 import { KNEELING, UPRIGHT, bodyTime, posturesAt } from './moves.ts';
-import { TICK, TIME_UNIT, aimTime, carryTime, reloadTime, type ShotType } from './shots.ts';
+import { TICK, aimTime, carryTime, reloadTime, type ShotType } from './shots.ts';
+import { PRESSED_MOST, pressOfHit, pressedShare } from './strain.ts';
 import { haveHipShot, type ShooterPlans, type ShotPlan } from './tactical-ai.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
-import { TURN_AI, fadesIn, guessedSuppression, hipReachOf, unsteadyBy } from './turn-weigh.ts';
+import { TURN_AI, fadeOf, fadesIn, guessedPress, hipReachOf, unsteadyBy } from './turn-weigh.ts';
 
 /** The numbers of a Forecast that are open to tuning. */
 export const LOOK_AHEAD = {
@@ -42,7 +43,8 @@ export const LOOK_AHEAD = {
   holdsFor: 600,
   /**
    * What the two courses count for in which the opponents rather shoot at the Combatant whose Forecast it is; and what of
-   * that the one does in which, besides, less of the Suppression counts that the shots of the side bring, and how much less.
+   * that the one does in which, besides, less of the Composure damage counts that the shots of the side do, and how much
+   * less.
    */
   worse: 0.4,
   luckless: 0.15,
@@ -75,8 +77,6 @@ const COVERED = 45;
 const LOW_WAITS = 0.4;
 const IN_TIME = 6;
 const LOOKS_AGAIN = 40;
-/** The most Suppression that anybody has, in hundredths. */
-const FULL = 10_000;
 
 /** What somebody does in a Forecast: how they go, and at whom they shoot from there, each time in Ticks from now. */
 export interface Doing {
@@ -146,7 +146,10 @@ export interface Fighter {
 interface Volley {
   readonly plan: number;
   readonly fromHip: boolean;
-  /** For each Fire: the harm and the Suppression that it does, in hundredths, and its place in a table of Hit chances. */
+  /**
+   * For each Fire: the harm that it does, in hundredths, its Composure damage as a share of the Ducking threshold of whom
+   * it is meant for, and its place in a table of Hit chances.
+   */
   readonly harms: Float64Array;
   readonly presses: Float64Array;
   readonly places: Float64Array;
@@ -220,7 +223,10 @@ export const forecastOf = (
   bars,
 });
 
-/** What the Suppression of a shooter adds to the place in a table of Hit chances, for each hundredth part of the most. */
+/**
+ * What the Composure damage of a shooter adds to the place in a table of Hit chances, for each hundredth part of their
+ * Ducking threshold up to all of it.
+ */
 const nerves = new WeakMap<object, Float64Array>();
 
 function nervesOf({ strain }: Sim): Float64Array {
@@ -228,7 +234,7 @@ function nervesOf({ strain }: Sim): Float64Array {
   if (places === undefined) {
     places = Float64Array.from(
       { length: 101 },
-      (_, part) => OPEN_STEPS * log2(1 + (strain.suppressionSpread * part) / 10_000),
+      (_, part) => OPEN_STEPS * log2(1 + (strain.duckingSpread * part) / 10_000),
     );
     nerves.set(strain, places);
   }
@@ -289,7 +295,7 @@ function formVolley(
   if (shown === 0) {
     return null;
   }
-  const { rules, strain } = sim;
+  const { rules } = sim;
   const { handling } = shooter.unit.c;
   const { damage } = shooter.plans;
   const isNear = distance * distance <= hipReachOf(shooter.plans) + 1e-6;
@@ -301,7 +307,7 @@ function formVolley(
   const plan = plans[best] as ShotPlan;
   const count = plan.places.length;
   const sees = plan.fromHip ? hipShown : shown;
-  const most = (strain.shotSuppression * shooter.unit.c.weaponDamage * 100) / target.unit.factors.composure;
+  const most = pressOfHit(sim, target.unit);
   const harms = new Float64Array(count);
   const presses = new Float64Array(count);
   const places = new Float64Array(count);
@@ -582,14 +588,14 @@ function weighedOf(courses: readonly Foreseen[], shares: readonly number[]): For
 
 /**
  * The same by one of these courses of events: how much more the opponents are drawn to that Combatant than to others, and
- * what of the Suppression counts that the shots of the side bring.
+ * what of the Composure damage counts that the shots of the side do.
  */
 function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: number): Foreseen {
   const { holdsFor, tail, keptDown } = LOOK_AHEAD;
   const { picture, fighters, horizon } = forecast;
   const { rules, strain } = picture;
   const count = fighters.length;
-  const fade = strain.suppressionFade / TIME_UNIT;
+  const fade = fadeOf(picture);
   const nervous = nervesOf(picture);
   const inTheOpen = tableInTheOpen(UPRIGHT);
   let worth = 0;
@@ -658,7 +664,7 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
   for (let who = 0; who < count; who += 1) {
     const { unit, doing, own } = fighters[who] as Fighter;
     const { c } = unit;
-    const is = own ? c.suppressionHundredths : guessedSuppression(picture, unit);
+    const is = own ? pressedShare(unit) : guessedPress(picture, unit);
     taken[who] = 0;
     lives[who] = 1;
     pressed[who] = is;
@@ -758,12 +764,12 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
   const press = (who: number, adds: number, time: number): void => {
     const wasDown = isDown(who, time);
     const is = Math.min(
-      FULL,
-      pressedNow(who, time) + (wasDown ? (adds * strain.duckingSuppression) / 100 : adds),
+      PRESSED_MOST,
+      pressedNow(who, time) + (wasDown ? (adds * strain.duckingComposureShare) / 100 : adds),
     );
     pressed[who] = is;
     pressedAt[who] = time;
-    if (wasDown || is >= strain.duckingStart) {
+    if (wasDown || is >= 1) {
       looksSince[who] = -1;
       if (!wasDown) {
         down[who] = 1;
@@ -942,7 +948,7 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
     const strength = (lives[who] as number) * by.counts;
     let does = (volley.harms[fire] as number) * strength;
     const wider =
-      (nervous[Math.round(pressedNow(who, time) / 100)] as number) +
+      (nervous[Math.round(100 * Math.min(1, pressedNow(who, time)))] as number) +
       unsteadyBy(rules, doing.stepType, time - doing.stepped);
     let steady = 1;
     if (wider > 0) {

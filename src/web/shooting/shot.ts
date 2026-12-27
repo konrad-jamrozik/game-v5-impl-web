@@ -77,15 +77,12 @@ export const SECOND_AGENT_NAME = 'Second Agent';
 /** SSIM, Shooter and target: the seed of the Tactical combat the screen measures in, in which no time passes. */
 export const PLACEMENT_SEED = '1';
 
-/** SSIM, Shooter and target: the `health` of a trained soldier; its every other Attribute is the default. */
-const SOLDIER_HEALTH = 30;
-
 /**
  * SSIM, Shooter and target: the setup of the Tactical combat on the ground `map`: the shooter on the Agents' side, with
- * the Second Agent after it where `secondAgent` is true, and the target alone on the Enemies' side, each with full
- * health, no armor, and no Explosive, the target and the Second Agent invincible, and the Shooting values in place of
- * those of the Game build. The `shooting_accuracy` of the shooter is that of its control; every other Attribute of both
- * is that of a trained soldier. It is in Plain view, so that the shooter shoots at whatever it sees.
+ * the Second Agent after it where `secondAgent` is true, and the target alone on the Enemies' side, each unhurt, with no
+ * armor and no Explosive, the target and the Second Agent invincible, and the Shooting values in place of those of the
+ * Game build. The Shooting accuracy of the shooter is that of its control; every other Attribute of everybody is that of
+ * a trained soldier. It is in Plain view, so that the shooter shoots at whatever it sees.
  */
 export function shootingSetup(
   content: CombatSimulatorContent,
@@ -97,11 +94,11 @@ export function shootingSetup(
   seed: string,
 ): TacticalCombatSetup {
   const combatant = { weapon, armor: content.armors[0]?.id ?? '', effectiveArmor: 0 };
-  const bystander = { ...combatant, attributes: { health: SOLDIER_HEALTH }, invincible: true };
+  const bystander = { ...combatant, invincible: true };
   return {
     map,
     agents: [
-      { ...combatant, name: SHOOTER_NAME, attributes: { health: SOLDIER_HEALTH, shootingAccuracy } },
+      { ...combatant, name: SHOOTER_NAME, attributes: { shootingAccuracy } },
       ...(secondAgent ? [{ ...bystander, name: SECOND_AGENT_NAME }] : []),
     ],
     enemies: [{ ...bystander, name: TARGET_NAME }],
@@ -131,13 +128,13 @@ export function ringTints(size: number, distance: number, target: TilePosition):
 /** Whether two Tiles are one. */
 export const sameTile = (a: TilePosition, b: TilePosition): boolean => a.x === b.x && a.y === b.y;
 
-/** SSIM, Spread and Hit chance, Readout: a Probability in thousandths as a percentage with one decimal, e.g. "41.7%". */
+/** SSIM, Firing cone and Hit chance, Readout: a Probability in thousandths as a percentage with one decimal, e.g. "41.7%". */
 export const percentText = (thousandths: number): string => `${(thousandths / 10).toFixed(1)}%`;
 
-/** SSIM, Spread and Hit chance, Readout: the Spread in degrees, e.g. "1.27°". */
+/** SSIM, Firing cone and Hit chance, Readout: the Firing cone in degrees, e.g. "1.27°". */
 export const spreadDegreesText = (spread: number): string => `${spread.toFixed(2)}°`;
 
-/** SSIM, Spread and Hit chance, Readout: the distance in Tiles, e.g. "20 Tiles". */
+/** SSIM, Firing cone and Hit chance, Readout: the distance in Tiles, e.g. "20 Tiles". */
 export const distanceText = (tiles: number): string => (tiles === 1 ? '1 Tile' : `${tiles} Tiles`);
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -168,8 +165,8 @@ const SIGHTS_LEAST_HALF_ANGLE = 0.2;
 const SIGHTS_MOST_HALF_ANGLE = 80;
 
 /**
- * SSIM, Spread and Hit chance, Sights view: the camera at the shooter's Weapon voxel `eye`, looking at the Aim point
- * `aim`, zoomed so that both the target, whose body reaches the points `target`, and the Spread, in degrees, fit in a
+ * SSIM, Firing cone and Hit chance, Sights view: the camera at the shooter's Weapon voxel `eye`, looking at the Aim point
+ * `aim`, zoomed so that both the target, whose body reaches the points `target`, and the Firing cone, in degrees, fit in a
  * view of the shape `aspect`, its width over its height.
  */
 export function sightsCameraOf(
@@ -195,7 +192,7 @@ export function sightsCameraOf(
 
 /**
  * SSIM, Sights view: how far from the middle of the view, in pixels, a line `angle` degrees from the line of sight is
- * seen in a view `height` pixels high, e.g. the circle of the Spread.
+ * seen in a view `height` pixels high, e.g. the circle of the Firing cone.
  */
 export function sightsRadius(camera: SightsCamera, height: number, angle: number): number {
   return ((height / 2) * Math.tan(angle * RADIANS)) / Math.tan((camera.fov / 2) * RADIANS);
@@ -216,7 +213,7 @@ export function sightsPointAt(camera: SightsCamera, height: number, right: numbe
 }
 
 /**
- * SSIM, Spread and Hit chance, Sights view: how many times the view is zoomed in, from 1, the fit, to 16, and the point
+ * SSIM, Firing cone and Hit chance, Sights view: how many times the view is zoomed in, from 1, the fit, to 16, and the point
  * of the fitted view, in pixels right of and below its middle, that the middle of the view shows.
  */
 export interface SightsZoom {
@@ -225,7 +222,7 @@ export interface SightsZoom {
   readonly y: number;
 }
 
-/** SSIM, Sights view: the fit, at which the view shows the target and the Spread. */
+/** SSIM, Sights view: the fit, at which the view shows the target and the Firing cone. */
 export const SIGHTS_FIT: SightsZoom = { scale: 1, x: 0, y: 0 };
 
 /** SSIM, Sights view: the wheel zooms in up to 16 times; each notch of it zooms by this factor. */
@@ -287,26 +284,26 @@ export function sightsPanned(
 
 /**
  * SSIM, Shooter and target: the tooltips of the labels of the shooter's conditions, each of which says how the
- * condition changes the Spread, by the rules of TCOMBAT, Spread and Unsteadiness.
+ * condition changes the Firing cone, by the rules of TCOMBAT, Spread, Firing cone, and Unsteadiness.
  */
 export const CONDITION_TOOLTIPS = {
   shotType:
-    'The Shot type sets how long the Aim lasts, its aim times the aim_half_time of the Weapon handling, and how many Fires follow it. The longer the Aim, the narrower the Spread of the first Fire; each Fire widens the Spread by the kick of the Weapon handling. A Hip shot is made with the weapon at the hip, so it leaves lower than every other shot and cover stops it sooner.',
+    'The Shot type sets how long the Aim lasts, its aim times the aim_half_time of the Weapon handling, and how many Fires follow it. The longer the Aim, the narrower the Firing cone of the first Fire; each Fire widens the Spread by the kick of the Weapon handling. A Hip shot is made with the weapon at the hip, so it leaves lower than every other shot and cover stops it sooner.',
   shootingAccuracy:
-    'The shooting_accuracy of the shooter, which counts by its Attribute factor, (shooting_accuracy / reference_attribute) ^ attribute_exponent: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling divided by the Attribute factor, and the Aim narrows the Spread at a pace that the Attribute factor multiplies. With an attribute_exponent of 0.5 a shooter of four times the reference_attribute strays half as far.',
+    'The level of the shooter in Shooting accuracy. The Firing cone of each shot is multiplied by its Level factor: 1 at the exact_level, the exact_level divided by the level above it, and low_level_penalty more for each level below it. So a level of 10 strays half as far as one of 5. Everybody aims at the Aim point that suits the exact_level.',
   lastStep:
-    "The Step type of the shooter's last Step, which took effect as their Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim, and before a Hip shot the weapon is lowered to the hip.",
+    "The Step type of the shooter's last Step, which took effect as their Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Firing cone of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim, and before a Hip shot the weapon is lowered to the hip.",
   targetCrossing:
     "Steps of the target square to the line from the shooter. The faster the target crosses the shooter's view, the slower the Aim narrows the Spread: a target who crosses at the tracking of the Weapon handling halves the pace. The target never leaves their Tile.",
   targetFacing:
-    "The target's Facing. A shooter whose Tile does not lie in front of the target is an Unseen attacker, and the Spread of each shot they fire is multiplied by unseen_attacker_spread.",
+    "The target's Facing. A shooter whose Tile does not lie in front of the target is an Unseen attacker, and the Firing cone of each shot they fire is multiplied by unseen_attacker_spread.",
   shooterKneeling:
     'A Kneeling shooter aims kneeling_aim_factor times as fast, so the Aim narrows the Spread sooner, and each Fire widens the Spread by the kick of the Weapon handling times kneeling_kick_factor.',
   targetKneeling:
-    'A Kneeling target has a lower body. It does not change the Spread, only what a shot reaches.',
+    'A Kneeling target has a lower body. It does not change the Firing cone, only what a shot reaches.',
   secondAgent:
-    'Puts a second Agent on the ground, whose body stands in the way of the shot. They stay next to the shooter, toward the target, until they are dragged to another Tile of the Map view. It does not change the Spread.',
+    'Puts a second Agent on the ground, whose body stands in the way of the shot. They stay next to the shooter, toward the target, until they are dragged to another Tile of the Map view. It does not change the Firing cone.',
   secondKneeling:
     'While the Second Agent is Kneeling their body is lower, so that a shooter who is not Kneeling shoots over it.',
-  lean: 'A Lean bends the Combatant out past one Edge of their Tile, so that they see and shoot past a Piece beside them. It does not change the Spread, only where a shot leaves the weapon or what it reaches.',
+  lean: 'A Lean bends the Combatant out past one Edge of their Tile, so that they see and shoot past a Piece beside them. It does not change the Firing cone, only where a shot leaves the weapon or what it reaches.',
 } as const;

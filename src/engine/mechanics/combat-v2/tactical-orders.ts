@@ -18,7 +18,7 @@ import {
   type Ground,
 } from './ground.ts';
 import { madeRaised, type StepTimes, type StepType } from './movement.ts';
-import { TICK, aimTime, carryOfShot, carryTime, floorDiv, isFromHip } from './shots.ts';
+import { TICK, aimTime, carryOfShot, carryTime, isFromHip } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { strikeReaches } from './strikes.ts';
 import {
@@ -66,10 +66,11 @@ const start = (action: TacticalAction, facing: Facing | null = null): Next => ({
 });
 
 /** TCOMBAT, Rotation: a Rotation from a Facing toward another, the shorter way round, and clockwise at 180°. */
-function rotationToward(sim: Sim, from: Facing, to: Facing): Next {
+function rotationToward(sim: Sim, unit: Unit, to: Facing): Next {
+  const from = unit.c.facing;
   const apart = (FACINGS.indexOf(to) - FACINGS.indexOf(from) + 8) % 8;
   const next = FACINGS[(FACINGS.indexOf(from) + (apart <= 4 ? 1 : 7)) % 8] ?? to;
-  return start({ kind: 'rotation', ...times(sim, sim.rules.rotationTime), to: next });
+  return start({ kind: 'rotation', ...times(sim, unit.stats.rotationTime), to: next });
 }
 
 /**
@@ -196,7 +197,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
         return order.kneeling ? kneel(sim) : ducking ? WAIT : standUp(sim);
       }
       if (c.facing !== order.facing) {
-        return rotationToward(sim, c.facing, order.facing);
+        return rotationToward(sim, unit, order.facing);
       }
       if (c.carry !== 'raised') {
         return bring(sim, unit, 'raised');
@@ -230,7 +231,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       }
       const toward = facingNearest(target.c.tile.x - c.tile.x, target.c.tile.y - c.tile.y);
       if (!inFront(c.tile, c.facing, target.c.tile)) {
-        return rotationToward(sim, c.facing, toward);
+        return rotationToward(sim, unit, toward);
       }
       // Hip shot: it is made from the hip, whether the weapon was lowered or raised, and every other shot with it raised.
       const carry = carryOfShot(order.shotType);
@@ -288,7 +289,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       }
       if (!inFront(c.tile, c.facing, target.c.tile)) {
         const toward = facingNearest(target.c.tile.x - c.tile.x, target.c.tile.y - c.tile.y);
-        return rotationToward(sim, c.facing, toward);
+        return rotationToward(sim, unit, toward);
       }
       return start({ kind: 'blow', ...times(sim, sim.rules.blowTime), target: target.c.id });
     }
@@ -308,7 +309,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       }
       // Release: it starts only while the Tile lies in front of the Combatant and its weapon is lowered.
       if (!inFront(c.tile, c.facing, order.tile)) {
-        return rotationToward(sim, c.facing, facingNearest(order.tile.x - c.tile.x, order.tile.y - c.tile.y));
+        return rotationToward(sim, unit, facingNearest(order.tile.x - c.tile.x, order.tile.y - c.tile.y));
       }
       if (c.carry !== 'lowered') {
         return bring(sim, unit, 'lowered');
@@ -639,11 +640,11 @@ export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): vo
 }
 
 /**
- * TAI, Decisions, After a delay: `reaction_delay`, or `unseen_reaction_delay` where what the Combatant reacts to does
- * not lie in front of it, divided by the Attribute factor of its `reflexes` and rounded up.
+ * TAI, Decisions, After a delay: the Reaction time of a Combatant: `reaction_delay`, or `unseen_reaction_delay` where
+ * what they react to does not lie in front of them, times the Level factor of their Reflexes, rounded up.
  */
 export const delayOf = (sim: Sim, unit: Unit, seen = true): number =>
-  -floorDiv(-100 * (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay), unit.factors.reflexes);
+  Math.ceil((seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay) * unit.stats.quickness - 1e-9);
 
 /** TAI, Decisions: a decision falls due for a Combatant at the time `at`, unless one falls due sooner. */
 export function decideBy(unit: Unit, at: number): void {

@@ -13,7 +13,7 @@
 import { mayFace } from './been.ts';
 import { estimateOf } from './estimate.ts';
 import { FACINGS, facingNearest, inFront, type Facing } from './geometry.ts';
-import { POSTURES, hasSight, postureIndex, tileAt } from './ground.ts';
+import { POSTURES, hasSight, postureIndex, tileAt, type Ground } from './ground.ts';
 import { facingOut } from './look-out.ts';
 import { SIDES, type Side } from './map.ts';
 import { facingToward, stepPlace } from './moves.ts';
@@ -43,7 +43,7 @@ import type {
   Task,
 } from './tactical-state.ts';
 import { endStance } from './told-where.ts';
-import { LOOKS_ABOUT, jobOf } from './turn-ai.ts';
+import { jobOf } from './turn-ai.ts';
 import type { Course } from './turn-changes.ts';
 import {
   attentionOf,
@@ -86,6 +86,8 @@ const NOTICES = 10;
 const ANY = -1e6;
 /** By how many eighths of a full turn a Combatant who rests must look elsewhere than where they should to turn. */
 const TURNS = 2;
+/** How often a Combatant who stops on their way to look about turns at the most. */
+const LOOKS_ASIDE = 2;
 
 /** How the fight goes on for a side: a Phase of both sides is as long as one of a side is in a Turn-based one. */
 export function courseAt(sim: Sim, side: Side): Course {
@@ -279,8 +281,14 @@ const isAtShot = ({ c: { action } }: Unit, { target }: TacticalPlay): boolean =>
 function isStale(course: Course, picture: Sim, unit: Unit, play: TacticalPlay): boolean {
   const { sim, side } = course;
   const { c } = unit;
-  // Whoever looks past a corner is back behind it before they think of whom they saw.
-  if (play.ahead !== null && play.lean !== null && play.looks === 1 && c.lean === play.lean && !c.ducking) {
+  // Whoever looks past a corner is back behind it before they think of whom they saw, unless they are hit on the way out.
+  if (
+    play.ahead !== null &&
+    play.lean !== null &&
+    play.looks === 1 &&
+    (c.lean === play.lean || c.healthHundredths >= play.health) &&
+    !c.ducking
+  ) {
     return false;
   }
   const target = play.target === null ? undefined : picture.byId.get(play.target);
@@ -509,6 +517,13 @@ function apart(a: Facing, b: Facing): number {
   return Math.min(off, 8 - off);
 }
 
+/** What came into view with the last Step of a Combatant, from a Tile, and did not lie before them as they came. */
+function asideOf(ground: Ground, { at, c: { tile } }: Unit, from: number): number[] {
+  const was = tileAt(ground, from);
+  const facing = facingNearest(tile.x - was.x, tile.y - was.y);
+  return comesIntoView(ground, from, at).filter((each) => !inFront(tile, facing, tileAt(ground, each)));
+}
+
 /** What a Combatant does next of what they have settled to do; null where it is done, so that they weigh anew. */
 function nextOf(course: Course, picture: Sim, unit: Unit, play: TacticalPlay): Decision | null {
   const { sim } = course;
@@ -543,7 +558,15 @@ function nextOf(course: Course, picture: Sim, unit: Unit, play: TacticalPlay): D
       turned: false,
     };
   }
-  if (under !== null && ((under.kind === 'reload' && play.reloads) || (under.kind === 'face' && !isSet(c)))) {
+  // Whoever is turning or getting down goes on with it, unless it is still about what they settled before.
+  const isOld =
+    under?.kind === 'face' &&
+    play.looks === 0 &&
+    !(under.kneeling === play.kneeling && under.lean === play.lean);
+  if (
+    under !== null &&
+    ((under.kind === 'reload' && play.reloads) || (under.kind === 'face' && !isSet(c) && !isOld))
+  ) {
     return { unit, order: under, play, turned };
   }
   if (play.ahead !== null && play.lean !== null) {
@@ -573,14 +596,15 @@ function nextOf(course: Course, picture: Sim, unit: Unit, play: TacticalPlay): D
         };
   }
   if (play.ahead !== null) {
-    // They look about: at what came into view with their last Step but lies aside of them.
+    // They look about: at what came into view with their last Step but did not lie before them as they came. The side does
+    // not remember what each of them has looked at, so they turn once to the one side and once to the other.
     const facing =
-      play.looks >= LOOKS_ABOUT || play.way.length < 2
+      play.looks >= LOOKS_ASIDE || play.way.length < 2
         ? null
         : facedTo(
             picture,
             unit,
-            facingUnseen(course, unit, comesIntoView(ground, play.way.at(-2) as number, unit.at)),
+            facingUnseen(course, unit, asideOf(ground, unit, play.way.at(-2) as number)),
           );
     return facing === null
       ? null

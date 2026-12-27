@@ -130,7 +130,7 @@ function PartHeading(props: {
 }
 
 /**
- * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with its current health over its `health`,
+ * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with their current Health over the most,
  * its current armor while it has any, and, in the fight, what it does, its Stance, and its Task or what holds
  * it back, or what it is when it is not Able to fight.
  */
@@ -663,7 +663,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Draw the line of each Aim to its Aim point, and the two lines beside it that open by the Spread (${AIM_LINES_KEY})`}
+            title={`Draw the line of each Aim to its Aim point, and the two lines beside it, between which the shot falls (${AIM_LINES_KEY})`}
           >
             <input
               type="checkbox"
@@ -679,7 +679,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Draw the Spread cone of the selected Combatant, with the Spread and the Hit chance of their shot (${SPREAD_CONE_KEY})`}
+            title={`Draw the Firing cone of the selected Combatant, with its angle and the Hit chance of their shot (${SPREAD_CONE_KEY})`}
           >
             <input
               type="checkbox"
@@ -690,12 +690,12 @@ function SightPart({ sight }: { sight: SightControls }) {
                 letGo(event);
               }}
             />
-            <span>Spread cone</span>
+            <span>Firing cone</span>
             <kbd>{SPREAD_CONE_KEY}</kbd>
           </label>
           <label
             className="inline"
-            title={`Show the fight over the weapon of the selected Combatant, with the Spread of their shot as they aim (${POV_KEY})`}
+            title={`Show the fight over the weapon of the selected Combatant, with the Firing cone of their shot as they aim (${POV_KEY})`}
           >
             <input
               type="checkbox"
@@ -747,7 +747,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Show a bar for the health and the armor of each Combatant (${HEALTH_BARS_KEY})`}
+            title={`Show a bar for the Health and the armor of each Combatant (${HEALTH_BARS_KEY})`}
           >
             <input
               type="checkbox"
@@ -763,7 +763,7 @@ function SightPart({ sight }: { sight: SightControls }) {
           </label>
           <label
             className="inline"
-            title={`Show under each Combatant a bar for their Energy, their Morale, their Suppression, and their Stun, each while it tells something (${STRAIN_BARS_KEY})`}
+            title={`Show under each Combatant a bar for their Energy, their Morale damage, their Composure damage, and their Stun, each while it tells something (${STRAIN_BARS_KEY})`}
           >
             <input
               type="checkbox"

@@ -2,11 +2,10 @@
  * Tests of TDETECT, how each side of a Tactical combat comes to know of the Combatants of the other, and of TCOMBAT:
  * Contacts, what each side may do with what it knows.
  *
- * The Fixture values are those of the worked examples of TDETECT. The scenes turn the Tactical AI of both sides off, so
- * that each Combatant does only what an Order input has it do, and nothing strains them.
+ * The scenes turn the Tactical AI of both sides off, so that each Combatant does only what an Order input has it do, and
+ * nothing strains them.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { attributeFactor } from '../../src/engine/mechanics/combat-v2/attributes.ts';
 import type { CombatMap, TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { shotPicture } from '../../src/engine/mechanics/combat-v2/shooting.ts';
 import { detectionChance } from '../../src/engine/mechanics/combat-v2/detection.ts';
@@ -29,7 +28,6 @@ import { gdrs } from '../helpers/game.ts';
 import {
   CONTENT,
   DETECTION,
-  RULES,
   SEED,
   TEST_FRAG,
   TEST_RIFLE,
@@ -50,6 +48,7 @@ import {
   withPiece,
   withValues,
   type Placed,
+  STEPS,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -100,8 +99,8 @@ function until(state: TacticalCombatState, holds: (now: TacticalCombatState) => 
 const isSpotted = (id: string) => (now: TacticalCombatState) => combatant(now, id).spotted;
 
 describe('TDETECT: Noticing', () => {
-  // The Agent looks east over open ground. An opponent of its own measure that makes no Step shows itself with a motion
-  // of 0.8, so it is noticed for certain up to 16 Tiles away, at 60% 20 Tiles away, and never from 26 Tiles on.
+  // The Agent looks east over open ground. They notice an opponent whose Stealth is their Perception from 16 Tiles away
+  // while that one makes no Step, from 20 as they make a Standard step, and from 25 as they make a Sprint step.
   const watcher: Placed = { tile: at(0, 3), values: { facing: 'east' } };
   const still = (x: number): Placed => ({ tile: at(x, 3), values: { facing: 'south' } });
 
@@ -116,34 +115,44 @@ describe('TDETECT: Noticing', () => {
     throw new Error('The Agent notices the Enemy with every seed.');
   }
 
-  it('Detection chance: the worked examples, and less to the side, but not close by', () => {
-    const chance = (
-      perception: number,
-      tile: TilePosition,
-      seen: number,
-      motion = 100,
-      stealth = 100,
-    ): number => {
-      const state = hidden(
-        field(32, 20),
-        [{ ...watcher, setup: { attributes: { perception } } }],
-        [still(30)],
-      );
-      const sim = simOf(state, CONTENT);
-      return detectionChance(sim, sim.byId.get(A1)!, tile, motion, stealth, seen);
+  /** The Detection chance of the Agent for somebody on a Tile, of a body that they see whole unless `seen` says less. */
+  const chance = (
+    tile: TilePosition,
+    { perception = 500, stealth = 500, motion = DETECTION.standardNoticingDistance, seen = 1 } = {},
+  ): number => {
+    const state = hidden(field(32, 20), [{ ...watcher, setup: { attributes: { perception } } }], [still(30)]);
+    const sim = simOf(state, CONTENT);
+    return detectionChance(sim, sim.byId.get(A1)!, tile, motion, stealth, seen);
+  };
+
+  it('Noticing distance: in the open straight ahead everybody within it is noticed for certain, and nobody beyond it', () => {
+    /** The last Tile straight ahead on which somebody is noticed, all before it being noticed for certain. */
+    const reach = (values: Parameters<typeof chance>[1]): number => {
+      const chances = Array.from({ length: 31 }, (_, x) => chance(at(x + 1, 3), values));
+      const last = chances.lastIndexOf(100);
+      expect(chances.every((each, place) => each === (place <= last ? 100 : 0))).toBe(true);
+      return last + 1;
     };
-    // A Standard step 22 Tiles straight ahead behind a Piece that hides half.
-    expect(chance(100, at(22, 3), 0.5)).toBe(40);
-    expect(chance(180, at(22, 3), 0.5)).toBe(72);
-    expect(chance(100, at(22, 3), 1)).toBe(80);
-    expect(chance(100, at(22, 3), 0)).toBe(0);
-    // The motion and the stealth factor lengthen and shorten the Cone size, e.g. to 0.8 / 1.6 = 0.5.
-    expect(chance(100, at(22, 3), 1, 125)).toBe(100);
-    expect(chance(100, at(12, 3), 1, 80, 160)).toBe(80);
+    expect(reach({ motion: DETECTION.cautiousNoticingDistance })).toBe(16);
+    expect(reach({})).toBe(20);
+    expect(reach({ motion: DETECTION.sprintNoticingDistance })).toBe(25);
+    // 2 Tiles for each level that the Perception lies above the Stealth.
+    expect(reach({ perception: 700 })).toBe(24);
+    expect(reach({ stealth: 750 })).toBe(15);
+    // Nobody passes unnoticed up close.
+    expect(reach({ stealth: 5000 })).toBe(3);
+  });
+
+  it('Detection chance: less to the side, and less behind cover the farther off it is up to the Hiding distance', () => {
     // 52° to the side at a distance of 11: of a side loss of 47%, 80% counts.
-    expect(chance(100, at(7, 12), 1)).toBe(62);
-    // 3 Tiles away neither the side nor cover hides anyone.
-    expect(chance(100, at(2, 6), 0.1)).toBe(100);
+    expect(chance(at(7, 12))).toBe(62);
+    // Behind a Piece that hides half: nothing of that counts 3 Tiles away, half of it at 8, and all of it from 13 on.
+    expect([3, 8, 13, 20].map((x) => chance(at(x, 3), { seen: 0.5 }))).toEqual([100, 75, 50, 50]);
+    // The Hiding distance of a Perception of 8 is 19 Tiles.
+    expect([11, 19].map((x) => chance(at(x, 3), { perception: 800, seen: 0.5 }))).toEqual([75, 50]);
+    // 3 Tiles away neither the side nor cover hides anyone of whom something is seen.
+    expect(chance(at(2, 6), { seen: 0.1 })).toBe(100);
+    expect(chance(at(2, 6), { seen: 0 })).toBe(0);
   });
 
   it('a Detection roll is made as a Combatant is first in sight, and one that fails is made again only from a better place', () => {
@@ -160,32 +169,28 @@ describe('TDETECT: Noticing', () => {
         tile: at(16, 3),
       },
     ]);
-    const failed = overlooked(still(20));
-    const looks = (chance: number) => [{ combatant: A1, chance }];
-    expect(combatant(failed, E1).overlookedBy).toEqual(looks(60));
+    // 11 Tiles away and 52° to the side the Agent may overlook the Enemy.
+    const failed = overlooked({ tile: at(7, 12), values: { facing: 'south' } }, field(32, 20));
+    const looks = [{ combatant: A1, chance: 62 }];
+    expect(combatant(failed, E1).overlookedBy).toEqual(looks);
     // Neither time, nor what the Combatant does on its Tile, nor a step back of the opponent brings another.
     const turned = ordered(failed, E1, { kind: 'face', facing: 'east', kneeling: true, lean: null });
     const later = after(turned, 100 * TIME_UNIT);
-    expect(combatant(later, E1)).toMatchObject({ kneeling: true, spotted: false, overlookedBy: looks(60) });
-    // Four Tiles nearer it is certain.
-    const nearer = until(ordered(later, A1, goTo(at(4, 3))), (now) => combatant(now, A1).order === null);
+    expect(combatant(later, E1)).toMatchObject({ kneeling: true, spotted: false, overlookedBy: looks });
+    // From where they look straight at the Enemy it is certain.
+    const nearer = until(ordered(later, A1, goTo(at(2, 5))), (now) => combatant(now, A1).order === null);
     expect(combatant(nearer, E1).spotted).toBe(true);
-    expect(contactsOf(nearer)[0]!.noticed!.chance).toBeGreaterThan(60);
+    expect(contactsOf(nearer)[0]!.noticed!.chance).toBeGreaterThan(62);
   });
 
   it('a Detection roll is made anew for each Tile that the Combatant enters, by the motion of its Step', () => {
-    // 27 Tiles away a Step in the open is never noticed but a Sprint step, at 1 − (27 − 25) / 10.
-    const far = overlooked(still(27));
+    // 24 Tiles away no Step in the open is noticed but a Sprint step.
+    const far = overlooked(still(24));
     expect(combatant(far, E1).overlookedBy).toEqual([{ combatant: A1, chance: 0 }]);
-    const stepped = until(
-      ordered(far, E1, goTo(at(27, 4), 'sprint')),
-      (now) => combatant(now, E1).tile.y === 4,
-    );
-    const { spotted, overlookedBy } = combatant(stepped, E1);
-    expect(spotted ? contactsOf(stepped)[0]!.noticed : overlookedBy[0]).toEqual({
-      combatant: A1,
-      chance: 80,
-    });
+    const stepped = (stepType: 'standard' | 'sprint') =>
+      until(ordered(far, E1, goTo(at(24, 4), stepType)), (now) => combatant(now, E1).tile.y === 4);
+    expect(combatant(stepped('standard'), E1).spotted).toBe(false);
+    expect(contactsOf(stepped('sprint'))[0]!.noticed).toEqual({ combatant: A1, chance: 100 });
   });
 
   it('a throw brings another Detection roll, with the motion of a Standard step', () => {
@@ -217,8 +222,8 @@ describe('TDETECT: Noticing', () => {
       (sightTiles(CONTENT, state, who) as readonly SightTile[]).find(
         ({ tile }) => tile.x === x && tile.y === 3,
       )?.chance;
-    expect([20, 22, 30, 31].map((x) => chanceAt({ combatant: A1 }, x))).toEqual([100, 80, 0, undefined]);
-    expect(chanceAt({ side: 'agents' }, 25)).toBe(70);
+    expect([20, 21, 30, 31].map((x) => chanceAt({ combatant: A1 }, x))).toEqual([100, 0, 0, undefined]);
+    expect([22, 23].map((x) => chanceAt({ side: 'agents' }, x))).toEqual([100, 0]);
   });
 
   it('Given away: a Fire in sight of an opponent shows its shooter in that Tick, and one that nobody has in sight does not', () => {
@@ -269,7 +274,7 @@ describe('TDETECT: Hearing', () => {
     values: { facing: 'west' },
   });
 
-  it('the worked example: with a standard_noise of 5, an opponent whose perception has the Attribute factor 1.2 hears Standard steps from 6 Tiles away, through any wall', () => {
+  it('with a standard_noise of 5, an opponent whose Perception is 2 levels above the Stealth of the other hears their Standard steps from 6 Tiles away, through any wall', () => {
     const steps = (perception: number, from: number): TacticalCombatState =>
       after(
         ordered(
@@ -277,10 +282,9 @@ describe('TDETECT: Hearing', () => {
           E1,
           goTo(at(from - 1, 3)),
         ),
-        RULES.standardStep.stepTime,
+        STEPS.standard.straight,
       );
-    expect(attributeFactor(RULES, 144)).toBe(120);
-    const heard = steps(144, 7);
+    const heard = steps(700, 7);
     expect(combatant(heard, E1).tile).toEqual(at(6, 3));
     // Not Kneeling, with no Lean, and with the Facing toward the opponent that hears it.
     expect(combatant(heard, E1)).toMatchObject({
@@ -308,16 +312,16 @@ describe('TDETECT: Hearing', () => {
         tile: at(6, 3),
       },
     ]);
-    // One with the Attribute factor 1 hears it from 5 Tiles away and no further.
-    expect(combatant(steps(100, 7), E1).contact).toBeNull();
-    expect(combatant(steps(100, 6), E1).contact).toMatchObject({ tile: at(5, 3), by: 'heard' });
+    // One whose Perception is that Stealth hears it from 5 Tiles away and no further.
+    expect(combatant(steps(500, 7), E1).contact).toBeNull();
+    expect(combatant(steps(500, 6), E1).contact).toMatchObject({ tile: at(5, 3), by: 'heard' });
   });
 
-  it('a Step has the Noise of its Step type, at least door_noise where it opens a Door, divided by the stealth factor', () => {
+  it('a Step has the Noise of its Step type, at least door_noise where it opens a Door, and less for each level of Stealth above the Perception', () => {
     /** How far from its listener a Step is heard: the greatest distance at which it gives a Contact. */
     const heardFrom = (
       stepType: 'cautious' | 'standard' | 'sprint',
-      stealth = 100,
+      stealth = 500,
       piece: string | null = null,
     ): number => {
       let reach = 0;
@@ -325,7 +329,7 @@ describe('TDETECT: Hearing', () => {
         const map = withPiece(walls, at(distance, 3), 'east', piece);
         const state = hidden(
           map,
-          [listener(100)],
+          [listener(500)],
           [{ tile: at(distance + 1, 3), setup: { attributes: { stealth } }, values: { facing: 'east' } }],
         );
         const stepped = until(
@@ -340,24 +344,24 @@ describe('TDETECT: Hearing', () => {
     };
     expect(heardFrom('sprint')).toBe(8);
     expect(heardFrom('standard')).toBe(5);
-    // Its stealth has the Attribute factor 2, so a Sprint step is heard half as far.
-    expect(heardFrom('sprint', 400)).toBe(4);
+    // 8 levels above the Perception of the listener take 4 Tiles off.
+    expect(heardFrom('sprint', 1300)).toBe(4);
     expect(heardFrom('cautious')).toBe(0);
-    expect(heardFrom('cautious', 100, 'door')).toBe(8);
+    expect(heardFrom('cautious', 500, 'door')).toBe(8);
   });
 
   it('a Contact that is heard keeps what a shot can take from the Combatant as the Contact before showed it', () => {
-    const state = hidden(walls, [listener(144)], [{ tile: at(7, 3), values: { facing: 'south' } }]);
-    const heard = after(ordered(state, E1, goTo(at(6, 3))), RULES.standardStep.stepTime);
+    const state = hidden(walls, [listener(700)], [{ tile: at(7, 3), values: { facing: 'south' } }]);
+    const heard = after(ordered(state, E1, goTo(at(6, 3))), STEPS.standard.straight);
     // It is wounded where nobody sees it, and heard again.
     const wounded = withValues(heard, E1, { healthHundredths: 1200 });
-    const again = after(ordered(wounded, E1, goTo(at(5, 3))), RULES.standardStep.stepTime);
+    const again = after(ordered(wounded, E1, goTo(at(5, 3))), STEPS.standard.straight);
     expect(combatant(again, E1).contact).toMatchObject({ tile: at(5, 3), healthHundredths: 3000 });
   });
 });
 
 describe('TCOMBAT: Contacts', () => {
-  it('the worked example: a Combatant runs behind a wall, and the other side goes on with a Contact of it on the first Tile where it was seen to go', () => {
+  it('a Combatant runs behind a wall, and the other side goes on with a Contact of it on the first Tile where it was seen to go', () => {
     // The Walls stand on the east side of column 8 from row 3 down, so that the Enemy, which runs south in column 9, is
     // out of the sight of the Agent once it stands in row 3.
     const map = wallsEast(field(20, 14), 8, 3, 13);
@@ -400,18 +404,16 @@ describe('TCOMBAT: Contacts', () => {
   });
 
   it('a shot at a Contact is aimed at what it shows with unspotted_spread, and hits what truly stands in its way', () => {
-    // The Enemy was seen on (10,3), and has gone to (10,6) since, where the Agent does not notice it.
-    const map = field();
+    // The Enemy was seen 18 Tiles away, where nobody notices them as long as they make no Step, and has gone since.
     const state = hidden(
-      map,
+      field(24),
       [{ tile: at(0, 3), values: { facing: 'east', carry: 'raised' } }],
-      [{ tile: at(10, 6), values: { facing: 'west' } }],
-      { ...DETECTION, certainDistance: 1, distanceFade: 100 },
+      [{ tile: at(18, 6), values: { facing: 'west' } }],
     );
     const gone = withValues(state, E1, {
       spottedBefore: true,
       contact: {
-        tile: at(10, 3),
+        tile: at(18, 3),
         facing: 'west',
         kneeling: false,
         lean: null,
@@ -425,11 +427,11 @@ describe('TCOMBAT: Contacts', () => {
     });
     const shots = tacticalShots(CONTENT, gone, A1, at(0, 3)) as readonly TacticalShotOption[];
     const snap = shots.find((shot) => shot.shotType === 'snapShot')!;
-    expect(snap.distance).toBe(10);
+    expect(snap.distance).toBe(18);
     const { spread, hitChance } = snap.fires[0]!;
     expect(shotPicture(CONTENT, gone, A1, E1, [spread], null)).toMatchObject({
       seesTarget: true,
-      distance: 10,
+      distance: 18,
       ends: [{ hitChance }],
     });
     const fired = after(ordered(gone, A1, shootAt(E1)), TEST_RIFLE.aimHalfTime + TICK, fixedShots(true, 5));
@@ -437,7 +439,7 @@ describe('TCOMBAT: Contacts', () => {
     // The Spread after an Aim of 30 Ticks is 7.75, and it is 1.5 times that at a target that is not Spotted.
     expect(fire.spread).toBeCloseTo(7.75 * 1.5, 9);
     expect(snap.fires[0]!.spread).toBeCloseTo(7.75 * 1.5, 9);
-    expect(fire).toMatchObject({ target: E1, to: at(10, 3), hitChance: snap.fires[0]!.hitChance });
+    expect(fire).toMatchObject({ target: E1, to: at(18, 3), hitChance: snap.fires[0]!.hitChance });
     expect(fire.hitChance).toBeGreaterThan(0);
     expect(fire.shots[0]!.hit).not.toBe('target');
     expect(combatant(fired, E1).healthHundredths).toBe(3000);
@@ -461,7 +463,7 @@ describe('TDETECT: How a Contact ends', () => {
     const state = hidden(
       field(),
       [{ tile: at(0, 3), values: { facing: 'east', carry: 'raised' } }],
-      [{ tile: at(6, 3), values: { facing: 'east' }, setup: { attributes: { health: 5 } } }],
+      [{ tile: at(6, 3), values: { facing: 'east' }, setup: { attributes: { toughness: 50 } } }],
     );
     const seen = until(state, isSpotted(E1));
     const shot = after(ordered(seen, A1, shootAt(E1)), TEST_RIFLE.aimHalfTime + TICK, fixedShots(true, 5));
@@ -474,8 +476,8 @@ describe('TDETECT: How a Contact ends', () => {
   });
 
   it('Found gone: the Contact ends once an opponent notices that nobody is on its Tile, and not while the Combatant is there', () => {
-    // So hard to notice is the Enemy that the Agent never does 16 Tiles away, where it would notice for certain one
-    // with a stealth of 100 that kept still there.
+    // So hard to notice is the Enemy that the Agent never does 16 Tiles away, where they would notice for certain one
+    // with a Stealth of 5 who kept still there.
     const state = hidden(
       field(32, 8),
       [{ tile: at(0, 3), values: { facing: 'east' } }],
@@ -539,11 +541,10 @@ describe('TDETECT: Plain view and the TacticalDetectionParameters', () => {
     });
     expect(reasonOf(startTacticalCombat(CONTENT, { ...setup, plainView: 'yes' }))).toBe('malformed_input');
     for (const wrong of [
-      { distanceFade: 0 },
-      { cautiousDetection: DETECTION.standardDetection + 1 },
-      { sprintDetection: DETECTION.standardDetection - 1 },
-      { closeDistance: DETECTION.farDistance },
-      { farDistancePerPerception: DETECTION.closeDistancePerPerception - 1 },
+      { angleFade: 0 },
+      { cautiousNoticingDistance: DETECTION.standardNoticingDistance + 1 },
+      { sprintNoticingDistance: DETECTION.standardNoticingDistance - 1 },
+      { closeDistance: DETECTION.sideDistance },
       { standardNoise: DETECTION.sprintNoise + 1 },
       { contactTime: 0 },
     ]) {

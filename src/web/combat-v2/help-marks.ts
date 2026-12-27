@@ -92,7 +92,7 @@ export interface HelpSceneContent {
     readonly look: LineLook;
   }[];
   /**
-   * The lines of an Aim, or the Spread cone: from the weapon of the figure at `from`, which is raised, to `to`, and to
+   * The lines of an Aim, or the Firing cone: from the weapon of the figure at `from`, which is raised, to `to`, and to
    * either side of it as far as `spread` there, in metres.
    */
   readonly aims?: readonly {
@@ -110,7 +110,7 @@ export interface HelpSceneContent {
 /** The PoV view: what it shows while its Combatant aims, or while it does not. */
 export interface HelpPovContent {
   readonly aiming: boolean;
-  /** Whether the Aim circles stand around the circle of the present Spread. */
+  /** Whether the Aim circles stand around the circle of the present Firing cone. */
   readonly circles?: boolean;
 }
 
@@ -408,21 +408,21 @@ const LINES_GROUP: HelpGroup = {
     {
       heading: 'Aim lines',
       shownBy: 'aimLinesOn',
-      text: 'at what each Combatant aims: a line from their weapon to their Aim point, for as long as they aim. The line to either side of it shows the Spread of their weapon, i.e. how far the shot may go astray.',
+      text: 'at what each Combatant aims: a line from their weapon to their Aim point, for as long as they aim. The line to either side of it shows their Firing cone, i.e. how far the shot may go astray.',
       pictures: [
-        aimPicture('start', 0.95, 'As the Aim starts: the Spread is wide.'),
-        aimPicture('end', 0.3, 'As the Aim ends: aiming has narrowed the Spread.'),
+        aimPicture('start', 0.95, 'As the Aim starts: the Firing cone is wide.'),
+        aimPicture('end', 0.3, 'As the Aim ends: aiming has narrowed the Firing cone.'),
       ],
     },
     {
-      heading: 'Spread cone',
+      heading: 'Firing cone',
       shownBy: 'spreadConeOn',
       text: 'where the next shot of the selected Combatant may go. While they aim, that is the shot they aim. Otherwise it is a shot at the Combatant under the pointer, at the target of their Tactical order, or at the nearest one to whom they have a Line of fire.',
       pictures: [
         {
           key: 'cone',
           caption:
-            'The outer lines stand at the Spread, and the dashed ones at half of it, within which half the shots fall. Beside the figure stand the Spread and the Hit chance.',
+            'The outer lines stand at its edges, and the dashed ones at half of it, within which half the shots fall. Beside the figure stand its angle and the Hit chance.',
           shows: {
             wide: 5,
             deep: 2,
@@ -462,14 +462,14 @@ const taskTexts = (ai: TacticalAiRules): Readonly<Record<Task, string>> => ({
 
 const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
   ducking:
-    'the fire of their opponents holds the Combatant down: they kneel, keep their head down, and neither aim nor lean out until their Suppression has fallen. In a Turn-based Tactical combat they stay down until they do something in a Phase of their side: their Time left is gone, so they make no Reaction shot, and that Phase gives them less time. This symbol and the five after it stand in place of the Task symbol.',
+    'the fire of their opponents holds the Combatant down: they kneel, keep their head down, and neither aim nor lean out until enough of their Composure damage has faded. In a Turn-based Tactical combat they stay down until they do something in a Phase of their side: their Time left is gone, so they make no Reaction shot, and that Phase gives them less time. This symbol and the five after it stand in place of the Task symbol.',
   reloading:
     'the Combatant fills the Magazine of their weapon again, and shoots at nobody until that is done. How long it takes depends on the weapon.',
   freezing: 'the Combatant lost their nerve: they stay where they are with their head down.',
   fleeing: 'the Combatant lost their nerve: they run back to the Starting area of their side.',
   firingWildly: 'the Combatant lost their nerve: they shoot at the nearest opponent as fast as they can.',
   unconscious:
-    'their Stun reached their current health: the Combatant lies there, out of the fight, until they come to.',
+    'their Stun reached their current Health: the Combatant lies there, out of the fight, until they come to.',
 };
 
 const HELD_BACK_POSES: Readonly<Record<HeldBack, HelpPose>> = {
@@ -528,7 +528,7 @@ const symbolGroup = (ai: TacticalAiRules): HelpGroup => ({
     {
       heading: 'Exposure',
       shownBy: 'exposureSymbolsOn',
-      text: 'the share of their current health that the Combatant would lose in 20 Time Units on their Tile, on average. It is counted as if every opponent whom their side knows of and who has a Line of fire to them shot at them without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent who sees several Combatants of that side counts as dividing their shots among them, and one who is Ducking does not count, since they shoot at nobody for a while. Which way an opponent faces, whether their weapon is raised, and whom they really shoot at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
+      text: 'the share of their current Health that the Combatant would lose in 20 Time Units on their Tile, on average. It is counted as if every opponent whom their side knows of and who has a Line of fire to them shot at them without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent who sees several Combatants of that side counts as dividing their shots among them, and one who is Ducking does not count, since they shoot at nobody for a while. Which way an opponent faces, whether their weapon is raised, and whom they really shoot at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
       pictures: HELP_VALUES.map((severity) => ({
         key: String(severity),
         caption: `${severity}%`,
@@ -542,8 +542,14 @@ const symbolGroup = (ai: TacticalAiRules): HelpGroup => ({
 const STRAIN_TEXTS: Readonly<Record<string, { readonly share: number; readonly caption: string }>> = {
   energy: { share: 0.6, caption: 'Blue: their Energy, while below 90% of their Energy capacity.' },
   winded: { share: 0.12, caption: 'Red: their Energy, while they are Winded.' },
-  morale: { share: 0.5, caption: 'White: their Morale, while below their Maximum Morale.' },
-  suppression: { share: 0.7, caption: 'Yellow: their Suppression.' },
+  morale: {
+    share: 0.5,
+    caption: 'White: their Morale damage, which may cost them their nerve once the bar is full.',
+  },
+  composure: {
+    share: 0.7,
+    caption: 'Yellow: their Composure damage, which has them Ducking once the bar is full.',
+  },
   stun: {
     share: 0.4,
     caption: 'Orange: their Stun, which knocks them out once the bar is full.',
@@ -556,7 +562,7 @@ const UNDER_GROUP: HelpGroup = {
     {
       heading: 'Health bar',
       shownBy: 'healthBarsOn',
-      text: 'how much of their health the Combatant has left. The thin white bar over it is how much of their armor is left.',
+      text: 'how much of their Health the Combatant has left. The thin white bar over it is how much of their armor is left.',
       pictures: HELP_VALUES.map((health) => ({
         key: String(health),
         caption: `${health}%`,
@@ -624,18 +630,18 @@ const CORNER_GROUP: HelpGroup = {
     {
       heading: 'PoV view',
       shownBy: 'povOn',
-      text: 'the fight as the selected Combatant sees it over their weapon: how much of their target stands out of cover, and how much of that their Spread covers.',
+      text: 'the fight as the selected Combatant sees it over their weapon: how much of their target stands out of cover, and how much of that their Firing cone covers.',
       pictures: [
         {
           key: 'aiming',
           caption:
-            'While they aim: the circle is the Spread of their shot, the dashed circle half of it, within which half the shots fall, and the cross the Aim point.',
+            'While they aim: the circle is the Firing cone of their shot, the dashed circle half of it, within which half the shots fall, and the cross the Aim point.',
           shows: { aiming: true },
         },
         {
           key: 'circles',
           caption:
-            'While they aim with Aim circles on: the outer circle is the Spread as the Aim started, and the inner one the Spread that its first Fire will have.',
+            'While they aim with Aim circles on: the outer circle is the Firing cone as the Aim started, and the inner one the Firing cone that its first Fire will have.',
           shows: { aiming: true, circles: true },
         },
         {

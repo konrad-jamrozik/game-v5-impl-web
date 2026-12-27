@@ -2,109 +2,97 @@
  * CSIM2, Combatant archetypes: what the tab that tries other values for a whole kind of Combatant decides without
  * drawing, on the Combat simulator V2 and on the Tactics simulator: its columns, the values set in place of those of
  * the Game build, the Combatant archetypes a Tactical combat is then started with, and the text that "Copy as GDR text"
- * copies. Nothing here reads a browser.
+ * copies; and how a level reads. Nothing here reads a browser.
  */
 import {
-  ATTRIBUTES,
-  ATTRIBUTE_KEYS,
-  ATTRIBUTE_MAX,
-  ATTRIBUTE_NAMES,
+  LEVEL_MAX,
   TERROR_MAX,
   combatantArchetypesGdrText,
+  levelWord,
   type Attribute,
   type CombatantArchetypeGdr,
 } from '../../engine/index.ts';
 import { groupDigits } from '../format.ts';
-import { gdrCopyText } from '../shooting/values.ts';
+import { gdrCopyText, valueText } from '../shooting/values.ts';
 
 /** What each Attribute tells of a Combatant, as every tooltip of it says. */
 export const ATTRIBUTE_NOTES: Readonly<Record<Attribute, string>> = {
-  health: 'How much harm they take before they fall, and how much it takes to knock them out.',
-  strength: 'How much they carry with ease, and how far they throw.',
+  toughness: 'How much Health they have.',
+  strength: 'How much they carry before it slows them down, and how far they throw.',
   speed: 'How fast they go.',
-  endurance: 'How long they keep up hard exertion, and how soon they have their breath back.',
-  shootingAccuracy: 'How near to where they aim their shots go, and how fast they settle their weapon.',
+  endurance: 'How long they can sprint, and how soon they have their breath back.',
+  shootingAccuracy: 'How near to where they aim their shots go.',
   throwingAccuracy: 'How near to where they throw something that comes down.',
   meleeSkill: 'How well they strike hand to hand, and how well they ward off such a strike.',
-  stealth: 'How long they go unnoticed.',
-  composure: 'How little the fire of their opponents holds them down.',
-  willpower: 'How little their own wounds and the fall of others shake their will to fight on.',
-  reflexes: 'How soon they react to what happens around them.',
-  perception: 'How soon they notice an opponent.',
+  stealth: 'How near they come before they are noticed, and how little is heard of them.',
+  perception: 'From how far they notice and hear an opponent, and how far they see.',
+  composure: 'How much fire may come close to them before it has them Ducking.',
+  willpower: 'How much loss and fear they bear before they may lose their nerve.',
+  reflexes: 'How soon they react, and how fast they turn, raise their weapon, and aim.',
 };
 
-/** CSIM2, Combatant archetypes: what a field of the table holds: an Attribute or the `terror`. */
-export type ArchetypeValue = Attribute | 'terror';
+/** ATTR, Words: a level with one decimal place, rounded down, e.g. "5.2" for 527 hundredths. */
+export const levelText = (level: number): string => (Math.floor(level / 10) / 10).toFixed(1);
+
+/** ATTR, Words: the word for a level of an Attribute, and the level, e.g. "Average 5.2". */
+export const levelLine = (attribute: Attribute, level: number): string =>
+  `${levelWord(attribute, level)} ${levelText(level)}`;
+
+/** CSIM2, Combatant archetypes: what a field of the table holds: the `level` or the `terror`. */
+export type ArchetypeValue = 'level' | 'terror';
 
 /** CSIM2, Combatant archetypes: one column: its short form, and what the tooltip of that says. */
 export interface ArchetypeColumn {
   readonly value: ArchetypeValue;
-  /** The property of the CombatantArchetype that holds it, e.g. `shooting_accuracy`. */
-  readonly key: string;
-  readonly head: string;
   readonly name: string;
   readonly note: string;
 }
 
-const HEADS: Readonly<Record<Attribute, string>> = {
-  health: 'Health',
-  strength: 'Str.',
-  speed: 'Speed',
-  endurance: 'End.',
-  shootingAccuracy: 'Shoot.',
-  throwingAccuracy: 'Throw.',
-  meleeSkill: 'Melee',
-  stealth: 'Stealth',
-  composure: 'Comp.',
-  willpower: 'Will.',
-  reflexes: 'Refl.',
-  perception: 'Perc.',
-};
-
-const KEYS = new Map<Attribute, string>(ATTRIBUTE_KEYS);
-
-/** CSIM2, Combatant archetypes: the columns: the twelve Attributes in their order, and then the `terror`. */
+/** CSIM2, Combatant archetypes: the columns. */
 export const ARCHETYPE_COLUMNS: readonly ArchetypeColumn[] = [
-  ...ATTRIBUTES.map((attribute): ArchetypeColumn => ({
-    value: attribute,
-    key: KEYS.get(attribute) ?? attribute,
-    head: HEADS[attribute],
-    name: ATTRIBUTE_NAMES[attribute],
-    note: ATTRIBUTE_NOTES[attribute],
-  })),
+  {
+    value: 'level',
+    name: 'Level',
+    note: 'Their level in each of the twelve Attributes; an Agent has it before their first Mission.',
+  },
   {
     value: 'terror',
-    key: 'terror',
-    head: 'Terror',
     name: 'Terror',
-    note: 'How much the first sight of them frightens each opponent.',
+    note: 'The points of Morale damage that the first sight of them does to each opponent.',
   },
 ];
 
-/** The least and the greatest that a CombatantArchetype permits a value to be. */
-export const permittedRange = (value: ArchetypeValue): { readonly least: number; readonly most: number } =>
-  value === 'terror' ? { least: 0, most: TERROR_MAX } : { least: 1, most: ATTRIBUTE_MAX };
-
-/** What a field takes, e.g. "A whole number from 1 to 1,000". */
-export function permittedLine(value: ArchetypeValue): string {
-  const { least, most } = permittedRange(value);
-  return `A whole number from ${groupDigits(least)} to ${groupDigits(most)}`;
-}
+/** The least and the greatest that a CombatantArchetype permits a value to be, as a Tactical combat holds it. */
+const permittedRange = (value: ArchetypeValue): { readonly least: number; readonly most: number } =>
+  value === 'terror' ? { least: 0, most: TERROR_MAX } : { least: 0, most: LEVEL_MAX };
 
 const isPermitted = (value: ArchetypeValue, number: number): boolean => {
   const { least, most } = permittedRange(value);
   return Number.isInteger(number) && number >= least && number <= most;
 };
 
+/** A value as its field shows it and as its GDR authors it, e.g. a level of 520 hundredths as "5.2". */
+export const archetypeValueText = (value: ArchetypeValue, number: number): string =>
+  valueText(number, value === 'terror' ? 'whole' : 'hundredths');
+
+/** What a field takes, e.g. "A whole number from 0 to 100". */
+export function permittedLine(value: ArchetypeValue): string {
+  const { least, most } = permittedRange(value);
+  const kind = value === 'terror' ? 'A whole number' : 'A number with at most two decimal places';
+  return `${kind} from ${archetypeValueText(value, least)} to ${archetypeValueText(value, most)}`;
+}
+
 /** CSIM2, Combatant archetypes, Edits: the value that the text of a field is; null where none is permitted. */
 export function archetypeValueOfText(value: ArchetypeValue, text: string): number | null {
-  const number = text.trim() === '' ? Number.NaN : Number(text);
+  const trimmed = text.trim();
+  const given = trimmed === '' ? Number.NaN : Number(trimmed) * (value === 'terror' ? 1 : 100);
+  const number = Math.abs(given - Math.round(given)) < 1e-6 ? Math.round(given) : given;
   return isPermitted(value, number) ? number : null;
 }
 
 /** What a Combatant archetype has of a value. */
 export const archetypeValue = (archetype: CombatantArchetypeGdr, value: ArchetypeValue): number =>
-  value === 'terror' ? archetype.terror : archetype.attributes[value];
+  archetype[value];
 
 /** CSIM2, Combatant archetypes, Edits: the values set, by the identifier of their Combatant archetype. */
 export type ArchetypeEdits = Readonly<
@@ -130,11 +118,7 @@ export const archetypesWith = (
 ): readonly CombatantArchetypeGdr[] =>
   archetypes.map((archetype) => {
     const set = edits[archetype.id];
-    if (set === undefined) {
-      return archetype;
-    }
-    const { terror = archetype.terror, ...attributes } = set;
-    return { ...archetype, terror, attributes: { ...archetype.attributes, ...attributes } };
+    return set === undefined ? archetype : { ...archetype, ...set };
   });
 
 /** CSIM2, Combatant archetypes, Back to the Game build, Reset: the edits without those of a Combatant archetype. */

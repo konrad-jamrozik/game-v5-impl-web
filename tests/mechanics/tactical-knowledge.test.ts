@@ -141,8 +141,13 @@ const withAi = (state: TacticalCombatState, values: Partial<TacticalAiRules>): T
   ai: { ...state.ai, ...values },
 });
 
-/** Values with which no Detection roll at more than 3 Tiles succeeds. */
-const BLIND = { ...DETECTION, certainDistance: 1, distanceFade: 100 };
+/** Values with which nobody more than 3 Tiles away is noticed. */
+const BLIND = {
+  ...DETECTION,
+  cautiousNoticingDistance: 100,
+  standardNoticingDistance: 100,
+  sprintNoticingDistance: 100,
+};
 
 /** A Contact as a side keeps it once it has lost sight of a Combatant. */
 const contactAt = (item: TacticalCombatant, values: Partial<TacticalContact> = {}): TacticalContact => ({
@@ -192,9 +197,9 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
               overlookedBy: [],
               energyHundredths: 0,
               winded: true,
-              suppressionHundredths: 9000,
+              composureDamageHundredths: 2500,
               ducking: true,
-              moraleHundredths: 100,
+              moraleDamageHundredths: 100,
               stunHundredths: 700,
               lastStep: null,
               stance: 'fallBack',
@@ -238,7 +243,7 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
 
   const content = contentWith({
     unspottedWeight: 40,
-    suppressionValue: 3,
+    duckingValue: 250,
     stunWeight: 50,
     leastExplosiveTokens: 2,
   });
@@ -367,7 +372,7 @@ describe('TAI: Search', () => {
 });
 
 describe('TAI: how much what a side knows only in part counts for', () => {
-  it('suppression_value: a shot that its Hit chance does not make worth it may be worth the Suppression it brings', () => {
+  it('ducking_value: a shot that its Hit chance does not make worth it may be worth the Composure damage it does', () => {
     // One of the others of its side stands right before the target, where it is likelier hit than the target is.
     const state = spotted(
       byHand(
@@ -382,13 +387,13 @@ describe('TAI: how much what a side knows only in part counts for', () => {
     );
     const content = contentWith();
     expect(choicesOf(state, A1, content).shot).toBeLessThanOrEqual(0);
-    expect(choicesOf(withAi(state, { suppressionValue: 1000 }), A1, content).shot).toBeGreaterThan(0);
+    expect(choicesOf(withAi(state, { duckingValue: 100_000 }), A1, content).shot).toBeGreaterThan(0);
     const alone = withValues(state, A2, { tile: at(1, 4) });
     expect(choicesOf(alone, A1, content).shot).toBeGreaterThan(0);
   });
 });
 
-describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', () => {
+describe('TAI: Strike, stun_weight, and the Reaction time', () => {
   const besides: readonly [readonly Placed[], readonly Placed[]] = [
     [{ tile: at(5, 3), values: { facing: 'east', kneeling: true, carry: 'raised' } }],
     [{ tile: at(6, 3), values: { facing: 'west' } }],
@@ -458,7 +463,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
         [
           {
             tile: at(6, 3),
-            setup: { attributes: { health: 900 } },
+            setup: { attributes: { toughness: 9000 } },
             values: { facing: 'west' },
           },
         ],
@@ -472,7 +477,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
     expect(beside === null || beside.y < 3).toBe(true);
   });
 
-  it('a decision falls due after reaction_delay divided by the Attribute factor of the reflexes, rounded up', () => {
+  it('a decision falls due after reaction_delay times the Level factor of the Reflexes, rounded up', () => {
     const due = (reflexes: number): number => {
       const state = byHand(
         field(),
@@ -489,10 +494,10 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
       expect(firesOf(fired)).toHaveLength(1);
       return combatant(fired, A1).ai.reactAt! - fired.time;
     };
-    // Its shooter is in front of it, so the delay is reaction_delay: 20, 20 / 1.5, and 20 / 0.5.
-    expect(due(100)).toBe(AI.reactionDelay);
-    expect(due(225)).toBe(Math.ceil(AI.reactionDelay / 1.5));
-    expect(due(25)).toBe(2 * AI.reactionDelay);
+    // Its shooter is in front of it, so the delay is reaction_delay: 20, 20 × 5 / 7.5, and 20 × 1.4.
+    expect(due(500)).toBe(AI.reactionDelay);
+    expect(due(750)).toBe(Math.ceil((AI.reactionDelay * 5) / 7.5));
+    expect(due(300)).toBe(1.4 * AI.reactionDelay);
   });
 });
 
@@ -508,7 +513,7 @@ describe('TSTRAIN: fire that frightens', () => {
     }
     const assault: Placed[] = rows.map((y) => ({
       tile: at(5, y),
-      setup: { attributes: { health: 1000 } },
+      setup: { attributes: { toughness: 10_000 } },
       values: { facing: 'east' },
     }));
     const support: Placed[] = [21, 22, 23].map((x) => ({
@@ -523,8 +528,8 @@ describe('TSTRAIN: fire that frightens', () => {
     }));
     const LEAD = 300;
     const PART = 5;
-    const lostBy = (covered: boolean, shotSuppression: number, seed: string): number => {
-      const content: TacticalContent = { ...contentWith(), strain: { ...STRAIN, shotSuppression } };
+    const lostBy = (covered: boolean, shotComposureDamage: number, seed: string): number => {
+      const content: TacticalContent = { ...contentWith(), strain: { ...STRAIN, shotComposureDamage } };
       const order = (now: TacticalCombatState, id: string, request: TacticalOrderRequest) =>
         applied(now, { kind: 'order', combatant: id, order: request }, content);
       let state = applied(
@@ -552,7 +557,7 @@ describe('TSTRAIN: fire that frightens', () => {
       }
       return state.combatants.slice(0, 3).reduce((sum, item) => sum + 100_000 - item.healthHundredths, 0);
     };
-    const sum = (covered: boolean, pressing = STRAIN.shotSuppression): number =>
+    const sum = (covered: boolean, pressing = STRAIN.shotComposureDamage): number =>
       ['cover-1', 'cover-2'].reduce((all, seed) => all + lostBy(covered, pressing, seed), 0);
     const covered = sum(true);
     expect(sum(false)).toBeGreaterThan(2 * covered + 2000);

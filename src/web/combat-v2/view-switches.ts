@@ -37,7 +37,7 @@ export const SWITCH_LOOKS = {
   sightOf: { symbol: 'cone', name: 'Line of sight', key: LINE_OF_SIGHT_KEY },
   sightLinesOn: { symbol: 'line', name: 'Sight lines', key: SIGHT_LINES_KEY },
   aimLinesOn: { symbol: 'aim', name: 'Aim lines', key: AIM_LINES_KEY },
-  spreadConeOn: { symbol: 'spread', name: 'Spread cone', key: SPREAD_CONE_KEY },
+  spreadConeOn: { symbol: 'spread', name: 'Firing cone', key: SPREAD_CONE_KEY },
   povOn: { symbol: 'sights', name: 'PoV', key: POV_KEY },
   taskSymbolsOn: { symbol: TASK_SYMBOLS.advancing, name: 'Task symbols', key: TASK_SYMBOLS_KEY },
   exposureSymbolsOn: { symbol: 'triangle', name: 'Exposure symbols', key: EXPOSURE_SYMBOLS_KEY },

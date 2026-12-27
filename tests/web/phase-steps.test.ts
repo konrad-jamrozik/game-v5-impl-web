@@ -28,8 +28,8 @@ const ACTION: FinishWhat = { kind: 'action', combatant: A1 };
 const start = begunByHand(
   scene(
     field(24),
-    [{ tile: at(2, 2), setup: { attributes: { health: 1000, speed: 400 } } }],
-    [{ tile: at(16, 2), setup: { attributes: { health: 1000 } }, values: { facing: 'east' } }],
+    [{ tile: at(2, 2), setup: { attributes: { toughness: 10_000, speed: 1125 } } }],
+    [{ tile: at(16, 2), setup: { attributes: { toughness: 10_000 } }, values: { facing: 'east' } }],
     SEED,
     CONTENT,
     { mode: 'turnBased' },

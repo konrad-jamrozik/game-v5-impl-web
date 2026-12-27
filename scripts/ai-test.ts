@@ -7,7 +7,7 @@
  *
  * Usage: npm run ai:test -- --mode turnBased
  * While a Tactical AI or a value is being changed: --only <id> plays one test, or several between commas, --seed <n>
- * one seed of it, --tiers <n> stops after so many tiers, and --set strain.shotSuppression=240 plays with another value
+ * one seed of it, --tiers <n> stops after so many tiers, and --set strain.duckingThreshold=600 plays with another value
  * than that of the game; `tried-values.ts` says which there are. A run with any of these judges nothing.
  *
  * Beside it, `npm run ai:look` shows why the Combatants of one fight do what they do, `npm run ai:compare` plays several

@@ -856,6 +856,7 @@ export type AnyGdr =
   | ExplosiveGdr
   | TacticalCombatParametersGdr
   | TacticalAiParametersGdr
+  | AttributeParametersGdr
   | CombatantArchetypeGdr
   | TacticalCombatTeamGdr
   | TacticalDetectionParametersGdr
@@ -965,12 +966,10 @@ export interface WeaponHandlingGdr {
   readonly weight: number;
 }
 
-/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last, and what they leave. */
-export interface StepTypeTimesGdr {
-  /** How long a straight Step of the Step type lasts. */
-  readonly stepTime: number;
-  /** How long a diagonal Step of the Step type lasts. */
-  readonly diagonalStepTime: number;
+/** TCOMBAT, TacticalCombatParameters, Step type: how fast the Steps of one Step type go, and what they leave. */
+export interface StepTypeGdr {
+  /** The pace of the Step type, as a share of the Standard pace, in hundredths. */
+  readonly pace: number;
   /** The Unsteadiness that a Step of the Step type leaves, in hundredths. */
   readonly unsteadiness: number;
 }
@@ -984,16 +983,36 @@ export interface ShotTypeGdr {
 }
 
 /**
- * TCOMBAT, TacticalCombatParameters: how long a Tactical action lasts, and what widens and narrows a Spread whatever
- * the Weapon. Each time is a whole number of Ticks, and each factor and each angle is in hundredths.
+ * TCOMBAT, TacticalCombatParameters: what a level of an Attribute comes to, how long a Tactical action lasts, and what
+ * widens and narrows a Spread whatever the Weapon. Each time is a whole number of Ticks, and each level, each distance,
+ * each factor, and each angle is in hundredths.
  */
 export interface TacticalCombatParametersGdr {
   readonly type: 'TacticalCombatParameters';
   readonly id: string;
+  /** The level of an Attribute at which every number of a Weapon and of an Explosive holds as authored. */
+  readonly exactLevel: number;
+  /** By how much each level below it makes a Spread, a Throw scatter, and a time greater. */
+  readonly lowLevelPenalty: number;
+  /** The Health of each level of Toughness, a whole number. */
+  readonly healthPerLevel: number;
+  /** How many levels of Shooting accuracy, Throwing accuracy, and Melee skill the loss of all Health would take. */
+  readonly woundLevels: number;
+  /** The Standard pace of a Speed of 0, in Tiles for each Time Unit, and what each level of Speed adds. */
+  readonly standardPace: number;
+  readonly standardPacePerLevel: number;
+  /** The Throw range of a Strength of 0, in Tiles, and what each level of Strength adds. */
+  readonly throwRange: number;
+  readonly throwRangePerLevel: number;
+  /** How many times as well as one of a level lower somebody strikes. */
+  readonly strikeGrowth: number;
+  /** The Sight range of a Perception of 0, in Tiles, and what each level of Perception adds. */
+  readonly sightRange: number;
+  readonly sightRangePerLevel: number;
   /** The Cautious step, the Standard step, and the Sprint step. */
-  readonly cautiousStep: StepTypeTimesGdr;
-  readonly standardStep: StepTypeTimesGdr;
-  readonly sprintStep: StepTypeTimesGdr;
+  readonly cautiousStep: StepTypeGdr;
+  readonly standardStep: StepTypeGdr;
+  readonly sprintStep: StepTypeGdr;
   /** What opening a Door adds to its Step. */
   readonly doorOpeningTime: number;
   /** How long 45° of a Rotation last. */
@@ -1010,23 +1029,15 @@ export interface TacticalCombatParametersGdr {
   readonly burstInterval: number;
   /** The degrees to either side of its target that a shooter sees during the Aim of a Scoped shot, in hundredths. */
   readonly scopedSightAngle: number;
-  /** The greatest distance, in Tiles, at which a Combatant has a Tile in sight or a Line of fire. */
-  readonly sightRange: number;
-  /** The Attribute whose Attribute factor is 1. */
-  readonly referenceAttribute: number;
-  /**
-   * The power to which an Attribute over the reference Attribute is raised to give its Attribute factor, in hundredths.
-   */
-  readonly attributeExponent: number;
-  /** The share of its health at or below which a Combatant is Incapacitated, in hundredths. */
+  /** The share of their Health at or below which a Combatant is Incapacitated, in hundredths. */
   readonly incapacitatedHealthShare: number;
   /** What the pace of the Aim of a Kneeling shooter is multiplied by, in hundredths. */
   readonly kneelingAimFactor: number;
   /** What the `kick` of the Fire of a Kneeling shooter is multiplied by, in hundredths. */
   readonly kneelingKickFactor: number;
-  /** What the Spread of the shot of an Unseen attacker is multiplied by, in hundredths. */
+  /** What the Firing cone of the shot of an Unseen attacker is multiplied by, in hundredths. */
   readonly unseenAttackerSpread: number;
-  /** What the Spread of a shot at a Combatant that is not Spotted is multiplied by, in hundredths. */
+  /** What the Firing cone of a shot at a Combatant that is not Spotted is multiplied by, in hundredths. */
   readonly unspottedSpread: number;
   /** The time in which the part of an Unsteadiness above 1 halves. */
   readonly unsteadinessHalfTime: number;
@@ -1034,10 +1045,6 @@ export interface TacticalCombatParametersGdr {
   readonly blowTime: number;
   /** The weapon damage that a Blow which hits counts as. */
   readonly blowDamage: number;
-  /** The Strike chance between two of one melee skill, and the least and the greatest there are, in hundredths. */
-  readonly strikeChance: number;
-  readonly leastStrikeChance: number;
-  readonly greatestStrikeChance: number;
   /** The Throw scatter reach for each Tile of the distance thrown, in hundredths. */
   readonly throwScatter: number;
   /** The time from one burn of a Combatant on a Burning Tile to the next. */
@@ -1050,7 +1057,7 @@ export interface TacticalCombatParametersGdr {
   readonly phaseTime: number;
   /** For how many Combat rounds flames burn in a Turn-based Tactical combat, that in which they start included. */
   readonly burnRounds: number;
-  /** The share, in hundredths, of a Phase that a Combatant which was Ducking has when it starts. */
+  /** The share, in hundredths, of a Phase that a Combatant whom opponents had Ducking has when it starts. */
   readonly duckingTimeShare: number;
   /** How many times what the Combatant that acts has an opponent must have to answer it, in hundredths. */
   readonly reactionLead: number;
@@ -1075,9 +1082,9 @@ export interface TacticalAiParametersGdr {
   readonly holdRadius: number;
   /** What hitting an opponent who is not Spotted counts, as a share of hitting one who is: from 0 to 1. */
   readonly unspottedWeight: number;
-  /** What a point of Suppression that a shot brings its target counts for, as health. */
-  readonly suppressionValue: number;
-  /** What a point of Stun counts for, as health. */
+  /** What it counts for, as Health, that shots bring somebody all the way to their Ducking threshold. */
+  readonly duckingValue: number;
+  /** What a point of Stun counts for, as Health. */
   readonly stunWeight: number;
   /** How much the chance that a shot hits one of the others of the shooter's side weighs against its Hit chance. */
   readonly friendlyFireWeight: number;
@@ -1089,7 +1096,7 @@ export interface TacticalAiParametersGdr {
   readonly combatantsPerExplosiveToken: number;
   /** The time from the Release of an Explosive to when its Explosive token comes back. */
   readonly explosiveTokenTime: number;
-  /** What a Blast value counts, as health, for an opponent whose cover the Blast would bring down. */
+  /** What a Blast value counts, as Health, for an opponent whose cover the Blast would bring down. */
   readonly coverValue: number;
   /** About how many Combatants a Fire team has: a whole number from 1 to 20. */
   readonly planTeamSize: number;
@@ -1101,7 +1108,7 @@ export interface TacticalAiParametersGdr {
 
 /** ATTR, The twelve Attributes: in the order of their table. */
 export const ATTRIBUTES = [
-  'health',
+  'toughness',
   'strength',
   'speed',
   'endurance',
@@ -1109,34 +1116,59 @@ export const ATTRIBUTES = [
   'throwingAccuracy',
   'meleeSkill',
   'stealth',
+  'perception',
   'composure',
   'willpower',
   'reflexes',
-  'perception',
 ] as const;
 
 export type Attribute = (typeof ATTRIBUTES)[number];
+
+/** ATTR, AttributeParameters: what the levels of an Attribute cost, and what brings the Attribute points. */
+export interface AttributeParametersGdr {
+  readonly type: 'AttributeParameters';
+  readonly id: string;
+  /** The Attribute points from level 0 to level 1: a whole number of at least 1. */
+  readonly levelCost: number;
+  /** How many times what the level before it cost each further level costs, in hundredths. */
+  readonly levelCostGrowth: number;
+  /** The Attribute points that a Mission brings to each Attribute of an Agent who survives it: a whole number. */
+  readonly missionPoints: number;
+}
 
 /** ATTR, CombatantArchetype, `side`: the two sides of a Tactical combat. */
 export const COMBATANT_SIDES = ['agents', 'enemies'] as const;
 
 export type CombatantSide = (typeof COMBATANT_SIDES)[number];
 
-/** ATTR, CombatantArchetype: one kind of Combatant of a Tactical combat, with its Attributes and what it carries. */
+/** ATTR, CombatantArchetype: one kind of Combatant of a Tactical combat, with their level and what they carry. */
 export interface CombatantArchetypeGdr {
   readonly type: 'CombatantArchetype';
   readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly side: CombatantSide;
-  /** Each a whole number from 1 to 1,000. */
-  readonly attributes: Readonly<Record<Attribute, number>>;
-  /** How much the first sight of such a Combatant frightens an opponent: a whole number from 0 to 100. */
+  /** Their level in each of the twelve Attributes, in hundredths; of an Agent, before their first Mission. */
+  readonly level: number;
+  /** The points of Morale damage that the first sight of such a Combatant does: a whole number from 0 to 100. */
   readonly terror: number;
   readonly weapon: string;
   readonly armor: string;
-  /** How many of which Explosives it carries, each from 1 to 9, by the identifier of the Explosive. */
+  /** How many of which Explosives they carry, each from 1 to 9, by the identifier of the Explosive. */
   readonly explosives: Readonly<Record<string, number>>;
+}
+
+/** ATTR, TacticalCombatTeam: how many Combatants of one kind, and what they have in place of what that gives. */
+export interface TacticalCombatTeamRowGdr {
+  readonly archetype: string;
+  /** At least 1. */
+  readonly count: number;
+  /** The Missions that each of them has survived: a whole number, more than 0 for none but Agents. */
+  readonly missions: number;
+  /** What they carry; null for what the Combatant archetype gives. */
+  readonly weapon: string | null;
+  readonly armor: string | null;
+  readonly explosives: Readonly<Record<string, number>> | null;
 }
 
 /** ATTR, TacticalCombatTeam: a team of Combatants, in the order of its side. */
@@ -1145,8 +1177,7 @@ export interface TacticalCombatTeamGdr {
   readonly id: string;
   readonly name: string;
   readonly side: CombatantSide;
-  /** How many Combatants of each Combatant archetype, at least 1 of each. */
-  readonly combatants: readonly { readonly archetype: string; readonly count: number }[];
+  readonly combatants: readonly TacticalCombatTeamRowGdr[];
 }
 
 /**
@@ -1156,29 +1187,33 @@ export interface TacticalCombatTeamGdr {
 export interface TacticalDetectionParametersGdr {
   readonly type: 'TacticalDetectionParameters';
   readonly id: string;
-  /** How far, in Tiles, a Cone size of 1 notices for certain, and over how many more the distance chance falls to 0. */
-  readonly certainDistance: number;
-  readonly distanceFade: number;
-  /** How far to the side, in degrees, it does, and over how many more the angle chance falls to 0. */
+  /**
+   * The Noticing distance, in Tiles, of a Step of each Step type, the first of them that of a Combatant who makes none
+   * as well, where the Stealth of the one and the Perception of the other are equal.
+   */
+  readonly cautiousNoticingDistance: number;
+  readonly standardNoticingDistance: number;
+  readonly sprintNoticingDistance: number;
+  /** What each level of Perception above the Stealth of the other adds to it, in Tiles. */
+  readonly noticingDistancePerLevel: number;
+  /** How far to the side, in degrees, a Combatant looks for certain, and over how many more that falls to nothing. */
   readonly certainAngle: number;
   readonly angleFade: number;
-  /** The motion of a Step of each Step type, the first of them that of a Combatant that makes none as well. */
-  readonly cautiousDetection: number;
-  readonly standardDetection: number;
-  readonly sprintDetection: number;
-  /** The distances, in Tiles, from which the side and cover begin to hide, and from which they do in full. */
+  /** The distance, in Tiles, up to which neither the side nor cover hides, and that from which the side does in full. */
   readonly closeDistance: number;
-  readonly farDistance: number;
-  /** How many Tiles further out each is for cover with each point of `perception` above `reference_attribute`. */
-  readonly closeDistancePerPerception: number;
-  readonly farDistancePerPerception: number;
-  /** How far off, in Tiles, each of these is heard. */
+  readonly sideDistance: number;
+  /** The Hiding distance of a Perception of 0, in Tiles, and what each level of Perception adds. */
+  readonly hidingDistance: number;
+  readonly hidingDistancePerLevel: number;
+  /** How far off, in Tiles, each of these is heard, where the Stealth and the Perception are equal. */
   readonly fireNoise: number;
   readonly sprintNoise: number;
   readonly standardNoise: number;
   readonly cautiousNoise: number;
   readonly doorNoise: number;
   readonly blowNoise: number;
+  /** What each level of Stealth above the Perception of the other takes off a Noise other than that of a shot. */
+  readonly noisePerLevel: number;
   /** How long a side keeps a Contact of a Combatant that it neither sees nor hears: a whole number of Ticks. */
   readonly contactTime: number;
 }
@@ -1191,15 +1226,16 @@ export interface TacticalDetectionParametersGdr {
 export interface TacticalStrainParametersGdr {
   readonly type: 'TacticalStrainParameters';
   readonly id: string;
-  /** The weight, in kilograms, that a Combatant with the reference strength carries with ease. */
+  /** The weight, in kilograms, that each level of Strength carries with ease. */
   readonly carryingCapacity: number;
   /** The weight of each point of effective armor. */
   readonly armorWeight: number;
+  /** What is left at the least of the pace of somebody who carries too much: more than 0 and at most 1. */
+  readonly leastPace: number;
+  /** For each level of Endurance: the Energy capacity, and what comes back in each Time Unit. */
   readonly energyCapacity: number;
   readonly energyRecovery: number;
-  /** The Energy of a straight Step of each Step type, of a throw, and of a Blow. */
-  readonly cautiousEnergy: number;
-  readonly standardEnergy: number;
+  /** The Energy of a straight Sprint step, of a throw, and of a Blow. */
   readonly sprintEnergy: number;
   readonly throwEnergy: number;
   readonly blowEnergy: number;
@@ -1209,30 +1245,40 @@ export interface TacticalStrainParametersGdr {
   readonly fightExhaustion: number;
   readonly exhaustionFree: number;
   readonly recoveryLoss: number;
-  readonly moraleLoss: number;
+  /** The Morale damage of each point of exhaustion above `exhaustionFree`, as long as the exhaustion lasts. */
+  readonly exhaustionMoraleDamage: number;
   /** The exhaustion at which a Combatant is Incapacitated. */
   readonly collapseExhaustion: number;
-  readonly shotSuppression: number;
-  /** In Tiles. */
-  readonly suppressionRadius: number;
-  readonly blastSuppression: number;
-  /** How many times the `blast_radius` of an Explosive the Suppression of its Blast reaches. */
+  /** The Composure damage of a shot that hits; one that passes does evenly less up to the radius, in Tiles. */
+  readonly shotComposureDamage: number;
+  readonly composureDamageRadius: number;
+  readonly blastComposureDamage: number;
+  /** How many times the `blast_radius` of an Explosive the Composure damage of its Blast reaches. */
   readonly blastReach: number;
-  /** What of the Suppression of a shot counts for one who is Ducking already: from 0 to 1. */
-  readonly duckingSuppression: number;
-  readonly suppressionFade: number;
-  readonly suppressionSpread: number;
-  readonly suppressionSlowdown: number;
-  readonly duckingStart: number;
+  /** What of the Composure damage of a shot counts for somebody who is Ducking already: from 0 to 1. */
+  readonly duckingComposureShare: number;
+  /** The Ducking threshold of each level of Composure. */
+  readonly duckingThreshold: number;
+  /** The share of the Ducking threshold down to which somebody who is Ducking stays so. */
   readonly duckingEnd: number;
-  readonly fallMorale: number;
-  readonly fallMoraleMost: number;
-  readonly winMorale: number;
-  readonly winMoraleMost: number;
-  readonly woundMorale: number;
-  readonly nerveMorale: number;
+  /** The percent of the Ducking threshold by which Composure damage fades in each Time Unit. */
+  readonly composureFade: number;
+  /** By how much a Spread is wider, and a Step longer, at the Ducking threshold. */
+  readonly duckingSpread: number;
+  readonly duckingSlowdown: number;
+  /** The Morale damage that a fall does the side of the fallen, together and to each at the most. */
+  readonly fallMoraleDamage: number;
+  readonly fallMoraleDamageMost: number;
+  /** What the fall of an opponent takes off the Morale damage of a side, together and of each at the most. */
+  readonly winMoraleDamage: number;
+  readonly winMoraleDamageMost: number;
+  /** The Morale damage of the loss of all Health. */
+  readonly woundMoraleDamage: number;
+  /** The Nerve threshold of each level of Willpower. */
+  readonly nerveThreshold: number;
   readonly unnervedTime: number;
-  readonly rallyMorale: number;
+  /** The share of the Nerve threshold that is left at the most once somebody has their nerve back. */
+  readonly rallyShare: number;
   readonly freezingWeight: number;
   readonly fleeingWeight: number;
   readonly firingWildlyWeight: number;
@@ -1325,6 +1371,7 @@ export interface GdrCatalog {
   readonly explosives: readonly ExplosiveGdr[];
   readonly tacticalCombatParameters: TacticalCombatParametersGdr;
   readonly tacticalAiParameters: TacticalAiParametersGdr;
+  readonly attributeParameters: AttributeParametersGdr;
   /** ATTR, CombatantArchetype and TacticalCombatTeam: each in their authored order. */
   readonly combatantArchetypes: readonly CombatantArchetypeGdr[];
   readonly tacticalCombatTeams: readonly TacticalCombatTeamGdr[];

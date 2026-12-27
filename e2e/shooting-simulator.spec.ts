@@ -191,7 +191,7 @@ test('SSIM, Charts: the Charts tab measures every Weapon, and its legend hides o
   await expect(legend).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('SSIM, Values: an edit its GDR permits changes the Spread at once, and one it would not permit changes nothing', async ({
+test('SSIM, Values: an edit its GDR permits changes the Firing cone at once, and one it would not permit changes nothing', async ({
   page,
 }) => {
   await page.goto('/?shooting-simulator');
@@ -223,7 +223,7 @@ test('SSIM, Fire mode, When it fires: the Fire buttons are disabled while a cont
   await id(page, 'ssim-last-step').selectOption('sprint');
   await id(page, 'ssim-target-crossing').selectOption('sprint');
   await expect(fire).toBeDisabled();
-  await expect(fire).toHaveAttribute('title', /Set Spread by hand.*Last Step.*Target crossing/);
+  await expect(fire).toHaveAttribute('title', /Set Firing cone by hand.*Last Step.*Target crossing/);
   await id(page, 'ssim-spread-by-hand').uncheck();
   await id(page, 'ssim-last-step').selectOption('');
   await expect(fire).toBeDisabled();

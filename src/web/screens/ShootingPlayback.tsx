@@ -1,5 +1,5 @@
 /**
- * SSIM, Spread and Hit chance, Volley playback: its controls in the Shot tab: "Play Volley", which reads "Pause" while
+ * SSIM, Firing cone and Hit chance, Volley playback: its controls in the Shot tab: "Play Volley", which reads "Pause" while
  * it plays, the Speed select, and the Time bar of the Volley's time in parts for its Raise, its Aim, its Fires, and its
  * Recover, each with its length in Time Units, and a mark at the time shown, which a drag along the bar moves.
  */

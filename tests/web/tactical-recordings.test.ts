@@ -15,7 +15,8 @@ import {
   type CombatMode,
   type TacticalCombatState,
 } from '../../src/engine/index.ts';
-import { rowsOfTeam, tacticalSetupOf } from '../../src/web/combat-v2/team-rows.ts';
+import { rowsOfTeam, tacticalSetupOf, withRowValue } from '../../src/web/combat-v2/team-rows.ts';
+import { setUpAgain, teamsOfSetup } from '../../src/web/recordings/fight-again.ts';
 import { openedOfAddress } from '../../src/web/recordings/opening.ts';
 import { recordingInFile } from '../../src/web/recordings/recording-file.ts';
 import { recordingAddress, type TacticalRecording } from '../../src/web/recordings/recording.ts';
@@ -236,6 +237,30 @@ describe('TREC: Tactical recordings', () => {
       }
     },
   );
+
+  it('sets up the two teams of a fight again, each Agent by the Missions behind their level', async () => {
+    const { tools, content, maps } = await openArena();
+    const map = maps.find(({ id }) => id === 'compound')!;
+    const field = rowsOfTeam(content, 'field_team');
+    const changed = field.map((row, place) =>
+      withRowValue(content, withRowValue(content, row, 'missions', `${7 * place}`), 'currentHealth', '9.5'),
+    );
+    const veterans = { team: 'veteran_team', rows: rowsOfTeam(content, 'veteran_team') };
+    const patrol = { team: 'patrol_team', rows: rowsOfTeam(content, 'patrol_team') };
+    for (const teams of [
+      { agents: veterans, enemies: patrol },
+      { agents: { team: 'field_team', rows: changed }, enemies: patrol },
+    ]) {
+      const setup = tacticalSetupOf(content, map, teams, { seed: 'again', mode: 'turnBased' });
+      const { setup: again } = ok(setUpAgain(tools, textOf(ok(tools.startTacticalCombat(setup)))));
+      const back = teamsOfSetup(content, again, {
+        agents: { team: 'field_team', rows: field },
+        enemies: { team: 'every_enemy_team', rows: [] },
+      })!;
+      expect([back.agents.team, back.enemies.team]).toEqual([teams.agents.team, teams.enemies.team]);
+      expect(tacticalSetupOf(content, map, back, { seed: 'again', mode: 'turnBased' })).toEqual(setup);
+    }
+  });
 
   it('opens a link at its moment with the Flags in it, and refuses one that is cut short', async () => {
     const arena = await openArena();

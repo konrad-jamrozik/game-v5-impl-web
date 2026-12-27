@@ -6,7 +6,7 @@
  *
  * - The Open Hit chances, one table for each body of the Game build and each direction of the set, are the Hit chances
  *   of a shot at that body, turned toward the shooter, from a Weapon voxel in that direction level with its middle,
- *   with nothing else in the way, by the width of the Spread of the shot at the target. A table holds `OPEN_STEPS`
+ *   with nothing else in the way, by the width of the Firing cone of the shot at the target. A table holds `OPEN_STEPS`
  *   widths for each doubling of the width, from `OPEN_LEAST` Voxels on, and a width between two of them reads the Hit
  *   chance between theirs, in proportion to how far its logarithm lies between theirs, rounded down. A table follows
  *   from the bodies of the Game build alone, so it is formed once, the first time it is read.

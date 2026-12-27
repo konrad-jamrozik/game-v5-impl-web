@@ -57,7 +57,7 @@ import { FACINGS, facingStep, shelterOnLine } from './geometry.ts';
 import { POSTURES, hasSight, kneelsUpAt, postureIndex, sheltered, tileAt, type Ground } from './ground.ts';
 import type { TilePosition } from './map.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
-import { spreadFactor } from './strain.ts';
+import { pressOfHit, spreadFactor } from './strain.ts';
 import { strikeChance, strikeReaches } from './strikes.ts';
 import {
   PLAIN_SHOT,
@@ -77,6 +77,7 @@ import {
   type AimConditions,
   type ShotRules,
   type ShotType,
+  type SpreadOfShot,
   type WeaponHandling,
 } from './shots.ts';
 import {
@@ -94,8 +95,8 @@ import { explosiveTokensHeld, isDucking, type TacticalOrderRequest } from './tac
 import { piecesBeside, voxelGroundAfter } from './voxels.ts';
 
 /**
- * TAI, Tactical order of a decision, shot value: the share of its whole Suppression that a shot adds which passes at
- * half the suppression_radius.
+ * TAI, Tactical order of a decision, shot value: the share of its whole Composure damage that a shot does which passes
+ * at half the composure_damage_radius.
  */
 const HALF_WAY = 0.5;
 
@@ -120,61 +121,70 @@ interface HandlingPlans {
 
 /** TAI, Damage rate: what the Damage rates of one shooter are formed from. */
 export interface ShooterPlans extends HandlingPlans {
-  /** The Attribute factor of its `shooting_accuracy`, in hundredths. */
-  readonly accuracy: number;
+  /** ATTR, Level factor: that of their Shooting accuracy with the wounds they have, to the nearest twentieth. */
+  readonly cone: number;
   readonly damage: number;
+  /** What tells how they shoot from how others do: their Weapon, how quickly they handle it, their cone, and damage. */
+  readonly who: string;
 }
 
 /**
- * TAI, Damage rate, Hit chance: the Spreads of the Fires of a Shot type for a shot that starts anew and that nothing
+ * TAI, Damage rate, Hit chance: the Firing cones of the Fires of a Shot type for a shot that starts anew and that nothing
  * disturbs: the weapon is settled on no target when the Aim starts, the target makes no Step, the Unsteadiness of the
- * shooter and its Spread factor are 1, and it counts as no Unseen attacker. The Aim narrows the Spread at one pace
- * throughout, so what its Ticks come to is formed at once.
+ * shooter is 1, they have no Composure damage, and they count as no Unseen attacker. The Aim narrows the Spread at one
+ * pace throughout, so what its Ticks come to is formed at once.
  */
 function planOf(
   rules: ShotRules,
   handling: WeaponHandling,
   shotType: ShotType,
-  accuracy: number,
+  cone: number,
   kneeling: boolean,
 ): ShotPlan {
-  const start = startSpread(handling, accuracy);
-  const best = bestSpread(handling, accuracy);
-  const pace = aimPace(rules, handling, accuracy, kneeling, 0);
+  const start = startSpread(handling);
+  const best = bestSpread(handling);
+  const pace = aimPace(rules, handling, kneeling, 0);
   const aim = aimTime(rules, handling, shotType);
   const fires = rules.shotTypes[shotType].fires;
   const places = new Float64Array(fires);
   let spread = best + (start - best) * exp2((-aim * pace) / handling.aimHalfTime);
   for (let fire = 0; fire < fires; fire += 1) {
-    places[fire] = spreadPlace(shotSpread(rules, handling, spread, 1, PLAIN_SHOT));
+    places[fire] = spreadPlace(shotSpread(rules, handling, spread, 1, { ...PLAIN_SHOT, cone }).spread);
     spread = kicked(rules, handling, spread, start, kneeling);
   }
   return { fromHip: isFromHip(shotType), time: shotTime(rules, handling, shotType), places };
 }
 
-/** The plans of each Weapon handling, by the rules they were formed by and by the accuracy of the shooter. */
+/** The plans of each Weapon handling, by the rules they were formed by and by the cone of the shooter. */
 const plansKept = new WeakMap<
   WeaponHandling,
-  { readonly rules: ShotRules; readonly byAccuracy: Map<number, HandlingPlans> }
+  { readonly rules: ShotRules; readonly byCone: Map<number, HandlingPlans> }
 >();
 
 /** TAI, Damage rate: what the Damage rates of a Combatant as a shooter are formed from, as its values stand. */
 export function plansOf(sim: Sim, unit: Unit): ShooterPlans {
   const { handling, weaponDamage } = unit.c;
-  const accuracy = unit.factors.shootingAccuracy;
+  // Every wound widens a cone by a little, for which what is kept for each need not be formed anew.
+  const cone = Math.max(1, Math.round(20 * unit.stats.cone)) / 20;
   let kept = plansKept.get(handling);
   if (kept === undefined || kept.rules !== sim.rules) {
-    kept = { rules: sim.rules, byAccuracy: new Map() };
+    kept = { rules: sim.rules, byCone: new Map() };
     plansKept.set(handling, kept);
   }
-  let plans = kept.byAccuracy.get(accuracy);
+  let plans = kept.byCone.get(cone);
   if (plans === undefined) {
     const plan = (kneeling: boolean): ShotPlan[] =>
-      handling.shotTypes.map((shotType) => planOf(sim.rules, handling, shotType, accuracy, kneeling));
+      handling.shotTypes.map((shotType) => planOf(sim.rules, handling, shotType, cone, kneeling));
     plans = { standing: plan(false), kneeling: plan(true) };
-    kept.byAccuracy.set(accuracy, plans);
+    kept.byCone.set(cone, plans);
   }
-  return { accuracy, damage: weaponDamage, standing: plans.standing, kneeling: plans.kneeling };
+  return {
+    cone,
+    damage: weaponDamage,
+    who: `${handling.weapon} ${unit.stats.quickness} ${cone} ${weaponDamage}`,
+    standing: plans.standing,
+    kneeling: plans.kneeling,
+  };
 }
 
 /**
@@ -413,16 +423,18 @@ export function exposuresOf(real: Sim): CombatantExposure[] {
 }
 
 /**
- * TAI, Tactical order of a decision, own side chance: for each Spread given, the Probability, in thousandths, that a
- * shot of the Combatant at what it sees of its target hits one of the others of its side: the shot is aimed at the Aim
- * point of a shot with that Spread, and each of the others is seen with every other body in the way, that of the target
- * too.
+ * TAI, Tactical order of a decision, own side chance: for each shot given, by its Spreads, the Probability, in
+ * thousandths, that a shot of the Combatant at what it sees of its target hits one of the others of its side: the shot is
+ * aimed at its Aim point, and each of the others is seen with every other body in the way, that of the target too.
  */
-function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly number[]): number[] {
-  const chances = spreads.map(() => 0);
+function ownSideChances(sim: Sim, unit: Unit, seen: Seen, shots: readonly SpreadOfShot[]): number[] {
+  const chances = shots.map(() => 0);
   const { x: wx, y: wy } = seen.weapon;
   const forward = { x: seen.forwardX, y: seen.forwardY };
-  const widest = widestAside(seen, spreads);
+  const widest = widestAside(
+    seen,
+    shots.map(({ spread }) => spread),
+  );
   // Each shot is aimed at the Aim point of a shot with its own Spread, which takes long to tell, so it is asked only
   // where one of the others stands about where a shot may go.
   let discs: { a: number; b: number; spread: number; radius: number }[] | null = null;
@@ -440,7 +452,11 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
     if (ahead <= -BODY_REACH || aside > widest * Math.max(ahead, 0) + 2 * BODY_REACH) {
       continue;
     }
-    discs ??= spreads.map((spread) => ({ ...aimOf(seen, spread), spread, radius: spreadRadius(spread) }));
+    discs ??= shots.map(({ spread, trained }) => ({
+      ...aimOf(seen, trained),
+      spread,
+      radius: spreadRadius(spread),
+    }));
     const held = bodyOfUnit(sim, other);
     const reach = hypot(
       Math.max(midX - held.x, held.x + held.shape.width - midX),
@@ -587,7 +603,7 @@ function useExplosiveOf(
           own.some(
             ({ at, c: { tile: from } }) =>
               hypot(from.x - tile.x, from.y - tile.y) <= unsafe &&
-              hasSight(ground, target, at, sim.rules.sightRange),
+              hasSight(ground, target, at, ground.sightRange),
           )
         ) {
           continue;
@@ -805,7 +821,7 @@ export function bestExplosiveOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Wo
  * to it before it is divided by the time, by its Spread and its own side chance, in thousandths:
  *
  *     (hit chance × certainty − friendly_fire_weight × own side chance) / 1000 × effective weapon damage
- *       + suppression_value × Suppression it brings
+ *       + ducking_value × Composure damage it does, as a share of the Ducking threshold
  */
 function fireWorth(
   sim: Sim,
@@ -813,30 +829,28 @@ function fireWorth(
   foe: Unit,
   seen: Seen,
   presses = true,
-): (spread: number, own: number) => number {
+): (shot: SpreadOfShot, own: number) => number {
   const { ai, strain } = sim;
   const c = unit.c;
   const certainty = certaintyOf(sim, foe) / 100;
-  // What is as near to the target as suppression_radius, as a share of the distance to it; and what the Suppression of
-  // a shot that passes so near counts for.
-  const near = strain.suppressionRadius / 100 / hypot(foe.c.tile.x - c.tile.x, foe.c.tile.y - c.tile.y);
-  const pressing = presses
-    ? (ai.suppressionValue / 100) * (strain.shotSuppression / 100) * c.weaponDamage * HALF_WAY
-    : 0;
-  return (spread, own) => {
-    const hits = hitChanceOf(seen, spread) * certainty - (ai.friendlyFireWeight / 100) * own;
+  // What is as near to the target as composure_damage_radius, as a share of the distance to it; and what the Composure
+  // damage of a shot that passes so near counts for.
+  const near = strain.composureDamageRadius / 100 / hypot(foe.c.tile.x - c.tile.x, foe.c.tile.y - c.tile.y);
+  const pressing = presses ? (ai.duckingValue / 100) * pressOfHit(sim, foe) * HALF_WAY : 0;
+  return ({ spread, trained }, own) => {
+    const hits = hitChanceOf(seen, spread, trained) * certainty - (ai.friendlyFireWeight / 100) * own;
     return (hits / 1000) * c.weaponDamage + (pressing === 0 ? 0 : pressing * chanceToPass(spread, near));
   };
 }
 
 /**
  * TAI, Held Fire: whether a Combatant holds a Fire at an opponent of which it sees `seen`, with the
- * Spread its shot would have: whether the shot could hit one of the others of its side and the Fire adds nothing above
+ * Spreads its shot would have: whether the shot could hit one of the others of its side and the Fire adds nothing above
  * 0 to a shot value.
  */
-export function holdsFire(sim: Sim, unit: Unit, foe: Unit, seen: Seen, spread: number): boolean {
-  const [own] = ownSideChances(sim, unit, seen, [spread]) as [number];
-  return own > 0 && fireWorth(sim, unit, foe, seen)(spread, own) <= 0;
+export function holdsFire(sim: Sim, unit: Unit, foe: Unit, seen: Seen, shot: SpreadOfShot): boolean {
+  const [own] = ownSideChances(sim, unit, seen, [shot]) as [number];
+  return own > 0 && fireWorth(sim, unit, foe, seen)(shot, own) <= 0;
 }
 
 /** One Shot type that a Combatant may make at an opponent from where it stands. */
@@ -851,8 +865,8 @@ export interface ShotChoice {
    * the Shot type needs it, and that of the Aim, the Fires, and the Recover.
    */
   readonly time: number;
-  /** The Spread of the shot of its first Fire, in degrees. */
-  readonly spread: number;
+  /** The Firing cones of the shot of its first Fire. */
+  readonly first: SpreadOfShot;
   /** The own side chances of its Fires, added up, in thousandths. */
   readonly own: number;
 }
@@ -861,7 +875,7 @@ export interface ShotChoice {
  * TAI, Tactical order of a decision, shot value: each Shot type that the Weapon handling of a Combatant offers and with
  * which they have a Line of fire to a target, in the order the Weapon handling names them, with what its Fires would add
  * together to a shot value. So a Combatant who is Kneeling behind a Half-wall has every one but the Hip shot. The
- * Suppression that the Fires bring counts only where `presses` says so.
+ * Composure damage that the Fires do counts only where `presses` says so.
  */
 export function shotChoices(sim: Sim, unit: Unit, foe: Unit, presses = true): ShotChoice[] {
   const { rules } = sim;
@@ -870,8 +884,8 @@ export function shotChoices(sim: Sim, unit: Unit, foe: Unit, presses = true): Sh
     const own = ownSideChances(sim, unit, seen, spreads);
     const worthOfFire = fireWorth(sim, unit, foe, seen, presses);
     let worth = 0;
-    spreads.forEach((spread, fire) => {
-      worth += worthOfFire(spread, own[fire] as number);
+    spreads.forEach((shot, fire) => {
+      worth += worthOfFire(shot, own[fire] as number);
     });
     return {
       shotType,
@@ -880,7 +894,7 @@ export function shotChoices(sim: Sim, unit: Unit, foe: Unit, presses = true): Sh
       time:
         shotTime(rules, handling, shotType) +
         (sim.turnBased ? 0 : carryTime(rules, handling, carried, carryOfShot(shotType))),
-      spread: spreads[0] as number,
+      first: spreads[0] as SpreadOfShot,
       own: sumOf(own),
     };
   });
@@ -897,12 +911,12 @@ export const ownChancesOf = (sim: Sim, unit: Unit, foe: Unit): Map<ShotType, num
     ]),
   );
 
-/** The same Shot types, each with the Line of fire and the Spreads of its Fires. */
+/** The same Shot types, each with the Line of fire and the Firing cones of its Fires. */
 function shotsAt(
   sim: Sim,
   unit: Unit,
   foe: Unit,
-): { readonly shotType: ShotType; readonly seen: Seen; readonly spreads: readonly number[] }[] {
+): { readonly shotType: ShotType; readonly seen: Seen; readonly spreads: readonly SpreadOfShot[] }[] {
   const { rules } = sim;
   const c = unit.c;
   const { handling } = c;
@@ -914,7 +928,7 @@ function shotsAt(
   }
   const settled = c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null;
   const conditions: AimConditions = {
-    accuracy: unit.factors.shootingAccuracy,
+    cone: unit.stats.cone,
     kneeling: c.kneeling,
     settled: null,
     lastStep: c.lastStep === null ? null : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },

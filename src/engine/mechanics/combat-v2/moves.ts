@@ -8,7 +8,6 @@ import { FACINGS, facingNearest, type Facing } from './geometry.ts';
 import { POSTURES, hasCornerLean, type Ground } from './ground.ts';
 import { DIRECTIONS } from './map.ts';
 import { carryTime } from './shots.ts';
-import { energyCapacity } from './strain.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
 
 /** The places in `POSTURES` of the body that neither Kneels nor leans, and of the Kneeling one with no Lean. */
@@ -27,8 +26,8 @@ export function posturesAt(ground: Ground, tile: number): number[] {
 }
 
 /** Whether a Combatant has the Energy to run: below a third of it they walk where nobody sees them. */
-export const isFresh = (sim: Sim, unit: Unit): boolean =>
-  !unit.c.winded && 3 * unit.c.energyHundredths > energyCapacity(sim, unit);
+export const isFresh = (unit: Unit): boolean =>
+  !unit.c.winded && 3 * unit.c.energyHundredths > unit.stats.energyCapacity;
 
 /** The time in which a Combatant who stands on a Tile comes to have a body, from the one they have. */
 export function bodyTime(sim: Sim, from: number, to: number): number {

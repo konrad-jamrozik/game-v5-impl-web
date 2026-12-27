@@ -6,7 +6,7 @@
  */
 import { tacticalCombatParametersOfValue, weaponHandlingsOfValues } from '../../../gdr/index.ts';
 import { reject, type Rejection } from '../../result.ts';
-import { attributeFactor } from './attributes.ts';
+import { LEVEL_DEFAULT, LEVEL_MAX, levelFactor } from './attributes.ts';
 import type { VoxelPoint, WeaponCarry } from './bodies.ts';
 import {
   aimOf,
@@ -20,7 +20,7 @@ import {
   type Seen,
 } from './fire.ts';
 import { angleBetween } from './geometry.ts';
-import { madeRaised, stepTypeTimes, type StepType } from './movement.ts';
+import { madeRaised, plainStepTimes, type StepType } from './movement.ts';
 import {
   PLAIN_SHOT,
   TICK,
@@ -31,6 +31,7 @@ import {
   carryOfShot,
   carryTime,
   fireTime,
+  handledBy,
   kicked,
   narrowed,
   shotSpread,
@@ -39,6 +40,8 @@ import {
   tileDistance,
   unsteadinessOf,
   weaponHandlingOf,
+  type ShotCircumstances,
+  type SpreadOfShot,
   type WeaponHandling,
 } from './shots.ts';
 import type { TacticalContent } from './tactical-combat.ts';
@@ -65,7 +68,7 @@ const isRejected = (value: object): value is Rejection => 'rejected' in value;
 
 /** Where the shots of one Spread would end, each share a Probability Round down to thousandths, from 0 to 1000. */
 export interface ShotEnds {
-  /** The Spread of the shot, in degrees. */
+  /** The Firing cone of the shot, in degrees. */
   readonly spread: number;
   /** The Aim point of a shot of the Spread, in Voxels: the one given, or else that of the rules. */
   readonly aimPoint: VoxelPoint;
@@ -114,7 +117,7 @@ const BEARINGS = 16;
  */
 function missedShares(
   aimed: Seen,
-  spread: number,
+  spread: SpreadOfShot,
   ground: Parameters<typeof traceShot>[0],
   bodies: Parameters<typeof traceShot>[3],
   isTarget: (body: number) => boolean,
@@ -156,7 +159,9 @@ function missedShares(
  * It returns for each Spread the Aim point, which is `aimPoint` where one is given and otherwise the Aim point of the
  * rules for a shot of that Spread, and the Probability, Round down to thousandths, that a shot ends at the target,
  * which is its Hit chance as a Fire has it, at another Combatant, at a Piece, and at the ground or at the rim. The
- * share that does not hit is told apart by shots traced as a Fire traces them; see `missedShares`.
+ * share that does not hit is told apart by shots traced as a Fire traces them; see `missedShares`. `trained` are the
+ * Spreads of the same shots by somebody whose Level factor is 1, at whose Aim points everybody aims; the Spreads
+ * themselves where none are given.
  */
 export function shotPicture(
   content: TacticalContent,
@@ -166,6 +171,7 @@ export function shotPicture(
   spreadsValue: unknown,
   aimPointValue: unknown,
   fromHip: unknown = false,
+  trainedValue?: unknown,
 ): ShotPicture | Rejection {
   const state = tacticalCombatStateOf(stateValue, content);
   if (state === null) {
@@ -180,10 +186,22 @@ export function shotPicture(
       `A shot picture is asked for at most ${SHOT_PICTURE_SPREADS_MAX} Spreads, each from 0 to ${SPREAD_MOST} degrees.`,
     );
   }
+  if (
+    trainedValue !== undefined &&
+    (!Array.isArray(trainedValue) ||
+      trainedValue.length !== spreadsValue.length ||
+      !(trainedValue as unknown[]).every((spread) => isMeasure(spread, 0, SPREAD_MOST)))
+  ) {
+    return malformed('The Spreads of somebody trained are as many as the Spreads.');
+  }
   if (typeof fromHip !== 'boolean') {
     return malformed('A shot is made from the hip or not.');
   }
-  const spreads = spreadsValue as number[];
+  const trained = (trainedValue ?? spreadsValue) as number[];
+  const spreads = (spreadsValue as number[]).map((spread, place): SpreadOfShot => ({
+    spread,
+    trained: trained[place] ?? spread,
+  }));
   const whole = simOf(state, content);
   const shooter = typeof shooterId === 'string' ? whole.byId.get(shooterId) : undefined;
   const shotAt = typeof targetId === 'string' ? whole.byId.get(targetId) : undefined;
@@ -228,15 +246,16 @@ export function shotPicture(
   // What a Fire's shots are stopped by: the bodies of every Combatant Able to fight but the shooter.
   const owners = sim.units.filter((unit) => unit.able && unit !== shooter);
   const bodies = owners.map((unit) => bodyOfUnit(sim, unit));
-  const ends = spreads.map((spread): ShotEnds => {
-    const aimPoint = aimPointOf(aimed, spread) as VoxelPoint;
-    const hitChance = hitChanceOf(aimed, spread);
+  const ends = spreads.map((shot): ShotEnds => {
+    const { spread } = shot;
+    const aimPoint = aimPointOf(aimed, shot.trained) as VoxelPoint;
+    const hitChance = hitChanceOf(aimed, spread, shot.trained);
     if (hitChance >= 1000) {
       return { spread, aimPoint, hitChance, combatant: 0, piece: 0, groundOrRim: 0 };
     }
-    const aim = aimOf(aimed, spread);
+    const aim = aimOf(aimed, shot.trained);
     const missed = 1 - chanceToReach(aimed, aim.a, aim.b, spread);
-    const shares = missedShares(aimed, spread, sim.ground.fire, bodies, (body) => owners[body] === target);
+    const shares = missedShares(aimed, shot, sim.ground.fire, bodies, (body) => owners[body] === target);
     return {
       spread,
       aimPoint,
@@ -254,12 +273,14 @@ export function shotPicture(
 
 /**
  * TCOMBAT, Tactical combat in the Session API, `getAimSpreads`: a shooter whose weapon is lowered and settled on no
- * target, not wounded and with no Suppression: its `shooting_accuracy`, whether it is Kneeling, the Step type of a Step
- * that took effect as its Raise began, or null for none, and the Steps of its target: null for none, or Steps of one
- * Step type square to the line from the shooter at a distance in Tiles.
+ * target, not wounded and with no Composure damage: the levels of their Shooting accuracy and of their Reflexes, in
+ * hundredths, the latter that of LEVEL_DEFAULT where it is not supplied, whether they are Kneeling, the Step type of a
+ * Step that took effect as their Raise began, or null for none, and the Steps of their target: null for none, or Steps of
+ * one Step type square to the line from the shooter at a distance in Tiles.
  */
 export interface AimShooter {
   readonly shootingAccuracy: number;
+  readonly reflexes?: number;
   readonly kneeling: boolean;
   readonly lastStepType: StepType | null;
   readonly targetSteps: { readonly stepType: StepType; readonly distance: number } | null;
@@ -272,8 +293,10 @@ export interface AimSpreads {
    * shot that of what brings the weapon to the hip, which after a Cautious step is a Lower.
    */
   readonly raise: number;
-  /** For each number of Ticks of the Aim, from 0 on, the Spread of the shot a Fire would then make, in degrees. */
+  /** For each number of Ticks of the Aim, from 0 on, the Firing cone of the shot a Fire would then make, in degrees. */
   readonly spreads: readonly number[];
+  /** The same of a shooter whose Level factor is 1, at whose Aim points every shooter aims. */
+  readonly trained: readonly number[];
 }
 
 /** One Fire of `getVolleys`. */
@@ -284,16 +307,21 @@ export interface VolleyFire {
   readonly volley: number;
   /** Its place among the Fires of its Volley, from 0 for the first. */
   readonly fire: number;
-  /** The Spread of its shot, in degrees. */
+  /** The Firing cone of its shot, in degrees, and that of a shooter whose Level factor is 1. */
   readonly spread: number;
+  readonly trained: number;
 }
 
 /** TCOMBAT, Tactical combat in the Session API, `getVolleys`: the Volleys a shooter makes one after another. */
 export interface Volleys {
   /** The time of the first Raise, as `AimSpreads` gives it. */
   readonly raise: number;
-  /** For each time from 0 to the span, the Spread of the weapon times the Unsteadiness of the shooter, in degrees. */
+  /**
+   * For each time from 0 to the span, the Firing cone of a shot that the shooter would make then, in degrees, and that of a
+   * shooter whose Level factor is 1.
+   */
   readonly spreads: readonly number[];
+  readonly trained: readonly number[];
   /** Each Fire made within the span, in order. */
   readonly fires: readonly VolleyFire[];
   /** The times of each Volley that begins its Aim within the span, in order. */
@@ -321,19 +349,26 @@ export const VOLLEYS_SPAN_MAX = 100_000;
 /** The farthest distance of a target that crosses the view of a shooter, in Tiles. */
 const CROSSING_DISTANCE_MAX = 1000;
 
-/** The greatest `shooting_accuracy` of a shooter that is asked about. */
-const SHOOTING_ACCURACY_MAX = 1_000_000_000;
+/** What `getAimSpreads` and `getVolleys` shoot by. */
+interface ShootingAsked {
+  /** The Weapon handling in the hands of the shooter. */
+  readonly handling: WeaponHandling;
+  readonly rules: TacticalRules;
+  readonly shooter: AimShooter;
+  readonly circumstances: ShotCircumstances;
+}
 
 /**
- * The Weapon handling and the TacticalCombatParameters that `getAimSpreads` and `getVolleys` shoot by, each given as a
- * value with the properties of its GDR, as a Tactical combat holds it, and read and checked as `startTacticalCombat`
- * reads and checks such a value; or a rejection of a value its GDR would not permit.
+ * The Weapon handling, the TacticalCombatParameters, and the shooter that `getAimSpreads` and `getVolleys` shoot by, the
+ * first two given as values with the properties of their GDRs, as a Tactical combat holds them, and read and checked as
+ * `startTacticalCombat` reads and checks such values; or a rejection of a value that is not permitted.
  */
 function shootingOf(
   content: TacticalContent,
   handlingValue: unknown,
   parametersValue: unknown,
-): { readonly handling: WeaponHandling; readonly rules: TacticalRules } | Rejection {
+  shooterValue: unknown,
+): ShootingAsked | Rejection {
   const handlings = weaponHandlingsOfValues([handlingValue], content.weapons);
   if (!Array.isArray(handlings)) {
     return reject('value_not_permitted', `${handlings.problem}.`);
@@ -342,9 +377,19 @@ function shootingOf(
   if ('problem' in parameters) {
     return reject('value_not_permitted', `${parameters.problem}.`);
   }
+  const shooter = aimShooterOf(shooterValue);
+  if (shooter === null) {
+    return malformed(NOT_A_SHOOTER);
+  }
+  const rules = tacticalRulesOf(parameters);
   return {
-    handling: weaponHandlingOf(handlings[0] as (typeof handlings)[number]),
-    rules: tacticalRulesOf(parameters),
+    handling: handledBy(
+      weaponHandlingOf(handlings[0] as (typeof handlings)[number]),
+      levelFactor(rules, shooter.reflexes ?? LEVEL_DEFAULT),
+    ),
+    rules,
+    shooter,
+    circumstances: { ...PLAIN_SHOT, cone: levelFactor(rules, shooter.shootingAccuracy) },
   };
 }
 
@@ -353,16 +398,17 @@ function aimShooterOf(value: unknown): AimShooter | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { shootingAccuracy, kneeling, lastStepType, targetSteps } = value;
+  const { shootingAccuracy, reflexes = LEVEL_DEFAULT, kneeling, lastStepType, targetSteps } = value;
   if (
-    !isWhole(shootingAccuracy, 0, SHOOTING_ACCURACY_MAX) ||
+    !isWhole(shootingAccuracy, 0, LEVEL_MAX) ||
+    !isWhole(reflexes, 0, LEVEL_MAX) ||
     typeof kneeling !== 'boolean' ||
     (lastStepType !== null && !isStepType(lastStepType))
   ) {
     return null;
   }
   if (targetSteps === null || targetSteps === undefined) {
-    return { shootingAccuracy, kneeling, lastStepType, targetSteps: null };
+    return { shootingAccuracy, reflexes, kneeling, lastStepType, targetSteps: null };
   }
   if (
     !isRecord(targetSteps) ||
@@ -373,6 +419,7 @@ function aimShooterOf(value: unknown): AimShooter | null {
   }
   return {
     shootingAccuracy,
+    reflexes,
     kneeling,
     lastStepType,
     targetSteps: { stepType: targetSteps['stepType'], distance: targetSteps['distance'] },
@@ -380,7 +427,7 @@ function aimShooterOf(value: unknown): AimShooter | null {
 }
 
 const NOT_A_SHOOTER =
-  'A shooter has a whole shooting accuracy, is Kneeling or not, has the Step type of their last Step or none, and has a target who makes no Step or Steps of a Step type at a distance in Tiles from 1 to 1000.';
+  'A shooter has a level of Shooting accuracy, is Kneeling or not, has the Step type of their last Step or none, and has a target who makes no Step or Steps of a Step type at a distance in Tiles from 1 to 1000.';
 
 /**
  * TCOMBAT, Raise and Lower: the time in which a shooter whose weapon is lowered brings it to the height `to`. Where the
@@ -404,16 +451,16 @@ function crossingOfSteps(rules: TacticalRules, steps: AimShooter['targetSteps'])
     return 0;
   }
   const angle = angleBetween(0, 0, steps.distance, 0, steps.distance, 1);
-  return stepCrossing(angle, stepTypeTimes(rules, steps.stepType).stepTime);
+  return stepCrossing(angle, plainStepTimes(rules, steps.stepType).straight);
 }
 
 /**
- * TCOMBAT, Tactical combat in the Session API, `getAimSpreads`: the Spread of the shot that a Fire would make after
+ * TCOMBAT, Tactical combat in the Session API, `getAimSpreads`: the Firing cone of the shot that a Fire would make after
  * each Tick of an Aim, from 0 to `ticks` Ticks, and the time of the Raise before the Aim. The Aim starts once the
  * Raise has taken effect, from a weapon settled on no target, and narrows it at the pace that the crossing of the
  * target gives; the Fire after `k` Ticks of it takes effect a Tick later, with the Unsteadiness of that time since the
  * Raise began. With `fromHip` the Raise is that before a Hip shot, whose Aim takes no time. The shooter is no Unseen
- * attacker and has no Suppression, and its target is Spotted.
+ * attacker and has no Composure damage, and their target is Spotted.
  */
 export function aimSpreads(
   content: TacticalContent,
@@ -423,13 +470,9 @@ export function aimSpreads(
   ticks: unknown,
   fromHip: unknown = false,
 ): AimSpreads | Rejection {
-  const shooting = shootingOf(content, handlingValue, parametersValue);
+  const shooting = shootingOf(content, handlingValue, parametersValue, shooterValue);
   if (isRejected(shooting)) {
     return shooting;
-  }
-  const shooter = aimShooterOf(shooterValue);
-  if (shooter === null) {
-    return malformed(NOT_A_SHOOTER);
   }
   if (!isWhole(ticks, 0, AIM_SPREADS_TICKS_MAX)) {
     return malformed(`An Aim is asked about for a whole number of Ticks from 0 to ${AIM_SPREADS_TICKS_MAX}.`);
@@ -437,22 +480,28 @@ export function aimSpreads(
   if (typeof fromHip !== 'boolean') {
     return malformed('A shot is made from the hip or not.');
   }
-  const { handling, rules } = shooting;
+  const { handling, rules, shooter, circumstances } = shooting;
   const { kneeling, lastStepType } = shooter;
-  const accuracy = attributeFactor(rules, shooter.shootingAccuracy);
   const raise = raiseOf(rules, handling, lastStepType, fromHip ? 'atHip' : 'raised');
-  const start = startSpread(handling, accuracy);
-  const best = bestSpread(handling, accuracy);
-  const pace = aimPace(rules, handling, accuracy, kneeling, crossingOfSteps(rules, shooter.targetSteps));
+  const best = bestSpread(handling);
+  const pace = aimPace(rules, handling, kneeling, crossingOfSteps(rules, shooter.targetSteps));
   const spreads: number[] = [];
-  let spread = aimStart(null, start);
+  const trained: number[] = [];
+  let spread = aimStart(null, startSpread(handling));
   for (let tick = 0; tick <= ticks; tick += 1) {
     const fireAt = raise + tick + fireTime(rules, 0);
-    const unsteadiness = unsteadinessOf(rules, lastStepType, fireAt);
-    spreads.push(shotSpread(rules, handling, spread, unsteadiness, PLAIN_SHOT));
+    const shot = shotSpread(
+      rules,
+      handling,
+      spread,
+      unsteadinessOf(rules, lastStepType, fireAt),
+      circumstances,
+    );
+    spreads.push(shot.spread);
+    trained.push(shot.trained);
     spread = narrowed(spread, best, pace, handling);
   }
-  return { raise, spreads };
+  return { raise, spreads, trained };
 }
 
 /**
@@ -473,39 +522,37 @@ export function volleys(
   span: unknown,
   lowered: unknown,
 ): Volleys | Rejection {
-  const shooting = shootingOf(content, handlingValue, parametersValue);
+  const shooting = shootingOf(content, handlingValue, parametersValue, shooterValue);
   if (isRejected(shooting)) {
     return shooting;
-  }
-  const shooter = aimShooterOf(shooterValue);
-  if (shooter === null) {
-    return malformed(NOT_A_SHOOTER);
   }
   if (!isShotType(shotType) || !isWhole(span, 0, VOLLEYS_SPAN_MAX) || typeof lowered !== 'boolean') {
     return malformed(
       `Volleys are asked about with a Shot type, a span of a whole number of Ticks from 0 to ${VOLLEYS_SPAN_MAX}, and whether the weapon is lowered between them.`,
     );
   }
-  const { handling, rules } = shooting;
+  const { handling, rules, shooter, circumstances } = shooting;
   if (!handling.shotTypes.includes(shotType)) {
     return reject('shot_type_not_offered', 'The Weapon handling offers no such Shot type.');
   }
   const { kneeling, lastStepType } = shooter;
-  const accuracy = attributeFactor(rules, shooter.shootingAccuracy);
   const carry = carryOfShot(shotType);
   const raise = raiseOf(rules, handling, lastStepType, carry);
-  const start = startSpread(handling, accuracy);
-  const best = bestSpread(handling, accuracy);
-  const pace = aimPace(rules, handling, accuracy, kneeling, 0);
+  const start = startSpread(handling);
+  const best = bestSpread(handling);
+  const pace = aimPace(rules, handling, kneeling, 0);
   const aim = aimTime(rules, handling, shotType);
   const { fires: firesEach } = rules.shotTypes[shotType];
   /** The Spread the weapon is settled with on the target; null while it is settled on none, as it has `start`. */
   let settled: number | null = null;
   const spreads: number[] = [];
-  /** Writes the Spread of the weapon, times the Unsteadiness, at each time up to `until` not written yet. */
+  const trained: number[] = [];
+  /** Writes the Firing cone of a shot at each time not written yet: that of the weapon, times the Unsteadiness. */
   const reach = (until: number): void => {
     for (let time = spreads.length; time <= Math.min(until, span); time += 1) {
-      spreads.push((settled ?? start) * unsteadinessOf(rules, lastStepType, time));
+      const spread = (settled ?? start) * unsteadinessOf(rules, lastStepType, time);
+      trained.push(spread);
+      spreads.push(spread * circumstances.cone);
     }
   };
   const fires: VolleyFire[] = [];
@@ -539,7 +586,7 @@ export function volleys(
         time: at,
         volley,
         fire,
-        spread: shotSpread(rules, handling, settled, unsteadiness, PLAIN_SHOT),
+        ...shotSpread(rules, handling, settled, unsteadiness, circumstances),
       });
       settled = kicked(rules, handling, settled, start, kneeling);
       now = at;
@@ -558,7 +605,7 @@ export function volleys(
     }
   }
   reach(span);
-  return { raise, spreads, fires, volleys: times };
+  return { raise, spreads, trained, fires, volleys: times };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

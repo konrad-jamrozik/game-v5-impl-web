@@ -24,6 +24,7 @@ import {
   ordered,
   shootAt,
   startedWith,
+  toughnessFor,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -33,7 +34,7 @@ const DAMAGE = damageBounds(TEST_DAMAGE, gdrs.combatParameters).lo;
 describe('CSIM2: Fallen', () => {
   it('a Combatant that a shot fells stands until the round that is drawn reaches it', () => {
     const begun = begunByHand(
-      startedWith(field(), combatants(1), combatants(1, { attributes: { health: DAMAGE } })),
+      startedWith(field(), combatants(1), combatants(1, { attributes: { toughness: toughnessFor(DAMAGE) } })),
     );
     const state = after(ordered(begun, A1, shootAt(E1)), 1000, fixedShots(true, DAMAGE));
     const fired = firesOf(state).at(-1)?.time ?? Number.NaN;

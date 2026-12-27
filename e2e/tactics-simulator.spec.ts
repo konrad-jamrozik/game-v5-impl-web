@@ -25,11 +25,11 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Values, and Combata
   // archetype.
   await id(page, 'tsim-drill').selectOption('nerve');
   await expect(id(page, 'combat-plain-view')).not.toBeChecked();
-  await expect(id(page, 'tsim-drill-agents')).toContainText('Recruit');
-  // Combatant archetypes: each Combatant of a Drill has the values of the tab.
+  await expect(id(page, 'tsim-drill-enemies')).toContainText('Cult leader');
+  // Combatant archetypes: each Combatant of a Drill has the values of the tab, e.g. the Health of the level in it.
   await id(page, 'tsim-tab-archetypes').click();
-  await id(page, 'archetype-recruit_archetype-health').fill('77');
-  await id(page, 'archetype-recruit_archetype-health').press('Enter');
+  await id(page, 'archetype-agent_archetype-level').fill('7.7');
+  await id(page, 'archetype-agent_archetype-level').press('Enter');
   await id(page, 'tsim-tab-drill').click();
   await expect(id(page, 'tsim-drill-agents')).toContainText('77 / 77');
   await id(page, 'tsim-drill').selectOption('flank');
@@ -44,8 +44,8 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Values, and Combata
   await id(page, 'tsim-value-field-rethink_time').fill('300');
   await id(page, 'tsim-value-field-rethink_time').press('Enter');
   await id(page, 'tsim-values-of').selectOption('strain');
-  await id(page, 'tsim-value-field-ducking_start').fill('60');
-  await id(page, 'tsim-value-field-ducking_start').press('Enter');
+  await id(page, 'tsim-value-field-ducking_threshold').fill('9');
+  await id(page, 'tsim-value-field-ducking_threshold').press('Enter');
   await expect(id(page, 'tsim-values-count')).toHaveText('2 Tactics values differ from the Game build.');
   await id(page, 'tsim-values-reset-all').click();
   await expect(id(page, 'tsim-values-count')).toHaveText('The Tactics values are those of the Game build.');

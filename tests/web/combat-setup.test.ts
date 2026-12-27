@@ -4,7 +4,10 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  allAt,
   layoutOf,
+  levelAfterMissions,
+  mostHealthOf,
   startingAreaTiles,
   type CombatantArchetypeGdr,
   type Side,
@@ -14,7 +17,9 @@ import { OPENING_SEED } from '../../src/web/combat-v2/combat-model.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
 import {
   keptTeams,
+  mostHealthText,
   openingTeams,
+  rowsOfTeam,
   setupContentOf,
   setupContentWith,
   tacticalSetupOf,
@@ -65,7 +70,16 @@ describe('CSIM2: Setup, Teams', () => {
       id,
       name: id,
       side,
-      combatants: [{ archetype: archetypeOf(side).id, count }],
+      combatants: [
+        {
+          archetype: archetypeOf(side).id,
+          count,
+          missions: 0,
+          weapon: null,
+          armor: null,
+          explosives: null,
+        },
+      ],
     });
     const fixture = {
       ...content,
@@ -84,7 +98,7 @@ describe('CSIM2: Setup, Teams', () => {
     expect(openingTeams(fixture, layout(open(4, 4))).enemies.team).toBe('crowded');
   });
 
-  it('Place: on every Combat map of the Game build, each Combatant has all that its Combatant archetype has', async () => {
+  it('Place: on every Combat map of the Game build, each Combatant has what their Combatant archetype and the line of their team give them', async () => {
     const { tools, content } = await setup();
     const pieces = pieceCatalogOfTools(tools);
     for (const map of ok(tools.getCombatMaps())) {
@@ -94,12 +108,20 @@ describe('CSIM2: Setup, Teams', () => {
       );
       expect(placing.stage).toBe('placement');
       expect(placing.combatants.map(hasOf), map.id).toEqual(
-        [...teams.agents.rows, ...teams.enemies.rows].map((row) => {
-          const { attributes, terror, weapon, armor, explosives } = content.archetypes.find(
-            (item) => item.id === row.archetype,
+        [...teams.agents.rows, ...teams.enemies.rows].map(({ archetype, given = {} }) => {
+          const { level, terror, weapon, armor, explosives } = content.archetypes.find(
+            (item) => item.id === archetype,
           )!;
-          const unhurt = { healthHundredths: attributes.health * 100, exhaustionHundredths: 0 };
-          return { attributes, terror, weapon, armor, explosives, ...unhurt };
+          const reached = levelAfterMissions(content.attributes, level, given.missions ?? 0);
+          return {
+            attributes: allAt(reached),
+            terror,
+            weapon: given.weapon ?? weapon,
+            armor: given.armor ?? armor,
+            explosives: given.explosives ?? explosives,
+            healthHundredths: mostHealthOf(content.rules, reached),
+            exhaustionHundredths: 0,
+          };
         }),
       );
     }
@@ -107,7 +129,7 @@ describe('CSIM2: Setup, Teams', () => {
 
   it('Names: after the Combatant archetype and the place among all of it, those of the Agents’ side first', async () => {
     const { teamsOf, started, archetypeOf } = await setup();
-    const [one, other] = [archetypeOf('agents', 0), archetypeOf('agents', 1)];
+    const [one, other] = [archetypeOf('agents'), archetypeOf('enemies', 1)];
     const enemy = archetypeOf('enemies');
     const rowsOf = (...archetypes: CombatantArchetypeGdr[]) =>
       archetypes.map(({ id }) => ({ archetype: id }));
@@ -138,7 +160,7 @@ describe('CSIM2: Setup, Teams', () => {
     set = withRowExplosive(content, set, carried, 0);
     const { [carried]: _none, ...others } = archetype.explosives;
     expect(hasOf(ok(started(teamsOf([set], enemies))).combatants[0]!)).toEqual({
-      attributes: archetype.attributes,
+      attributes: allAt(archetype.level),
       terror: archetype.terror,
       weapon,
       armor,
@@ -148,31 +170,48 @@ describe('CSIM2: Setup, Teams', () => {
     });
     set = withRowValue(content, set, 'weapon', archetype.weapon);
     set = withRowValue(content, set, 'armor', archetype.armor);
-    set = withRowValue(content, set, 'currentHealth', String(archetype.attributes.health));
+    set = withRowValue(content, set, 'currentHealth', mostHealthText(content, row));
     set = withRowValue(content, set, 'exhaustion', '0');
     set = withRowExplosive(content, set, explosive, 0);
     set = withRowExplosive(content, set, carried, archetype.explosives[carried]!);
     expect(set).toEqual(row);
-    // A field that holds no number has the setup rejected.
-    const empty = withRowValue(content, row, 'exhaustion', '');
-    expect(started(teamsOf([empty], enemies)).ok).toBe(false);
+    // A field that holds no number, and one of Missions that holds no whole number, has the setup rejected.
+    for (const [part, text] of [
+      ['exhaustion', ''],
+      ['missions', ''],
+      ['missions', '1.5'],
+    ] as const) {
+      expect(started(teamsOf([withRowValue(content, row, part, text)], enemies)).ok, part).toBe(false);
+    }
   });
 
-  it('each Combatant has the Attributes that the Combatant archetypes tab holds for its kind', async () => {
+  it('the Missions that an Agent has survived raise every level of theirs, and with it their most Health', async () => {
     const { content, teamsOf, started, archetypeOf } = await setup();
-    const archetype = archetypeOf('agents');
-    const health = archetype.attributes.health + 10;
-    const tried = setupContentWith(content, { [archetype.id]: { health, speed: 130 } });
-    const teams = teamsOf([{ archetype: archetype.id }], [{ archetype: archetypeOf('enemies').id }]);
-    expect(hasOf(ok(started(teams, tried)).combatants[0]!)).toMatchObject({
-      attributes: { ...archetype.attributes, health, speed: 130 },
-      healthHundredths: health * 100,
+    const { id, level } = archetypeOf('agents');
+    const row = withRowValue(content, { archetype: id }, 'missions', '7');
+    const [agent] = ok(started(teamsOf([row], [{ archetype: archetypeOf('enemies').id }]))).combatants;
+    const reached = levelAfterMissions(content.attributes, level, 7);
+    expect(reached).toBeGreaterThan(level);
+    expect(agent).toMatchObject({
+      attributes: allAt(reached),
+      healthHundredths: mostHealthOf(content.rules, reached),
+    });
+  });
+
+  it('each Combatant has the level that the Combatant archetypes tab holds for their kind', async () => {
+    const { content, teamsOf, started, archetypeOf } = await setup();
+    const { id, level } = archetypeOf('enemies');
+    const tried = setupContentWith(content, { [id]: { level: level + 130 } });
+    const teams = teamsOf([{ archetype: archetypeOf('agents').id }], [{ archetype: id }]);
+    expect(hasOf(ok(started(teams, tried)).combatants[1]!)).toMatchObject({
+      attributes: allAt(level + 130),
+      healthHundredths: mostHealthOf(content.rules, level + 130),
     });
   });
 
   it('Add appends a copy of the last row, or a row of the first Combatant archetype made for an empty side', async () => {
     const { content, archetypeOf } = await setup();
-    const last: CombatantRow = { archetype: archetypeOf('agents', 1).id, exhaustion: '20' };
+    const last: CombatantRow = { archetype: archetypeOf('enemies', 1).id, exhaustion: '20' };
     const rows = [{ archetype: archetypeOf('agents').id }, last];
     expect(withAddedRow(content, 'agents', rows)).toEqual([...rows, last]);
     expect(withAddedRow(content, 'enemies', [])).toEqual([{ archetype: archetypeOf('enemies').id }]);
@@ -198,8 +237,28 @@ describe('CSIM2: Setup, Teams', () => {
       { ...row, weapon: 'gone' },
       { ...row, armor: 'gone' },
       { ...row, explosives: { gone: 1 } },
+      { ...row, given: { weapon: 'gone' } },
     ]) {
       expect(keptTeams(content, teamsOf([row, gone], teams.enemies.rows)), JSON.stringify(gone)).toBeNull();
     }
+  });
+
+  it('a team has one row for each of its Combatants, with what its line gives them', async () => {
+    const { content, archetypeOf } = await setup();
+    const { id } = archetypeOf('agents');
+    const line = { archetype: id, missions: 0, weapon: null, armor: null, explosives: null };
+    const [weapon] = content.weapons;
+    const team = {
+      ...content.teams[0]!,
+      combatants: [
+        { ...line, count: 2 },
+        { ...line, count: 1, missions: 5, weapon: weapon!.id, explosives: {} },
+      ],
+    };
+    expect(rowsOfTeam({ ...content, teams: [team] }, team.id)).toEqual([
+      { archetype: id },
+      { archetype: id },
+      { archetype: id, given: { missions: 5, weapon: weapon!.id, explosives: {} } },
+    ]);
   });
 });

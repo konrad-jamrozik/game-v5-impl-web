@@ -51,6 +51,7 @@ import { MAP_GENERATOR_WALL, RAW_GDR_FILES, buildGdrCatalog } from '../../src/gd
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
+  GROUND_RULES,
   CONTENT,
   HALF_WALL_TOP,
   LINTEL_FROM,
@@ -75,6 +76,7 @@ import {
   withArea,
   withObject,
   withPiece,
+  STEPS,
 } from '../helpers/tactical-combat.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { applyTacticalInput } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
@@ -307,7 +309,7 @@ describe('TCOMBAT: PieceKind, the Voxels of a kind', () => {
     const ground = groundOf(
       withObject(open(3, 1), at(1, 0), 'glazed', 0, pieces),
       [],
-      RULES,
+      GROUND_RULES,
       [],
       pieces,
     ).fire;
@@ -337,7 +339,7 @@ describe('TCOMBAT: Pieces, where the Voxels of a Piece stand', () => {
     // A Wall on the north Edge of the Tile in column 2 of row 3, and one on its west Edge.
     const tile = at(2, 3);
     const map = withPiece(withPiece(open(6, 6), tile, 'north', 'wall'), tile, 'west', 'wall');
-    const ground = groundOf(map, [], RULES, [], PIECES).fire;
+    const ground = groundOf(map, [], GROUND_RULES, [], PIECES).fire;
     const [cornerX, cornerY] = [tile.x * TILE_VOXELS, tile.y * TILE_VOXELS];
     const north = placedOnEdge(ground, edgeOf(tile, 'north'))!;
     expect([north.minX, north.maxX, north.minY, north.maxY]).toEqual([
@@ -401,7 +403,7 @@ describe('TCOMBAT: Pieces, where the Voxels of a Piece stand', () => {
 
   /** The Voxel columns of the ground that hold a Voxel at the height 15, which only the post of a marker reaches. */
   function postOf(map: CombatMap, broken: readonly BrokenPiece[] = []): string[] {
-    const ground = groundOf(map, [], RULES, broken, markers).fire;
+    const ground = groundOf(map, [], GROUND_RULES, broken, markers).fire;
     const found: string[] = [];
     for (let y = 0; y < map.height * TILE_VOXELS; y += 1) {
       for (let x = 0; x < map.width * TILE_VOXELS; x += 1) {
@@ -435,7 +437,7 @@ describe('TCOMBAT: Pieces, where the Voxels of a Piece stand', () => {
     expect(postOf(placed(2))).toEqual(square(x + 2 * TILE_VOXELS - POST, y + TILE_VOXELS - POST));
     expect(postOf(placed(3))).toEqual(square(x, y + 2 * TILE_VOXELS - POST));
     // The low slab lies over every Tile it fills, and over no other.
-    const slab = groundOf(placed(1), [], RULES, [], markers).fire;
+    const slab = groundOf(placed(1), [], GROUND_RULES, [], markers).fire;
     expect(pieceHolding(slab, x + 7, y + TILE_VOXELS + 7, 2)).not.toBeNull();
     expect(pieceHolding(slab, x + TILE_VOXELS + 7, y + 7, 2)).toBeNull();
     // Where a Voxel column of the frame stands once turned, and back.
@@ -466,7 +468,7 @@ describe('TCOMBAT: Pieces, where the Voxels of a Piece stand', () => {
     expect(post).toHaveLength(POST * POST);
     expect(postOf(map, [{ tile, columns: post }])).toEqual([]);
     // A Voxel column breaks as a whole: the slab under the post is gone with it, and the rest of the slab stands.
-    const ground = groundOf(map, [], RULES, [{ tile, columns: post }], markers).fire;
+    const ground = groundOf(map, [], GROUND_RULES, [{ tile, columns: post }], markers).fire;
     const [x, y] = [tile.x * TILE_VOXELS, tile.y * TILE_VOXELS];
     expect(pieceHolding(ground, x + TILE_VOXELS - 1, y, 2)).toBeNull();
     expect(pieceHolding(ground, x + TILE_VOXELS - POST - 1, y, 2)).not.toBeNull();
@@ -483,7 +485,7 @@ describe('TCOMBAT: Pieces, where the Voxels of a Piece stand', () => {
     const tile = at(3, 3);
     const map = withObject(open(7, 7), tile, 'tree', 0, pieces);
     const stands = layoutOf(map, pieces);
-    const ground = groundOf(map, [], RULES, [], pieces);
+    const ground = groundOf(map, [], GROUND_RULES, [], pieces);
     const beside = at(4, 3);
     // The Tile beside it holds no Tile object: a Step goes there, and a Line of sight crosses it.
     expect(tileObjectAt(stands, beside)).toBeNull();
@@ -549,13 +551,13 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
     expect(groundStep(stands, at(5, 5), at(5, 4), RULES, 'standard')).toBeNull();
     expect(groundStep(stands, at(2, 3), at(2, 4), RULES, 'standard')).not.toBeNull();
     // From the Tile west of its middle row to the Tile east of it: around its north side or its south side.
-    const ground = groundOf(parked, [], RULES, [], pieces);
+    const ground = groundOf(parked, [], GROUND_RULES, [], pieces);
     const steps = pathField(ground, ground.steps.standard, tileIndex(ground, at(2, 3)), null);
-    const { stepTime, diagonalStepTime } = RULES.standardStep;
+    const { straight, diagonal } = STEPS.standard;
     // 1 Step north, 4 east along the row north of it, and 1 south: the diagonal Step at each of its two corners
     // passes a Tile that it fills, so none is made there.
-    expect(steps.time[tileIndex(ground, at(6, 3))]).toBe(6 * stepTime);
-    expect(diagonalStepTime).toBeLessThan(2 * stepTime);
+    expect(steps.time[tileIndex(ground, at(6, 3))]).toBe(6 * straight);
+    expect(diagonal).toBeLessThan(2 * straight);
   });
 
   it('Diagonal Step: neither of the two other Tiles at the corner holds a Tile object, whichever Tile of it that is', () => {
@@ -657,7 +659,7 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
 
   it('Blast: breaks the Voxel columns within its breach_radius, wherever on its Tiles they stand, and it falls with more than half', () => {
     const tile = at(3, 3);
-    const ground = groundOf(parked, [], RULES, [], pieces);
+    const ground = groundOf(parked, [], GROUND_RULES, [], pieces);
     // A Blast point on the middle of its east Tile of the north row, with a radius of 1 Tile.
     const point = middleOf(at(5, 3));
     const small = breakingOf(ground, [], point, 100);
@@ -682,7 +684,7 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
   });
 
   it('Burning Tiles: the flames enter no Tile that it fills, and every one of them once it has fallen', () => {
-    const ground = groundOf(parked, [], RULES, [], pieces);
+    const ground = groundOf(parked, [], GROUND_RULES, [], pieces);
     // Flames with a burn_radius of 2.5 Tiles that start on the Tile west of its north row.
     const from = at(2, 3);
     const burning = burnedTiles(ground, [], from, middleOf(from), 250);
@@ -701,7 +703,7 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
     const left = groundOf(
       parked,
       [],
-      RULES,
+      GROUND_RULES,
       [{ tile: at(3, 3), columns: pieces.form('van').columns }],
       pieces,
     );
@@ -765,8 +767,8 @@ describe('TCOMBAT: Step, Doors', () => {
     const broken: BrokenPiece[] = [{ edge, columns: post }];
     const level = (ground: ReturnType<typeof groundOf>, y: number, z = 5): string =>
       traceShot(ground.fire, { x: 1, y, z }, { dx: 1, dy: 0, dz: 0 }, []).stop.kind;
-    const closed = groundOf(map, [], RULES, broken, PIECES);
-    const opened = groundOf(map, [edge], RULES, broken, PIECES);
+    const closed = groundOf(map, [], GROUND_RULES, broken, PIECES);
+    const opened = groundOf(map, [edge], GROUND_RULES, broken, PIECES);
     // Closed: a line passes where the post is broken, and the leaf stops it.
     expect(level(closed, 0.5)).toBe('rim');
     expect(level(closed, 7.5)).toBe('edge');
@@ -775,7 +777,7 @@ describe('TCOMBAT: Step, Doors', () => {
     expect(level(opened, 7.5)).toBe('rim');
     expect(level(opened, TILE_VOXELS - 0.5)).toBe('edge');
     expect(level(opened, 7.5, LINTEL_FROM + 0.5)).toBe('edge');
-    expect(level(groundOf(map, [edge], RULES, [], PIECES), 0.5)).toBe('edge');
+    expect(level(groundOf(map, [edge], GROUND_RULES, [], PIECES), 0.5)).toBe('edge');
     // The top of what stands of each: the lintel of both.
     expect(placedOnEdge(opened.fire, edge)?.top).toBe(WALL_TOP);
     expect(placedOnEdge(opened.fire, edge)?.form.kind.id).toBe('doorway');
@@ -798,7 +800,7 @@ describe('TCOMBAT: Step, Doors', () => {
     expect(state.openDoors).toEqual([]);
     state = after(state, RULES.doorOpeningTime + 1);
     expect(state.openDoors).toEqual([edge]);
-    state = after(state, RULES.standardStep.stepTime);
+    state = after(state, STEPS.standard.straight);
     expect(combatant(state, agent).tile).toEqual(at(2, 0));
     const stands = standingLayout(layout(state.map), state.openDoors, state.broken, PIECES);
     expect(edgePieceOn(stands, edge)).toMatchObject({ open: true });

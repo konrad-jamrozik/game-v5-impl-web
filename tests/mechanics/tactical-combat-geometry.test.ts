@@ -78,22 +78,26 @@ import {
   type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { STEP_TYPES, groundStep, stepTypeTimes } from '../../src/engine/mechanics/combat-v2/movement.ts';
+import { STEP_TYPES, groundStep } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKind, PiecePart } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { bodyVoxelsOf } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import { placedOnEdge, topOfSide } from '../../src/engine/mechanics/combat-v2/voxels.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
+  GROUND_RULES,
   GAME_PIECES,
   HALF_WALL_TOP,
   LINTEL_FROM,
   PIECES,
   RULES,
   SANDBAGS_TOP,
+  SIGHT_RANGE,
+  STEPS,
   WALL_TOP,
   at,
   boxPart,
+  exactly,
   layout,
   open,
   piecesWith,
@@ -128,7 +132,7 @@ describe('TCOMBAT: Step, as far as the ground decides it', () => {
       }
       const doorway = withPiece(map, at(2, 2), 'east', 'doorway');
       expect(groundStep(layout(doorway), at(2, 2), at(3, 2), RULES, stepType)).toEqual({
-        time: stepTypeTimes(RULES, stepType).stepTime,
+        time: STEPS[stepType].straight,
         opens: null,
       });
     }
@@ -162,22 +166,22 @@ describe('TCOMBAT: Path', () => {
       map = withPiece(map, at(2, y), 'east', 'wall');
     }
     map = withPiece(map, at(2, 0), 'east', 'door');
-    const ground = groundOf(map, [], RULES, [], PIECES);
+    const ground = groundOf(map, [], GROUND_RULES, [], PIECES);
     const start = tileIndex(ground, at(2, 0));
     const beyond = tileIndex(ground, at(3, 0));
-    const opened = groundOf(map, [edgeOf(at(2, 0), 'east')], RULES, [], PIECES);
+    const opened = groundOf(map, [edgeOf(at(2, 0), 'east')], GROUND_RULES, [], PIECES);
     for (const stepType of STEP_TYPES) {
-      const { stepTime } = stepTypeTimes(RULES, stepType);
+      const { straight } = STEPS[stepType];
       const steps = ground.steps[stepType];
-      expect(pathField(ground, steps, start, null).time[beyond]).toBe(stepTime + RULES.doorOpeningTime);
+      expect(pathField(ground, steps, start, null).time[beyond]).toBe(straight + RULES.doorOpeningTime);
       // With the Door an Open Door, the Step lasts no longer than any other.
-      expect(pathField(opened, steps, start, null).time[beyond]).toBe(stepTime);
+      expect(pathField(opened, steps, start, null).time[beyond]).toBe(straight);
       // A Path enters no Tile that is closed to it, so none leads past a closed Tile in the only passage.
       const closed = new Uint8Array(ground.size);
       closed[beyond] = 1;
       expect(pathTo(pathField(ground, steps, start, closed), tileIndex(ground, at(4, 0)))).toEqual([]);
       // No Path is later than its limit.
-      expect(pathTo(pathField(ground, steps, start, null, stepTime), beyond)).toEqual([]);
+      expect(pathTo(pathField(ground, steps, start, null, straight), beyond)).toEqual([]);
     }
   });
 });
@@ -198,11 +202,11 @@ describe('TCOMBAT: Line of sight', () => {
     expect(sees(map, at(3, 3), at(3, 3))).toBe(true);
   });
 
-  it('reaches no farther than sight_range, 30 here', () => {
-    const ground = groundOf(open(32, 23), [], RULES, [], PIECES);
+  it('reaches no farther than the Sight range, 30 here', () => {
+    const ground = groundOf(open(32, 23), [], GROUND_RULES, [], PIECES);
     const from = tileIndex(ground, at(0, 0));
     const reaches = (tile: TilePosition): boolean =>
-      hasSight(ground, from, tileIndex(ground, tile), RULES.sightRange);
+      hasSight(ground, from, tileIndex(ground, tile), SIGHT_RANGE);
     expect(reaches(at(30, 0))).toBe(true);
     // At a distance of 29.
     expect(reaches(at(21, 21))).toBe(true);
@@ -362,7 +366,7 @@ describe('TCOMBAT: Pieces, the top of a Piece', () => {
     const edge = edgeOf(at(2, 2), 'north');
     const map = withPiece(open(5, 5), at(2, 2), 'north', 'posted');
     const top = (broken: readonly BrokenPiece[]): number | undefined =>
-      placedOnEdge(groundOf(map, [], RULES, broken, pieces).fire, edge)?.top;
+      placedOnEdge(groundOf(map, [], GROUND_RULES, broken, pieces).fire, edge)?.top;
     expect(top([])).toBe(HALF_WALL_TOP);
     // The post fills the first three places along the Edge, in both rows of Voxels across it.
     const post = pieces
@@ -376,7 +380,7 @@ describe('TCOMBAT: Pieces, the top of a Piece', () => {
   it('a side of a Tile has the greater of the top of the Edge piece on its Edge and of the Tile object beyond it', () => {
     const tile = at(2, 2);
     const side = (map: CombatMap, of: TilePosition = tile, dx = 0, dy = -1): number =>
-      topOfSide(groundOf(map, [], RULES, [], PIECES).fire, of.x, of.y, dx, dy);
+      topOfSide(groundOf(map, [], GROUND_RULES, [], PIECES).fire, of.x, of.y, dx, dy);
     expect(side(open(5, 5))).toBe(0);
     expect(side(withPiece(open(5, 5), tile, 'north', 'wall'))).toBe(WALL_TOP);
     expect(side(withPiece(open(5, 5), tile, 'north', 'half_wall'))).toBe(HALF_WALL_TOP);
@@ -425,8 +429,8 @@ describe('TCOMBAT: Kneeling and Lean, as far as the ground decides it', () => {
 
   it('Doors: an Open Door is a Doorway, so a Lean out crosses it', () => {
     const map = withPiece(open(4, 1), at(1, 0), 'east', 'door');
-    const closed = groundOf(map, [], RULES, [], PIECES);
-    const opened = groundOf(map, [edgeOf(at(1, 0), 'east')], RULES, [], PIECES);
+    const closed = groundOf(map, [], GROUND_RULES, [], PIECES);
+    const opened = groundOf(map, [edgeOf(at(1, 0), 'east')], GROUND_RULES, [], PIECES);
     expect(leanOutAllowed(closed, tileIndex(closed, at(1, 0)), 'east')).toBe(false);
     expect(leanOutAllowed(opened, tileIndex(opened, at(1, 0)), 'east')).toBe(true);
     expect(leanOutAllowed(opened, tileIndex(opened, at(2, 0)), 'west')).toBe(true);
@@ -570,7 +574,7 @@ describe('TCOMBAT: Bodies', () => {
 
   it('Body: a shot passes between its legs and past its head', () => {
     const body = bodyOf(tile, UPRIGHT, 'north', false);
-    const ground = groundOf(open(8, 5), [], RULES, [], PIECES).fire;
+    const ground = groundOf(open(8, 5), [], GROUND_RULES, [], PIECES).fire;
     /** What a level line toward the north meets that starts south of the body, `aside` Voxels east of its middle. */
     const northward = (aside: number, z: number): string =>
       traceShot(ground, { x: middle.x + aside, y: middle.y + TILE_VOXELS, z }, { dx: 0, dy: -1, dz: 0 }, [
@@ -653,7 +657,7 @@ describe('TCOMBAT: Bodies', () => {
   });
 
   it('Bodies of a Game build: a shot hits an arm that hangs beside a lowered pistol, and more of who wears more armor', () => {
-    const ground = groundOf(open(8, 5), [], RULES, [], PIECES).fire;
+    const ground = groundOf(open(8, 5), [], GROUND_RULES, [], PIECES).fire;
     const posture = (figure: BodyFigure): Posture => ({ ...UPRIGHT, figure: figureIndex(figure) });
     /** Beside its hips, at the height of its elbows, where an arm hangs; its legs stand no farther out. */
     const hitsArm = (figure: BodyFigure): boolean[] =>
@@ -771,7 +775,7 @@ function seenOn(
   to: TilePosition,
   values: { shooter?: Posture; target?: Posture; facing?: Facing; others?: readonly Body[] } = {},
 ): Seen {
-  const ground = groundOf(map, [], RULES, [], PIECES);
+  const ground = groundOf(map, [], GROUND_RULES, [], PIECES);
   return sightOf(
     ground.fire,
     weaponOn(ground, from, values.shooter ?? UPRIGHT, facingNearest(to.x - from.x, to.y - from.y)),
@@ -848,7 +852,7 @@ describe('TCOMBAT: Line of fire', () => {
     let map = withObject(open(9, 1), at(2, 0), 'table', 0, pieces);
     map = withPiece(map, at(5, 0), 'east', 'window');
     map = withObject(map, at(7, 0), 'hedge', 0, pieces);
-    const ground = groundOf(map, [], RULES, [], pieces).fire;
+    const ground = groundOf(map, [], GROUND_RULES, [], pieces).fire;
     /** Where a level line toward the east ends that starts in the west Tile, at a height, on a row of Voxels. */
     const level = (z: number, y = TILE_VOXELS / 2): ShotEnd =>
       traceShot(ground, { x: 1, y, z }, { dx: 1, dy: 0, dz: 0 }, []);
@@ -898,7 +902,7 @@ describe('TCOMBAT: Line of fire', () => {
   it('Pieces: an Edge piece on the Edge that a body touches is met before the body', () => {
     // A body that faces west reaches the west rim of its Tile, where the Half-wall on that Edge has a row of Voxels.
     const map = withPiece(row, at(10, 0), 'west', 'half_wall');
-    const ground = groundOf(map, [], RULES, [], PIECES);
+    const ground = groundOf(map, [], GROUND_RULES, [], PIECES);
     expect(bodyOn(ground, at(10, 0), UPRIGHT, 'west').x).toBe(10 * TILE_VOXELS);
     const seen = seenOn(map, at(0, 0), at(10, 0));
     const open = seenOn(row, at(0, 0), at(10, 0));
@@ -924,7 +928,7 @@ describe('TCOMBAT: Line of fire', () => {
     const map = withPiece(row, at(0, 0), 'east', 'half_wall');
     // Kneeling in the open, its Weapon voxel is lower than the top of a Half-wall; beside one, it is higher.
     expect(WEAPON_VOXELS.kneeling).toBeLessThan(HALF_WALL_TOP);
-    const weapon = weaponOn(groundOf(map, [], RULES, [], PIECES), at(0, 0), kneeling, 'east');
+    const weapon = weaponOn(groundOf(map, [], GROUND_RULES, [], PIECES), at(0, 0), kneeling, 'east');
     expect(weapon.z).toBe(WEAPON_VOXELS.kneelingUp - 0.5);
     expect(weapon.z).toBeGreaterThan(HALF_WALL_TOP);
     const seen = seenOn(map, at(0, 0), at(10, 0), { shooter: kneeling });
@@ -933,7 +937,7 @@ describe('TCOMBAT: Line of fire', () => {
   });
 
   it('Bodies: the body of every other Combatant Able to fight stops a line', () => {
-    const ground = groundOf(row, [], RULES, [], PIECES);
+    const ground = groundOf(row, [], GROUND_RULES, [], PIECES);
     const between = (posture: Posture): Seen =>
       seenOn(row, at(0, 0), at(10, 0), { others: [bodyOn(ground, at(5, 0), posture, 'west')] });
     // A standing body hides nearly all of one of its size behind it: what shows, shows between its legs and past
@@ -944,7 +948,7 @@ describe('TCOMBAT: Line of fire', () => {
     expect(between(kneeling).share).toBeLessThan(0.9);
     // A body beside the line stops none of it.
     const beside = sightOf(
-      groundOf(open(13, 5), [], RULES, [], PIECES).fire,
+      groundOf(open(13, 5), [], GROUND_RULES, [], PIECES).fire,
       weaponPoint(at(0, 2), UPRIGHT, 'east', false),
       bodyOf(at(10, 2), UPRIGHT, 'west', false),
       [bodyOf(at(5, 0), UPRIGHT, 'south', false)],
@@ -1005,13 +1009,13 @@ describe('TCOMBAT: Line of fire', () => {
 
   describe('Bodies: a body in which the Weapon voxel of another Combatant lies', () => {
     const leaning: Posture = { kneeling: false, lean: 'east' };
-    const ground = groundOf(row, [], RULES, [], PIECES);
+    const ground = groundOf(row, [], GROUND_RULES, [], PIECES);
     // A Lean toward the Tile on which another Combatant stands, which faces the one that leans, puts the Weapon voxel
     // within its body.
     const weapon = weaponOn(ground, at(4, 0), leaning, 'east');
     const leanedOver = bodyOn(ground, at(5, 0), UPRIGHT, 'west');
     /** A ground three rows high, on whose middle row a Combatant leans. */
-    const ground3 = groundOf(open(13, 3), [], RULES, [], PIECES);
+    const ground3 = groundOf(open(13, 3), [], GROUND_RULES, [], PIECES);
 
     it('holds it: the Weapon voxel is one of its Voxels', () => {
       expect(holdsWeapon(leanedOver, weapon)).toBe(true);
@@ -1062,7 +1066,7 @@ describe('TCOMBAT: Line of fire', () => {
     it('is not hit by a shot from that Weapon voxel, which hits what stands behind it', () => {
       const target = bodyOn(ground, at(10, 0), UPRIGHT, 'west');
       const seen = sightOf(ground.fire, weapon, target, [leanedOver]);
-      const line = shotLine(seen, 5, 0, 0);
+      const line = shotLine(seen, exactly(5), 0, 0);
       expect(traceShot(ground.fire, weapon, line, [leanedOver, target]).stop).toEqual({
         kind: 'body',
         body: 1,
@@ -1101,7 +1105,7 @@ describe('TCOMBAT: Line of fire', () => {
       expect(seen.share).toBeGreaterThan(0);
       expect(hitChanceOf(seen, 10)).toBeGreaterThan(0);
       // A shot along the line to its Aim point hits it.
-      expect(traceShot(ground3.fire, from, shotLine(seen, 10, 0, 0), [beside]).stop).toEqual({
+      expect(traceShot(ground3.fire, from, shotLine(seen, exactly(10), 0, 0), [beside]).stop).toEqual({
         kind: 'body',
         body: 0,
       });
@@ -1112,7 +1116,7 @@ describe('TCOMBAT: Line of fire', () => {
 describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
   it('the Probability that a shot hits a body right in front of the weapon is the share of its lines that end there', () => {
     // A shooter that stands aims past the body on the next Tile, at targets whose lines touch it at its edge or its top.
-    const ground = groundOf(open(12, 8), [], RULES, [], PIECES);
+    const ground = groundOf(open(12, 8), [], GROUND_RULES, [], PIECES);
     const weapon = weaponOn(ground, at(1, 1), UPRIGHT, 'east');
     const SPREAD = 1;
     const radius = spreadRadius(SPREAD);
@@ -1130,7 +1134,7 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
         for (let part = 0; part < PARTS; part += 1) {
           for (let bearing = 0; bearing < PARTS; bearing += 1) {
             const stray = strayOf(inner, (part + 0.5) / PARTS);
-            const line = shotLine(aimed, SPREAD, stray, (2 * Math.PI * (bearing + 0.5)) / PARTS);
+            const line = shotLine(aimed, exactly(SPREAD), stray, (2 * Math.PI * (bearing + 0.5)) / PARTS);
             hits += traceShot(ground.fire, weapon, line, [beside]).stop.kind === 'body' ? 1 : 0;
           }
         }
@@ -1174,7 +1178,7 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
       midX: 10 * TILE_VOXELS + TILE_VOXELS / 2,
       midY: TILE_VOXELS / 2,
     };
-    const ground = groundOf(open(13, 1), [], RULES, [], PIECES);
+    const ground = groundOf(open(13, 1), [], GROUND_RULES, [], PIECES);
     const seen = sightOf(ground.fire, weaponOn(ground, at(0, 0), UPRIGHT, 'east'), body, []);
     expect(seen.share).toBeCloseTo(1, 6);
     const middles: VoxelPoint[] = [];
@@ -1196,10 +1200,9 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
       expect(hitChanceOf(seen, spread)).toBe(greatest);
       expect(chanceAt(aim, spread)).toBe(greatest);
       // A shot along the line to it hits the body.
-      expect(traceShot(ground.fire, seen.weapon, shotLine(seen, spread, 0, 0), [body]).stop).toEqual({
-        kind: 'body',
-        body: 0,
-      });
+      expect(traceShot(ground.fire, seen.weapon, shotLine(seen, exactly(spread), 0, 0), [body]).stop).toEqual(
+        { kind: 'body', body: 0 },
+      );
     }
     // The middle lies on the body, low on the trunk. A narrow Spread hits the body from it as surely as from any other
     // candidate, and the middle is the nearest to itself.
@@ -1263,11 +1266,11 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
 describe('TCOMBAT: the ground as it stands', () => {
   it('Doors: an Open Door is a Doorway: it is seen through, and a line passes between its posts', () => {
     const map = withPiece(open(4, 1), at(1, 0), 'east', 'door');
-    const closed = groundOf(map, [], RULES, [], PIECES);
-    const opened = groundOf(map, [edgeOf(at(1, 0), 'east')], RULES, [], PIECES);
+    const closed = groundOf(map, [], GROUND_RULES, [], PIECES);
+    const opened = groundOf(map, [edgeOf(at(1, 0), 'east')], GROUND_RULES, [], PIECES);
     const [west, east] = [tileIndex(closed, at(0, 0)), tileIndex(closed, at(3, 0))];
-    expect(hasSight(closed, west, east, RULES.sightRange)).toBe(false);
-    expect(hasSight(opened, west, east, RULES.sightRange)).toBe(true);
+    expect(hasSight(closed, west, east, SIGHT_RANGE)).toBe(false);
+    expect(hasSight(opened, west, east, SIGHT_RANGE)).toBe(true);
     const seenThrough = (ground: typeof closed): Seen =>
       sightOf(
         ground.fire,

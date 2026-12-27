@@ -8,7 +8,6 @@ import { EngineDefect, Rational, q } from '../kernel/index.ts';
 import { parseCompendiumArticle, validateCompendiumArticles, type RawGdr } from './compendium-articles.ts';
 import { SPECIAL_EVENT_POINT_ICONS, validateTutorialBubbles } from './tutorial-bubbles.ts';
 import {
-  ATTRIBUTES,
   BIOME_SITES,
   BLAST_LOOKS,
   COMBATANT_SIDES,
@@ -29,7 +28,7 @@ import type {
   ShotType,
   AgentParametersGdr,
   AnyGdr,
-  Attribute,
+  AttributeParametersGdr,
   BackgroundArtworkGdr,
   BiomeGdr,
   CombatMapGdr,
@@ -40,6 +39,7 @@ import type {
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
   TacticalCombatTeamGdr,
+  TacticalCombatTeamRowGdr,
   TacticalDetectionParametersGdr,
   TacticalStrainParametersGdr,
   WeaponHandlingGdr,
@@ -300,19 +300,16 @@ const shotTypeValues = entries(z.unknown())
 
 /**
  * TCOMBAT, TacticalCombatParameters, Step type: the properties of `cautious_step`, `standard_step`, and
- * `sprint_step`; a Step lasts at least 1 Tick, and leaves an Unsteadiness of at least 1.
+ * `sprint_step`; the `pace` is more than 0, and a Step leaves an Unsteadiness of at least 1.
  */
-const stepTypeTimes = entries(z.unknown())
+const stepTypeValues = entries(z.unknown())
   .transform((stepType) => Object.fromEntries(stepType))
-  .pipe(z.strictObject({ step_time: whole(1), diagonal_step_time: whole(1), unsteadiness: hundredths(100) }))
-  .transform((g) => ({
-    stepTime: g.step_time,
-    diagonalStepTime: g.diagonal_step_time,
-    unsteadiness: g.unsteadiness,
-  }));
+  .pipe(z.strictObject({ pace: hundredths(1), unsteadiness: hundredths(100) }));
 
-/** ATTR, The twelve Attributes: an Attribute is a whole number from 1 to 1,000. */
-const attribute = z.int().min(1).max(1000);
+/** ATTR, CombatantArchetype and TacticalCombatTeam: how many of which Explosives a Combatant carries. */
+const explosivesCarried = entries(z.int().min(1).max(9)).transform(
+  (pairs) => Object.fromEntries(pairs) as Record<string, number>,
+);
 
 /** TCOMBAT, WeaponHandling: the values of `shot_types`, by the Shot type each names. */
 const SHOT_TYPE_OF_KEY: ReadonlyMap<string, ShotType> = new Map(
@@ -1186,9 +1183,20 @@ const schemas = {
     .strictObject({
       id,
       type: z.literal('TacticalCombatParameters'),
-      cautious_step: stepTypeTimes,
-      standard_step: stepTypeTimes,
-      sprint_step: stepTypeTimes,
+      exact_level: hundredths(1),
+      low_level_penalty: hundredths(0),
+      health_per_level: whole(1),
+      wound_levels: hundredths(0),
+      standard_pace: hundredths(1),
+      standard_pace_per_level: hundredths(0),
+      throw_range: hundredths(100),
+      throw_range_per_level: hundredths(0),
+      strike_growth: hundredths(100),
+      sight_range: hundredths(100),
+      sight_range_per_level: hundredths(0),
+      cautious_step: stepTypeValues,
+      standard_step: stepTypeValues,
+      sprint_step: stepTypeValues,
       door_opening_time: whole(0),
       rotation_time: whole(1),
       kneel_time: whole(1),
@@ -1203,9 +1211,6 @@ const schemas = {
       full_auto: shotTypeValues,
       burst_interval: whole(1),
       scoped_sight_angle: hundredths(1),
-      sight_range: whole(1),
-      reference_attribute: whole(1),
-      attribute_exponent: hundredths(1),
       incapacitated_health_share: hundredths(0),
       kneeling_aim_factor: hundredths(100),
       kneeling_kick_factor: hundredths(0),
@@ -1214,9 +1219,6 @@ const schemas = {
       unsteadiness_half_time: whole(1),
       blow_time: whole(1),
       blow_damage: whole(0),
-      strike_chance: hundredths(0),
-      least_strike_chance: hundredths(0),
-      greatest_strike_chance: hundredths(0),
       throw_scatter: hundredths(0),
       burn_interval: whole(1),
       burn_damage: whole(0),
@@ -1230,6 +1232,17 @@ const schemas = {
     .transform((g) => ({
       type: g.type,
       id: g.id,
+      exactLevel: g.exact_level,
+      lowLevelPenalty: g.low_level_penalty,
+      healthPerLevel: g.health_per_level,
+      woundLevels: g.wound_levels,
+      standardPace: g.standard_pace,
+      standardPacePerLevel: g.standard_pace_per_level,
+      throwRange: g.throw_range,
+      throwRangePerLevel: g.throw_range_per_level,
+      strikeGrowth: g.strike_growth,
+      sightRange: g.sight_range,
+      sightRangePerLevel: g.sight_range_per_level,
       cautiousStep: g.cautious_step,
       standardStep: g.standard_step,
       sprintStep: g.sprint_step,
@@ -1249,9 +1262,6 @@ const schemas = {
       },
       burstInterval: g.burst_interval,
       scopedSightAngle: g.scoped_sight_angle,
-      sightRange: g.sight_range,
-      referenceAttribute: g.reference_attribute,
-      attributeExponent: g.attribute_exponent,
       incapacitatedHealthShare: g.incapacitated_health_share,
       kneelingAimFactor: g.kneeling_aim_factor,
       kneelingKickFactor: g.kneeling_kick_factor,
@@ -1260,9 +1270,6 @@ const schemas = {
       unsteadinessHalfTime: g.unsteadiness_half_time,
       blowTime: g.blow_time,
       blowDamage: g.blow_damage,
-      strikeChance: g.strike_chance,
-      leastStrikeChance: g.least_strike_chance,
-      greatestStrikeChance: g.greatest_strike_chance,
       throwScatter: g.throw_scatter,
       burnInterval: g.burn_interval,
       burnDamage: g.burn_damage,
@@ -1284,7 +1291,7 @@ const schemas = {
       rethink_time: whole(1),
       hold_radius: whole(0),
       unspotted_weight: hundredths(0),
-      suppression_value: hundredths(0),
+      ducking_value: hundredths(0),
       stun_weight: hundredths(0),
       friendly_fire_weight: hundredths(0),
       expected_burns: whole(0),
@@ -1304,7 +1311,7 @@ const schemas = {
       rethinkTime: g.rethink_time,
       holdRadius: g.hold_radius,
       unspottedWeight: g.unspotted_weight,
-      suppressionValue: g.suppression_value,
+      duckingValue: g.ducking_value,
       stunWeight: g.stun_weight,
       friendlyFireWeight: g.friendly_fire_weight,
       expectedBurns: g.expected_burns,
@@ -1316,7 +1323,23 @@ const schemas = {
       planTeamDistance: g.plan_team_distance,
       lostContactTime: g.lost_contact_time,
     })),
-  // ATTR, CombatantArchetype: each Attribute is a whole number from 1 to 1,000.
+  // ATTR, AttributeParameters: Attribute points are whole numbers.
+  AttributeParameters: z
+    .strictObject({
+      id,
+      type: z.literal('AttributeParameters'),
+      level_cost: z.int().min(1).max(100_000),
+      level_cost_growth: hundredths(100),
+      mission_points: z.int().min(0).max(100_000),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      levelCost: g.level_cost,
+      levelCostGrowth: g.level_cost_growth,
+      missionPoints: g.mission_points,
+    })),
+  // ATTR, CombatantArchetype: the level is read into its whole number of hundredths; a Toughness is more than 0.
   CombatantArchetype: z
     .strictObject({
       id,
@@ -1324,22 +1347,11 @@ const schemas = {
       name,
       description: z.string().min(1),
       side: z.enum(COMBATANT_SIDES),
-      health: attribute,
-      strength: attribute,
-      speed: attribute,
-      endurance: attribute,
-      shooting_accuracy: attribute,
-      throwing_accuracy: attribute,
-      melee_skill: attribute,
-      stealth: attribute,
-      composure: attribute,
-      willpower: attribute,
-      reflexes: attribute,
-      perception: attribute,
+      level: hundredths(1),
       terror: z.int().min(0).max(100).optional(),
       weapon: id,
       armor: id,
-      explosives: entries(z.int().min(1).max(9)).optional(),
+      explosives: explosivesCarried.optional(),
     })
     .transform((g) => ({
       type: g.type,
@@ -1347,24 +1359,11 @@ const schemas = {
       name: g.name,
       description: g.description,
       side: g.side,
-      attributes: {
-        health: g.health,
-        strength: g.strength,
-        speed: g.speed,
-        endurance: g.endurance,
-        shootingAccuracy: g.shooting_accuracy,
-        throwingAccuracy: g.throwing_accuracy,
-        meleeSkill: g.melee_skill,
-        stealth: g.stealth,
-        composure: g.composure,
-        willpower: g.willpower,
-        reflexes: g.reflexes,
-        perception: g.perception,
-      },
+      level: g.level,
       terror: g.terror ?? 0,
       weapon: g.weapon,
       armor: g.armor,
-      explosives: Object.fromEntries(g.explosives ?? []) as Record<string, number>,
+      explosives: g.explosives ?? {},
     })),
   // ATTR, TacticalCombatTeam: who is in it, in the authored order.
   TacticalCombatTeam: z
@@ -1373,14 +1372,32 @@ const schemas = {
       type: z.literal('TacticalCombatTeam'),
       name,
       side: z.enum(COMBATANT_SIDES),
-      combatants: entries(whole(1)).refine((pairs) => pairs.length > 0),
+      combatants: z
+        .array(
+          mapping({
+            archetype: id,
+            count: whole(1),
+            missions: z.int().min(0).max(1000).optional(),
+            weapon: id.optional(),
+            armor: id.optional(),
+            explosives: explosivesCarried.optional(),
+          }),
+        )
+        .min(1),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
       name: g.name,
       side: g.side,
-      combatants: g.combatants.map(([archetype, count]) => ({ archetype, count })),
+      combatants: g.combatants.map((row) => ({
+        archetype: row.archetype,
+        count: row.count,
+        missions: row.missions ?? 0,
+        weapon: row.weapon ?? null,
+        armor: row.armor ?? null,
+        explosives: row.explosives ?? null,
+      })),
     })),
   // TDETECT, TacticalDetectionParameters: every number but `contact_time`, a whole number of Ticks, is read into its
   // whole number of hundredths.
@@ -1388,45 +1405,45 @@ const schemas = {
     .strictObject({
       id,
       type: z.literal('TacticalDetectionParameters'),
-      certain_distance: hundredths(1),
-      distance_fade: hundredths(1),
+      cautious_noticing_distance: hundredths(1),
+      standard_noticing_distance: hundredths(1),
+      sprint_noticing_distance: hundredths(1),
+      noticing_distance_per_level: hundredths(0),
       certain_angle: hundredths(1),
       angle_fade: hundredths(1),
-      cautious_detection: hundredths(1),
-      standard_detection: hundredths(1),
-      sprint_detection: hundredths(1),
       close_distance: hundredths(0),
-      far_distance: hundredths(1),
-      close_distance_per_perception: hundredths(0),
-      far_distance_per_perception: hundredths(0),
+      side_distance: hundredths(1),
+      hiding_distance: hundredths(0),
+      hiding_distance_per_level: hundredths(0),
       fire_noise: hundredths(0),
       sprint_noise: hundredths(0),
       standard_noise: hundredths(0),
       cautious_noise: hundredths(0),
       door_noise: hundredths(0),
       blow_noise: hundredths(0),
+      noise_per_level: hundredths(0),
       contact_time: whole(1),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
-      certainDistance: g.certain_distance,
-      distanceFade: g.distance_fade,
+      cautiousNoticingDistance: g.cautious_noticing_distance,
+      standardNoticingDistance: g.standard_noticing_distance,
+      sprintNoticingDistance: g.sprint_noticing_distance,
+      noticingDistancePerLevel: g.noticing_distance_per_level,
       certainAngle: g.certain_angle,
       angleFade: g.angle_fade,
-      cautiousDetection: g.cautious_detection,
-      standardDetection: g.standard_detection,
-      sprintDetection: g.sprint_detection,
       closeDistance: g.close_distance,
-      farDistance: g.far_distance,
-      closeDistancePerPerception: g.close_distance_per_perception,
-      farDistancePerPerception: g.far_distance_per_perception,
+      sideDistance: g.side_distance,
+      hidingDistance: g.hiding_distance,
+      hidingDistancePerLevel: g.hiding_distance_per_level,
       fireNoise: g.fire_noise,
       sprintNoise: g.sprint_noise,
       standardNoise: g.standard_noise,
       cautiousNoise: g.cautious_noise,
       doorNoise: g.door_noise,
       blowNoise: g.blow_noise,
+      noisePerLevel: g.noise_per_level,
       contactTime: g.contact_time,
     })),
   // TSTRAIN, TacticalStrainParameters: every number that is no whole number is read into its whole number of
@@ -1437,10 +1454,9 @@ const schemas = {
       type: z.literal('TacticalStrainParameters'),
       carrying_capacity: hundredths(1),
       armor_weight: hundredths(0),
+      least_pace: hundredths(1),
       energy_capacity: hundredths(1),
       energy_recovery: hundredths(0),
-      cautious_energy: hundredths(0),
-      standard_energy: hundredths(0),
       sprint_energy: hundredths(0),
       throw_energy: hundredths(0),
       blow_energy: hundredths(0),
@@ -1449,26 +1465,26 @@ const schemas = {
       fight_exhaustion: hundredths(0),
       exhaustion_free: whole(0),
       recovery_loss: hundredths(0),
-      morale_loss: hundredths(0),
+      exhaustion_morale_damage: hundredths(0),
       collapse_exhaustion: whole(1),
-      shot_suppression: hundredths(0),
-      suppression_radius: hundredths(1),
-      blast_suppression: hundredths(0),
+      shot_composure_damage: hundredths(0),
+      composure_damage_radius: hundredths(1),
+      blast_composure_damage: hundredths(0),
       blast_reach: hundredths(1),
-      ducking_suppression: hundredths(0),
-      suppression_fade: hundredths(0),
-      suppression_spread: hundredths(0),
-      suppression_slowdown: hundredths(0),
-      ducking_start: hundredths(1),
+      ducking_composure_share: hundredths(0),
+      ducking_threshold: hundredths(1),
       ducking_end: hundredths(0),
-      fall_morale: hundredths(0),
-      fall_morale_most: hundredths(0),
-      win_morale: hundredths(0),
-      win_morale_most: hundredths(0),
-      wound_morale: hundredths(0),
-      nerve_morale: hundredths(1),
+      composure_fade: hundredths(0),
+      ducking_spread: hundredths(0),
+      ducking_slowdown: hundredths(0),
+      fall_morale_damage: hundredths(0),
+      fall_morale_damage_most: hundredths(0),
+      win_morale_damage: hundredths(0),
+      win_morale_damage_most: hundredths(0),
+      wound_morale_damage: hundredths(0),
+      nerve_threshold: hundredths(1),
       unnerved_time: whole(1),
-      rally_morale: hundredths(0),
+      rally_share: hundredths(0),
       freezing_weight: whole(0),
       fleeing_weight: whole(0),
       firing_wildly_weight: whole(0),
@@ -1481,10 +1497,9 @@ const schemas = {
       id: g.id,
       carryingCapacity: g.carrying_capacity,
       armorWeight: g.armor_weight,
+      leastPace: g.least_pace,
       energyCapacity: g.energy_capacity,
       energyRecovery: g.energy_recovery,
-      cautiousEnergy: g.cautious_energy,
-      standardEnergy: g.standard_energy,
       sprintEnergy: g.sprint_energy,
       throwEnergy: g.throw_energy,
       blowEnergy: g.blow_energy,
@@ -1493,26 +1508,26 @@ const schemas = {
       fightExhaustion: g.fight_exhaustion,
       exhaustionFree: g.exhaustion_free,
       recoveryLoss: g.recovery_loss,
-      moraleLoss: g.morale_loss,
+      exhaustionMoraleDamage: g.exhaustion_morale_damage,
       collapseExhaustion: g.collapse_exhaustion,
-      shotSuppression: g.shot_suppression,
-      suppressionRadius: g.suppression_radius,
-      blastSuppression: g.blast_suppression,
+      shotComposureDamage: g.shot_composure_damage,
+      composureDamageRadius: g.composure_damage_radius,
+      blastComposureDamage: g.blast_composure_damage,
       blastReach: g.blast_reach,
-      duckingSuppression: g.ducking_suppression,
-      suppressionFade: g.suppression_fade,
-      suppressionSpread: g.suppression_spread,
-      suppressionSlowdown: g.suppression_slowdown,
-      duckingStart: g.ducking_start,
+      duckingComposureShare: g.ducking_composure_share,
+      duckingThreshold: g.ducking_threshold,
       duckingEnd: g.ducking_end,
-      fallMorale: g.fall_morale,
-      fallMoraleMost: g.fall_morale_most,
-      winMorale: g.win_morale,
-      winMoraleMost: g.win_morale_most,
-      woundMorale: g.wound_morale,
-      nerveMorale: g.nerve_morale,
+      composureFade: g.composure_fade,
+      duckingSpread: g.ducking_spread,
+      duckingSlowdown: g.ducking_slowdown,
+      fallMoraleDamage: g.fall_morale_damage,
+      fallMoraleDamageMost: g.fall_morale_damage_most,
+      winMoraleDamage: g.win_morale_damage,
+      winMoraleDamageMost: g.win_morale_damage_most,
+      woundMoraleDamage: g.wound_morale_damage,
+      nerveThreshold: g.nerve_threshold,
       unnervedTime: g.unnerved_time,
-      rallyMorale: g.rally_morale,
+      rallyShare: g.rally_share,
       freezingWeight: g.freezing_weight,
       fleeingWeight: g.fleeing_weight,
       firingWildlyWeight: g.firing_wildly_weight,
@@ -1669,23 +1684,13 @@ function longTimeProblems(owner: string, values: readonly (readonly [string, num
 
 /**
  * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 10,000,
- * a diagonal Step of a Step type lasts at least as long as a straight one, each time of the Standard step is at most
- * that of the Cautious step and at least that of the Sprint step, the angle in which Tiles lie in front of a shooter
- * during the Aim of a Scoped shot is at most that of a Combatant, a Kneeling shooter kicks no more than another, an
- * Unseen attacker strays no further than another, and a Strike chance lies between the least and the greatest.
+ * a Standard step is no slower than a Cautious step and no faster than a Sprint step, the angle in which Tiles lie in
+ * front of a shooter during the Aim of a Scoped shot is at most that of a Combatant, a Kneeling shooter kicks no more
+ * than another, and an Unseen attacker strays no further than another.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
   const owner = 'TacticalCombatParameters';
-  const stepTypes = [
-    ['cautious_step', parameters.cautiousStep],
-    ['standard_step', parameters.standardStep],
-    ['sprint_step', parameters.sprintStep],
-  ] as const;
   const times: (readonly [string, number])[] = [
-    ...stepTypes.flatMap(([property, stepType]): (readonly [string, number])[] => [
-      [`${property}.step_time`, stepType.stepTime],
-      [`${property}.diagonal_step_time`, stepType.diagonalStepTime],
-    ]),
     ['door_opening_time', parameters.doorOpeningTime],
     ['rotation_time', parameters.rotationTime],
     ['kneel_time', parameters.kneelTime],
@@ -1698,29 +1703,38 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     ['door_burn_time', parameters.doorBurnTime],
     ['phase_time', parameters.phaseTime],
   ];
-  const problems = longTimeProblems(owner, times);
-  for (const [property, stepType] of stepTypes) {
-    if (stepType.diagonalStepTime < stepType.stepTime) {
-      problems.push(`${owner}: ${property}.diagonal_step_time must be at least ${property}.step_time`);
-    }
-  }
-  const { cautiousStep, standardStep, sprintStep } = parameters;
-  for (const [time, cautious, standard, sprint] of [
-    ['step_time', cautiousStep.stepTime, standardStep.stepTime, sprintStep.stepTime],
-    [
-      'diagonal_step_time',
-      cautiousStep.diagonalStepTime,
-      standardStep.diagonalStepTime,
-      sprintStep.diagonalStepTime,
-    ],
-  ] as const) {
-    if (standard > cautious) {
-      problems.push(`${owner}: standard_step.${time} must be at most cautious_step.${time}`);
-    }
-    if (standard < sprint) {
-      problems.push(`${owner}: standard_step.${time} must be at least sprint_step.${time}`);
-    }
-  }
+  const problems = [
+    ...longTimeProblems(owner, times),
+    ...orderProblems(owner, [
+      ['cautious_step.pace', parameters.cautiousStep.pace],
+      ['standard_step.pace', parameters.standardStep.pace],
+      ['sprint_step.pace', parameters.sprintStep.pace],
+    ]),
+    ...aboveProblems(
+      owner,
+      [
+        ['exact_level', parameters.exactLevel],
+        ['low_level_penalty', parameters.lowLevelPenalty],
+        ['wound_levels', parameters.woundLevels],
+        ['standard_pace', parameters.standardPace],
+        ['standard_pace_per_level', parameters.standardPacePerLevel],
+        ['strike_growth', parameters.strikeGrowth],
+        ['sprint_step.pace', parameters.sprintStep.pace],
+      ],
+      10_000,
+    ),
+    ...aboveProblems(
+      owner,
+      [
+        ['health_per_level', parameters.healthPerLevel],
+        ['throw_range', parameters.throwRange],
+        ['throw_range_per_level', parameters.throwRangePerLevel],
+        ['sight_range', parameters.sightRange],
+        ['sight_range_per_level', parameters.sightRangePerLevel],
+      ],
+      100_000,
+    ),
+  ];
   if (parameters.hipRaiseShare > 100) {
     problems.push(`${owner}: hip_raise_share must be from 0 to 1`);
   }
@@ -1729,9 +1743,6 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   }
   if (parameters.kneelingKickFactor > 100) {
     problems.push(`${owner}: kneeling_kick_factor must be from 0 to 1`);
-  }
-  if (parameters.attributeExponent > 100) {
-    problems.push(`${owner}: attribute_exponent must be more than 0 and at most 1`);
   }
   if (parameters.incapacitatedHealthShare >= 100) {
     problems.push(`${owner}: incapacitated_health_share must be at least 0 and less than 1`);
@@ -1744,12 +1755,6 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   }
   if (parameters.blowDamage > 1000) {
     problems.push(`${owner}: blow_damage must be at most 1000`);
-  }
-  if (parameters.leastStrikeChance > parameters.strikeChance) {
-    problems.push(`${owner}: least_strike_chance must be at most strike_chance`);
-  }
-  if (parameters.greatestStrikeChance < parameters.strikeChance || parameters.greatestStrikeChance > 100) {
-    problems.push(`${owner}: greatest_strike_chance must be from strike_chance to 1`);
   }
   if (parameters.throwScatter > 100) {
     problems.push(`${owner}: throw_scatter must be from 0 to 1`);
@@ -1809,7 +1814,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   for (const [property, value] of [
     ['friendly_fire_weight', parameters.friendlyFireWeight],
-    ['suppression_value', parameters.suppressionValue],
+    ['ducking_value', parameters.duckingValue],
     ['stun_weight', parameters.stunWeight],
   ] as const) {
     if (value > 10_000) {
@@ -1819,10 +1824,13 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   return problems;
 }
 
+/** ATTR, The twelve Attributes: no level that a Game build gives anybody is higher than this, in hundredths. */
+export const LEVEL_MAX = 10_000;
+
 /**
  * ATTR, CombatantArchetype and TacticalCombatTeam: each side has at least one of each, no two Combatant archetypes and
- * no two teams of one side have the same name, the Weapon of a Combatant archetype is one that a WeaponHandling names,
- * and a team is made of Combatant archetypes of its side.
+ * no two teams of one side have the same name, the Weapon of a Combatant is one that a WeaponHandling names, a team is
+ * made of Combatant archetypes of its side, and nobody but an Agent has survived Missions.
  */
 function combatantArchetypeProblems(
   archetypes: readonly CombatantArchetypeGdr[],
@@ -1842,32 +1850,48 @@ function combatantArchetypeProblems(
       problems.push(`The Game build must supply at least one TacticalCombatTeam with the side ${side}`);
     }
   }
+  const carriedProblems = (
+    owner: string,
+    carried: Pick<TacticalCombatTeamRowGdr, 'weapon' | 'armor' | 'explosives'>,
+  ): void => {
+    if (
+      carried.weapon !== null &&
+      !read.weaponHandlings.some((handling) => handling.weapon === carried.weapon)
+    ) {
+      problems.push(`${owner}: no WeaponHandling names the weapon ${carried.weapon}`);
+    }
+    if (carried.armor !== null && !read.armors.has(carried.armor)) {
+      problems.push(`${owner}: armor ${carried.armor} is not an Armor GDR`);
+    }
+    for (const explosive of Object.keys(carried.explosives ?? {})) {
+      if (!read.explosives.some((other) => other.id === explosive)) {
+        problems.push(`${owner}: ${explosive} in explosives is not an Explosive GDR`);
+      }
+    }
+  };
   archetypes.forEach((archetype, place) => {
     const owner = `CombatantArchetype ${archetype.id}`;
     if (archetypes.slice(0, place).some((other) => other.name === archetype.name)) {
       problems.push(`${owner}: another CombatantArchetype has the name ${archetype.name}`);
     }
-    if (!read.weaponHandlings.some((handling) => handling.weapon === archetype.weapon)) {
-      problems.push(`${owner}: no WeaponHandling names the weapon ${archetype.weapon}`);
+    if (archetype.level > LEVEL_MAX) {
+      problems.push(`${owner}: level must be at most ${LEVEL_MAX / 100}`);
     }
-    if (!read.armors.has(archetype.armor)) {
-      problems.push(`${owner}: armor ${archetype.armor} is not an Armor GDR`);
-    }
-    for (const explosive of Object.keys(archetype.explosives)) {
-      if (!read.explosives.some((other) => other.id === explosive)) {
-        problems.push(`${owner}: ${explosive} in explosives is not an Explosive GDR`);
-      }
-    }
+    carriedProblems(owner, archetype);
   });
   teams.forEach((team, place) => {
     const owner = `TacticalCombatTeam ${team.id}`;
     if (teams.slice(0, place).some((other) => other.side === team.side && other.name === team.name)) {
       problems.push(`${owner}: another TacticalCombatTeam of its side has the name ${team.name}`);
     }
-    for (const { archetype: named } of team.combatants) {
-      if (archetypes.find((archetype) => archetype.id === named)?.side !== team.side) {
-        problems.push(`${owner}: ${named} in combatants is not a CombatantArchetype of its side`);
+    for (const row of team.combatants) {
+      if (archetypes.find((archetype) => archetype.id === row.archetype)?.side !== team.side) {
+        problems.push(`${owner}: ${row.archetype} in combatants is not a CombatantArchetype of its side`);
       }
+      if (row.missions > 0 && team.side !== 'agents') {
+        problems.push(`${owner}: only the Agents of a team have survived Missions`);
+      }
+      carriedProblems(owner, row);
     }
   });
   return problems;
@@ -1893,15 +1917,15 @@ const orderProblems = (owner: string, values: readonly (readonly [string, number
   });
 
 /**
- * TDETECT, TacticalDetectionParameters: a faster Step shows and sounds no less than a slower one, and the side and
- * cover hide no less from further off. No number is greater than a Detection chance can be worked out with exactly.
+ * TDETECT, TacticalDetectionParameters: a faster Step shows and sounds no less than a slower one, and the side hides no
+ * less from further off. No number is greater than a Detection chance can be worked out with exactly.
  */
 function tacticalDetectionParametersProblems(parameters: TacticalDetectionParametersGdr): string[] {
   const owner = 'TacticalDetectionParameters';
-  const detections = [
-    ['cautious_detection', parameters.cautiousDetection],
-    ['standard_detection', parameters.standardDetection],
-    ['sprint_detection', parameters.sprintDetection],
+  const distances = [
+    ['cautious_noticing_distance', parameters.cautiousNoticingDistance],
+    ['standard_noticing_distance', parameters.standardNoticingDistance],
+    ['sprint_noticing_distance', parameters.sprintNoticingDistance],
   ] as const;
   const noises = [
     ['cautious_noise', parameters.cautiousNoise],
@@ -1909,35 +1933,26 @@ function tacticalDetectionParametersProblems(parameters: TacticalDetectionParame
     ['sprint_noise', parameters.sprintNoise],
   ] as const;
   return [
-    ...orderProblems(owner, detections),
+    ...orderProblems(owner, distances),
     ...orderProblems(owner, noises),
-    ...orderProblems(owner, [
-      ['close_distance_per_perception', parameters.closeDistancePerPerception],
-      ['far_distance_per_perception', parameters.farDistancePerPerception],
-    ]),
-    ...(parameters.farDistance > parameters.closeDistance
+    ...(parameters.sideDistance > parameters.closeDistance
       ? []
-      : [`${owner}: far_distance must be more than close_distance`]),
+      : [`${owner}: side_distance must be more than close_distance`]),
     ...aboveProblems(
       owner,
       [
-        ['certain_distance', parameters.certainDistance],
-        ['distance_fade', parameters.distanceFade],
+        ...distances,
+        ['noticing_distance_per_level', parameters.noticingDistancePerLevel],
         ['certain_angle', parameters.certainAngle],
         ['angle_fade', parameters.angleFade],
-        ['far_distance', parameters.farDistance],
-        ['far_distance_per_perception', parameters.farDistancePerPerception],
-      ],
-      100_000,
-    ),
-    ...aboveProblems(owner, detections, 10_000),
-    ...aboveProblems(
-      owner,
-      [
+        ['side_distance', parameters.sideDistance],
+        ['hiding_distance', parameters.hidingDistance],
+        ['hiding_distance_per_level', parameters.hidingDistancePerLevel],
         ...noises,
         ['fire_noise', parameters.fireNoise],
         ['door_noise', parameters.doorNoise],
         ['blow_noise', parameters.blowNoise],
+        ['noise_per_level', parameters.noisePerLevel],
       ],
       100_000,
     ),
@@ -1946,36 +1961,33 @@ function tacticalDetectionParametersProblems(parameters: TacticalDetectionParame
 }
 
 /**
- * TSTRAIN, TacticalStrainParameters: a faster Step takes no less Energy than a slower one, a share is at most 1, a
- * Combatant ceases to be Ducking below the Suppression at which it starts, and something befalls one that loses its
- * nerve. No number is greater than Strain can be worked out with exactly.
+ * TSTRAIN, TacticalStrainParameters: a share is at most 1, a Combatant ceases to be Ducking below the Ducking threshold,
+ * and something befalls one who loses their nerve. No number is greater than Strain can be worked out with exactly.
  */
 function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGdr): string[] {
   const owner = 'TacticalStrainParameters';
   const problems = [
-    ...orderProblems(owner, [
-      ['cautious_energy', parameters.cautiousEnergy],
-      ['standard_energy', parameters.standardEnergy],
-      ['sprint_energy', parameters.sprintEnergy],
-    ]),
     ...aboveProblems(
       owner,
       [
+        ['least_pace', parameters.leastPace],
         ['winded_share', parameters.windedShare],
         ['recovery_loss', parameters.recoveryLoss],
-        ['ducking_suppression', parameters.duckingSuppression],
+        ['ducking_composure_share', parameters.duckingComposureShare],
+        ['rally_share', parameters.rallyShare],
         ['waking_share', parameters.wakingShare],
       ],
       100,
     ),
+    ...aboveProblems(owner, [['ducking_end', parameters.duckingEnd]], 99),
     ...aboveProblems(
       owner,
       [
-        ['ducking_start', parameters.duckingStart],
-        ['nerve_morale', parameters.nerveMorale],
-        ['rally_morale', parameters.rallyMorale],
-        ['suppression_spread', parameters.suppressionSpread],
-        ['suppression_slowdown', parameters.suppressionSlowdown],
+        ['ducking_threshold', parameters.duckingThreshold],
+        ['composure_fade', parameters.composureFade],
+        ['nerve_threshold', parameters.nerveThreshold],
+        ['ducking_spread', parameters.duckingSpread],
+        ['ducking_slowdown', parameters.duckingSlowdown],
         ['blast_reach', parameters.blastReach],
       ],
       10_000,
@@ -1992,16 +2004,15 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
         ['blow_energy', parameters.blowEnergy],
         ['exertion_exhaustion', parameters.exertionExhaustion],
         ['fight_exhaustion', parameters.fightExhaustion],
-        ['morale_loss', parameters.moraleLoss],
-        ['shot_suppression', parameters.shotSuppression],
-        ['suppression_radius', parameters.suppressionRadius],
-        ['blast_suppression', parameters.blastSuppression],
-        ['suppression_fade', parameters.suppressionFade],
-        ['fall_morale', parameters.fallMorale],
-        ['fall_morale_most', parameters.fallMoraleMost],
-        ['win_morale', parameters.winMorale],
-        ['win_morale_most', parameters.winMoraleMost],
-        ['wound_morale', parameters.woundMorale],
+        ['exhaustion_morale_damage', parameters.exhaustionMoraleDamage],
+        ['shot_composure_damage', parameters.shotComposureDamage],
+        ['composure_damage_radius', parameters.composureDamageRadius],
+        ['blast_composure_damage', parameters.blastComposureDamage],
+        ['fall_morale_damage', parameters.fallMoraleDamage],
+        ['fall_morale_damage_most', parameters.fallMoraleDamageMost],
+        ['win_morale_damage', parameters.winMoraleDamage],
+        ['win_morale_damage_most', parameters.winMoraleDamageMost],
+        ['wound_morale_damage', parameters.woundMoraleDamage],
         ['stun_fade', parameters.stunFade],
       ],
       1_000_000,
@@ -2021,9 +2032,6 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
   }
   if (parameters.unnervedTime > 1_000_000) {
     problems.push(`${owner}: unnerved_time must be at most 1000000`);
-  }
-  if (parameters.duckingEnd >= parameters.duckingStart) {
-    problems.push(`${owner}: ducking_end must be less than ducking_start`);
   }
   if (parameters.freezingWeight + parameters.fleeingWeight + parameters.firingWildlyWeight === 0) {
     problems.push(
@@ -2220,8 +2228,7 @@ export function weaponHandlingsOfValues(
 }
 
 const STEP_TYPE_KEYS = [
-  ['stepTime', 'step_time', 'whole'],
-  ['diagonalStepTime', 'diagonal_step_time', 'whole'],
+  ['pace', 'pace', 'hundredths'],
   ['unsteadiness', 'unsteadiness', 'hundredths'],
 ] as const;
 
@@ -2231,6 +2238,17 @@ const SHOT_TYPE_VALUE_KEYS = [
 ] as const;
 
 const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
+  ['exactLevel', 'exact_level', 'hundredths'],
+  ['lowLevelPenalty', 'low_level_penalty', 'hundredths'],
+  ['healthPerLevel', 'health_per_level', 'whole'],
+  ['woundLevels', 'wound_levels', 'hundredths'],
+  ['standardPace', 'standard_pace', 'hundredths'],
+  ['standardPacePerLevel', 'standard_pace_per_level', 'hundredths'],
+  ['throwRange', 'throw_range', 'hundredths'],
+  ['throwRangePerLevel', 'throw_range_per_level', 'hundredths'],
+  ['strikeGrowth', 'strike_growth', 'hundredths'],
+  ['sightRange', 'sight_range', 'hundredths'],
+  ['sightRangePerLevel', 'sight_range_per_level', 'hundredths'],
   ['doorOpeningTime', 'door_opening_time', 'whole'],
   ['rotationTime', 'rotation_time', 'whole'],
   ['kneelTime', 'kneel_time', 'whole'],
@@ -2239,9 +2257,6 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['hipRaiseShare', 'hip_raise_share', 'hundredths'],
   ['burstInterval', 'burst_interval', 'whole'],
   ['scopedSightAngle', 'scoped_sight_angle', 'hundredths'],
-  ['sightRange', 'sight_range', 'whole'],
-  ['referenceAttribute', 'reference_attribute', 'whole'],
-  ['attributeExponent', 'attribute_exponent', 'hundredths'],
   ['incapacitatedHealthShare', 'incapacitated_health_share', 'hundredths'],
   ['kneelingAimFactor', 'kneeling_aim_factor', 'hundredths'],
   ['kneelingKickFactor', 'kneeling_kick_factor', 'hundredths'],
@@ -2250,9 +2265,6 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['unsteadinessHalfTime', 'unsteadiness_half_time', 'whole'],
   ['blowTime', 'blow_time', 'whole'],
   ['blowDamage', 'blow_damage', 'whole'],
-  ['strikeChance', 'strike_chance', 'hundredths'],
-  ['leastStrikeChance', 'least_strike_chance', 'hundredths'],
-  ['greatestStrikeChance', 'greatest_strike_chance', 'hundredths'],
   ['throwScatter', 'throw_scatter', 'hundredths'],
   ['burnInterval', 'burn_interval', 'whole'],
   ['burnDamage', 'burn_damage', 'whole'],
@@ -2433,7 +2445,7 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['rethink_time', 'whole'],
     ['hold_radius', 'whole'],
     ['unspotted_weight', 'hundredths'],
-    ['suppression_value', 'hundredths'],
+    ['ducking_value', 'hundredths'],
     ['stun_weight', 'hundredths'],
     ['friendly_fire_weight', 'hundredths'],
     ['expected_burns', 'whole'],
@@ -2510,23 +2522,23 @@ export function tacticalAiParametersGdrFile(
 
 /** TDETECT, TacticalDetectionParameters: each property, authored and as a Tactical combat holds it. */
 const TACTICAL_DETECTION_PARAMETERS_PROPERTIES: PropertyTable = [
-  ['certainDistance', 'certain_distance', 'hundredths'],
-  ['distanceFade', 'distance_fade', 'hundredths'],
+  ['cautiousNoticingDistance', 'cautious_noticing_distance', 'hundredths'],
+  ['standardNoticingDistance', 'standard_noticing_distance', 'hundredths'],
+  ['sprintNoticingDistance', 'sprint_noticing_distance', 'hundredths'],
+  ['noticingDistancePerLevel', 'noticing_distance_per_level', 'hundredths'],
   ['certainAngle', 'certain_angle', 'hundredths'],
   ['angleFade', 'angle_fade', 'hundredths'],
-  ['cautiousDetection', 'cautious_detection', 'hundredths'],
-  ['standardDetection', 'standard_detection', 'hundredths'],
-  ['sprintDetection', 'sprint_detection', 'hundredths'],
   ['closeDistance', 'close_distance', 'hundredths'],
-  ['farDistance', 'far_distance', 'hundredths'],
-  ['closeDistancePerPerception', 'close_distance_per_perception', 'hundredths'],
-  ['farDistancePerPerception', 'far_distance_per_perception', 'hundredths'],
+  ['sideDistance', 'side_distance', 'hundredths'],
+  ['hidingDistance', 'hiding_distance', 'hundredths'],
+  ['hidingDistancePerLevel', 'hiding_distance_per_level', 'hundredths'],
   ['fireNoise', 'fire_noise', 'hundredths'],
   ['sprintNoise', 'sprint_noise', 'hundredths'],
   ['standardNoise', 'standard_noise', 'hundredths'],
   ['cautiousNoise', 'cautious_noise', 'hundredths'],
   ['doorNoise', 'door_noise', 'hundredths'],
   ['blowNoise', 'blow_noise', 'hundredths'],
+  ['noisePerLevel', 'noise_per_level', 'hundredths'],
   ['contactTime', 'contact_time', 'whole'],
 ];
 
@@ -2534,10 +2546,9 @@ const TACTICAL_DETECTION_PARAMETERS_PROPERTIES: PropertyTable = [
 const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
   ['carryingCapacity', 'carrying_capacity', 'hundredths'],
   ['armorWeight', 'armor_weight', 'hundredths'],
+  ['leastPace', 'least_pace', 'hundredths'],
   ['energyCapacity', 'energy_capacity', 'hundredths'],
   ['energyRecovery', 'energy_recovery', 'hundredths'],
-  ['cautiousEnergy', 'cautious_energy', 'hundredths'],
-  ['standardEnergy', 'standard_energy', 'hundredths'],
   ['sprintEnergy', 'sprint_energy', 'hundredths'],
   ['throwEnergy', 'throw_energy', 'hundredths'],
   ['blowEnergy', 'blow_energy', 'hundredths'],
@@ -2546,26 +2557,26 @@ const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
   ['fightExhaustion', 'fight_exhaustion', 'hundredths'],
   ['exhaustionFree', 'exhaustion_free', 'whole'],
   ['recoveryLoss', 'recovery_loss', 'hundredths'],
-  ['moraleLoss', 'morale_loss', 'hundredths'],
+  ['exhaustionMoraleDamage', 'exhaustion_morale_damage', 'hundredths'],
   ['collapseExhaustion', 'collapse_exhaustion', 'whole'],
-  ['shotSuppression', 'shot_suppression', 'hundredths'],
-  ['suppressionRadius', 'suppression_radius', 'hundredths'],
-  ['blastSuppression', 'blast_suppression', 'hundredths'],
+  ['shotComposureDamage', 'shot_composure_damage', 'hundredths'],
+  ['composureDamageRadius', 'composure_damage_radius', 'hundredths'],
+  ['blastComposureDamage', 'blast_composure_damage', 'hundredths'],
   ['blastReach', 'blast_reach', 'hundredths'],
-  ['duckingSuppression', 'ducking_suppression', 'hundredths'],
-  ['suppressionFade', 'suppression_fade', 'hundredths'],
-  ['suppressionSpread', 'suppression_spread', 'hundredths'],
-  ['suppressionSlowdown', 'suppression_slowdown', 'hundredths'],
-  ['duckingStart', 'ducking_start', 'hundredths'],
+  ['duckingComposureShare', 'ducking_composure_share', 'hundredths'],
+  ['duckingThreshold', 'ducking_threshold', 'hundredths'],
   ['duckingEnd', 'ducking_end', 'hundredths'],
-  ['fallMorale', 'fall_morale', 'hundredths'],
-  ['fallMoraleMost', 'fall_morale_most', 'hundredths'],
-  ['winMorale', 'win_morale', 'hundredths'],
-  ['winMoraleMost', 'win_morale_most', 'hundredths'],
-  ['woundMorale', 'wound_morale', 'hundredths'],
-  ['nerveMorale', 'nerve_morale', 'hundredths'],
+  ['composureFade', 'composure_fade', 'hundredths'],
+  ['duckingSpread', 'ducking_spread', 'hundredths'],
+  ['duckingSlowdown', 'ducking_slowdown', 'hundredths'],
+  ['fallMoraleDamage', 'fall_morale_damage', 'hundredths'],
+  ['fallMoraleDamageMost', 'fall_morale_damage_most', 'hundredths'],
+  ['winMoraleDamage', 'win_morale_damage', 'hundredths'],
+  ['winMoraleDamageMost', 'win_morale_damage_most', 'hundredths'],
+  ['woundMoraleDamage', 'wound_morale_damage', 'hundredths'],
+  ['nerveThreshold', 'nerve_threshold', 'hundredths'],
   ['unnervedTime', 'unnerved_time', 'whole'],
-  ['rallyMorale', 'rally_morale', 'hundredths'],
+  ['rallyShare', 'rally_share', 'hundredths'],
   ['freezingWeight', 'freezing_weight', 'whole'],
   ['fleeingWeight', 'fleeing_weight', 'whole'],
   ['firingWildlyWeight', 'firing_wildly_weight', 'whole'],
@@ -2654,19 +2665,13 @@ export const tacticalStrainParametersGdrFile = (
 /** The GDR file that holds the Combatant archetypes, by its path under `content/`. */
 export const COMBATANT_ARCHETYPES_FILE = 'attributes/combatant_archetypes.yaml';
 
-/** ATTR, CombatantArchetype: the property of each Attribute, as a Combatant holds it and as its GDR authors it. */
-export const ATTRIBUTE_KEYS: readonly (readonly [Attribute, string])[] = ATTRIBUTES.map((attribute) => [
-  attribute,
-  attribute.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
-]);
-
 /**
  * CSIM2, Combatant archetypes, Copy as GDR text: the text of the GDR file of the Combatant archetypes of `files`, as
- * authored, with the Attributes and the `terror` of `archetypes` in place of theirs, each found by its identifier. A
+ * authored, with the level and the `terror` of `archetypes` in place of theirs, each found by its identifier. A
  * `terror` of 0 is left out, as a GDR that holds none leaves it out. The text holds no comment of the file.
  */
 export function combatantArchetypesGdrFile(
-  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'attributes' | 'terror'>[],
+  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'level' | 'terror'>[],
   files: readonly RawGdrFile[],
 ): { readonly path: string; readonly text: string } {
   const gdrs = authoredGdrsOf(files, COMBATANT_ARCHETYPES_FILE).map((gdr) => {
@@ -2677,7 +2682,7 @@ export function combatantArchetypesGdrFile(
     const { weapon, armor, explosives, ...rest } = gdr;
     return {
       ...rest,
-      ...Object.fromEntries(ATTRIBUTE_KEYS.map(([attribute, key]) => [key, given.attributes[attribute]])),
+      level: authoredHundredths(given.level),
       terror: given.terror === 0 ? null : given.terror,
       weapon,
       armor,
@@ -3184,6 +3189,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const tacticalAiParameters = single<GdrCatalog['tacticalAiParameters']>('TacticalAiParameters');
   const tacticalDetectionParameters = single<TacticalDetectionParametersGdr>('TacticalDetectionParameters');
   const tacticalStrainParameters = single<TacticalStrainParametersGdr>('TacticalStrainParameters');
+  const attributeParameters = single<AttributeParametersGdr>('AttributeParameters');
   const recoveryParameters = single<GdrCatalog['recoveryParameters']>('RecoveryParameters');
   const economy = single<GdrCatalog['economy']>('EconomyParameters');
   const agencyArchetype = single<GdrCatalog['agencyArchetype']>('AgencyArchetype');
@@ -3561,6 +3567,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     !tacticalAiParameters ||
     !tacticalDetectionParameters ||
     !tacticalStrainParameters ||
+    !attributeParameters ||
     !recoveryParameters ||
     !economy ||
     !agencyArchetype ||
@@ -3614,6 +3621,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     explosives,
     tacticalCombatParameters,
     tacticalAiParameters,
+    attributeParameters,
     combatantArchetypes,
     tacticalCombatTeams,
     tacticalDetectionParameters,

@@ -7,7 +7,7 @@
  *
  * Everything it shows is what a Tactical combat would do, because it is one: `shooting/measure.ts` builds the ground
  * round the target, starts the Tactical combat with the Shooting values, places the two Combatants in Placement, and
- * asks the operations of `session.combatSimulator` for the Spread and the Hit chance. This component holds the
+ * asks the operations of `session.combatSimulator` for the Firing cone and the Hit chance. This component holds the
  * controls, which the Global configuration setting Shooting simulator options keeps, and draws what those operations
  * answer.
  */
@@ -28,6 +28,8 @@ import {
   SHOOTING_GROUND_SIZE,
   STEP_TYPES,
   STEP_TYPE_NAMES,
+  levelWord,
+  plainStepTimes,
   TIME_UNIT,
   carryOfShot,
   isFromHip,
@@ -89,6 +91,7 @@ import {
   volleyPlayOf,
   widestSpread,
 } from '../shooting/playback.ts';
+import { valueOfText, valueText } from '../shooting/values.ts';
 import { setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
 import {
   HAND_SPREAD_LEAST,
@@ -97,7 +100,6 @@ import {
   NO_EDITS,
   SHOOTING_OPTIONS_SETTING,
   SHOOTING_TABS,
-  ACCURACY_LEAST,
   ACCURACY_MOST,
   keptEdits,
   shootingOptionsOf,
@@ -179,12 +181,12 @@ const HELP_PARTS: readonly HelpPart[] = [
 ];
 const HELP_SYMBOLS_TITLE = 'Sights view';
 const HELP_SYMBOLS: readonly HelpSymbol[] = [
-  { symbol: null, accent: false, heading: 'Circle', text: 'The Spread of the shot.' },
+  { symbol: null, accent: false, heading: 'Circle', text: 'The Firing cone of the shot.' },
   {
     symbol: null,
     accent: false,
     heading: 'Dashed circle',
-    text: 'Half the Spread, within which half the shots fall.',
+    text: 'Half of it, within which half the shots fall.',
   },
   { symbol: null, accent: false, heading: 'Cross', text: 'The Aim point.' },
 ];
@@ -243,13 +245,6 @@ const TICKS_A_SECOND = TIME_UNITS_A_SECOND * TIME_UNIT;
  * Speed 1×, so a frame that the browser was late with, e.g. the first one, must not skip it.
  */
 const FRAME_MOST = 0.05;
-
-/** The property of the TacticalCombatParameters that holds the times of each Step type. */
-const STEP_TIMES = {
-  cautious: 'cautiousStep',
-  standard: 'standardStep',
-  sprint: 'sprintStep',
-} as const satisfies Record<StepType, string>;
 
 /**
  * SSIM, Shooter and target, Target crossing: the target walks on the spot as if it had covered this much ground first,
@@ -361,7 +356,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const groundShown = useMemo(() => mapShown(ground, pieces), [ground, pieces]);
 
   // SSIM, Shooter and target: the Tactical combat in Placement, with the Combatants placed.
-  const { shootingAccuracy, shooterKneeling, shooterLean } = controls;
+  const { shootingLevel, shooterKneeling, shooterLean } = controls;
   const { secondAgent, secondKneeling } = controls;
   // The Tile it was dragged to is read by its text, so that a change of another control keeps the same Tactical combat.
   const secondTileText = JSON.stringify(controls.secondTile);
@@ -374,7 +369,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       return null;
     }
     return placedCombat(tools, content, ground, values, handling, {
-      shootingAccuracy,
+      shootingLevel,
       shooterTile: { x: shooterX, y: shooterY },
       shooterKneeling,
       shooterLean,
@@ -393,7 +388,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     ground,
     values,
     handling,
-    shootingAccuracy,
+    shootingLevel,
     shooterX,
     shooterY,
     shooterKneeling,
@@ -428,7 +423,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     }
   }, [secondLost]);
 
-  // SSIM, Spread and Hit chance: the Spread of the first Fire of a Volley of the Shot type, or the one set by hand.
+  // SSIM, Firing cone and Hit chance: the Firing cone of the first Fire of a Volley of the Shot type, or the one set by hand.
   // The Aim point is read by its text, so that a change of another control keeps the same one.
   const aimPointText = JSON.stringify(controls.aimPoint);
   const aimPoint = useMemo(() => JSON.parse(aimPointText) as VoxelPoint | null, [aimPointText]);
@@ -441,27 +436,21 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       values,
       handling,
       shotType,
-      { shootingAccuracy, shooterKneeling, lastStep, targetCrossing },
+      { shootingLevel, shooterKneeling, lastStep, targetCrossing },
       distance,
     );
-  }, [
-    tools,
-    values,
-    handling,
-    shotType,
-    shootingAccuracy,
-    shooterKneeling,
-    lastStep,
-    targetCrossing,
-    distance,
-  ]);
+  }, [tools, values, handling, shotType, shootingLevel, shooterKneeling, lastStep, targetCrossing, distance]);
   const spread = spreadByHand ? handSpread : aimed?.ok === true ? aimed.spread : null;
+  // The Aim point is the one that suits a shooter whose Level factor is 1; a Firing cone set by hand is that of no shooter.
+  const trained = spreadByHand ? handSpread : aimed?.ok === true ? aimed.trained : null;
 
-  // SSIM, Spread and Hit chance, Readout: where a shot of that Spread would end.
+  // SSIM, Firing cone and Hit chance, Readout: where a shot of that Firing cone would end.
   const pictured = useMemo(
     () =>
-      combat === null || spread === null ? null : shotPictureOf(tools, combat, spread, aimPoint, fromHip),
-    [tools, combat, spread, aimPoint, fromHip],
+      combat === null || spread === null || trained === null
+        ? null
+        : shotPictureOf(tools, combat, { spread, trained }, aimPoint, fromHip),
+    [tools, combat, spread, trained, aimPoint, fromHip],
   );
   const picture = pictured?.ok === true ? pictured.picture : null;
 
@@ -484,7 +473,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             values,
             handling,
             shotType,
-            { shootingAccuracy, shooterKneeling, lastStep, targetCrossing },
+            { shootingLevel, shooterKneeling, lastStep, targetCrossing },
             combat,
             aimPoint,
           ),
@@ -493,7 +482,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       values,
       handling,
       shotType,
-      shootingAccuracy,
+      shootingLevel,
       shooterKneeling,
       lastStep,
       targetCrossing,
@@ -502,7 +491,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     ],
   );
 
-  // SSIM, Spread and Hit chance, Volley playback: one Volley of the Shot type from a lowered weapon, as `getVolleys`
+  // SSIM, Firing cone and Hit chance, Volley playback: one Volley of the Shot type from a lowered weapon, as `getVolleys`
   // gives it.
   const volley = useMemo(
     () =>
@@ -513,23 +502,13 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             values,
             handling,
             shotType,
-            { shootingAccuracy, shooterKneeling, lastStep, targetCrossing },
+            { shootingLevel, shooterKneeling, lastStep, targetCrossing },
             distance,
           ),
-    [
-      tools,
-      values,
-      handling,
-      shotType,
-      shootingAccuracy,
-      shooterKneeling,
-      lastStep,
-      targetCrossing,
-      distance,
-    ],
+    [tools, values, handling, shotType, shootingLevel, shooterKneeling, lastStep, targetCrossing, distance],
   );
   const volleyPlay = volley?.ok === true ? volley.play : null;
-  // SSIM, Volley playback, End: once any control of the shot changes, the views show the Spread of the first Fire again.
+  // SSIM, Volley playback, End: once any control of the shot changes, the views show the Firing cone of the first Fire again.
   const playKey = JSON.stringify({
     ...controls,
     look: null,
@@ -607,7 +586,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       setPlayed({ ...shownPlay, playing: true });
     }
   };
-  // SSIM, Volley playback, Views: where a shot of each Spread of the Volley would end, asked once it is played.
+  // SSIM, Volley playback, Views: where a shot of each Firing cone of the Volley would end, asked once it is played.
   const playShown = shownPlay !== null;
   const playEnds = useMemo(
     () =>
@@ -629,7 +608,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const walkStepTime =
     values === null || targetCrossing === null
       ? null
-      : values.parameters[STEP_TIMES[targetCrossing]].stepTime;
+      : plainStepTimes(values.parameters, targetCrossing).straight;
 
   // SSIM, Fire mode, Marks: any change of the ground, the Combatants, the Shooting values, or the Shot type clears the
   // marks, so they are kept with the key of all of these.
@@ -639,7 +618,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     edge,
     wallToLeanFrom,
     placed: combat?.ok === true ? combat.places : null,
-    shootingAccuracy,
+    shootingLevel,
     weapon: handling?.weapon ?? null,
     shotType,
     edits: editsText,
@@ -779,7 +758,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
         ground,
         values,
         handling.weapon,
-        shootingAccuracy,
+        shootingLevel,
         secondAgent,
         PLACEMENT_SEED,
       ),
@@ -841,7 +820,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   // SSIM, Fire mode, When it fires: what a Volley fired would not follow, each with how to undo it.
   const notFollowed = [
     aimPoint === null ? null : 'the Aim point you set (press Aim automatically)',
-    spreadByHand ? 'Set Spread by hand (turn it off)' : null,
+    spreadByHand ? 'Set Firing cone by hand (turn it off)' : null,
     lastStep === null ? null : 'Last Step (set it to None)',
     targetCrossing === null ? null : 'Target crossing (set it to Stays)',
   ].filter((item) => item !== null);
@@ -875,9 +854,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     [ring, dragTo],
   );
 
-  // SSIM, Spread and Hit chance, On the Map view: the Aim lines of the Sight part, from the shooter's weapon to the Aim
-  // point and at the Spread to either side, with a faint fill between them. The Aim point is that of a shot with the
-  // Spread shown, which moves as an Aim narrows the Spread.
+  // SSIM, Firing cone and Hit chance, On the Map view: the Aim lines of the Sight part, from the shooter's weapon to the Aim
+  // point and at the Firing cone to either side, with a faint fill between them. The Aim point is that of a shot with the
+  // Firing cone shown, which moves as an Aim narrows it.
   const aimShown = pictureShown?.ends[0]?.aimPoint ?? null;
   const aimScene = useMemo(() => (aimShown === null ? null : scenePointOfVoxels(aimShown)), [aimShown]);
   // SSIM, Layout, Voxels: over each Combatant the outline of every Voxel of its body, as the rules hold it at the time
@@ -1481,8 +1460,8 @@ function Share(props: { name: string; title?: string; thousandths: number; tone:
 }
 
 /**
- * SSIM, Spread and Hit chance, Readout: from `getShotPicture`, the Hit chance, the share that hits the Second Agent
- * while there is one, the share stopped by a Piece, and the share that goes past, each as a percentage beside a bar; the Spread in degrees; and the distance in Tiles. Where the
+ * SSIM, Firing cone and Hit chance, Readout: from `getShotPicture`, the Hit chance, the share that hits the Second Agent
+ * while there is one, the share stopped by a Piece, and the share that goes past, each as a percentage beside a bar; the Firing cone in degrees; and the distance in Tiles. Where the
  * shooter sees nothing of the target, the Hit chance reads "None" and the readout says that the shooter has no shot.
  */
 function Readout(props: {
@@ -1502,7 +1481,7 @@ function Readout(props: {
     <div className="ssim-readout" data-testid="ssim-readout">
       <div className="ssim-readout-head">
         <span>
-          Spread{' '}
+          Firing cone{' '}
           <span className="figure" data-testid="ssim-spread">
             {props.spread === null ? '–' : spreadDegreesText(props.spread)}
           </span>
@@ -1594,7 +1573,7 @@ function Field(props: { label: string; children: ReactNode; title?: string }) {
  * SSIM, Shooter and target: the Shot tab. It opens with all that makes a shot, one under the other: the row of the
  * Weapon, the Fire mode buttons, and "Clear marks"; the Shot types; and the Volley playback. Under them stand two
  * columns: the first holds the shooter's conditions, the target's Facing, the Postures, and the Distance ring; the second
- * the controls of the ground, Set Spread by hand, and then its children: the Hit counts, and what Fire mode observed.
+ * the controls of the ground, Set Firing cone by hand, and then its children: the Hit counts, and what Fire mode observed.
  */
 function ShotTab(props: {
   controls: ShootingControls;
@@ -1687,14 +1666,17 @@ function ShotTab(props: {
               <NumberField
                 label="Shooting accuracy"
                 testId="ssim-shooting-accuracy"
-                stored={String(controls.shootingAccuracy)}
+                stored={valueText(controls.shootingLevel, 'hundredths')}
                 onCommit={(text) => {
-                  const accuracy = Number(text);
-                  if (Number.isInteger(accuracy) && accuracy >= ACCURACY_LEAST && accuracy <= ACCURACY_MOST) {
-                    setControls({ shootingAccuracy: accuracy });
+                  const level = valueOfText(text, 'hundredths', false);
+                  if (level !== null && Number.isInteger(level) && level >= 0 && level <= ACCURACY_MOST) {
+                    setControls({ shootingLevel: level });
                   }
                 }}
               />
+              <span className="secondary" data-testid="ssim-shooting-word">
+                {levelWord('shootingAccuracy', controls.shootingLevel)}
+              </span>
             </Field>
             <Field label="Last Step" title={CONDITION_TOOLTIPS.lastStep}>
               <select
@@ -1912,7 +1894,7 @@ function ShotTab(props: {
             </div>
           </div>
 
-          {/* SSIM, Spread and Hit chance: "Set Spread by hand" enables a slider and a field whose Spread stands in place. */}
+          {/* SSIM, Firing cone and Hit chance: "Set Firing cone by hand" enables a slider and a field whose angle stands in place. */}
           <div className="ssim-part ssim-row">
             <label className="inline">
               <input
@@ -1924,7 +1906,7 @@ function ShotTab(props: {
                   blurred(event);
                 }}
               />
-              <span>Set Spread by hand</span>
+              <span>Set Firing cone by hand</span>
             </label>
             <span
               className="slider ssim-spread-slider"
@@ -1941,7 +1923,7 @@ function ShotTab(props: {
                 step={HAND_SPREAD_STEP}
                 value={controls.handSpread}
                 disabled={!controls.spreadByHand}
-                aria-label="Spread set by hand"
+                aria-label="Firing cone set by hand"
                 data-testid="ssim-hand-spread-slider"
                 onChange={(event) => {
                   setControls({ handSpread: Number(event.target.value) });
@@ -1951,7 +1933,7 @@ function ShotTab(props: {
             <span className="ssim-hand-spread-field">
               {controls.spreadByHand ? (
                 <NumberField
-                  label="Spread set by hand, in degrees"
+                  label="Firing cone set by hand, in degrees"
                   testId="ssim-hand-spread"
                   stored={String(controls.handSpread)}
                   onCommit={(text) => {
@@ -1969,7 +1951,7 @@ function ShotTab(props: {
                 <input
                   type="number"
                   disabled
-                  aria-label="Spread set by hand, in degrees"
+                  aria-label="Firing cone set by hand, in degrees"
                   value={controls.handSpread}
                 />
               )}

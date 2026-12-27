@@ -1,7 +1,7 @@
 /**
- * SSIM, Spread and Hit chance, Sights view: the Combat map drawn as the Map view draws it, seen from the shooter's
- * Weapon voxel toward the Aim point and zoomed so that the target and the Spread both fit. Over it stand a circle of
- * the Spread, a dashed circle of half of it, within which half the shots fall, and a cross at the Aim point. A click in
+ * SSIM, Firing cone and Hit chance, Sights view: the Combat map drawn as the Map view draws it, seen from the shooter's
+ * Weapon voxel toward the Aim point and zoomed so that the target and the Firing cone both fit. Over it stand a circle of
+ * the Firing cone, a dashed circle of half of it, within which half the shots fall, and a cross at the Aim point. A click in
  * it makes the point under the pointer the Aim point. The wheel zooms it in toward the pointer, up to 16 times, and out
  * again to the fit, and a drag with the right mouse button moves it while it is zoomed in; the circles, the cross, and
  * the marks of the shots follow. Each Fire flashes at its lower edge, where the muzzle would be seen. SSIM, Layout, Enlarge sights: a neutral button on it swaps its place with the Map
@@ -46,10 +46,10 @@ export function SightsView(props: {
   /** The shooter's Weapon voxel and the Aim point, in metres, or null while there is no shot to show. */
   eye: ScenePoint | null;
   aim: ScenePoint | null;
-  /** The Spread, in degrees. */
+  /** The Firing cone, in degrees. */
   spread: number;
   /**
-   * The Spread the view is fitted to, in degrees. While a Volley is played it is the widest of its Spreads, so that
+   * The Firing cone the view is fitted to, in degrees. While a Volley is played it is the widest of its Firing cones, so that
    * every circle is whole and the view stays still while they narrow.
    */
   fitSpread: number;
@@ -162,7 +162,7 @@ export function SightsView(props: {
           width={size.width}
           height={size.height}
           role="img"
-          aria-label="Spread at the Aim point"
+          aria-label="Firing cone at the Aim point"
           onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect();
             const point = sightsFitPoint(

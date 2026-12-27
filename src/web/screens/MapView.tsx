@@ -1,7 +1,7 @@
 /**
  * CSIM2, Map view: the Map view of one Combat map as a React component, which the Combat simulator V2 and the Shooting
  * simulator (SSIM, Layout) both show. It mounts the plain module `combat-v2/map-scene.ts` once and hands every later
- * change down to it. SSIM, Spread and Hit chance, Sights view: the same scene seen through the sights of a shooter.
+ * change down to it. SSIM, Firing cone and Hit chance, Sights view: the same scene seen through the sights of a shooter.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { TilePosition } from '../../engine/index.ts';
@@ -60,7 +60,7 @@ export interface MapViewShown {
   /** TREC, Flags: where the camera is put; another value puts it there again, null, or left out, never. */
   readonly camera?: CameraState | null;
   /**
-   * SSIM, Spread and Hit chance, Sights view: where the camera of the sights stands and what it looks at; null, or left
+   * SSIM, Firing cone and Hit chance, Sights view: where the camera of the sights stands and what it looks at; null, or left
    * out, for the camera of the Map view.
    */
   readonly sights?: SightsCamera | null;

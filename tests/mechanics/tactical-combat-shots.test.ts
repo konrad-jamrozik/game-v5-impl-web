@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { damageBounds, resolveHit } from '../../src/engine/mechanics/combat/combat.ts';
-import { attributeFactor } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+
 import {
   BODY_HEIGHTS,
   HIP_VOXELS,
@@ -76,6 +76,7 @@ import {
 import type { ShotRandom } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
+  GROUND_RULES,
   CONTENT,
   PARAMETERS,
   RULES,
@@ -113,6 +114,8 @@ import {
   LINTEL_FROM,
   SANDBAGS_TOP,
   WALL_TOP,
+  STEPS,
+  toughnessFor,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -124,13 +127,13 @@ const E2 = 'enemies-2';
 const BOUNDS = damageBounds(TEST_DAMAGE, gdrs.combatParameters);
 
 /** A Combatant that the least damage outcome of such a hit leaves dead. */
-const FRAIL = { attributes: { health: BOUNDS.lo } };
+const FRAIL = { attributes: { toughness: toughnessFor(BOUNDS.lo) } };
 
 const HITS = fixedShots(true, BOUNDS.lo);
 const MISSES = fixedShots(false);
 
 /**
- * The random outcomes of every shot, fixed: each strays the whole Spread of its shot from the line to the Aim point,
+ * The random outcomes of every shot, fixed: each strays the whole Firing cone of its shot from the line to the Aim point,
  * toward a bearing in degrees round that line, e.g. 90 for straight up and 270 for straight down.
  */
 const straying =
@@ -161,19 +164,12 @@ const BACK_TO_HIP = carryTime(RULES, TEST_RIFLE, 'raised', 'atHip');
 /** The Shot types of the Test rifle that are made with it raised. */
 const NOT_FROM_HIP = TEST_RIFLE.shotTypes.filter((shotType) => !isFromHip(shotType));
 
-/** The Attribute factor of a `shooting_accuracy` of 100. */
-const TRAINED = attributeFactor(RULES, 100);
-
-/**
- * The Spread a Snap shot of a Combatant with a `shooting_accuracy` of 100 has, its Test rifle settled on no target
- * before.
- */
+/** The Spread of a Snap shot of a Combatant with a Shooting accuracy of 5, their Test rifle settled on no target before. */
 const SNAP_SPREAD = 1.5 + 12.5 * 0.5;
 
-/** What the Spreads of such a Combatant are worked out from, its Test rifle settled on no target before. */
+/** What the Spreads of such a Combatant are worked out from, their Test rifle settled on no target before. */
 const ANEW: AimConditions = {
   ...PLAIN_SHOT,
-  accuracy: TRAINED,
   kneeling: false,
   settled: null,
   lastStep: null,
@@ -183,7 +179,7 @@ const ANEW: AimConditions = {
 function aimed(from: number, ticks: number, pace = 1, handling: WeaponHandling = TEST_RIFLE): number {
   let spread = from;
   for (let tick = 0; tick < ticks; tick += 1) {
-    spread = narrowed(spread, bestSpread(handling, TRAINED), pace, handling);
+    spread = narrowed(spread, bestSpread(handling), pace, handling);
   }
   return spread;
 }
@@ -339,10 +335,9 @@ describe('TCOMBAT: Shots', () => {
   });
 
   it('Shoot fails, too, at a Combatant whose Tile lies farther than the Sight range of the shooter', () => {
-    // Over open ground, with a sight_range of 30: 30 columns east lies in reach; 31 columns east does not, nor 22
-    // columns east and 22 rows south, at a distance of 31. A perception above 100 reaches further, and one below it
-    // no less far.
-    const fires = (target: TilePosition, perception = 100): number => {
+    // Over open ground somebody with a Perception of 5 sees 30 Tiles far: 30 columns east lies in reach; 31 columns east
+    // does not, nor 22 columns east and 22 rows south, at a distance of 31. Each level more or less is a Tile.
+    const fires = (target: TilePosition, perception = 500): number => {
       const facing = begunByHand(
         scene(
           field(50, 23),
@@ -355,9 +350,8 @@ describe('TCOMBAT: Shots', () => {
     expect(fires(at(30, 0))).toBe(1);
     expect(fires(at(31, 0))).toBe(0);
     expect(fires(at(22, 22))).toBe(0);
-    expect(fires(at(30, 0), 50)).toBe(1);
-    expect(fires(at(48, 0), 260)).toBe(1);
-    expect(fires(at(49, 0), 260)).toBe(0);
+    expect([27, 28].map((x) => fires(at(x, 0), 290))).toEqual([1, 0]);
+    expect([48, 49].map((x) => fires(at(x, 0), 2300))).toEqual([1, 0]);
   });
 
   it('a Line of fire is a question about bodies: a shot reaches a Combatant whose Tile has no Line of sight', () => {
@@ -384,7 +378,7 @@ describe('TCOMBAT: Shots', () => {
     const behind = begunByHand(
       scene(map, [{ tile: at(1, 1), values: { carry: 'raised' } }], [{ tile: at(4, 2) }]),
     );
-    const stepTime = RULES.standardStep.stepTime;
+    const stepTime = STEPS.standard.straight;
     const stepped = after(ordered(behind, E1, goTo(at(4, 3))), stepTime);
 
     it('the Enemy is hidden behind the Wall, and shows itself past its end', () => {
@@ -405,7 +399,7 @@ describe('TCOMBAT: Shots', () => {
 
     it('and one that made a Cautious step only the Aim', () => {
       // The Go to has it make the Raise first, and it keeps its weapon raised throughout the Step.
-      const cautious = raised + RULES.cautiousStep.stepTime;
+      const cautious = raised + STEPS.cautious.straight;
       const there = after(ordered(behind, E1, goTo(at(4, 3), 'cautious')), cautious);
       expect(combatant(there, E1)).toMatchObject({ tile: at(4, 3), carry: 'raised' });
       const fired = after(ordered(there, E1, shootAt(A1)), 20 * stepTime, MISSES);
@@ -446,7 +440,7 @@ describe('TCOMBAT: Shots', () => {
     it('Time, One state for all: a Fire is made at the target as the Tick finds it, though it then leaves', () => {
       // The Sprint step of the Enemy takes effect in the Tick of the Fire, which finds it past the end of the Wall
       // still.
-      const sprintTime = RULES.sprintStep.stepTime;
+      const sprintTime = STEPS.sprint.straight;
       const aiming = ordered(stepped, A1, shootAt(E1));
       const leaving = ordered(after(aiming, SNAP_AIM + TICK - sprintTime), E1, goTo(at(4, 2), 'sprint'));
       const fired = after(leaving, sprintTime, HITS);
@@ -597,17 +591,17 @@ describe('TCOMBAT: Shot types', () => {
 describe('TCOMBAT: Spread', () => {
   const state = begunByHand(started(field(), 1, 2));
   const raised = withValues(state, A1, { carry: 'raised' });
-  /** The Spread of each Fire of the Tactical log, in order. */
+  /** The Firing cone of each Fire of the Tactical log, in order. */
   const spreadsOf = (of: TacticalCombatState): number[] => firesOf(of).map((fire) => fire.spread!);
 
   it('the worked example: an Aim of 30 Ticks brings the Spread from 14 to 7.75, and one of 90 Ticks to 3.06…', () => {
-    expect(startSpread(TEST_RIFLE, TRAINED)).toBe(14);
-    expect(bestSpread(TEST_RIFLE, TRAINED)).toBe(1.5);
-    expect(aimPace(RULES, TEST_RIFLE, TRAINED, false, 0)).toBe(1);
+    expect(startSpread(TEST_RIFLE)).toBe(14);
+    expect(bestSpread(TEST_RIFLE)).toBe(1.5);
+    expect(aimPace(RULES, TEST_RIFLE, false, 0)).toBe(1);
     expect(aimed(14, 30)).toBeCloseTo(7.75, 9);
     expect(aimed(14, 90)).toBeCloseTo(1.5 + 12.5 * 0.125, 9);
     // For a Kneeling shooter, at a kneeling_aim_factor of 1.5, the Aim of 30 Ticks brings it to 5.91….
-    expect(aimPace(RULES, TEST_RIFLE, TRAINED, true, 0)).toBe(1.5);
+    expect(aimPace(RULES, TEST_RIFLE, true, 0)).toBe(1.5);
     expect(aimed(14, 30, 1.5)).toBeCloseTo(1.5 + 12.5 * 0.5 ** 1.5, 9);
     // The fight gives each shot that Spread.
     expect(spreadsOf(after(ordered(raised, A1, shootAt(E1)), 31, MISSES))[0]).toBeCloseTo(7.75, 9);
@@ -635,22 +629,47 @@ describe('TCOMBAT: Spread', () => {
     }
   });
 
-  it('Accuracy: a Combatant with twice the Attribute factor of its shooting_accuracy strays half as far and settles twice as fast', () => {
-    const accuracy = attributeFactor(RULES, 400);
-    expect(accuracy).toBe(2 * TRAINED);
-    expect(startSpread(TEST_RIFLE, accuracy)).toBe(7);
-    expect(bestSpread(TEST_RIFLE, accuracy)).toBe(0.75);
-    expect(aimPace(RULES, TEST_RIFLE, accuracy, false, 0)).toBe(2);
-    // Its exhaustion takes nothing from it.
-    const skilled = begunByHand(
-      startedWith(
-        field(),
-        combatants(1, { attributes: { shootingAccuracy: 400 }, exhaustion: 30 }),
-        combatants(1),
-      ),
-    );
-    const fired = after(ordered(withValues(skilled, A1, { carry: 'raised' }), A1, shootAt(E1)), 31, MISSES);
-    expect(spreadsOf(fired)[0]).toBeCloseTo(0.75 + 6.25 * 0.25, 9);
+  it('Firing cone: a weapon settles alike in every hand, and a shot strays by its Spread times the Level factor of the Shooting accuracy', () => {
+    for (const [level, factor] of [
+      [1000, 0.5],
+      [500, 1],
+      [300, 1.4],
+    ] as const) {
+      // The exhaustion takes nothing from it.
+      const shooters = begunByHand(
+        startedWith(
+          field(),
+          combatants(1, { attributes: { shootingAccuracy: level }, exhaustion: 30 }),
+          combatants(1),
+        ),
+      );
+      const aiming = after(ordered(withValues(shooters, A1, { carry: 'raised' }), A1, shootAt(E1)), 30);
+      expect(combatant(aiming, A1).settled!.spread, `${level}`).toBeCloseTo(SNAP_SPREAD, 9);
+      expect(spreadsOf(after(aiming, TICK, MISSES))[0], `${level}`).toBeCloseTo(SNAP_SPREAD * factor, 9);
+    }
+  });
+
+  it('Wounds: each quarter of their Health that a shooter has lost widens their Firing cone as a level less would', () => {
+    const hurt = withValues(raised, A1, { healthHundredths: 1500 });
+    // Half of it takes 2 levels, so a Combatant with a level of 5 shoots like one with a level of 3.
+    expect(spreadsOf(after(ordered(hurt, A1, shootAt(E1)), 31, MISSES))[0]).toBeCloseTo(SNAP_SPREAD * 1.4, 9);
+  });
+
+  it('Aim point: everybody aims where a shooter with a level of 5 aims the same shot', () => {
+    const aimed = [1000, 500, 100].map((level) => {
+      const shooters = begunByHand(
+        startedWith(field(), combatants(1, { attributes: { shootingAccuracy: level } }), combatants(1)),
+      );
+      const fired = after(
+        ordered(withValues(shooters, A1, { carry: 'raised' }), A1, shootAt(E1)),
+        31,
+        fixedShots(true, BOUNDS.lo),
+      );
+      return firesOf(fired)[0]!.shots[0]!.at;
+    });
+    // A shot that strays by nothing ends on the Aim point.
+    expect(aimed[0]).toEqual(aimed[1]);
+    expect(aimed[2]).toEqual(aimed[1]);
   });
 
   it('Where an Aim starts: from the Spread the weapon has at the target it is settled on, and anew at another', () => {
@@ -726,11 +745,11 @@ describe('TCOMBAT: Spread', () => {
     expect(combatant(stepping, E1).action).toMatchObject({ kind: 'step' });
     const angle = angleBetween(0.5, 0.5, 10.5, 0.5, 10.5, 1.5);
     expect(angle).toBeCloseTo((Math.atan(0.1) * 180) / Math.PI, 9);
-    const crossing = angle / (RULES.standardStep.stepTime / TIME_UNIT);
-    const pace = aimPace(RULES, TEST_RIFLE, TRAINED, false, crossing);
+    const crossing = angle / (STEPS.standard.straight / TIME_UNIT);
+    const pace = aimPace(RULES, TEST_RIFLE, false, crossing);
     expect(pace).toBeCloseTo(1 / (1 + crossing / 3), 9);
     // A target that crosses at `tracking` halves the pace.
-    expect(aimPace(RULES, TEST_RIFLE, TRAINED, false, 3)).toBe(0.5);
+    expect(aimPace(RULES, TEST_RIFLE, false, 3)).toBe(0.5);
     // Every Tick of the Aim finds the target making its Step.
     const aiming = after(ordered(stepping, A1, shootAt(E1)), 30, MISSES);
     expect(combatant(aiming, A1).settled!.spread).toBeCloseTo(aimed(14, 30, pace), 9);
@@ -749,7 +768,7 @@ describe('TCOMBAT: Spread', () => {
     );
   });
 
-  it('Spread of a shot: times unseen_attacker_spread where the shooter is an Unseen attacker', () => {
+  it('Firing cone of a shot: times unseen_attacker_spread where the shooter is an Unseen attacker', () => {
     // The Enemy looks away from the Agent, whose Tile so does not lie in front of it.
     const unseen = withValues(raised, E1, { facing: 'east' });
     expect(spreadsOf(after(ordered(unseen, A1, shootAt(E1)), 31, MISSES))[0]).toBeCloseTo(
@@ -757,8 +776,8 @@ describe('TCOMBAT: Spread', () => {
       9,
     );
     const unseenShot = { ...PLAIN_SHOT, unseenAttacker: true };
-    expect(shotSpread(RULES, TEST_RIFLE, 10, 1, unseenShot)).toBe(8.5);
-    expect(shotSpread(RULES, TEST_RIFLE, 10, 1.5, unseenShot)).toBeCloseTo(12.75, 9);
+    expect(shotSpread(RULES, TEST_RIFLE, 10, 1, unseenShot).spread).toBe(8.5);
+    expect(shotSpread(RULES, TEST_RIFLE, 10, 1.5, unseenShot).spread).toBeCloseTo(12.75, 9);
     // The Spread of the weapon is the same, whoever looks.
     expect(combatant(after(ordered(unseen, A1, shootAt(E1)), 30, MISSES), A1).settled!.spread).toBeCloseTo(
       SNAP_SPREAD,
@@ -766,19 +785,19 @@ describe('TCOMBAT: Spread', () => {
     );
   });
 
-  it('Spread of a shot: at least the pellet_spread of a Weapon handling that has one', () => {
-    expect(shotSpread(RULES, TEST_SHOTGUN, 3.2, 1, PLAIN_SHOT)).toBe(4);
-    expect(shotSpread(RULES, TEST_SHOTGUN, 3.2, 1, { ...PLAIN_SHOT, unseenAttacker: true })).toBe(4);
-    expect(shotSpread(RULES, TEST_SHOTGUN, 6, 1, PLAIN_SHOT)).toBe(6);
-    expect(shotSpread(RULES, TEST_RIFLE, 3.2, 1, PLAIN_SHOT)).toBe(3.2);
-    // No Aim brings the shots closer together than the weapon throws them.
+  it('Firing cone of a shot: at least the pellet_spread of a Weapon handling that has one', () => {
+    expect(shotSpread(RULES, TEST_SHOTGUN, 3.2, 1, PLAIN_SHOT).spread).toBe(4);
+    expect(shotSpread(RULES, TEST_SHOTGUN, 3.2, 1, { ...PLAIN_SHOT, unseenAttacker: true }).spread).toBe(4);
+    expect(shotSpread(RULES, TEST_SHOTGUN, 6, 1, PLAIN_SHOT).spread).toBe(6);
+    expect(shotSpread(RULES, TEST_RIFLE, 3.2, 1, PLAIN_SHOT).spread).toBe(3.2);
+    // No Shooting accuracy brings the shots closer together than the weapon throws them.
     const armed = begunByHand(
       scene(
         field(),
         [
           {
             tile: at(0, 0),
-            setup: { weapon: TEST_SHOTGUN.weapon, attributes: { shootingAccuracy: 400 } },
+            setup: { weapon: TEST_SHOTGUN.weapon, attributes: { shootingAccuracy: 1000 } },
             values: { carry: 'raised' },
           },
         ],
@@ -786,25 +805,21 @@ describe('TCOMBAT: Spread', () => {
       ),
     );
     const aim = aimTime(RULES, TEST_SHOTGUN, 'snapShot');
-    expect(combatant(after(ordered(armed, A1, shootAt(E1)), aim), A1).settled!.spread).toBeLessThan(4);
+    expect(0.5 * combatant(after(ordered(armed, A1, shootAt(E1)), aim), A1).settled!.spread).toBeLessThan(4);
     expect(spreadsOf(after(ordered(armed, A1, shootAt(E1)), aim + TICK))[0]).toBe(4);
   });
 
-  it('the Spreads of the Fires of a Shot type, before its Aim starts', () => {
-    expect(fireSpreads(RULES, TEST_RIFLE, 'hipShot', ANEW)).toEqual([14]);
-    const burst = fireSpreads(RULES, TEST_RIFLE, 'burst', ANEW);
+  it('the Firing cones of the Fires of a Shot type, before its Aim starts', () => {
+    const spreads = (shotType: ShotType, conditions = ANEW): number[] =>
+      fireSpreads(RULES, TEST_RIFLE, shotType, conditions).map(({ spread }) => spread);
+    expect(spreads('hipShot')).toEqual([14]);
+    const burst = spreads('burst');
     expect(burst).toHaveLength(3);
     [SNAP_SPREAD, SNAP_SPREAD + 3, SNAP_SPREAD + 6].forEach((spread, fire) => {
       expect(burst[fire]).toBeCloseTo(spread, 9);
     });
-    expect(fireSpreads(RULES, TEST_RIFLE, 'snapShot', { ...ANEW, settled: 5 })[0]).toBeCloseTo(
-      aimed(5, 30),
-      9,
-    );
-    expect(fireSpreads(RULES, TEST_RIFLE, 'snapShot', { ...ANEW, settled: 20 })[0]).toBeCloseTo(
-      SNAP_SPREAD,
-      9,
-    );
+    expect(spreads('snapShot', { ...ANEW, settled: 5 })[0]).toBeCloseTo(aimed(5, 30), 9);
+    expect(spreads('snapShot', { ...ANEW, settled: 20 })[0]).toBeCloseTo(SNAP_SPREAD, 9);
   });
 });
 
@@ -823,8 +838,8 @@ describe('TCOMBAT: Unsteadiness', () => {
     expect(unsteadinessOf(RULES, null, 0)).toBe(1);
   });
 
-  it('is a factor on the Spread of the shots of a Combatant, counted from the Tick in which its last Step took effect', () => {
-    const stepTime = RULES.sprintStep.stepTime;
+  it('is a factor on the Firing cone of the shots of a Combatant, counted from the Tick in which its last Step took effect', () => {
+    const stepTime = STEPS.sprint.straight;
     const there = after(ordered(state, A1, goTo(at(1, 0), 'sprint')), stepTime);
     expect(combatant(there, A1)).toMatchObject({
       tile: at(1, 0),
@@ -844,7 +859,7 @@ describe('TCOMBAT: Unsteadiness', () => {
 
   it('is that of the Step type of the last Step, and a Cautious step leaves none above 1', () => {
     const raise = TEST_RIFLE.raise;
-    const there = after(ordered(state, A1, goTo(at(1, 0), 'cautious')), raise + RULES.cautiousStep.stepTime);
+    const there = after(ordered(state, A1, goTo(at(1, 0), 'cautious')), raise + STEPS.cautious.straight);
     expect(combatant(there, A1)).toMatchObject({
       tile: at(1, 0),
       carry: 'raised',
@@ -853,10 +868,10 @@ describe('TCOMBAT: Unsteadiness', () => {
     const fired = after(ordered(there, A1, shootAt(E1)), SNAP_AIM + TICK, MISSES);
     expect(firesOf(fired)[0]!.spread).toBeCloseTo(SNAP_SPREAD, 9);
     // A Standard step after it leaves the Unsteadiness of the Standard step.
-    const on = after(ordered(there, A1, goTo(at(2, 0))), TEST_RIFLE.lower + RULES.standardStep.stepTime);
+    const on = after(ordered(there, A1, goTo(at(2, 0))), TEST_RIFLE.lower + STEPS.standard.straight);
     expect(combatant(on, A1).lastStep).toEqual({
       stepType: 'standard',
-      at: raise + RULES.cautiousStep.stepTime + TEST_RIFLE.lower + RULES.standardStep.stepTime,
+      at: raise + STEPS.cautious.straight + TEST_RIFLE.lower + STEPS.standard.straight,
     });
   });
 });
@@ -887,10 +902,10 @@ describe('TCOMBAT: What a shot hits', () => {
     expect(end.z).toBeLessThan(BODY_HEIGHTS.standing);
   });
 
-  it('Hit chance: follows from the Aim point, the Spread of the shot, and what stands in the way', () => {
+  it('Hit chance: follows from the Aim point, the Firing cone of the shot, and what stands in the way', () => {
     const state = range(field(14), [{ tile: at(10, 3) }]);
     const fire = firesOf(after(ordered(state, A1, shootAt(E1)), 31, MISSES))[0]!;
-    const ground = groundOf(state.map, [], RULES, [], PIECES);
+    const ground = groundOf(state.map, [], GROUND_RULES, [], PIECES);
     const seen = sightOf(
       ground.fire,
       weaponOn(ground, at(0, 3), UPRIGHT, combatant(state, A1).facing),
@@ -1018,7 +1033,7 @@ describe('TCOMBAT: What a shot hits', () => {
             },
           ],
           // Each shot that hits removes 1 health, which leaves the target standing.
-          [{ tile: at(distance, 3), setup: { attributes: { health: 500 } } }],
+          [{ tile: at(distance, 3), setup: { attributes: { toughness: 5000 } } }],
         ),
       );
       // 12 Fires, each of 8 shots.
@@ -1138,7 +1153,7 @@ describe('TCOMBAT: Effects of a shot', () => {
       startedWith(
         field(),
         combatants(1, { effectiveWeaponDamage: 13 }),
-        combatants(1, { attributes: { health: 12 }, effectiveArmor: 4 }),
+        combatants(1, { attributes: { toughness: 120 }, effectiveArmor: 4 }),
       ),
     );
     const shooting = after(ordered(state, A1, shootAt(E1)), FIRST_FIRE - TICK);
@@ -1240,7 +1255,7 @@ describe('TCOMBAT: Effects of a shot', () => {
     expect(firesOf(hit)[0]!.shots[0]).toMatchObject({ hit: 'target', left: 'dead', fell: true });
     expect(hit.stage).toBe('fight');
     // Another Combatant goes to the Tile it lies on.
-    const over = after(ordered(hit, E2, goTo(at(10, 0))), 20 * RULES.standardStep.stepTime, MISSES);
+    const over = after(ordered(hit, E2, goTo(at(10, 0))), 20 * STEPS.standard.straight, MISSES);
     expect(combatant(over, E2).tile).toEqual(at(10, 0));
     // It has no body: a shot at the Combatant behind it passes over where it lies.
     const through = after(ordered(hit, A1, shootAt(E2)), TEST_RIFLE.recover + SNAP_AIM + TICK, HITS);
@@ -1274,7 +1289,7 @@ describe('TCOMBAT: Effects of a shot', () => {
               values: { carry: 'atHip' },
             },
           ],
-          [{ tile: at(3, 0), setup: { attributes: { health: 200 } } }],
+          [{ tile: at(3, 0), setup: { attributes: { toughness: 2000 } } }],
         ),
       );
     for (const weaponDamage of [40, 10, 3]) {
@@ -1482,7 +1497,9 @@ describe('TCOMBAT: the shots a Combatant would have from a Tile', () => {
       [30, 3],
     ]);
     const burst = shots[3]!.fires;
-    expect(burst.map((fire) => fire.spread)).toEqual(fireSpreads(RULES, TEST_RIFLE, 'burst', ANEW));
+    expect(burst.map((fire) => fire.spread)).toEqual(
+      fireSpreads(RULES, TEST_RIFLE, 'burst', ANEW).map(({ spread }) => spread),
+    );
     // The narrower the Spread, the greater the Hit chance.
     expect(shots[2]!.fires[0]!.hitChance).toBeGreaterThan(shots[1]!.fires[0]!.hitChance);
     expect(shots[1]!.fires[0]!.hitChance).toBeGreaterThan(shots[0]!.fires[0]!.hitChance);
@@ -1528,7 +1545,7 @@ describe('TCOMBAT: the shots a Combatant would have from a Tile', () => {
     expect(shotsOf(settled)[0]!.fires[0]!.spread).toBeCloseTo(14, 9);
     expect(shotsOf(settled, at(0, 1))[1]!.fires[0]!.spread).toBeCloseTo(SNAP_SPREAD, 9);
     // The Unsteadiness it has on its own Tile, and an Unsteadiness of 1 elsewhere.
-    const stepTime = RULES.sprintStep.stepTime;
+    const stepTime = STEPS.sprint.straight;
     const run = after(ordered(state, A1, goTo(at(1, 0), 'sprint')), stepTime + 9);
     expect(shotsOf(run)[0]!.fires[0]!.spread).toBeCloseTo(14 * unsteadinessOf(RULES, 'sprint', 9 + TICK), 9);
     expect(shotsOf(run, at(2, 0))[0]!.fires[0]!.spread).toBe(14);

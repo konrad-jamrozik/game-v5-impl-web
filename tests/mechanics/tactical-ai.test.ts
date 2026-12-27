@@ -93,6 +93,7 @@ import {
   withValues,
   layout,
   withObject,
+  STEPS,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -136,15 +137,15 @@ function weighedShots(state: TacticalCombatState, id: string, target: string): [
   ]);
 }
 
-/** The Spread of each Fire of a Shot type, for a shot of a Combatant that starts anew and that nothing disturbs. */
+/** The Firing cone of each Fire of a Shot type, for a shot of a Combatant that starts anew and that nothing disturbs. */
 const undisturbed = (unit: Unit, shotType: ShotType, kneeling: boolean): number[] =>
   fireSpreads(RULES, unit.c.handling, shotType, {
     ...PLAIN_SHOT,
-    accuracy: unit.factors.shootingAccuracy,
+    cone: unit.stats.cone,
     kneeling,
     settled: null,
     lastStep: null,
-  });
+  }).map(({ spread }) => spread);
 
 /**
  * The Damage rate by its formula, in hundredths, of a Combatant on a Tile with a body against a Combatant on another
@@ -366,13 +367,14 @@ function shotValues(state: TacticalCombatState, id: string, target: string): [Sh
     const seen = lineOfFire(sim, unit, foe, isFromHip(shotType));
     const spreads = fireSpreads(RULES, handling, shotType, {
       ...PLAIN_SHOT,
-      accuracy: unit.factors.shootingAccuracy,
+      cone: unit.stats.cone,
       kneeling,
       settled: null,
       lastStep: null,
       unseenAttacker: !inFrontOf(sim, foe, tile),
     });
-    const hits = spreads.reduce((sum, spread) => sum + hitChanceOf(seen, spread), 0) / 1000;
+    const hits =
+      spreads.reduce((sum, { spread, trained }) => sum + hitChanceOf(seen, spread, trained), 0) / 1000;
     const brought = carryTime(RULES, handling, carry, carryOfShot(shotType));
     return [shotType, (hits * weaponDamage) / (brought + shotTime(RULES, handling, shotType))];
   });
@@ -656,8 +658,8 @@ describe('TAI: Stance Fall back', () => {
     // They never step away from their Starting area.
     let last = wayHome(at(7, 5));
     let fight = state;
-    for (let passed = 0; passed < 60 * RULES.standardStep.stepTime; passed += RULES.standardStep.stepTime) {
-      fight = after(fight, RULES.standardStep.stepTime, MISSES);
+    for (let passed = 0; passed < 60 * STEPS.standard.straight; passed += STEPS.standard.straight) {
+      fight = after(fight, STEPS.standard.straight, MISSES);
       const now = wayHome(combatant(fight, A1).tile);
       expect(now).toBeLessThanOrEqual(last);
       last = now;
@@ -712,7 +714,7 @@ describe('TAI: Retreat of the Agents side', () => {
     expect(retreating.retreating).toBe(true);
     expect(retreating.log.at(-1)).toEqual({ time: TICK, kind: 'retreat' });
     // The Agent that is left goes back to the Starting area of its side, and the Combat outcome is Retreated.
-    const ended = next(retreating, 100 * RULES.standardStep.stepTime);
+    const ended = next(retreating, 100 * STEPS.standard.straight);
     expect(ended).toMatchObject({ stage: 'ended', outcome: 'Retreated' });
     expect(startingAreaAt(layout(ended.map), combatant(ended, A1).tile)).toBe('agents');
   });

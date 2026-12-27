@@ -22,10 +22,11 @@ import {
   archetypeEditCount,
   archetypeValue,
   archetypeValueOfText,
+  archetypeValueText,
   archetypesCopyText,
   editedValue,
+  levelText,
   permittedLine,
-  permittedRange,
   withArchetypeEdit,
   withoutArchetypeEdits,
   type ArchetypeColumn,
@@ -34,11 +35,15 @@ import {
 import { INVALID_MAP_LINE } from '../combat-v2/combat-model.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import {
+  MISSIONS_MOST,
   archetypeOfRow,
   carriedLine,
   explosiveCountOfText,
+  hasMissions,
   isRowExplosiveSet,
   isRowValueSet,
+  levelOfRow,
+  mostHealthText,
   offeredArchetypes,
   rowExplosive,
   rowValue,
@@ -102,11 +107,11 @@ function RowSelect(props: {
   );
 }
 
-/** CSIM2, Setup, Teams: the number field of the current health or of the exhaustion of a row. */
+/** CSIM2, Setup, Teams: the number field of the Missions, of the current Health, or of the exhaustion of a row. */
 function RowNumber(props: {
   content: SetupContent;
   row: CombatantRow;
-  field: Extract<RowField, 'currentHealth' | 'exhaustion'>;
+  field: Extract<RowField, 'missions' | 'currentHealth' | 'exhaustion'>;
   label: string;
   testId: string;
   most?: number;
@@ -135,11 +140,14 @@ function TeamRow(props: {
   side: Side;
   index: number;
   row: CombatantRow;
+  /** Whether the table has the column of the Missions. */
+  missions: boolean;
   onRow: (row: CombatantRow) => void;
   onRemove: () => void;
 }) {
   const { content, side, row, onRow } = props;
   const archetype = archetypeOfRow(content, row);
+  const level = levelOfRow(content, row);
   const place = props.index + 1;
   const testId = `combat-setup-${side}-${place}`;
   const whose = `of Combatant ${groupDigits(place)} of the ${SIDE_NAMES[side]}`;
@@ -167,6 +175,24 @@ function TeamRow(props: {
           ))}
         </select>
       </td>
+      {props.missions ? (
+        <td>
+          {hasMissions(content, row) ? (
+            <RowNumber
+              content={content}
+              row={row}
+              field="missions"
+              label={`Missions ${whose}`}
+              testId={`${testId}-missions`}
+              most={MISSIONS_MOST}
+              onRow={onRow}
+            />
+          ) : null}
+        </td>
+      ) : null}
+      <td className="figure" data-testid={`${testId}-level`}>
+        {Number.isNaN(level) ? '' : levelText(level)}
+      </td>
       <td>
         <RowSelect
           content={content}
@@ -192,12 +218,11 @@ function TeamRow(props: {
           content={content}
           row={row}
           field="currentHealth"
-          label={`Current health ${whose}`}
+          label={`Current Health ${whose}`}
           testId={`${testId}-health`}
-          most={archetype.attributes.health}
           onRow={onRow}
         />
-        <span className="figure muted"> / {groupDigits(archetype.attributes.health)}</span>
+        <span className="figure muted"> / {mostHealthText(content, row)}</span>
       </td>
       <td>
         <RowNumber
@@ -255,6 +280,7 @@ function TeamSide(props: {
   const setRows = (next: readonly CombatantRow[]) => {
     props.onSetup({ ...setup, rows: next });
   };
+  const missions = rows.some((row) => hasMissions(content, row));
   return (
     <div className="simulator-side" data-testid={`combat-setup-${side}`}>
       <header className="combat-setup-head">
@@ -294,9 +320,13 @@ function TeamSide(props: {
           <thead>
             <tr>
               <th>Combatant archetype</th>
+              {missions ? <th title="How many Missions the Agent has survived">Missions</th> : null}
+              <th title="Their level in each of the twelve Attributes">Level</th>
               <th>Weapon</th>
               <th>Armor</th>
-              <th title="Current health, over the health of their Combatant archetype">Health</th>
+              <th title="Their current Health, over the most they can have, which follows from their Toughness">
+                Health
+              </th>
               <th title="Exhaustion">Exh.</th>
               {content.explosives.map((explosive) => (
                 <th
@@ -318,6 +348,7 @@ function TeamSide(props: {
                 side={side}
                 index={index}
                 row={row}
+                missions={missions}
                 onRow={(next) => {
                   setRows(rows.map((item, at) => (at === index ? next : item)));
                 }}
@@ -350,7 +381,6 @@ function ArchetypeField(props: {
   const held = editedValue(archetype, edits, value);
   const typed = draft === null ? null : archetypeValueOfText(value, draft);
   const refused = draft !== null && typed === null;
-  const { least, most } = permittedRange(value);
   const whose = `${name} of the ${archetype.name}`;
   const take = () => {
     setDraft(null);
@@ -362,19 +392,18 @@ function ArchetypeField(props: {
     <input
       className={`simulator-number${refused ? ' combat-refused' : setClass(held !== given)}`}
       type="number"
-      min={least}
-      max={most}
-      step={1}
+      min={0}
+      step={value === 'level' ? 'any' : 1}
       aria-label={whose}
       title={
         refused
           ? permittedLine(value)
           : held === given
             ? whose
-            : `${whose}. Game build: ${groupDigits(given)}`
+            : `${whose}. Game build: ${archetypeValueText(value, given)}`
       }
-      data-testid={`archetype-${archetype.id}-${props.column.key}`}
-      value={draft ?? String(held)}
+      data-testid={`archetype-${archetype.id}-${value}`}
+      value={draft ?? archetypeValueText(value, held)}
       onChange={(event) => {
         setDraft(event.target.value);
       }}
@@ -445,8 +474,8 @@ export function ArchetypesTab(props: {
                   {SIDE_NAMES[side]}
                 </th>
                 {ARCHETYPE_COLUMNS.map((column) => (
-                  <th key={column.value} scope="col" title={`${column.name}: ${column.note}`}>
-                    {column.head}
+                  <th key={column.value} scope="col" title={column.note}>
+                    {column.name}
                   </th>
                 ))}
                 <th />

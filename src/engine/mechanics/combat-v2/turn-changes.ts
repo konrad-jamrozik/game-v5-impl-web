@@ -262,7 +262,7 @@ export function opponentsShown(turns: Turns, unit: Unit, made: Made): number[] {
       other.c.side !== unit.c.side &&
       ('spotted' in now ||
         'healthHundredths' in now ||
-        'suppressionHundredths' in now ||
+        'composureDamageHundredths' in now ||
         'ducking' in now ||
         'condition' in now ||
         'timeLeft' in now ||

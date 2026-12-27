@@ -1,7 +1,7 @@
 /**
  * CSIM2, PoV view: what the PoV view decides without drawing: whom it can show and why not, where its camera stands and
  * looks, how that camera comes round, and what of a Tactical combat it draws. Every rule of shooting is the engine's:
- * the Aim point and the Spread come from `getTacticalBodies`.
+ * the Aim point and the Firing cone come from `getTacticalBodies`.
  */
 import {
   SIDE_NAMES,
@@ -45,7 +45,7 @@ const WEAPON_HEIGHT = scenePointOfVoxels(weaponPoint({ x: 0, y: 0 }, UPRIGHT, 'n
 /**
  * CSIM2, PoV view: how its camera looks at one moment: the way it looks, as an angle around the upright axis, as
  * `facingTurn` gives it, and one up from level, both in radians; and how many degrees it shows from its top edge to its
- * bottom edge. With it goes the Spread over the Aim point, in degrees, or null outside an Aim.
+ * bottom edge. With it goes the Firing cone over the Aim point, in degrees, or null outside an Aim.
  */
 export interface PovLook {
   readonly turn: number;
@@ -95,7 +95,7 @@ export interface PovShown {
   readonly combat: CombatView;
   readonly eye: ScenePoint;
   readonly look: PovLook;
-  /** Aim circles: during an Aim the Spreads of its start and of its first Fire, in degrees; null outside one. */
+  /** Aim circles: during an Aim the Firing cones of its start and of its first Fire, in degrees; null outside one. */
   readonly aim: TacticalBody['aim'];
 }
 
@@ -137,7 +137,7 @@ export function povOf(known: CombatView, combatant: string, body: TacticalBody |
 /**
  * How the camera looks `milliseconds` after it looked as `from`, on its way to `to`: it comes round, opens, and closes
  * quickly at first and then ever more slowly, so that it never jumps, and is at `to` once it is all but there. The
- * Spread goes with it, so that its circles narrow smoothly at every Speed.
+ * Firing cone goes with it, so that its circles narrow smoothly at every Speed.
  */
 export function povEased(from: PovLook, to: PovLook, milliseconds: number): PovLook {
   const share = 1 - Math.pow(0.5, Math.max(0, milliseconds) / POV_HALF_WAY);

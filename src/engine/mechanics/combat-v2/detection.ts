@@ -5,11 +5,10 @@
  * the side has of it.
  *
  * All of it happens after a Tick, by the state that the Tick left. A Detection chance is a whole number of percent, and
- * a Noise a whole number of hundredths of a Tile.
+ * a Noise and a Noticing distance are whole numbers of hundredths of a Tile.
  */
 import { atan2, ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
-import { ATTRIBUTE_DEFAULT, attributeFactor } from './attributes.ts';
 import { beginAnew } from './been.ts';
 import type { Body, Posture } from './bodies.ts';
 import { sightOf } from './fire.ts';
@@ -36,7 +35,7 @@ import { isDucking, type ContactSense, type TacticalLook } from './tactical-stat
 /** TDETECT, Hearing: a Tactical action that took effect, as it is heard. */
 export interface Noise {
   readonly maker: Unit;
-  /** How far off it is heard where the Attribute factors do not matter, in hundredths of a Tile. */
+  /** How far off it is heard by somebody whose Perception is the Stealth of the maker, in hundredths of a Tile. */
   readonly reach: number;
   /** Whether it is as loud whoever makes it and whoever listens, as a shot is. */
   readonly loud: boolean;
@@ -60,10 +59,16 @@ export function stepNoise(sim: Sim, maker: Unit, stepType: StepType, opensDoor: 
   return { maker, reach: opensDoor ? Math.max(step, doorNoise) : step, loud: false };
 }
 
+/** What each level that the Perception of one lies above the Stealth of the other adds to a distance. */
+const perLevel = (amount: number, perceiver: Unit, stealth: number): number =>
+  floorDiv(amount * (perceiver.c.attributes.perception - stealth), 100);
+
 /** TDETECT, Hearing: whether a Combatant is near enough to hear a Noise. */
-function hears({ maker, reach, loud }: Noise, listener: Unit): boolean {
-  const distance = 100 * tileDistance(maker.c.tile, listener.c.tile);
-  return loud ? distance <= reach : distance * maker.factors.stealth <= reach * listener.factors.perception;
+function hears(sim: Sim, { maker, reach, loud }: Noise, listener: Unit): boolean {
+  const heard = loud
+    ? reach
+    : reach + perLevel(sim.detection.noisePerLevel, listener, maker.c.attributes.stealth);
+  return 100 * tileDistance(maker.c.tile, listener.c.tile) <= heard;
 }
 
 /** A share from 0 to 1 as a whole number of percent, where `over` / `under` gives it in percent before it is limited. */
@@ -83,66 +88,66 @@ function degreesAside(facing: Facing, dx: number, dy: number): number {
 
 /** What a Detection chance is formed of before it counts what is hidden of the one looked at, each in percent. */
 interface OpenLook {
-  readonly distance: number;
-  readonly angle: number;
+  /** 100 for one within the Noticing distance, less for one to the side, and 0 for one beyond it. */
+  readonly open: number;
   /** The cover share: how much of what is hidden counts. */
   readonly cover: number;
 }
 
+const UNNOTICED: OpenLook = { open: 0, cover: 0 };
+
+/** Up to a distance nothing of a share counts, from another on all of it, and evenly more in between; in percent. */
+const between = (distance: number, from: number, to: number): number =>
+  to <= from ? (distance > from ? 100 : 0) : percent(100 * (100 * distance - from), to - from);
+
 /**
- * TDETECT, Detection chance: the distance chance and the angle chance with which a Combatant notices one with the
- * stealth factor `stealth` that shows itself with the motion `motion` on a Tile, both in hundredths, and how much of
- * what is hidden of that one counts from there.
+ * TDETECT, Noticing distance: from how far off a Combatant notices somebody with a Stealth who moves so that somebody of
+ * their own Perception would be noticed from `motion`, in hundredths of a Tile. Nobody passes unnoticed up close.
+ */
+const noticingDistance = (sim: Sim, seer: Unit, motion: number, stealth: number): number =>
+  Math.max(
+    sim.detection.closeDistance,
+    motion + perLevel(sim.detection.noticingDistancePerLevel, seer, stealth),
+  );
+
+/**
+ * TDETECT, Detection chance: the chance with which a Combatant notices somebody with a Stealth in the open on a Tile, who
+ * shows themselves with the motion `motion`, and how much of what is hidden of them counts from there.
  */
 function openLook(sim: Sim, seer: Unit, tile: TilePosition, motion: number, stealth: number): OpenLook {
-  const { detection, rules } = sim;
+  const { detection } = sim;
   const dx = tile.x - seer.c.tile.x;
   const dy = tile.y - seer.c.tile.y;
+  const reach = noticingDistance(sim, seer, motion, stealth);
+  if (10_000 * (dx * dx + dy * dy) > reach * reach) {
+    return UNNOTICED;
+  }
   const distance = distanceOf(dx, dy);
-  const cone = floorDiv(motion * seer.factors.perception, stealth);
-  const { certainDistance, distanceFade, certainAngle, angleFade, closeDistance, farDistance } = detection;
-  // Where x and y are the hundredths of X and Y, 1 − (distance − X × Y) / Z is (z × 100 − (distance × 10⁴ − x × y)) / z
-  // percent.
-  const distanceChance = percent(
-    100 * distanceFade - (10_000 * distance - certainDistance * cone),
-    distanceFade,
-  );
+  const { certainAngle, angleFade, closeDistance, sideDistance, hidingDistance } = detection;
   // The side loss is rounded up, so what it leaves is rounded down.
   const sideLoss =
-    100 -
-    percent(
-      100 * angleFade - (10_000 * degreesAside(seer.c.facing, dx, dy) - certainAngle * cone),
-      angleFade,
-    );
-  const sideShare = percent(100 * (100 * distance - closeDistance), farDistance - closeDistance);
-  const excess = Math.max(0, seer.c.attributes.perception - rules.referenceAttribute);
-  const coverStart = closeDistance + detection.closeDistancePerPerception * excess;
-  const coverEnd = farDistance + detection.farDistancePerPerception * excess;
+    100 - percent(100 * (angleFade + certainAngle - 100 * degreesAside(seer.c.facing, dx, dy)), angleFade);
+  const hides =
+    hidingDistance + floorDiv(detection.hidingDistancePerLevel * seer.c.attributes.perception, 100);
   return {
-    distance: distanceChance,
-    angle: floorDiv(10_000 - sideLoss * sideShare, 100),
-    cover: percent(100 * (100 * distance - coverStart), coverEnd - coverStart),
+    open: floorDiv(10_000 - sideLoss * between(distance, closeDistance, sideDistance), 100),
+    cover: between(distance, closeDistance, hides),
   };
 }
 
-/** The Detection chance of such a look where nothing is hidden, which is the greatest it may be. */
-const uncovered = ({ distance, angle }: OpenLook): number => floorDiv(distance * angle, 100);
-
 /** The Detection chance of such a look at a body of which the share `seen` is seen, from 0 to 1. */
-function covered({ distance, angle, cover }: OpenLook, seen: number): number {
+function covered({ open, cover }: OpenLook, seen: number): number {
   if (seen <= 0) {
     return 0;
   }
   // The hidden share is rounded up, past what a machine number may stray from a whole percent.
   const hidden = Math.max(0, Math.ceil(100 * (1 - seen) - 1e-9));
-  const coverChance = floorDiv(10_000 - hidden * cover, 100);
-  return floorDiv(distance * angle * coverChance, 10_000);
+  return floorDiv(open * (10_000 - hidden * cover), 10_000);
 }
 
 /**
- * TDETECT, Detection chance: the Detection chance, in percent, that a Combatant has for one with the stealth factor
- * `stealth` that shows itself with the motion `motion` on a Tile, both in hundredths, and of whose body it sees the
- * share `seen`, from 0 to 1.
+ * TDETECT, Detection chance: that of a Combatant for somebody with a Stealth on a Tile, who shows themselves with the
+ * motion `motion` and of whose body the Combatant sees the share `seen`, from 0 to 1.
  */
 export const detectionChance = (
   sim: Sim,
@@ -154,18 +159,11 @@ export const detectionChance = (
 ): number => covered(openLook(sim, seer, tile, motion, stealth), seen);
 
 /**
- * TCOMBAT, Tactical combat in the Session API, `getSightTiles`: the Detection chance that a Combatant has for one with a
- * `stealth` of 100 that makes a Standard step onto a Tile, in the open.
+ * TCOMBAT, Tactical combat in the Session API, `getSightTiles`: the Detection chance that a Combatant has for somebody in
+ * the open whose Stealth is their own Perception and who makes a Standard step onto a Tile.
  */
 export const openDetectionChance = (sim: Sim, seer: Unit, tile: TilePosition): number =>
-  detectionChance(
-    sim,
-    seer,
-    tile,
-    sim.detection.standardDetection,
-    attributeFactor(sim.rules, ATTRIBUTE_DEFAULT),
-    1,
-  );
+  detectionChance(sim, seer, tile, sim.detection.standardNoticingDistance, seer.c.attributes.perception, 1);
 
 /**
  * Whether a Step of a Combatant has just taken effect. In a Turn-based Tactical combat each Combatant counts its own
@@ -175,19 +173,19 @@ const hasJustStepped = (sim: Sim, unit: Unit): boolean =>
   unit.c.lastStep?.at === sim.time && (!sim.turnBased || sim.acting === unit);
 
 /**
- * TDETECT, Detection chance, Motion: that of the Step that a Combatant is making, of the one that took effect in this
+ * TDETECT, Noticing distance, Motion: that of the Step that a Combatant is making, of the one that took effect in this
  * Tick, or of none.
  */
 function motionOf(sim: Sim, unit: Unit): number {
   const { action, lastStep } = unit.c;
-  const { sprintDetection, standardDetection, cautiousDetection } = sim.detection;
+  const { sprintNoticingDistance, standardNoticingDistance, cautiousNoticingDistance } = sim.detection;
   const step =
     action !== null && action.kind === 'step' ? action : hasJustStepped(sim, unit) ? lastStep : null;
   return step?.stepType === 'sprint'
-    ? sprintDetection
+    ? sprintNoticingDistance
     : step?.stepType === 'standard'
-      ? standardDetection
-      : cautiousDetection;
+      ? standardNoticingDistance
+      : cautiousNoticingDistance;
 }
 
 /** Where a Combatant stood and how it held itself, from which it looked. */
@@ -245,10 +243,10 @@ function look(sim: Sim, seer: Unit, sighted: Sighted, greatest: number | undefin
   const { unit, of, open, clear, seen, always, anew } = sighted;
   const due = always || greatest === undefined;
   // In most Ticks nobody moves who matters to a look, and its chance is none greater than before.
-  if (!due && (uncovered(open) <= greatest || covered(open, clear()) <= greatest)) {
+  if (!due && (open.open <= greatest || covered(open, clear()) <= greatest)) {
     return { greatest, noticed: null };
   }
-  const chance = uncovered(open) === 0 ? 0 : covered(open, seen());
+  const chance = open.open === 0 ? 0 : covered(open, seen());
   const most = Math.max(greatest ?? 0, chance);
   if (!due && (!anew || chance <= greatest)) {
     return { greatest: most, noticed: null };
@@ -409,7 +407,7 @@ function hear(sim: Sim, noises: readonly Noise[]): void {
     let nearest: Unit | null = null;
     let least = Infinity;
     for (const unit of sim.units) {
-      if (unit.able && unit.c.side !== maker.c.side && hears(noise, unit)) {
+      if (unit.able && unit.c.side !== maker.c.side && hears(sim, noise, unit)) {
         const dx = unit.c.tile.x - maker.c.tile.x;
         const dy = unit.c.tile.y - maker.c.tile.y;
         if (dx * dx + dy * dy < least) {
@@ -461,7 +459,7 @@ function lookFor(sim: Sim, unit: Unit, looking: Looking, throws: boolean, first:
     // New to it: a Step of the Combatant took effect, so what was rolled for it on the Tile before counts no more.
     c.overlookedBy = [];
   }
-  const motion = throws ? sim.detection.standardDetection : motionOf(sim, unit);
+  const motion = throws ? sim.detection.standardNoticingDistance : motionOf(sim, unit);
   for (const seer of looking.able[otherSide(c.side)]) {
     const on = sightedOn(sim, seer, unit);
     if (on < 0) {
@@ -473,7 +471,7 @@ function lookFor(sim: Sim, unit: Unit, looking: Looking, throws: boolean, first:
       {
         unit,
         of: 'notice',
-        open: openLook(sim, seer, tileAt(sim.ground, on), motion, unit.factors.stealth),
+        open: openLook(sim, seer, tileAt(sim.ground, on), motion, c.attributes.stealth),
         clear: () => clearShareOf(sim, seer, c.tile, postureOf(unit), c.facing),
         seen: () => lineOfFire(sim, seer, unit).share,
         always: throws,
@@ -499,7 +497,8 @@ const isOnOrGoesTo = (sim: Sim, unit: Unit, tile: number): boolean =>
 
 /**
  * TDETECT, How a Contact ends, Found gone: each opponent of a Combatant that is not Spotted looks at the Tile of its
- * Contact, where it neither stands nor goes, as if a Combatant with a `stealth` of 100 stood there Kneeling.
+ * Contact, where it neither stands nor goes, as if a Combatant whose Stealth is their own Perception stood there
+ * Kneeling.
  */
 function lookAtContact(sim: Sim, unit: Unit, looking: Looking): void {
   const { contact } = unit.c;
@@ -525,13 +524,7 @@ function lookAtContact(sim: Sim, unit: Unit, looking: Looking): void {
       {
         unit,
         of: 'gone',
-        open: openLook(
-          sim,
-          seer,
-          tile,
-          sim.detection.cautiousDetection,
-          attributeFactor(sim.rules, ATTRIBUTE_DEFAULT),
-        ),
+        open: openLook(sim, seer, tile, sim.detection.cautiousNoticingDistance, seer.c.attributes.perception),
         clear: () => clearShareOf(sim, seer, tile, posture, contact.facing),
         seen: () => {
           body ??= bodyOn(ground, tile, posture, contact.facing);

@@ -1,8 +1,10 @@
 /**
  * TCOMBAT, Step: the Steps the ground allows, the Step types a Step is made by, and how long each Step lasts. The
  * Pieces handed in are those of the ground as it stands: an Open Door is a Piece of the kind its Door opens as, so
- * every Door among them is still closed. Times are in hundredths of a Time Unit.
+ * every Door among them is still closed. Each time is a whole number of Ticks.
  */
+import type { StepTypeGdr } from '../../../gdr/index.ts';
+import { standardPaceOf, type LevelRules } from './attributes.ts';
 import { facingOfStep } from './geometry.ts';
 import {
   edgePieceOn,
@@ -12,6 +14,12 @@ import {
   type Layout,
   type TilePosition,
 } from './map.ts';
+
+/** TCOMBAT, Glossary: a Tick, the unit in which every time is counted. */
+export const TICK = 1;
+
+/** TCOMBAT, Glossary: a Time Unit, in Ticks. */
+export const TIME_UNIT = 10;
 
 /** TCOMBAT, Glossary, Step type: the three ways a Step is made, from the slowest to the fastest. */
 export const STEP_TYPES = ['cautious', 'standard', 'sprint'] as const;
@@ -25,26 +33,16 @@ export const STEP_TYPE_NAMES: Readonly<Record<StepType, string>> = {
   sprint: 'Sprint step',
 };
 
-/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last, and what they leave. */
-export interface StepTypeTimes {
-  /** The time of a straight Step of the Step type. */
-  readonly stepTime: number;
-  /** The time of a diagonal Step of the Step type. */
-  readonly diagonalStepTime: number;
-  /** The Unsteadiness that a Step of the Step type leaves, in hundredths. */
-  readonly unsteadiness: number;
-}
-
-/** TCOMBAT, TacticalCombatParameters: how long the Steps last, by their Step type, in hundredths of a Time Unit. */
-export interface StepRules {
-  readonly cautiousStep: StepTypeTimes;
-  readonly standardStep: StepTypeTimes;
-  readonly sprintStep: StepTypeTimes;
+/** TCOMBAT, TacticalCombatParameters: how fast the Steps go, by their Step type, and what opening a Door adds. */
+export interface StepRules extends LevelRules {
+  readonly cautiousStep: StepTypeGdr;
+  readonly standardStep: StepTypeGdr;
+  readonly sprintStep: StepTypeGdr;
   readonly doorOpeningTime: number;
 }
 
-/** The times of the Steps of a Step type. */
-export const stepTypeTimes = (rules: StepRules, stepType: StepType): StepTypeTimes =>
+/** What the content says of a Step type: its pace, and what its Steps leave. */
+export const stepTypeRules = (rules: StepRules, stepType: StepType): StepTypeGdr =>
   stepType === 'cautious'
     ? rules.cautiousStep
     : stepType === 'standard'
@@ -61,11 +59,26 @@ export interface StepTimes {
   readonly door: number;
 }
 
-/** The times of the Steps of a Step type for a Combatant whose `speed` and Step factor change none of them. */
-export function plainStepTimes(rules: StepRules, stepType: StepType): StepTimes {
-  const times = stepTypeTimes(rules, stepType);
-  return { straight: times.stepTime, diagonal: times.diagonalStepTime, door: rules.doorOpeningTime };
+/** TCOMBAT, Step, Time: how many times as long as a straight Step a diagonal one is. */
+export const DIAGONAL = Math.SQRT2;
+
+/**
+ * TCOMBAT, Step, Time: how long the Steps of a Step type last at a Standard pace in hundredths of a Tile for each Time
+ * Unit, `slowed` times as long as that pace alone would give: each rounded to the nearest Tick, and at least one.
+ * Opening a Door takes everybody as long.
+ */
+export function stepTimesAt(rules: StepRules, stepType: StepType, pace: number, slowed = 1): StepTimes {
+  const straight = ((TIME_UNIT * 10_000) / (pace * stepTypeRules(rules, stepType).pace)) * slowed;
+  return {
+    straight: Math.max(1, Math.round(straight)),
+    diagonal: Math.max(1, Math.round(straight * DIAGONAL)),
+    door: rules.doorOpeningTime,
+  };
 }
+
+/** The times of the Steps of a Step type for somebody of the `exact_level` whom nothing slows. */
+export const plainStepTimes = (rules: StepRules, stepType: StepType): StepTimes =>
+  stepTimesAt(rules, stepType, standardPaceOf(rules, rules.exactLevel));
 
 /**
  * TCOMBAT, Step, Step type: whether a Combatant holds its weapon raised throughout a Step of the Step type: raised
@@ -139,8 +152,8 @@ export function allowedStep(map: Layout, from: TilePosition, to: TilePosition): 
 
 /**
  * TCOMBAT, Step: the Step of a Step type from a Tile to one of the eight Tiles around it, as far as the ground
- * decides it, with its time for a Combatant whose `speed` and Step factor do not change it, or null when the ground
- * does not allow it; see `allowedStep`.
+ * decides it, with its time as `plainStepTimes` gives it, or null when the ground does not allow it; see
+ * `allowedStep`.
  */
 export function groundStep(
   map: Layout,

@@ -21,6 +21,7 @@ import { holdsWeapon, type Body, type VoxelPoint } from './bodies.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { TILE_VOXELS } from './pieces.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
+import type { SpreadOfShot } from './shots.ts';
 import { gridOf, pieceHolding, type TileGrid, type VoxelGround } from './voxels.ts';
 
 /** In how many upright slices what a shooter sees of a body is worked out. */
@@ -1175,13 +1176,15 @@ interface AimChoice {
    * and slopes holds the difference of four of them.
    */
   readonly counts: Int32Array;
-  /** By the Spread of a shot: the Aim point chosen, and the Hit chance of a shot aimed at it. */
+  /** By the Firing cone of a shot: the Aim point chosen, and the Hit chance of a shot aimed at it. */
   readonly chosen: Map<number, ChosenAim>;
 }
 
 interface ChosenAim {
   readonly aim: PlanePoint;
   readonly hitChance: number;
+  /** The Hit chances of shots at the same Aim point that stray more or less, by their Spread. */
+  readonly others: Map<number, number>;
 }
 
 const aimChoices = new WeakMap<Seen, AimChoice>();
@@ -1501,6 +1504,7 @@ function chosenAim(seen: Seen, spread: number): ChosenAim {
   const chosen: ChosenAim = {
     aim: { a: a[bestAt] as number, b: b[bestAt] as number, ahead: choice.ahead[bestAt] as number },
     hitChance: best,
+    others: new Map(),
   };
   choice.chosen.set(spread, chosen);
   if (probing.on) {
@@ -1527,20 +1531,30 @@ export function aimOf(seen: Seen, spread: number): PlanePoint {
 /**
  * TCOMBAT, What a shot hits: the Hit chance of a shot with a Spread in degrees at what the shooter sees of its target:
  * the Probability that the shot hits its target, as Round down to thousandths gives it, from 0 to 1000. The shot is
- * aimed at the Aim point. At a target that lies low the Aim point is that of the body it would have otherwise.
+ * aimed at the Aim point of a shot with the Spread `trained`: that of the same shot by somebody trained, at whose Aim
+ * point everybody aims. At a target that lies low the Aim point is that of the body it would have otherwise.
  */
-export function hitChanceOf(seen: Seen, spread: number): number {
+export function hitChanceOf(seen: Seen, spread: number, trained = spread): number {
   if (!seen.visible) {
     return 0;
   }
   if (seen.struck !== null) {
-    const aim = aimOf(seen, spread);
+    const aim = aimOf(seen, trained);
     return Math.floor(1000 * chanceToReach(seen.struck, aim.a, aim.b, spread));
   }
   if (seen.given !== null) {
     return Math.floor(1000 * chanceToReach(seen, seen.given.a, seen.given.b, spread));
   }
-  return chosenAim(seen, spread).hitChance;
+  const chosen = chosenAim(seen, trained);
+  if (spread === trained) {
+    return chosen.hitChance;
+  }
+  let chance = chosen.others.get(spread);
+  if (chance === undefined) {
+    chance = Math.floor(1000 * chanceToReach(seen, chosen.aim.a, chosen.aim.b, spread));
+    chosen.others.set(spread, chance);
+  }
+  return chance;
 }
 
 /**
@@ -1583,10 +1597,15 @@ export const strayOf = (inner: boolean, part: number): number =>
 /**
  * TCOMBAT, What a shot hits, Direction: the line of a shot with a Spread in degrees aimed at the Aim point of what its
  * shooter sees of its target, turned aside by `distance`, as a share of the Spread from 0 to 1, toward `bearing`, an
- * angle in radians round the line to the Aim point.
+ * angle in radians round the line to the Aim point, which is that of a shot with the Spread `trained`.
  */
-export function shotLine(seen: Seen, spread: number, distance: number, bearing: number): ShotLine {
-  const aim = aimOf(seen, spread);
+export function shotLine(
+  seen: Seen,
+  { spread, trained }: SpreadOfShot,
+  distance: number,
+  bearing: number,
+): ShotLine {
+  const aim = aimOf(seen, trained);
   const radius = spreadRadius(spread) * distance;
   const a = aim.a + radius * cos(bearing);
   const b = aim.b + radius * sin(bearing);

@@ -70,14 +70,14 @@ export const SHOT_TYPE_ROWS: readonly {
   ],
 }));
 
-/** SSIM, Values: the `step_time` and the `unsteadiness` of each Step type, one row each. */
+/** SSIM, Values: the `pace` and the `unsteadiness` of each Step type, one row each. */
 export const STEP_TYPE_ROWS: readonly {
   readonly stepType: StepType;
   readonly fields: readonly ParameterField[];
 }[] = STEP_TYPES.map((stepType) => ({
   stepType,
   fields: [
-    { path: `${STEP_TYPE_PROPERTIES[stepType]}.stepTime`, key: 'step_time', unit: 'whole' },
+    { path: `${STEP_TYPE_PROPERTIES[stepType]}.pace`, key: 'pace', unit: 'hundredths' },
     { path: `${STEP_TYPE_PROPERTIES[stepType]}.unsteadiness`, key: 'unsteadiness', unit: 'hundredths' },
   ],
 }));
@@ -86,9 +86,12 @@ export const STEP_TYPE_ROWS: readonly {
 export const PARAMETER_FIELDS: readonly ParameterField[] = [
   { path: 'hipRaiseShare', key: 'hip_raise_share', unit: 'hundredths' },
   { path: 'burstInterval', key: 'burst_interval', unit: 'whole' },
-  { path: 'sightRange', key: 'sight_range', unit: 'whole' },
-  { path: 'referenceAttribute', key: 'reference_attribute', unit: 'whole' },
-  { path: 'attributeExponent', key: 'attribute_exponent', unit: 'hundredths' },
+  { path: 'exactLevel', key: 'exact_level', unit: 'hundredths' },
+  { path: 'lowLevelPenalty', key: 'low_level_penalty', unit: 'hundredths' },
+  { path: 'standardPace', key: 'standard_pace', unit: 'hundredths' },
+  { path: 'standardPacePerLevel', key: 'standard_pace_per_level', unit: 'hundredths' },
+  { path: 'sightRange', key: 'sight_range', unit: 'hundredths' },
+  { path: 'sightRangePerLevel', key: 'sight_range_per_level', unit: 'hundredths' },
   { path: 'kneelingAimFactor', key: 'kneeling_aim_factor', unit: 'hundredths' },
   { path: 'kneelingKickFactor', key: 'kneeling_kick_factor', unit: 'hundredths' },
   { path: 'unseenAttackerSpread', key: 'unseen_attacker_spread', unit: 'hundredths' },

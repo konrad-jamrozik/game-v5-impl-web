@@ -2,7 +2,7 @@
  * TCOMBAT, Strikes: whom a Combatant reaches beside it, and how likely its Blow hits. The Ticks, the Tactical orders,
  * and the Tactical AI all ask it here, the first of the Tactical combat and the others of what a side knows of it.
  */
-import { floorDiv } from './shots.ts';
+import { strikeChanceOf } from './attributes.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
 
 /**
@@ -24,11 +24,5 @@ export function strikeReaches(sim: Sim, unit: Unit, tile: number): boolean {
  * TCOMBAT, Strikes, Strike chance: the Probability that a Blow hits, in thousandths. `warded` is whether the Tile of
  * the striker lies in front of the target: nobody wards off what they do not see coming.
  */
-export function strikeChance(sim: Sim, striker: Unit, target: Unit, warded: boolean): number {
-  if (!warded) {
-    return 1000;
-  }
-  const { rules } = sim;
-  const chance = floorDiv(rules.strikeChance * striker.factors.meleeSkill * 10, target.factors.meleeSkill);
-  return Math.max(rules.leastStrikeChance * 10, Math.min(rules.greatestStrikeChance * 10, chance));
-}
+export const strikeChance = (sim: Sim, striker: Unit, target: Unit, warded: boolean): number =>
+  warded ? strikeChanceOf(sim.rules, striker.stats.meleeSkill, target.stats.meleeSkill) : 1000;

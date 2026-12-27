@@ -24,7 +24,12 @@ import {
 import type { Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
 import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import type { Facing } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import type { StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
+import { groundRulesFor } from '../../src/engine/mechanics/combat-v2/ground.ts';
+import {
+  plainStepTimes,
+  type StepTimes,
+  type StepType,
+} from '../../src/engine/mechanics/combat-v2/movement.ts';
 import {
   pieceCatalogOf,
   pieceCatalogOfGdrs,
@@ -34,7 +39,12 @@ import {
   type PiecePart,
   type PiecePlace,
 } from '../../src/engine/mechanics/combat-v2/pieces.ts';
-import { TICK, type ShotType, type WeaponHandling } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import {
+  TICK,
+  type ShotType,
+  type SpreadOfShot,
+  type WeaponHandling,
+} from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   advanceTacticalCombat,
   applyTacticalInput,
@@ -71,16 +81,28 @@ import type {
 import { gdrs } from './game.ts';
 
 /**
- * The values of the worked examples of TCOMBAT: times in Ticks, and the other values in hundredths. The Standard step
- * has the times of the worked example of a Path. The Cautious step and the Sprint step have Fixture values of their
- * own, which no other time here equals, so that a test tells the Step types apart by their times.
+ * Fixture values of TCOMBAT: times in Ticks, and the other values in hundredths, but for the Health of a level. A
+ * Combatant of these tests with a level of 5 in Speed goes a Tile in 4 Time Units by Standard steps. The Cautious step
+ * and the Sprint step have paces by which no other time here equals theirs, so that a test tells the Step types apart by
+ * their times.
  */
 export const PARAMETERS: TacticalCombatParametersGdr = {
   type: 'TacticalCombatParameters',
   id: 'tactical_combat_parameters',
-  cautiousStep: { stepTime: 70, diagonalStepTime: 99, unsteadiness: 100 },
-  standardStep: { stepTime: 40, diagonalStepTime: 57, unsteadiness: 150 },
-  sprintStep: { stepTime: 22, diagonalStepTime: 31, unsteadiness: 200 },
+  exactLevel: 500,
+  lowLevelPenalty: 20,
+  healthPerLevel: 10,
+  woundLevels: 400,
+  standardPace: 5,
+  standardPacePerLevel: 4,
+  throwRange: 1000,
+  throwRangePerLevel: 100,
+  strikeGrowth: 120,
+  sightRange: 2500,
+  sightRangePerLevel: 100,
+  cautiousStep: { pace: 57, unsteadiness: 100 },
+  standardStep: { pace: 100, unsteadiness: 150 },
+  sprintStep: { pace: 182, unsteadiness: 200 },
   doorOpeningTime: 40,
   rotationTime: 10,
   kneelTime: 15,
@@ -97,9 +119,6 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   },
   burstInterval: 3,
   scopedSightAngle: 1500,
-  sightRange: 30,
-  referenceAttribute: 100,
-  attributeExponent: 50,
   incapacitatedHealthShare: 10,
   kneelingAimFactor: 150,
   kneelingKickFactor: 70,
@@ -108,9 +127,6 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   unsteadinessHalfTime: 30,
   blowTime: 50,
   blowDamage: 10,
-  strikeChance: 50,
-  leastStrikeChance: 5,
-  greatestStrikeChance: 95,
   // With no throw_scatter an Explosive comes down on the Tile it is thrown at, unless a test sets one.
   throwScatter: 0,
   // Burning Tiles: a burn every half Time Unit, and a Door that burns through after 2.2 Time Units.
@@ -125,6 +141,20 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
 };
 export const RULES = tacticalRulesOf(PARAMETERS);
 
+/** How long the Steps of each Step type take a Combatant of these tests whom nothing slows, in Ticks. */
+export const STEPS: Readonly<Record<StepType, StepTimes>> = {
+  cautious: plainStepTimes(RULES, 'cautious'),
+  standard: plainStepTimes(RULES, 'standard'),
+  sprint: plainStepTimes(RULES, 'sprint'),
+};
+
+/** The Sight range of a Combatant of these tests, in Tiles, and the rules by which a ground is built for them. */
+export const SIGHT_RANGE = 30;
+export const GROUND_RULES = groundRulesFor(RULES, SIGHT_RANGE);
+
+/** The Firing cone of a shot of somebody whose Shooting accuracy neither widens nor narrows it. */
+export const exactly = (spread: number): SpreadOfShot => ({ spread, trained: spread });
+
 /** The values of the worked examples of TAI: times in Ticks, and weights in hundredths. */
 export const AI_PARAMETERS: TacticalAiParametersGdr = {
   type: 'TacticalAiParameters',
@@ -134,7 +164,7 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   rethinkTime: 200,
   holdRadius: 3,
   unspottedWeight: 100,
-  suppressionValue: 0,
+  duckingValue: 0,
   stunWeight: 0,
   friendlyFireWeight: 100,
   // With no expected_burns a Blast value counts the damage outcomes of the Blast alone, unless a test sets it.
@@ -151,69 +181,68 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
 
-/** The values of the worked examples of TDETECT, with the Noises of its example of Hearing. */
+/** Fixture values of TDETECT: each distance in hundredths of a Tile, and each angle in hundredths of a degree. */
 export const DETECTION_PARAMETERS: TacticalDetectionParametersGdr = {
   type: 'TacticalDetectionParameters',
   id: 'tactical_detection_parameters',
-  certainDistance: 2000,
-  distanceFade: 1000,
+  cautiousNoticingDistance: 1600,
+  standardNoticingDistance: 2000,
+  sprintNoticingDistance: 2500,
+  noticingDistancePerLevel: 200,
   certainAngle: 4500,
   angleFade: 1500,
-  cautiousDetection: 80,
-  standardDetection: 100,
-  sprintDetection: 125,
   closeDistance: 300,
-  farDistance: 1300,
-  closeDistancePerPerception: 6,
-  farDistancePerPerception: 25,
+  sideDistance: 1300,
+  hidingDistance: 300,
+  hidingDistancePerLevel: 200,
   fireNoise: 4000,
   sprintNoise: 800,
   standardNoise: 500,
   cautiousNoise: 100,
   doorNoise: 800,
   blowNoise: 600,
+  noisePerLevel: 50,
   contactTime: 6000,
 };
 export const DETECTION = tacticalDetectionRulesOf(DETECTION_PARAMETERS);
 
-/** The values of the worked examples of TSTRAIN. */
+/** Fixture values of TSTRAIN, in hundredths but for the three weights, the Stun of a Blow, and what is a time. */
 export const STRAIN_PARAMETERS: TacticalStrainParametersGdr = {
   type: 'TacticalStrainParameters',
   id: 'tactical_strain_parameters',
-  carryingCapacity: 4000,
+  carryingCapacity: 500,
   armorWeight: 30,
-  energyCapacity: 10_000,
-  energyRecovery: 16,
-  cautiousEnergy: 20,
-  standardEnergy: 50,
-  sprintEnergy: 200,
-  throwEnergy: 300,
-  blowEnergy: 600,
+  leastPace: 5,
+  energyCapacity: 1000,
+  energyRecovery: 5,
+  sprintEnergy: 100,
+  throwEnergy: 150,
+  blowEnergy: 300,
   windedShare: 25,
-  exertionExhaustion: 2,
+  exertionExhaustion: 4,
   fightExhaustion: 1,
   exhaustionFree: 30,
   recoveryLoss: 1,
-  moraleLoss: 50,
+  exhaustionMoraleDamage: 50,
   collapseExhaustion: 100,
-  shotSuppression: 60,
-  suppressionRadius: 150,
-  blastSuppression: 8000,
+  shotComposureDamage: 1000,
+  composureDamageRadius: 150,
+  blastComposureDamage: 4000,
   blastReach: 200,
-  duckingSuppression: 100,
-  suppressionFade: 80,
-  suppressionSpread: 100,
-  suppressionSlowdown: 50,
-  duckingStart: 5000,
-  duckingEnd: 2500,
-  fallMorale: 16_000,
-  fallMoraleMost: 2000,
-  winMorale: 8000,
-  winMoraleMost: 1000,
-  woundMorale: 4000,
-  nerveMorale: 5000,
+  duckingComposureShare: 25,
+  duckingThreshold: 500,
+  duckingEnd: 50,
+  composureFade: 140,
+  duckingSpread: 50,
+  duckingSlowdown: 25,
+  fallMoraleDamage: 16_000,
+  fallMoraleDamageMost: 2000,
+  winMoraleDamage: 8000,
+  winMoraleDamageMost: 1000,
+  woundMoraleDamage: 4000,
+  nerveThreshold: 1000,
   unnervedTime: 1500,
-  rallyMorale: 6000,
+  rallyShare: 80,
   freezingWeight: 2,
   fleeingWeight: 2,
   firingWildlyWeight: 1,
@@ -223,20 +252,21 @@ export const STRAIN_PARAMETERS: TacticalStrainParametersGdr = {
 };
 export const STRAIN = tacticalStrainRulesOf(STRAIN_PARAMETERS);
 
+/** The Composure damage at which a Combatant of these tests is Ducking, in hundredths: that of a Composure of 5. */
+export const DUCKING_AT = 5 * STRAIN_PARAMETERS.duckingThreshold;
+
 /** Values with which nothing that a fight does wears on a Combatant but a wound. */
 export const NO_STRAIN = tacticalStrainRulesOf({
   ...STRAIN_PARAMETERS,
-  cautiousEnergy: 0,
-  standardEnergy: 0,
   sprintEnergy: 0,
   throwEnergy: 0,
   blowEnergy: 0,
   fightExhaustion: 0,
-  shotSuppression: 0,
-  blastSuppression: 0,
-  fallMorale: 0,
-  winMorale: 0,
-  woundMorale: 0,
+  shotComposureDamage: 0,
+  blastComposureDamage: 0,
+  fallMoraleDamage: 0,
+  winMoraleDamage: 0,
+  woundMoraleDamage: 0,
   blowStun: 0,
 });
 
@@ -586,6 +616,7 @@ export const TEST_CLOTHING: ArmorGdr = {
 /** What the tests read of a Game build: the values of Combat of the Game build, and the Fixture values above. */
 export const CONTENT: TacticalContent = {
   combatParameters: gdrs.combatParameters,
+  attributes: gdrs.attributeParameters,
   pieces: PIECES,
   rules: RULES,
   ai: AI,
@@ -687,8 +718,8 @@ export type CombatantValues = Partial<Omit<TacticalCombatantSetup, 'attributes'>
 };
 
 /**
- * Combatants as a setup supplies them: each with a `health` of 30 and 100 of every other Attribute, the Test rifle,
- * the Test clothing, and no Explosive, unhurt and rested, unless `values` say otherwise.
+ * Combatants as a setup supplies them: each with a Toughness of 3, i.e. 30 Health, and a level of 5 in every other
+ * Attribute, the Test rifle, the Test clothing, and no Explosive, unhurt and rested, unless `values` say otherwise.
  */
 export const combatants = (count: number, values: CombatantValues = {}): TacticalCombatantSetup[] =>
   Array.from({ length: count }, (_, index) => ({
@@ -696,8 +727,11 @@ export const combatants = (count: number, values: CombatantValues = {}): Tactica
     weapon: TEST_RIFLE.weapon,
     armor: TEST_CLOTHING.id,
     ...values,
-    attributes: { health: 30, ...values.attributes },
+    attributes: { toughness: 300, ...values.attributes },
   }));
+
+/** The Toughness that gives a Combatant of these tests so much Health. */
+export const toughnessFor = (health: number): number => (100 * health) / PARAMETERS.healthPerLevel;
 
 /** Combatants of the Game build: one of each of the first `count` Combatant archetypes of a side. */
 export const archetypesOf = (side: CombatantSide, count: number): TacticalCombatantSetup[] =>

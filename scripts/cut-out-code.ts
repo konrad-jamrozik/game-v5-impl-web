@@ -217,10 +217,12 @@ function plainCombatant(
       own = without;
     }
   }
-  const { weapon, archetype, own: _own, ...plain } = whole;
+  const { weapon, archetype, level, own: _own, ...plain } = whole;
   const more = { ...plain, ...(Object.keys(own).length === 0 ? {} : { own }) };
-  const bare: DrillCombatant = { weapon, ...more };
-  return archetype === undefined || same(bare) ? bare : { weapon, archetype, ...more };
+  const kind = archetype === undefined ? {} : { archetype };
+  const trained = level === undefined ? {} : { level };
+  const told = [{}, trained, kind].map((parts): DrillCombatant => ({ weapon, ...parts, ...more }));
+  return told.find(same) ?? { weapon, ...kind, ...trained, ...more };
 }
 
 const INDENT = '  ';

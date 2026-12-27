@@ -71,7 +71,7 @@ describe('SSIM: Second Agent', () => {
   it('takes from a shot what its body stands in the way of: next to a shooter that is not Kneeling, nothing while it kneels and all while it stands', async () => {
     const chances = async (controls: Partial<ShootingControls>) => {
       const { tools, combat } = await screenWith(controls);
-      const shown = shotPictureOf(tools, combat, 3, null, false);
+      const shown = shotPictureOf(tools, combat, { spread: 3, trained: 3 }, null, false);
       return shown.ok ? (shown.picture.ends[0] ?? null) : null;
     };
     const alone = await chances({ secondAgent: false });
@@ -82,9 +82,9 @@ describe('SSIM: Second Agent', () => {
   });
 
   it('opens off and Kneeling where the setting kept before knows nothing of it', () => {
-    const { controls } = shootingOptionsOf(JSON.stringify({ controls: { shootingAccuracy: 120 } }));
+    const { controls } = shootingOptionsOf(JSON.stringify({ controls: { shootingLevel: 620 } }));
     expect(controls).toMatchObject({
-      shootingAccuracy: 120,
+      shootingLevel: 620,
       secondAgent: false,
       secondKneeling: true,
       secondTile: null,

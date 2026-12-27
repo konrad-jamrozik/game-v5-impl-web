@@ -1929,7 +1929,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-randomize').click();
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
   await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
   const facing = (await id(page, 'combat-selected-facing').textContent()) ?? '';
   await id(page, 'combat-rotate-right').click();
   await expect(id(page, 'combat-selected-facing')).not.toHaveText(facing);
@@ -1990,7 +1990,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-switch-aim-lines')).toHaveAttribute('title', /^Aim lines: off \(A\)/);
   await page.keyboard.press('a');
   await expect(id(page, 'combat-aim-lines')).toBeChecked();
-  // Sight, Spread cone: the checkbox opens off, and its button and the S key press it.
+  // Sight, Firing cone: the checkbox opens off, and its button and the S key press it.
   await expect(id(page, 'combat-spread-cone')).not.toBeChecked();
   await id(page, 'sim2-switch-spread-cone').click();
   await expect(id(page, 'combat-spread-cone')).toBeChecked();
@@ -2161,10 +2161,10 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-selected-order')).not.toHaveText('No Tactical order');
   await id(page, 'combat-cancel-order').click();
   await expect(id(page, 'combat-selected-order')).toHaveText('No Tactical order');
-  await expect(id(page, 'combat-log')).toContainText('Regular 1 is ordered: no order');
+  await expect(id(page, 'combat-log')).toContainText('Agent 1 is ordered: no order');
   await id(page, 'combat-stance-holdPosition').click();
   await expect(id(page, 'combat-stance-agents-1')).toHaveText('Hold position set');
-  await expect(id(page, 'combat-log')).toContainText('Regular 1 is set to Hold position');
+  await expect(id(page, 'combat-log')).toContainText('Agent 1 is set to Hold position');
   // Sides: a Stance button of a side makes the Set Stance input for every Combatant of it.
   await id(page, 'combat-side-stance-enemies-holdPosition').click();
   await expect(id(page, 'combat-stance-enemies-1')).toHaveText('Hold position set');
@@ -2183,7 +2183,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await slide(page, 'combat-replay-slider', 0);
   await expect(id(page, 'combat-replay-time')).toHaveText(/^0\.0\//);
   await expect(id(page, 'combat-doing-agents-1')).toHaveText('Waits');
-  // The time before the Set Stance input: Regular 1 has the Stance it had then, and the one it was set soon after it,
+  // The time before the Set Stance input: Agent 1 has the Stance it had then, and the one it was set soon after it,
   // when it is still Able to fight.
   await slide(page, 'combat-replay-slider', paused * 10);
   await expect(id(page, 'combat-stance-agents-1')).not.toHaveText('Hold position set');
@@ -2192,7 +2192,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Pressing a line of the Tactical log moves the slider to its time, and the arrow keys move it by 1 Time Unit.
   // Log lines: pressing a line that names a Combatant marks it, and pressing it again takes the mark away.
   const stanceLine = id(page, 'combat-log').getByRole('button', {
-    name: /Regular 1 is set to Hold position/,
+    name: /Agent 1 is set to Hold position/,
   });
   await stanceLine.click();
   await expect(stanceLine).toHaveAttribute('aria-pressed', 'true');
@@ -2322,8 +2322,8 @@ test('CSIM2, Setup: what a row and the Combatant archetypes tab set is kept with
   await expect(rows).toHaveCount(count);
   const weapon = id(page, 'combat-setup-agents-1-weapon');
   await weapon.selectOption('shotgun');
-  await id(page, 'combat-setup-agents-1-archetype').selectOption('marksman_archetype');
-  await expect(weapon).toHaveValue('sniper_rifle');
+  await id(page, 'combat-setup-agents-1-archetype').selectOption('elite_archetype');
+  await expect(weapon).toHaveValue('augmented_rifle');
   // Explosives: a field holds a whole number from 0 to 9: a digit typed after the one it holds takes its place, and a
   // field without a digit holds 0.
   const rocket = id(page, 'combat-setup-agents-1-rocket');
@@ -2334,29 +2334,29 @@ test('CSIM2, Setup: what a row and the Combatant archetypes tab set is kept with
   await rocket.fill('9');
   // Combatant archetypes, Edits: a field goes back from a value that is not permitted, and takes one that is.
   await id(page, 'combat-setup-tab-archetypes').click();
-  const health = id(page, 'archetype-marksman_archetype-health');
-  const given = await health.inputValue();
-  await health.fill('0');
-  await health.press('Enter');
-  await expect(health).toHaveValue(given);
-  await health.fill('37');
-  await health.press('Enter');
+  const level = id(page, 'archetype-elite_archetype-level');
+  const given = await level.inputValue();
+  await level.fill('-1');
+  await level.press('Enter');
+  await expect(level).toHaveValue(given);
+  await level.fill('9.5');
+  await level.press('Enter');
   // View options: the screen opens again with both.
-  await expect.poll(() => storedConfiguration(page)).toContain('\\"health\\":37');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"level\\":950');
   await page.reload();
-  await expect(id(page, 'combat-setup-agents-1-archetype')).toHaveValue('marksman_archetype');
+  await expect(id(page, 'combat-setup-agents-1-archetype')).toHaveValue('elite_archetype');
   await expect(rocket).toHaveValue('9');
-  // Place: the Combatant is named after its Combatant archetype, and has the health of the tab.
+  // Place: the Combatant is named after their Combatant archetype, and has the Health of the level in the tab.
   await id(page, 'combat-place').click();
   await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Marksman 1');
-  await expect(id(page, 'combat-health-agents-1')).toContainText('37 / 37');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Elite 1');
+  await expect(id(page, 'combat-health-agents-1')).toContainText('95 / 95');
   // Back to the Game build: Reset all.
   await id(page, 'combat-back-to-setup').click();
   await id(page, 'combat-setup-tab-archetypes').click();
-  await expect(health).toHaveValue('37');
+  await expect(level).toHaveValue('9.5');
   await id(page, 'archetypes-reset-all').click();
-  await expect(health).toHaveValue(given);
+  await expect(level).toHaveValue(given);
 });
 
 test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it for a Use explosive by pointer, with the readout of its Blast', async ({
@@ -2405,7 +2405,7 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   // The Escape key takes the mark away before it deselects anything, then deselects, and leaves the screen open.
   await page.keyboard.press('Escape');
   await expectMarked(null);
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
   await page.keyboard.press('Escape');
   await expect(row).toHaveCount(0);
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();
@@ -2414,7 +2414,7 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   await button('rocket').click();
   await expectMarked('rocket');
   await id(page, 'combat-row-agents-2').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 2');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
   await expectMarked(null);
 });
 
@@ -2428,7 +2428,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
   // Three buttons, each named by its Step type, and the Standard step is in force when the screen opens.
   const labels = { cautious: 'Cautious step', standard: 'Standard step', sprint: 'Sprint step' } as const;
   const stepTypes = Object.keys(labels) as (keyof typeof labels)[];
@@ -2452,7 +2452,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
     expect(box.y).toBeGreaterThanOrEqual(cancel.y + cancel.height);
   }
   // A button puts its Step type in force for the next Go to by pointer, and gives no Tactical order itself: the
-  // Tactical AI gave Regular 1 the one it has, and the Tactical log holds no Order input.
+  // Tactical AI gave Agent 1 the one it has, and the Tactical log holds no Order input.
   await id(page, 'combat-replay-step-on-1').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   const order = (await id(page, 'combat-selected-order').textContent()) ?? '';
@@ -2465,7 +2465,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   await expect(id(page, 'combat-log')).not.toContainText('is ordered');
   // The Step type in force is that of the screen, whichever Combatant is selected.
   await id(page, 'combat-row-agents-2').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 2');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
   await expectMarked('sprint');
   // The heading of the part folds the buttons away with it.
   await id(page, 'combat-fold-selected').click();
@@ -2489,7 +2489,7 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   test.setTimeout(120_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // Regular 1 carries a Shotgun, whose Weapon handling offers the Hip shot and the Snap shot, and Regular 2 a Rifle,
+  // Agent 1 carries a Shotgun, whose Weapon handling offers the Hip shot and the Snap shot, and Agent 2 a Rifle,
   // whose Weapon handling offers the Aimed shot and the Burst as well.
   await id(page, 'combat-setup-agents-1-weapon').selectOption('shotgun');
   await id(page, 'combat-setup-agents-2-weapon').selectOption('rifle');
@@ -2497,7 +2497,7 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   await id(page, 'combat-row-agents-2').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 2');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
   const buttons = id(page, 'combat-shot-types').locator('button');
   const expectMarked = async (marked: string): Promise<void> => {
     await expect(id(page, 'combat-shot-types').locator('.combat-marked')).toHaveText([marked]);
@@ -2519,9 +2519,9 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   await id(page, 'combat-shot-type-burst').click();
   await expectMarked('Burst');
   await expect(id(page, 'combat-log')).not.toContainText('is ordered');
-  // The Weapon handling of Regular 1 does not offer the Burst, so the Snap shot is in force while it is selected.
+  // The Weapon handling of Agent 1 does not offer the Burst, so the Snap shot is in force while it is selected.
   await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
   await expect(buttons).toHaveText(['Hip shot', 'Snap shot', 'Strike']);
   await expectMarked('Snap shot');
   // The Burst is in force again for a Combatant whose Weapon handling offers it.
@@ -2558,7 +2558,7 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
   const directions = ['north', 'east', 'south', 'west'] as const;
   const marked = id(page, 'combat-body').locator('.combat-marked');
   /** Lets 1 Time Unit pass at a time until the screen shows what is expected. */
@@ -2601,13 +2601,13 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   }
   expect(disabled).toBeGreaterThan(0);
   await id(page, 'combat-row-agents-1').click();
-  // Neither side is left to the Tactical AI, so that Regular 1 does only what its buttons order.
+  // Neither side is left to the Tactical AI, so that Agent 1 does only what its buttons order.
   await id(page, 'combat-ai-agents').uncheck();
   await id(page, 'combat-ai-enemies').uncheck();
   // Kneel makes the Order input that gives the Face with the Facing of the Combatant, in which it is Kneeling.
   await id(page, 'combat-body-kneel').click();
   await expect(id(page, 'combat-selected-order')).toHaveText(/^Face [a-z-]+, Kneeling by hand$/);
-  await expect(id(page, 'combat-log')).toContainText(/Regular 1 is ordered: Face [a-z-]+, Kneeling/);
+  await expect(id(page, 'combat-log')).toContainText(/Agent 1 is ordered: Face [a-z-]+, Kneeling/);
   // A Lean button pressed before that Face is carried out adds its Lean to it.
   let lean: (typeof directions)[number] | null = null;
   for (const direction of directions) {
@@ -2639,7 +2639,7 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   await expect(marked).toHaveCount(0);
   await expect(id(page, 'combat-body-kneel')).toHaveText('Kneel');
   // The part reads the Unsteadiness of a Combatant while it is above 1, e.g. while it makes a Step that is not a
-  // Cautious step, which the Tactical AI has Regular 1 make once it plays its side again.
+  // Cautious step, which the Tactical AI has Agent 1 make once it plays its side again.
   await id(page, 'combat-ai-agents').check();
   await stepUntil(async () => {
     await expect(id(page, 'combat-selected-steadiness')).toHaveText(/Unsteadiness ×\d+\.\d\d$/, {

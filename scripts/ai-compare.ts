@@ -12,7 +12,7 @@
  *   improvement from luck, since something that goes wrong 13 times in one lot of 200 fights and 21 times in another may
  *   well be as frequent in both.
  * - `--tiers 1-4`: only these Test tiers, where 6 stands for the Normal maps; `--only <ids>`: only these tests, with commas.
- * - `--with <value>`: a value that every variant has, e.g. `--with strain.suppressionFade=70`; may be given several times.
+ * - `--with <value>`: a value that every variant has, e.g. `--with strain.composureFade=100`; may be given several times.
  * - `--code <folder>`: also plays the first variant by the code in another folder, e.g. a Git worktree of an earlier commit,
  *   or a copy of `src`, `scripts` and `content` made before a change; may be given several times.
  * - `--full`: shows every line of the pass conditions rather than only those that do not hold for sure.

@@ -1,13 +1,17 @@
 /**
  * CSIM2, Setup, Teams: the two teams of the setup. Each row is one Combatant of a Combatant archetype, and holds only
- * what was set in it in place of what that gives, so that the rest follows the Combatant archetype, e.g. once the
- * Combatant archetypes tab gives it more `health`. Nothing here reads a browser or draws.
+ * what its TacticalCombatTeam or the Game designer set in place of what that gives, so that the rest follows the
+ * Combatant archetype, e.g. once the Combatant archetypes tab gives it another level. Nothing here reads a browser or
+ * draws.
  */
 import {
   EXPLOSIVES_CARRIED_MAX,
   SIDES,
   combatantOfArchetype,
+  levelAfterMissions,
+  mostHealthOf,
   startingAreaTiles,
+  type AttributeParametersGdr,
   type CombatMap,
   type CombatMode,
   type CombatantArchetypeGdr,
@@ -18,8 +22,11 @@ import {
   type Side,
   type TacticalCombatSetup,
   type TacticalCombatTeamGdr,
+  type TacticalCombatTeamRowGdr,
   type TacticalCombatantSetup,
+  type TacticalRules,
 } from '../../engine/index.ts';
+import { valueText } from '../shooting/values.ts';
 import { archetypesWith, type ArchetypeEdits } from './archetypes.ts';
 
 /** A Weapon or an Armor as a select offers it. */
@@ -36,6 +43,9 @@ export interface SetupContent {
   readonly weapons: readonly Offered[];
   readonly armors: readonly Offered[];
   readonly explosives: readonly Explosive[];
+  /** What Missions bring an Agent, and what a level of Toughness comes to. */
+  readonly attributes: AttributeParametersGdr;
+  readonly rules: TacticalRules;
 }
 
 /** CSIM2, Setup: what the Game build gives the setup; null where an operation that returns it is rejected. */
@@ -47,6 +57,8 @@ export function setupContentOf(
     | 'getExplosives'
     | 'getCombatantArchetypes'
     | 'getTacticalCombatTeams'
+    | 'getAttributeParameters'
+    | 'getTacticalCombatParameters'
   >,
 ): SetupContent | null {
   const content = tools.getContent();
@@ -54,7 +66,17 @@ export function setupContentOf(
   const explosives = tools.getExplosives();
   const archetypes = tools.getCombatantArchetypes();
   const teams = tools.getTacticalCombatTeams();
-  if (!content.ok || !handlings.ok || !explosives.ok || !archetypes.ok || !teams.ok) {
+  const attributes = tools.getAttributeParameters();
+  const rules = tools.getTacticalCombatParameters();
+  if (
+    !content.ok ||
+    !handlings.ok ||
+    !explosives.ok ||
+    !archetypes.ok ||
+    !teams.ok ||
+    !attributes.ok ||
+    !rules.ok
+  ) {
     return null;
   }
   const handled = new Set(handlings.value.map((handling) => handling.weapon));
@@ -64,6 +86,8 @@ export function setupContentOf(
     weapons: content.value.weapons.filter((weapon) => handled.has(weapon.id)),
     armors: content.value.armors,
     explosives: explosives.value,
+    attributes: attributes.value,
+    rules: rules.value,
   };
 }
 
@@ -87,15 +111,23 @@ export function carriedLine(content: SetupContent, archetype: CombatantArchetype
 }
 
 /** CSIM2, Setup, Teams: the selects and the fields of a row besides its Combatant archetype and its Explosives. */
-export type RowField = 'weapon' | 'armor' | 'currentHealth' | 'exhaustion';
+export type RowField = 'missions' | 'weapon' | 'armor' | 'currentHealth' | 'exhaustion';
+
+/** CSIM2, Setup, Teams: what the line of a TacticalCombatTeam names for its Combatants besides their archetype. */
+export type RowGiven = Readonly<Partial<Pick<TacticalCombatTeamRowGdr, 'missions'>>> & {
+  readonly weapon?: string;
+  readonly armor?: string;
+  readonly explosives?: Readonly<Record<string, number>>;
+};
 
 /**
- * CSIM2, Setup, Teams: one row: its Combatant archetype, and what was set in place of what that gives: a Weapon and an
- * Armor by its identifier, the current health and the exhaustion as the text of its field, and how many of an
- * Explosive by the identifier of that.
+ * CSIM2, Setup, Teams: one row: its Combatant archetype, what its TacticalCombatTeam gave it in place of what that
+ * gives, and what was set in place of both: a Weapon and an Armor by its identifier, the Missions, the current Health,
+ * and the exhaustion as the text of its field, and how many of an Explosive by the identifier of that.
  */
 export interface CombatantRow extends Readonly<Partial<Record<RowField, string>>> {
   readonly archetype: string;
+  readonly given?: RowGiven;
   readonly explosives?: Readonly<Record<string, number>>;
 }
 
@@ -116,15 +148,65 @@ export function archetypeOfRow(content: SetupContent, row: CombatantRow): Combat
   return archetype;
 }
 
-/** What a Combatant archetype gives a select or a field of its rows: a Combatant of it starts unhurt and rested. */
-const givenBy = (archetype: CombatantArchetypeGdr, field: RowField): string => {
+/** CSIM2, Setup, Teams: whether a row has Missions, by which its Combatant is better: an Agent has. */
+export const hasMissions = (content: SetupContent, row: CombatantRow): boolean =>
+  archetypeOfRow(content, row).side === 'agents';
+
+/** The most Missions that a row takes. */
+export const MISSIONS_MOST = 999;
+
+/**
+ * CSIM2, Setup, Teams: the level of the Combatant of a row in each Attribute, in hundredths: that of their Combatant
+ * archetype, and for an Agent what the Missions they have survived made of it. NaN, which the engine rejects, where the
+ * field of the Missions holds no whole number.
+ */
+export function levelOfRow(content: SetupContent, row: CombatantRow): number {
+  const { level } = archetypeOfRow(content, row);
+  if (!hasMissions(content, row)) {
+    return level;
+  }
+  const missions = numberOf(rowValue(content, row, 'missions'));
+  return Number.isInteger(missions) && missions >= 0 && missions <= MISSIONS_MOST
+    ? levelAfterMissions(content.attributes, level, missions)
+    : Number.NaN;
+}
+
+/**
+ * CSIM2, Setup, Teams: the fewest Missions after which an Agent of a Combatant archetype has a level, in hundredths, or
+ * null where no number of Missions brings them to just that level.
+ */
+export function missionsToLevel(
+  content: SetupContent,
+  archetype: CombatantArchetypeGdr,
+  level: number,
+): number | null {
+  for (let missions = 0; missions <= MISSIONS_MOST; missions += 1) {
+    const reached = levelAfterMissions(content.attributes, archetype.level, missions);
+    if (reached >= level) {
+      return reached === level ? missions : null;
+    }
+  }
+  return null;
+}
+
+/** CSIM2, Setup, Teams: the most Health that the Combatant of a row has, e.g. "52.7"; empty text without a level. */
+export function mostHealthText(content: SetupContent, row: CombatantRow): string {
+  const level = levelOfRow(content, row);
+  return Number.isNaN(level) ? '' : valueText(mostHealthOf(content.rules, level), 'hundredths');
+}
+
+/** What a row opens with in a select or a field: a Combatant starts unhurt and rested. */
+const givenBy = (content: SetupContent, row: CombatantRow, field: RowField): string => {
+  const archetype = archetypeOfRow(content, row);
   switch (field) {
+    case 'missions':
+      return String(row.given?.missions ?? 0);
     case 'weapon':
-      return archetype.weapon;
+      return row.given?.weapon ?? archetype.weapon;
     case 'armor':
-      return archetype.armor;
+      return row.given?.armor ?? archetype.armor;
     case 'currentHealth':
-      return String(archetype.attributes.health);
+      return mostHealthText(content, row);
     case 'exhaustion':
       return '0';
   }
@@ -132,13 +214,13 @@ const givenBy = (archetype: CombatantArchetypeGdr, field: RowField): string => {
 
 /** CSIM2, Setup, Teams: what a select or a field of a row holds. */
 export const rowValue = (content: SetupContent, row: CombatantRow, field: RowField): string =>
-  row[field] ?? givenBy(archetypeOfRow(content, row), field);
+  row[field] ?? givenBy(content, row, field);
 
-/** CSIM2, Setup, Teams: whether a select or a field holds another value than the Combatant archetype gives. */
+/** CSIM2, Setup, Teams: whether a select or a field holds another value than it opened with. */
 export const isRowValueSet = (content: SetupContent, row: CombatantRow, field: RowField): boolean =>
-  rowValue(content, row, field) !== givenBy(archetypeOfRow(content, row), field);
+  rowValue(content, row, field) !== givenBy(content, row, field);
 
-/** CSIM2, Setup, Teams: the row once a select or a field holds a value; that of its Combatant archetype sets nothing. */
+/** CSIM2, Setup, Teams: the row once a select or a field holds a value; the one it opened with sets nothing. */
 export function withRowValue(
   content: SetupContent,
   row: CombatantRow,
@@ -146,16 +228,20 @@ export function withRowValue(
   value: string,
 ): CombatantRow {
   const { [field]: _had, ...rest } = row;
-  return value === givenBy(archetypeOfRow(content, row), field) ? rest : { ...rest, [field]: value };
+  return value === givenBy(content, row, field) ? rest : { ...rest, [field]: value };
 }
+
+/** How many of an Explosive a row opens with. */
+const explosiveGiven = (content: SetupContent, row: CombatantRow, explosive: string): number =>
+  (row.given?.explosives ?? archetypeOfRow(content, row).explosives)[explosive] ?? 0;
 
 /** CSIM2, Setup, Explosives: how many of an Explosive the Combatant of a row carries. */
 export const rowExplosive = (content: SetupContent, row: CombatantRow, explosive: string): number =>
-  row.explosives?.[explosive] ?? archetypeOfRow(content, row).explosives[explosive] ?? 0;
+  row.explosives?.[explosive] ?? explosiveGiven(content, row, explosive);
 
-/** CSIM2, Setup, Explosives: whether the Combatant of a row carries another number than its archetype gives. */
+/** CSIM2, Setup, Explosives: whether the Combatant of a row carries another number than the row opened with. */
 export const isRowExplosiveSet = (content: SetupContent, row: CombatantRow, explosive: string): boolean =>
-  rowExplosive(content, row, explosive) !== (archetypeOfRow(content, row).explosives[explosive] ?? 0);
+  rowExplosive(content, row, explosive) !== explosiveGiven(content, row, explosive);
 
 /** CSIM2, Setup, Explosives: the row once its Combatant carries so many of an Explosive. */
 export function withRowExplosive(
@@ -166,10 +252,15 @@ export function withRowExplosive(
 ): CombatantRow {
   const { explosives = {}, ...rest } = row;
   const { [explosive]: _had, ...others } = explosives;
-  const given = archetypeOfRow(content, row).explosives[explosive] ?? 0;
-  const set = count === given ? others : { ...others, [explosive]: count };
+  const set = count === explosiveGiven(content, row, explosive) ? others : { ...others, [explosive]: count };
   return Object.keys(set).length === 0 ? rest : { ...rest, explosives: set };
 }
+
+/** CSIM2, Setup, Teams: whether two rows make the same Combatant, whichever of it their TacticalCombatTeams gave. */
+export const isSameRow = (content: SetupContent, a: CombatantRow, b: CombatantRow): boolean =>
+  a.archetype === b.archetype &&
+  ROW_FIELDS.every((field) => rowValue(content, a, field) === rowValue(content, b, field)) &&
+  content.explosives.every(({ id }) => rowExplosive(content, a, id) === rowExplosive(content, b, id));
 
 /**
  * CSIM2, Setup, Explosives: the whole number from 0 to 9 that a field holds once its text is `text`: its last digit,
@@ -190,11 +281,26 @@ export const offeredArchetypes = (
     archetypes: content.archetypes.filter((archetype) => archetype.side === group),
   }));
 
+/** What a line of a TacticalCombatTeam gives each of its rows; none where it names nothing but its archetype. */
+function givenOfLine(line: TacticalCombatTeamRowGdr): RowGiven | undefined {
+  const { missions, weapon, armor, explosives } = line;
+  const given: RowGiven = {
+    ...(missions === 0 ? {} : { missions }),
+    ...(weapon === null ? {} : { weapon }),
+    ...(armor === null ? {} : { armor }),
+    ...(explosives === null ? {} : { explosives }),
+  };
+  return Object.keys(given).length === 0 ? undefined : given;
+}
+
 /** CSIM2, Setup, Teams: the rows of a TacticalCombatTeam, one for each of its Combatants. */
 export const rowsOfTeam = (content: SetupContent, team: string): readonly CombatantRow[] =>
-  (content.teams.find((item) => item.id === team)?.combatants ?? []).flatMap(({ archetype, count }) =>
-    Array.from({ length: count }, (): CombatantRow => ({ archetype })),
-  );
+  (content.teams.find((item) => item.id === team)?.combatants ?? []).flatMap((line) => {
+    const { archetype, count } = line;
+    const given = givenOfLine(line);
+    const row: CombatantRow = given === undefined ? { archetype } : { archetype, given };
+    return Array.from({ length: count }, () => row);
+  });
 
 /**
  * CSIM2, Setup, Teams, Add: the rows of a side with one more: a copy of the last, or, on an empty side, a row of the
@@ -239,11 +345,16 @@ export function keptTeams(content: SetupContent, teams: TeamsSetup | null): Team
   }
   const has = (offered: readonly { readonly id: string }[], id: string | undefined): boolean =>
     id === undefined || offered.some((item) => item.id === id);
+  const areEquipped = (item: {
+    readonly weapon?: string;
+    readonly armor?: string;
+    readonly explosives?: Readonly<Record<string, number>>;
+  }): boolean =>
+    has(content.weapons, item.weapon) &&
+    has(content.armors, item.armor) &&
+    Object.keys(item.explosives ?? {}).every((explosive) => has(content.explosives, explosive));
   const isKept = (row: CombatantRow): boolean =>
-    has(content.archetypes, row.archetype) &&
-    has(content.weapons, row.weapon) &&
-    has(content.armors, row.armor) &&
-    Object.keys(row.explosives ?? {}).every((explosive) => has(content.explosives, explosive));
+    has(content.archetypes, row.archetype) && areEquipped(row) && areEquipped(row.given ?? {});
   return SIDES.every((side) => teams[side].rows.every(isKept)) ? teams : null;
 }
 
@@ -253,7 +364,29 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isCarried = (count: unknown): count is number =>
   typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= EXPLOSIVES_CARRIED_MAX;
 
-const ROW_FIELDS: readonly RowField[] = ['weapon', 'armor', 'currentHealth', 'exhaustion'];
+const ROW_FIELDS: readonly RowField[] = ['missions', 'weapon', 'armor', 'currentHealth', 'exhaustion'];
+
+/** How many of each Explosive a kept value holds. */
+const carriedOf = (value: unknown): Readonly<Record<string, number>> =>
+  Object.fromEntries(
+    Object.entries(isRecord(value) ? value : {}).filter((entry): entry is [string, number] =>
+      isCarried(entry[1]),
+    ),
+  );
+
+/** CSIM2, View options: what a kept value holds of what a TacticalCombatTeam gave a row. */
+function givenOf(value: unknown): RowGiven | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const { missions, weapon, armor, explosives } = value;
+  return {
+    ...(typeof missions === 'number' && Number.isInteger(missions) && missions >= 0 ? { missions } : {}),
+    ...(typeof weapon === 'string' ? { weapon } : {}),
+    ...(typeof armor === 'string' ? { armor } : {}),
+    ...(isRecord(explosives) ? { explosives: carriedOf(explosives) } : {}),
+  };
+}
 
 /** CSIM2, View options: the row that a kept value holds; null where it names no Combatant archetype. */
 function rowOf(value: unknown): CombatantRow | null {
@@ -264,12 +397,13 @@ function rowOf(value: unknown): CombatantRow | null {
     const text = value[field];
     return typeof text === 'string' ? [[field, text]] : [];
   });
-  const held = isRecord(value['explosives']) ? value['explosives'] : {};
-  const carried = Object.entries(held).filter((entry): entry is [string, number] => isCarried(entry[1]));
+  const given = givenOf(value['given']);
+  const carried = carriedOf(value['explosives']);
   return {
     archetype: value['archetype'],
+    ...(given === undefined ? {} : { given }),
     ...Object.fromEntries(set),
-    ...(carried.length === 0 ? {} : { explosives: Object.fromEntries(carried) }),
+    ...(Object.keys(carried).length === 0 ? {} : { explosives: carried }),
   };
 }
 
@@ -289,7 +423,7 @@ export function teamsOf(value: unknown): TeamsSetup | null {
 
 /**
  * CSIM2, Setup, Names: a Combatant is named after its Combatant archetype and its place among all of that Combatant
- * archetype, those of the Agents' side first, e.g. "Marksman 2".
+ * archetype, those of the Agents' side first, e.g. "Soldier 2".
  */
 export function combatantNames(
   content: SetupContent,
@@ -327,7 +461,11 @@ export function tacticalSetupOf(
   const names = combatantNames(content, teams);
   const combatantsOf = (side: Side): readonly TacticalCombatantSetup[] =>
     teams[side].rows.map((row, index) => ({
-      ...combatantOfArchetype(archetypeOfRow(content, row), names[side][index] ?? ''),
+      ...combatantOfArchetype(
+        archetypeOfRow(content, row),
+        names[side][index] ?? '',
+        levelOfRow(content, row),
+      ),
       weapon: rowValue(content, row, 'weapon'),
       armor: rowValue(content, row, 'armor'),
       currentHealth: numberOf(rowValue(content, row, 'currentHealth')),

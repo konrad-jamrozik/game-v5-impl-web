@@ -15,6 +15,7 @@ import {
   withEdgePiece,
   withTileObject,
   type CombatMap,
+  type Attributes,
   type Direction,
   type Facing,
   type PieceKinds,
@@ -28,9 +29,16 @@ import {
 /** TSIM, Drills: one Combatant of a Drill. */
 export interface DrillCombatant {
   readonly weapon: string;
-  /** The identifier of its Combatant archetype; that of `DRILL_ARCHETYPES` where the Drill names none. */
+  /** The identifier of their Combatant archetype; where the Drill names none they are a trained soldier. */
   readonly archetype?: string;
-  /** Its current health as a share of its `health`, in hundredths; full where the Drill says nothing. */
+  /**
+   * Their level in every Attribute, in hundredths, where it is not that of their archetype, e.g. that of an Agent who
+   * has survived Missions.
+   */
+  readonly level?: number;
+  /** The Attributes in which their level is another than that, each in hundredths of a level. */
+  readonly attributes?: Readonly<Partial<Attributes>>;
+  /** Their current Health as a share of the most they can have, in hundredths; all of it where the Drill says nothing. */
   readonly health?: number;
   /** Its Tile and Facing; where the Drill names none, the seed places it in the Starting area of its side. */
   readonly tile?: TilePosition;

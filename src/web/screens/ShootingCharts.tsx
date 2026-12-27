@@ -1,6 +1,6 @@
 /**
  * SSIM, Charts: the Charts tab of the Shooting simulator, which measures every Weapon at once by the controls of the
- * Shot tab and the ground as it stands: an Aim slider and a Distance slider above four charts, Spread against the time
+ * Shot tab and the ground as it stands: an Aim slider and a Distance slider above four charts, Firing cone against the time
  * of the Aim, Hit chance against distance, Shot after shot, and Hits expected in 400 Ticks. What each measures is asked
  * of the engine by `shooting/charts.ts`; the sliders are read late, so that they move while the charts follow.
  */
@@ -98,10 +98,10 @@ export function ChartsTab(props: {
   setControls: (change: Partial<ShootingControls>) => void;
 }) {
   const { tools, values, handling, shotType, controls, combat, setControls } = props;
-  const { shootingAccuracy, shooterKneeling, lastStep, targetCrossing } = controls;
+  const { shootingLevel, shooterKneeling, lastStep, targetCrossing } = controls;
   const aimControls = useMemo(
-    () => ({ shootingAccuracy, shooterKneeling, lastStep, targetCrossing }),
-    [shootingAccuracy, shooterKneeling, lastStep, targetCrossing],
+    () => ({ shootingLevel, shooterKneeling, lastStep, targetCrossing }),
+    [shootingLevel, shooterKneeling, lastStep, targetCrossing],
   );
   // SSIM, Charts: the Aim slider opens at the Aim of the Shot type, and the Distance slider follows the shooter.
   const aim = controls.chartAim ?? clamp(aimTime(values.parameters, handling, shotType), 0, CHART_AIM_MOST);
@@ -156,7 +156,7 @@ export function ChartsTab(props: {
             sliderState,
             combat.shooter,
             combat.target,
-            firstFires.map((fire) => fire.spread),
+            firstFires,
             null,
             isFromHip(shotType),
           ),
@@ -177,14 +177,14 @@ export function ChartsTab(props: {
   }));
   const aimChart: readonly ChartSeries[] = weapons.map((weapon) => ({
     ...weapon,
-    values: aims.get(weapon.key) ?? [],
+    values: (aims.get(weapon.key) ?? []).map(({ spread }) => spread),
   }));
   const aimDots = values.handlings.flatMap((item) =>
     singleFireAims(values, item)
       .filter((single) => single.aim <= CHART_AIM_MOST)
       .flatMap((single) => {
-        const spread = aims.get(item.weapon)?.[single.aim];
-        return spread === undefined ? [] : [{ key: item.weapon, x: single.aim, y: spread }];
+        const shot = aims.get(item.weapon)?.[single.aim];
+        return shot === undefined ? [] : [{ key: item.weapon, x: single.aim, y: shot.spread }];
       }),
   );
   const distanceChart: readonly ChartSeries[] = weapons.map((weapon) => ({
@@ -232,7 +232,7 @@ export function ChartsTab(props: {
       ) : null}
       <div className="ssim-chart-grid">
         <ShootingChart
-          title="Spread against the time of the Aim"
+          title="Firing cone against the time of the Aim"
           testId="ssim-chart-spread"
           from={0}
           to={CHART_AIM_MOST}
@@ -296,7 +296,7 @@ export function ChartsTab(props: {
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">Spread</th>
+                  <th scope="row">Firing cone</th>
                   {firstFires.map((fire, place) => (
                     <td key={place} className="num">
                       {spreadDegreesText(fire.spread)}

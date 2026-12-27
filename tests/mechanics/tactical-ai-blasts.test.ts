@@ -528,7 +528,7 @@ describe('TAI: Explosive tokens', () => {
   const placed = scene(
     field(32),
     [{ tile: HOME, setup: { effectiveWeaponDamage: 1, explosives: { [TEST_FRAG.id]: 2 } }, values: READY }],
-    [{ tile: NEAR, setup: { attributes: { health: 1000 } } }],
+    [{ tile: NEAR, setup: { attributes: { toughness: 10_000 } } }],
   );
   const inputs: TacticalInput[] = [
     { kind: 'begin' },

@@ -37,7 +37,7 @@ import type { StepTimes, StepType } from './movement.ts';
 import { KNEELING } from './moves.ts';
 import { openRatesOf } from './plan-ground.ts';
 import { TICK, TIME_UNIT, carryTime, unsteadinessOf, type ShotRules } from './shots.ts';
-import { stepTimesOf } from './strain.ts';
+import { PRESSED_MOST, composureFade, isPressed, pressOfHit, pressedShare, stepTimesOf } from './strain.ts';
 import { damageRateOf, plansOf, type ShooterPlans, type ShotPlan } from './tactical-ai.ts';
 import { inFrontOf, isSpotted, liesLow, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import { isDucking, type FlankSide, type PhaseAction, type TacticalRules } from './tactical-state.ts';
@@ -80,7 +80,7 @@ export const TURN_AI = {
   onWay: 0.85,
   /** What a Phase away from where it stands costs one whose Job leads it nowhere. */
   astray: 0.4,
-  /** What of its threat an opponent keeps whose Suppression has it Ducking, and one that only keeps its head down. */
+  /** What of its threat an opponent keeps whose Composure damage has it Ducking, and one that only keeps its head down. */
   pressed: 0.5,
   low: 0.9,
   /** What of the threat of an opponent it is worth to have it Ducking. */
@@ -134,7 +134,16 @@ export const TURN_AI = {
   insists: 0.3,
   keeps: 0.1,
   /** What it costs to rest in plain sight of an opponent, however far off that one is; less for what cover hides. */
-  bare: 0.1,
+  bare: 0.2,
+  /**
+   * What it costs to shoot from the open at opponents who are up, where cover is near by from which one can shoot as well,
+   * and to go on past that cover in their sight: near by is what a Combatant can run to in so many Ticks. Opponents within
+   * so many Tiles do not count for it, since from so close whoever shoots first wins. In a Turn-based Tactical combat those
+   * who keep their heads down count as well, since they are up again in their next Phase.
+   */
+  uncovered: 0.5,
+  coverNear: 110,
+  coverFrom: 8,
   /** What it takes that another of the side is right beside it, within so many Tiles, and near it at all. */
   beside: 0.3,
   apart: 2.6,
@@ -149,8 +158,8 @@ export const TURN_AI = {
   leavesPost: 0.12,
 
   /** What it costs to go back to where it came from in one of its last Phases, or to within so many Tiles of there. */
-  back: 0.15,
-  trail: 5,
+  back: 0.4,
+  trail: 8,
   /** How much longer a Step counts on watched ground for each point of health a Reaction shot costs there. */
   watched: 40,
 
@@ -168,8 +177,13 @@ export const TURN_AI = {
   downs: 0.15,
   /** What harm beyond what puts a Combatant out costs, for as much of it again. */
   beyond: 0.2,
-  /** What it costs to rest in plain sight of an opponent, in place of `bare`. */
+  /**
+   * What it costs to rest in plain sight of an opponent, in place of `bare`, and to go back to where they came from, in place
+   * of `back` and `trail`: less, since they weigh anew all the time and never go far at once.
+   */
   plain: 0.1,
+  returns: 0.15,
+  returnsTo: 5,
   /** What it counts for to go on to where a Combatant is on their way already. */
   onIt: 0.08,
   /** What it is worth to be on the Tile from which a Combatant is to watch for others, with the body for it. */
@@ -295,7 +309,7 @@ export function livesOf(share: number): number {
  * about what one hit does, since harm comes in whole hits.
  */
 export function toughnessOf(sim: Sim, { c }: Unit): number {
-  const left = c.healthHundredths - sim.rules.incapacitatedHealthShare * c.attributes.health;
+  const left = c.healthHundredths - (sim.rules.incapacitatedHealthShare * c.mostHealthHundredths) / 100;
   return Math.max(1000, 100 * c.currentArmor + left);
 }
 
@@ -332,7 +346,7 @@ export interface TurnFoe {
   readonly open: Int32Array;
   readonly range: number;
   readonly threat: Threat;
-  /** What of its next Phase it can fight in, from 0 to 1: one whose Suppression has it Ducking has less time in it. */
+  /** What of its next Phase it can fight in, from 0 to 1: one whose Composure damage has it Ducking has less time in it. */
   readonly fit: number;
   /**
    * In a Simultaneous Tactical combat: in how many Ticks one who keeps their head down looks out again, as far as that can
@@ -346,7 +360,7 @@ export interface TurnFoe {
    */
   readonly hipReach: number;
   readonly tells: { readonly near: number; readonly far: number };
-  /** TSTRAIN, Suppression: what it has, in hundredths, and whether it is Ducking. */
+  /** TSTRAIN, Composure damage: what it has, as a share of its Ducking threshold, and whether it is Ducking. */
   readonly pressed: number;
   readonly down: boolean;
   /** TCOMBAT, Held back: whether they are Lying low. One who is Ducking may be up all the same, on their way. */
@@ -528,15 +542,12 @@ function threatOf(
 
 /**
  * What some Combatants are about to do to an opponent at whom they shoot in a Simultaneous Tactical combat: how long they go
- * on, in Ticks, and about what Suppression that adds, in hundredths.
+ * on, in Ticks, and about how much Composure damage that does, as a share of the Ducking threshold of that opponent.
  */
 export interface Pressing {
   readonly time: number;
   readonly adds: number;
 }
-
-/** The most Suppression that anybody has, in hundredths. */
-const FULL = 10_000;
 
 const hipReaches = new WeakMap<readonly ShotPlan[], number>();
 
@@ -563,7 +574,7 @@ const UNSTEADY_FOR = 200;
 const UNSTEADY_EACH = 5;
 const unsteadies = new WeakMap<ShotRules, Map<StepType, Float64Array>>();
 
-/** By how many places of a table of Open Hit chances the Spread of a shot is wider some time after a Step. */
+/** By how many places of a table of Open Hit chances the Firing cone of a shot is wider some time after a Step. */
 export function unsteadyBy(rules: ShotRules, stepType: StepType | null, since: number): number {
   if (stepType === null || since >= UNSTEADY_FOR) {
     return 0;
@@ -584,14 +595,16 @@ export function unsteadyBy(rules: ShotRules, stepType: StepType | null, since: n
   return places[Math.floor(Math.max(0, since) / UNSTEADY_EACH)] as number;
 }
 
-/** In how many Ticks the Suppression of somebody has gone so far that they are Ducking no more. */
-export const fadesIn = ({ strain }: Sim, pressed: number): number =>
-  (Math.max(0, Math.min(FULL, pressed) - strain.duckingEnd) * TIME_UNIT) / strain.suppressionFade;
+/** TSTRAIN, Composure damage: how much of it goes from anybody in a Tick, as a share of their Ducking threshold. */
+export const fadeOf = ({ strain }: Sim): number => strain.composureFade / (10_000 * TIME_UNIT);
+
+/** In how many Ticks the Composure damage of somebody, a share of their Ducking threshold, lets them look out again. */
+export const fadesIn = (sim: Sim, pressed: number): number =>
+  Math.max(0, Math.min(PRESSED_MOST, pressed) - sim.strain.duckingEnd / 100) / fadeOf(sim);
 
 /** The same where others go on shooting at them for a while. */
 const wakesIn = (sim: Sim, pressed: number, { time, adds }: Pressing = { time: 0, adds: 0 }): number => {
-  const { duckingSuppression, suppressionFade } = sim.strain;
-  const more = (adds * duckingSuppression) / 100 - (suppressionFade * time) / TIME_UNIT;
+  const more = (adds * sim.strain.duckingComposureShare) / 100 - fadeOf(sim) * time;
   return time + fadesIn(sim, pressed + more);
 };
 
@@ -600,22 +613,23 @@ const wakesIn = (sim: Sim, pressed: number, { time, adds }: Pressing = { time: 0
  * for any other, also for one who refills their Magazine, since they break that off as soon as somebody comes into view.
  */
 export const quietFor = (sim: Sim, unit: Unit, pressing?: Pressing): number =>
-  isDucking(unit.c) ? wakesIn(sim, guessedSuppression(sim, unit), pressing) : 0;
+  isDucking(unit.c) ? wakesIn(sim, guessedPress(sim, unit), pressing) : 0;
 
 /**
- * The Suppression that a side takes an opponent to have in a Simultaneous Tactical combat, in hundredths. Nobody can tell
- * for how long somebody still keeps their head down, so of one who is Ducking it is off by up to `guess` Time Units either
- * way. By how much is told by what is left of the Suppression over whole Time Units of fading: that stays the same until
- * the next shot passes them, and then is another, as if by chance.
+ * The Composure damage that a side takes an opponent to have in a Simultaneous Tactical combat, as a share of their
+ * Ducking threshold. Nobody can tell for how long somebody still keeps their head down, so of one who is Ducking it is off
+ * by up to `guess` Time Units either way. By how much is told by what is left of the Composure damage over whole Time
+ * Units of fading: that stays the same until the next shot passes them, and then is another, as if by chance.
  */
-export function guessedSuppression({ strain, turnBased }: Sim, { c }: Unit): number {
-  const is = c.suppressionHundredths;
-  const fade = strain.suppressionFade;
-  if (turnBased || !isDucking(c) || fade === 0) {
+export function guessedPress(sim: Sim, unit: Unit): number {
+  const is = pressedShare(unit);
+  const fade = composureFade(sim, unit);
+  if (sim.turnBased || !isDucking(unit.c) || fade === 0) {
     return is;
   }
-  const off = (2 * (is % fade)) / fade - 1;
-  return Math.max(strain.duckingEnd + fade, is + TURN_AI.guess * off * fade);
+  const off = (2 * (unit.c.composureDamageHundredths % fade)) / fade - 1;
+  const each = fadeOf(sim) * TIME_UNIT;
+  return Math.max(sim.strain.duckingEnd / 100 + each, is + TURN_AI.guess * off * each);
 }
 
 /** How lately a side has seen or heard an opponent who is out of sight, from 1 for right now to 0 for long ago. */
@@ -648,8 +662,7 @@ export function turnFoesOf(
     const least = plans.kneeling.reduce((time, plan) => Math.min(time, plan.time), span);
     const steps = stepTimesOf(sim, unit, 'standard');
     const spotted = isSpotted(sim, unit);
-    const who = `${armed.c.handling.weapon} ${plans.accuracy} ${plans.damage} ${unit.sightRange}`;
-    const isPressed = c.suppressionHundredths >= sim.strain.duckingStart;
+    const who = `${plans.who} ${unit.sightRange}`;
     const down = isDucking(c);
     // One that keeps its head down stays where it is, and one that has long been where it is most likely does.
     const since = sim.time - (c.lastStep?.at ?? 0);
@@ -674,7 +687,7 @@ export function turnFoesOf(
     const wakes = turnBased ? 0 : quietFor(sim, unit, pressing?.get(c.id));
     const later = sure * (c.unnerved !== null ? 0.3 : 1);
     const fit = turnBased
-      ? sure * (c.unnerved !== null ? 0.3 : isPressed ? TURN_AI.pressed : down ? TURN_AI.low : 1)
+      ? sure * (c.unnerved !== null ? 0.3 : isPressed(unit) ? TURN_AI.pressed : down ? TURN_AI.low : 1)
       : later * Math.max(0, 1 - wakes / span);
     const { handling } = armed.c;
     return {
@@ -704,7 +717,7 @@ export function turnFoesOf(
         near: carryTime(sim.rules, handling, 'raised', 'atHip') + TICK,
         far: TURN_AI.tells * (answer?.time ?? 0),
       },
-      pressed: guessedSuppression(sim, unit),
+      pressed: guessedPress(sim, unit),
       down,
       lies: turnBased ? down : liesLow(unit),
       left: answer === null ? 0 : left,
@@ -839,10 +852,13 @@ export function reactionAt(sim: Sim, foe: TurnFoe, tile: number, posture: number
   return harm;
 }
 
-/** TSTRAIN, Suppression: about what one shot of a Shot type adds to another so many Tiles away, in hundredths. */
-export function pressOf(sim: Sim, shooter: Unit, { places }: ShotPlan, at: Unit, distance: number): number {
-  // What passes right by it adds all of it, and the wider the shots go, the less of them comes near.
-  const most = (sim.strain.shotSuppression * shooter.c.weaponDamage * 100) / at.factors.composure;
+/**
+ * TSTRAIN, Composure damage: about what one shot of a Shot type does to another so many Tiles away, as a share of their
+ * Ducking threshold.
+ */
+export function pressOf(sim: Sim, { places }: ShotPlan, at: Unit, distance: number): number {
+  // What hits them does all of it, and the wider the shots go, the less of them comes near.
+  const most = pressOfHit(sim, at);
   let sum = 0;
   for (let fire = 0; fire < places.length; fire += 1) {
     const wide = distance * exp2((places[fire] as number) / OPEN_STEPS);
@@ -852,16 +868,11 @@ export function pressOf(sim: Sim, shooter: Unit, { places }: ShotPlan, at: Unit,
 }
 
 /**
- * How likely an opponent has the Suppression that makes it Ducking and takes Time from its next Phase, once shots have
- * added `more` to what it has, both in hundredths, as far as that can be told ahead.
+ * How likely an opponent has the Composure damage that makes it Ducking and takes Time from its next Phase, once shots
+ * have added `more` to what it has, both as shares of its Ducking threshold, as far as that can be told ahead.
  */
-export function downAt(sim: Sim, pressed: number, more: number): number {
-  const { duckingStart } = sim.strain;
-  if (pressed >= duckingStart) {
-    return 1;
-  }
-  return Math.max(0, Math.min(1, (pressed + more - 0.6 * duckingStart) / (0.6 * duckingStart)));
-}
+export const downAt = (pressed: number, more: number): number =>
+  pressed >= 1 ? 1 : Math.max(0, Math.min(1, (pressed + more - 0.6) / 0.6));
 
 /** The ways from every Tile to the nearest of some Tiles. */
 export interface Field {
@@ -1100,9 +1111,7 @@ export function approachTo(
   const plans = plansOf(sim, unit);
   const tough = roughly(toughnessOf(sim, unit));
   const key = [
-    unit.c.handling.weapon,
-    plans.accuracy,
-    plans.damage,
+    plans.who,
     unit.sightRange,
     tough,
     foe.unit.place,
@@ -1252,17 +1261,13 @@ export function drawToPin(
   const tough = roughly(toughnessOf(sim, unit));
   const key = [
     'pin',
-    unit.c.handling.weapon,
-    plans.accuracy,
-    plans.damage,
+    plans.who,
     unit.sightRange,
     tough,
     caution,
     together,
     foe.unit.place,
-    foe.unit.factors.composure,
-    sim.strain.shotSuppression,
-    sim.strain.duckingStart,
+    pressOfHit(sim, foe.unit),
     ...foes.map(stateOf),
   ].join(' ');
   return remembered(
@@ -1286,7 +1291,6 @@ export function drawToPin(
         }
       }
       const gains = new Float32Array(size).fill(-Infinity);
-      const start = sim.strain.duckingStart;
       for (const tile of seenFrom(ground, seerOn(ground, foe.at, unit.sightRange))) {
         const dx = (tile % width) - foe.x;
         const dy = Math.floor(tile / width) - foe.y;
@@ -1296,11 +1300,11 @@ export function drawToPin(
         }
         const press = plans.kneeling.reduce(
           (most, plan) =>
-            Math.max(most, pressOf(sim, unit, plan, foe.unit, off) * Math.floor(spanOf(sim) / plan.time)),
+            Math.max(most, pressOf(sim, plan, foe.unit, off) * Math.floor(spanOf(sim) / plan.time)),
           0,
         );
         gains[tile] =
-          0.4 * Math.min(1, press / start) - caution * worthOf(firedAt(together) * (harm[tile] as number));
+          0.4 * Math.min(1, press) - caution * worthOf(firedAt(together) * (harm[tile] as number));
       }
       return drawTo(sim, gains, slow, TURN_AI.post);
     },
@@ -1329,9 +1333,7 @@ export function drawToFight(
   const plans = plansOf(sim, unit);
   const tough = roughly(toughnessOf(sim, unit));
   const key = [
-    unit.c.handling.weapon,
-    plans.accuracy,
-    plans.damage,
+    plans.who,
     unit.sightRange,
     tough,
     caution,

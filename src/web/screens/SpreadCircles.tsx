@@ -1,6 +1,6 @@
 /**
- * SSIM, Spread and Hit chance, Sights view, and CSIM2, PoV view: what stands over a view seen through the sights of a
- * shooter: a circle of the Spread, a dashed circle of half of it, within which half the shots fall, and a cross at the
+ * SSIM, Firing cone and Hit chance, Sights view, and CSIM2, PoV view: what stands over a view seen through the sights of a
+ * shooter: a circle of the Firing cone, a dashed circle of half of it, within which half the shots fall, and a cross at the
  * Aim point. It is drawn in the SVG that its caller lays over the view, in the pixels of it.
  */
 
@@ -11,7 +11,7 @@ export function SpreadCircles(props: {
   /** Where the Aim point is seen, from the left and from the top edge of the view. */
   x: number;
   y: number;
-  /** How far from the Aim point a shot of the whole Spread and one of half of it are seen. */
+  /** How far from the Aim point a shot at the edge of the Firing cone and one at half of it are seen. */
   spread: number;
   half: number;
 }) {
@@ -35,8 +35,8 @@ const LABEL_EDGE = 12;
 const LABEL_WIDE = 66;
 
 /**
- * CSIM2, PoV view, Aim circles: around the circle of the present Spread that of the Spread as the Aim started and that
- * of the Spread its first Fire will have, each labelled, and so is the present one. The labels stand over, beside, and
+ * CSIM2, PoV view, Aim circles: around the circle of the present Firing cone that of the one as the Aim started and that
+ * of the one its first Fire will have, each labelled, and so is the present one. The labels stand over, beside, and
  * under their circles, so that they never lie over one another, and within the view where a circle reaches past it.
  */
 export function AimCircles(props: {
@@ -45,9 +45,9 @@ export function AimCircles(props: {
   /** The size of the view, in pixels. */
   width: number;
   height: number;
-  /** How far from the Aim point a shot of a Spread in degrees is seen. */
+  /** How far from the Aim point a shot of a Firing cone in degrees is seen. */
   radiusOf: (spread: number) => number;
-  /** The Spreads, in degrees; the first is null where the Tactical combat does not hold it. */
+  /** The Firing cones, in degrees; the first is null where the Tactical combat does not hold it. */
   start: number | null;
   now: number;
   fire: number;
