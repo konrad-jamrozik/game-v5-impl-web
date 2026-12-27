@@ -28,6 +28,7 @@ import {
 import { groundStep } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import {
   TILE_VOXELS,
+  pieceCatalogOf,
   pieceKindOf,
   pieceMaterialOf,
   pieceVoxelsOf,
@@ -322,6 +323,25 @@ describe('TCOMBAT: PieceKind, the Voxels of a kind', () => {
     const sliver = objectKind('sliver', [part('box', [0.1, 0, 0.1], [0.4, 0.4, 0.4])]);
     expect(pieceVoxelsOf(sliver).columns).toEqual([]);
     expect(() => piecesWith([sliver])).toThrow(/sliver has no Voxel/);
+    // A thin spire has Voxels near the ground and none in its middle, and is no defect.
+    const spire = objectKind('spire', [part('box', [7, 0, 7], [9, 10, 9], { taper: [0, 0] })]);
+    expect(materialAt(pieceVoxelsOf(spire), 8, 0, 8)).toBe('test_stone');
+    expect(materialAt(pieceVoxelsOf(spire), 8, 5, 8)).toBeNull();
+    expect(() => piecesWith([spire])).not.toThrow();
+  });
+
+  it('a catalogue forms the Voxels of a kind when they are first asked for, and once', () => {
+    const formed: string[] = [];
+    const low = objectKind('low', [part('box', [0, 0, 0], [15, 5, 15])]);
+    const high = objectKind('high', [part('box', [0, 0, 0], [15, 30, 15])]);
+    const pieces = pieceCatalogOf([low, high], PIECES.materials, (kind) => {
+      formed.push(kind.id);
+      return pieceVoxelsOf(kind);
+    });
+    expect(formed).toEqual([]);
+    expect(pieces.form('high').top).toBe(30);
+    expect(pieces.form('high')).toBe(pieces.form('high'));
+    expect(formed).toEqual(['high']);
   });
 });
 

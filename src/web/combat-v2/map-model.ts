@@ -124,8 +124,8 @@ export interface PieceTools {
 
 /**
  * The kinds of Piece and the PieceMaterials of the Game build, as `getPieceKinds` and `getPieceMaterials` return them,
- * each kind with its Voxels as `getPieceVoxels` returns them, so that the screen forms no Voxel again. A kind whose
- * Voxels the Session API refuses is left out, which it does for no kind it names.
+ * each kind with its Voxels as `getPieceVoxels` returns them, so that the screen forms no Voxel again. It asks for those
+ * of a kind when they are first needed, so that a screen opens without those of every kind.
  */
 export function pieceCatalogOfTools(tools: PieceTools): PieceCatalog {
   const kinds = tools.getPieceKinds();
@@ -133,18 +133,13 @@ export function pieceCatalogOfTools(tools: PieceTools): PieceCatalog {
   if (!kinds.ok || !materials.ok) {
     return pieceCatalogOf([], []);
   }
-  const voxels = new Map<string, PieceVoxels>();
-  for (const kind of kinds.value) {
-    const result = tools.getPieceVoxels(kind.id);
-    if (result.ok) {
-      voxels.set(kind.id, result.value);
+  return pieceCatalogOf(kinds.value, materials.value, (kind) => {
+    const voxels = tools.getPieceVoxels(kind.id);
+    if (!voxels.ok) {
+      throw new Error(`The Session API refuses the Voxels of ${kind.id}, a kind of Piece that it names.`);
     }
-  }
-  return pieceCatalogOf(
-    kinds.value.filter((kind) => voxels.has(kind.id)),
-    materials.value,
-    (kind) => voxels.get(kind.id) as PieceVoxels,
-  );
+    return voxels.value;
+  });
 }
 
 const standings = new WeakMap<MapShown, Layout>();

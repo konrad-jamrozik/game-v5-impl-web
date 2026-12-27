@@ -376,17 +376,31 @@ export interface PieceCatalog extends PieceKinds {
   readonly kinds: readonly PieceKind[];
   /** TCOMBAT, PieceMaterial: every PieceMaterial, in their authored order. */
   readonly materials: readonly PieceMaterial[];
-  /** The Voxels of a kind of the catalogue, formed once. */
+  /** The Voxels of a kind of the catalogue, formed once, when they are first asked for. */
   readonly form: (id: string) => PieceForm;
 }
 
 let catalogues = 0;
 
 /**
+ * TCOMBAT, PieceKind: whether a kind has a Voxel. The one in the middle of a part nearly always belongs to it, so all
+ * Voxels of the kind are formed only where no part has its own, e.g. where each is thinner than a Voxel.
+ */
+function hasVoxel(kind: PieceKind): boolean {
+  const middle = ({ from, to }: PiecePart, place: 0 | 1 | 2): number =>
+    Math.floor((from[place] + to[place]) / 2) + 0.5;
+  return (
+    kind.parts.some((part) => inPart(part, middle(part, 0), middle(part, 1), middle(part, 2))) ||
+    pieceVoxelsOf(kind).columns.length > 0
+  );
+}
+
+/**
  * The catalogue of the kinds of Piece and the PieceMaterials given. TCOMBAT, PieceKind: every kind has at least one
  * Voxel, so a kind with none is a defect of the data. `voxelsOf` gives the Voxels of a kind where they are formed
  * already, e.g. as `getPieceVoxels` returns them, so that whoever draws a Piece forms no Voxel again; without it the
- * catalogue forms them from the parts of the kind.
+ * catalogue forms them from the parts of the kind. Either is done for a kind when its Voxels are first asked for: a
+ * Combat map holds few of the kinds, and the largest, e.g. a building of many Tiles, take long to form.
  */
 export function pieceCatalogOf(
   kinds: readonly PieceKind[],
@@ -414,7 +428,7 @@ export function pieceCatalogOf(
     material: (id) => materialOf.get(id) ?? null,
     form,
   };
-  const empty = kinds.filter((kind) => form(kind.id).columns.length === 0);
+  const empty = kinds.filter((kind) => !hasVoxel(kind));
   if (empty.length > 0) {
     throw new EngineDefect(
       `The GDRs of the Game build are defective: ${empty.map((kind) => `PieceKind ${kind.id} has no Voxel`).join('; ')}`,
