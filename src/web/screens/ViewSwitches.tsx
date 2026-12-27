@@ -5,9 +5,16 @@
  */
 import { useEffect, useRef } from 'react';
 import type { ViewOptions } from '../combat-v2/view-options.ts';
-import { showAllSwitch, shownSwitches, type SwitchId } from '../combat-v2/view-switches.ts';
+import { showAllSwitch, shownSwitches, type AllPress, type SwitchId } from '../combat-v2/view-switches.ts';
 import { useAltHeld } from '../key-held.ts';
 import { SymbolIcon } from './SymbolIcon.tsx';
+
+/** What a press of "Show all" does next, as its tooltip says it. */
+const ALL_TITLES: Readonly<Record<AllPress, string>> = {
+  show: 'Show all: turn all the buttons beside this one on',
+  hide: 'Hide all: turn all the buttons beside this one off',
+  restore: 'Restore: turn on again the buttons beside this one that were on before',
+};
 
 /** What the tooltip of each button ends with. */
 const HELP_HINT = ' · Alt+click: help';
@@ -26,11 +33,9 @@ export function ViewSwitches(props: {
   const buttons = [
     {
       id: 'all' as const,
-      symbol: showAll.on ? ('eyeClosed' as const) : ('eye' as const),
-      on: showAll.on,
-      title: showAll.on
-        ? 'Hide all: turn all the buttons beside this one off'
-        : 'Show all: turn all the buttons beside this one on',
+      symbol: showAll.does === 'hide' ? ('eyeClosed' as const) : ('eye' as const),
+      on: showAll.does === 'hide',
+      title: ALL_TITLES[showAll.does],
       pressed: showAll.pressed,
     },
     ...shownSwitches(options).map((item) => ({

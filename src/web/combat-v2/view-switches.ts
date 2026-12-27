@@ -23,7 +23,7 @@ import {
 import { STRAIN_BARS_KEY } from './held-back.ts';
 import { CONTACTS_KEY } from './known-view.ts';
 import { TASK_SYMBOLS, type SymbolId } from './symbols.ts';
-import type { ViewOptions } from './view-options.ts';
+import type { SwitchValues, ViewOptions } from './view-options.ts';
 
 interface SwitchLook {
   readonly symbol: SymbolId;
@@ -92,14 +92,30 @@ export function shownSwitches(view: ViewOptions): readonly ShownSwitch[] {
   });
 }
 
-/** "Show all": whether all the others are on, and what a press changes: it turns them all on, or else all off. */
+/** What the button before the View switches does next to them all. */
+export type AllPress = 'show' | 'hide' | 'restore';
+
+/**
+ * "Show all": what a press does, and what it changes. The presses go round: all on, all off, and back to what was on
+ * before the first of them. What was on is kept when a press is about to change it, and it is forgotten once it is back,
+ * so that whatever is switched by hand after that is kept anew.
+ */
 export function showAllSwitch(view: ViewOptions): {
-  readonly on: boolean;
+  readonly does: AllPress;
   readonly pressed: Partial<ViewOptions>;
 } {
-  const on = shownSwitches(view).every((item) => item.on);
-  return {
-    on,
-    pressed: Object.assign({}, ...SWITCH_IDS.map((id) => viewTurned(view, id, !on))) as Partial<ViewOptions>,
-  };
+  const all = (on: boolean): Partial<ViewOptions> =>
+    Object.assign({}, ...SWITCH_IDS.map((id) => viewTurned(view, id, on))) as Partial<ViewOptions>;
+  const now = Object.fromEntries(SWITCH_IDS.map((id) => [id, view[id]])) as unknown as SwitchValues;
+  const { switchesKept } = view;
+  const shown = shownSwitches(view).filter((item) => item.on).length;
+  if (shown === SWITCH_IDS.length) {
+    return { does: 'hide', pressed: { ...all(false), switchesKept: switchesKept ?? now } };
+  }
+  if (shown > 0) {
+    return { does: 'show', pressed: { ...all(true), switchesKept: now } };
+  }
+  return switchesKept === null
+    ? { does: 'show', pressed: all(true) }
+    : { does: 'restore', pressed: { ...switchesKept, switchesKept: null } };
 }

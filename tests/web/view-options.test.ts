@@ -52,6 +52,7 @@ describe('CSIM2: View options', () => {
       fireTeamsOn: true,
       tacticianMarksOn: true,
       outlinesOn: true,
+      switchesKept: null,
       ordersByPointerOn: false,
       agentsFolded: false,
       enemiesFolded: false,

@@ -26,9 +26,13 @@ import {
   type ShowChoice,
 } from './piece-catalogue.ts';
 import { teamsOf, type TeamsSetup } from './team-rows.ts';
+import type { SwitchId } from './view-switches.ts';
 
 /** The Global configuration setting that holds the view options. */
 export const VIEW_OPTIONS_SETTING = 'combatSimulatorV2ViewOptions';
+
+/** Layout, View switches: what each of them is at. */
+export type SwitchValues = Pick<ViewOptions, SwitchId>;
 
 export interface ViewOptions {
   /** Layout, Combat map: the id of the Combat map shown; empty text for the first. */
@@ -89,6 +93,11 @@ export interface ViewOptions {
   readonly fireTeamsOn: boolean;
   readonly tacticianMarksOn: boolean;
   readonly outlinesOn: boolean;
+  /**
+   * Layout, View switches: what each was at before "Show all" or "Hide all" changed them all, to which the same button
+   * brings them back; null while there is nothing to bring back.
+   */
+  readonly switchesKept: SwitchValues | null;
   /** Orders by pointer: whether a click on the Map view gives a Tactical order. */
   readonly ordersByPointerOn: boolean;
   /** Fight, Combatants: whether the rows of each side are folded away. */
@@ -146,6 +155,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   fireTeamsOn: true,
   tacticianMarksOn: true,
   outlinesOn: true,
+  switchesKept: null,
   ordersByPointerOn: false,
   agentsFolded: false,
   enemiesFolded: false,
@@ -182,6 +192,31 @@ export function goToMarksOpening(held: Record<string, unknown>): boolean {
   return held['goToMarks'] === 'off' ? false : OPENING_VIEW_OPTIONS.goToMarksOn;
 }
 
+/** Layout, View switches: what the setting, or the switches kept in it, holds of each. */
+function switchesOf(held: Record<string, unknown>): SwitchValues {
+  const opening = OPENING_VIEW_OPTIONS;
+  // A choice stored before the select was named for the Line of sight was stored as `watched`.
+  const sightOf = held['sightOf'] ?? held['watched'];
+  return {
+    sightOf: SIGHT_CHOICES.find((item) => item.choice === sightOf)?.choice ?? opening.sightOf,
+    sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
+    aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
+    spreadConeOn: onOff(held['spreadConeOn'], opening.spreadConeOn),
+    povOn: onOff(held['povOn'], opening.povOn),
+    contactsOn: onOff(held['contactsOn'], opening.contactsOn),
+    taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),
+    exposureSymbolsOn: onOff(held['exposureSymbolsOn'], opening.exposureSymbolsOn),
+    healthBarsOn: onOff(held['healthBarsOn'], opening.healthBarsOn),
+    strainBarsOn: onOff(held['strainBarsOn'], opening.strainBarsOn),
+    namesOn: onOff(held['namesOn'], opening.namesOn),
+    goToMarksOn: onOff(held['goToMarksOn'], goToMarksOpening(held)),
+    jobsOn: onOff(held['jobsOn'], opening.jobsOn),
+    fireTeamsOn: onOff(held['fireTeamsOn'], opening.fireTeamsOn),
+    tacticianMarksOn: onOff(held['tacticianMarksOn'], opening.tacticianMarksOn),
+    outlinesOn: onOff(held['outlinesOn'], opening.outlinesOn),
+  };
+}
+
 /**
  * The view options that the value of the setting holds. A value that is no JSON object gives the Game build default,
  * and so does each option the object does not hold, or holds a value for that its control does not offer.
@@ -200,8 +235,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
   }
   const opening = OPENING_VIEW_OPTIONS;
   const speed = held['speed'];
-  // A choice stored before the select was named for the Line of sight was stored as `watched`.
-  const sightOf = held['sightOf'] ?? held['watched'];
+  const kept = held['switchesKept'];
   return {
     mapId: textOr(held['mapId'], opening.mapId),
     teams: teamsOf(held['teams']),
@@ -219,26 +253,15 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
     panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,
     speed: typeof speed === 'number' && SPEEDS.includes(speed) ? speed : opening.speed,
-    sightOf: SIGHT_CHOICES.find((item) => item.choice === sightOf)?.choice ?? opening.sightOf,
-    sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
-    aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
-    spreadConeOn: onOff(held['spreadConeOn'], opening.spreadConeOn),
-    povOn: onOff(held['povOn'], opening.povOn),
+    ...switchesOf(held),
     povEnlarged: onOff(held['povEnlarged'], opening.povEnlarged),
     aimCirclesOn: onOff(held['aimCirclesOn'], opening.aimCirclesOn),
     knowledge:
       KNOWLEDGE_CHOICES.find((item) => item.choice === held['knowledge'])?.choice ?? opening.knowledge,
-    contactsOn: onOff(held['contactsOn'], opening.contactsOn),
-    taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),
-    exposureSymbolsOn: onOff(held['exposureSymbolsOn'], opening.exposureSymbolsOn),
-    healthBarsOn: onOff(held['healthBarsOn'], opening.healthBarsOn),
-    strainBarsOn: onOff(held['strainBarsOn'], opening.strainBarsOn),
-    namesOn: onOff(held['namesOn'], opening.namesOn),
-    goToMarksOn: onOff(held['goToMarksOn'], goToMarksOpening(held)),
-    jobsOn: onOff(held['jobsOn'], opening.jobsOn),
-    fireTeamsOn: onOff(held['fireTeamsOn'], opening.fireTeamsOn),
-    tacticianMarksOn: onOff(held['tacticianMarksOn'], opening.tacticianMarksOn),
-    outlinesOn: onOff(held['outlinesOn'], opening.outlinesOn),
+    switchesKept:
+      typeof kept === 'object' && kept !== null && !Array.isArray(kept)
+        ? switchesOf(kept as Record<string, unknown>)
+        : opening.switchesKept,
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
     agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),
     enemiesFolded: onOff(held['enemiesFolded'], opening.enemiesFolded),

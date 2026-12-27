@@ -2033,16 +2033,15 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-switch-names')).toHaveAttribute('title', /^Names: on \(N\)/);
   await page.keyboard.press('n');
   await expect(id(page, 'combat-names')).not.toBeChecked();
-  // Show all turns every other button on, and then every one off.
+  // Show all turns every other button on, then every one off, and then brings back what was on.
   const others = id(page, 'sim2-switches').locator('button:not([data-testid="sim2-switch-all"])');
   await id(page, 'sim2-switch-all').click();
   await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(16);
   await id(page, 'sim2-switch-all').click();
   await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(16);
   await id(page, 'sim2-switch-all').click();
-  await id(page, 'sim2-switch-pov').click();
-  await id(page, 'sim2-switch-spread-cone').click();
-  await id(page, 'sim2-switch-names').click();
+  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(3);
+  await expect(id(page, 'combat-names')).not.toBeChecked();
   // Orders by pointer: the checkbox opens off, so that a click on the Map view only selects.
   await expect(id(page, 'combat-orders-by-pointer')).not.toBeChecked();
   // Combatants: the heading of a side folds its rows away, and reads how many are Able to fight.
