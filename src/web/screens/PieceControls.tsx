@@ -2,6 +2,7 @@
  * MAPED, Brushes: the controls that say which of several is put of a kind of Piece, the Variant select and the Quarter
  * turn button, and the small picture of a kind. The Map editor and the Piece catalogue share them (PCAT, Panel).
  */
+import { useEffect, useRef, useState } from 'react';
 import type { PieceCatalog, PieceKind } from '../../engine/index.ts';
 import { QUARTER_TURN_KEY } from '../combat-simulator-v2.ts';
 import { PICTURE_HEIGHT, PICTURE_WIDTH, piecePicture } from '../combat-v2/piece-picture.ts';
@@ -68,11 +69,31 @@ export function QuarterTurnButton(props: { turns: number; testId: string; onTurn
   );
 }
 
-/** MAPED, Brushes: the small picture of a kind of Piece in a variant, drawn from its Voxels. */
+/**
+ * MAPED, Brushes: the small picture of a kind of Piece in a variant, drawn from its Voxels. It is drawn once it first
+ * comes into view, since a list holds every kind of the Game build and shows few of them at a time.
+ */
 export function PiecePicture(props: { pieces: PieceCatalog; kind: string; variant: string | null }) {
-  const picture = piecePicture(props.pieces, props.kind, props.variant);
+  const place = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const element = place.current;
+    if (seen || element === null) {
+      return undefined;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setSeen(true);
+      }
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [seen]);
+  const picture = seen ? piecePicture(props.pieces, props.kind, props.variant) : null;
   return picture === null ? (
-    <span className="piece-picture" />
+    <span ref={place} className="piece-picture" />
   ) : (
     <img
       className="piece-picture"

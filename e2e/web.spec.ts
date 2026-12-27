@@ -1620,6 +1620,13 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
     'aria-checked',
     'true',
   );
+  // The picture of a kind is drawn once the kind comes into view, so that the list opens at once.
+  const rows = id(page, 'pcat-kinds').locator('[role="radio"]');
+  const pictureOf = (row: Locator): Locator => row.locator('img.piece-picture');
+  await expect(pictureOf(rows.first())).toHaveCount(1);
+  await expect(pictureOf(rows.last())).toHaveCount(0);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(pictureOf(rows.last())).toHaveCount(1);
   // What the Map view shows is "One kind", which has no Starting area, so the legend has nothing to name.
   await expect(id(page, 'map-legend')).toHaveCount(0);
   // Facts of an Edge piece that is a Door: its Movement and the kind it opens as.
