@@ -2,7 +2,13 @@
  * CSIM2: what the Combat simulator V2 decides without drawing: when the Main menu shows its button, which address
  * opens the game at it, and what its legend names. Nothing here reads a browser.
  */
-import { SIDES, SIDE_NAMES, type GlobalConfigurationReport, type Side } from '../engine/index.ts';
+import {
+  SIDES,
+  SIDE_NAMES,
+  type CombatMap,
+  type GlobalConfigurationReport,
+  type Side,
+} from '../engine/index.ts';
 import { SIGHT_STEPS, sightStep } from './combat-v2/combat-model.ts';
 import { shadeOpacity, type LineLook } from './combat-v2/combat-view.ts';
 import { MAP_LOOKS, type MapLook } from './combat-v2/map-model.ts';
@@ -41,6 +47,14 @@ export function musicPlaysAt(search: string, musicOn: boolean): boolean {
  */
 export function musicControlShownAt(search: string): boolean {
   return !opensAtCombatSimulatorV2(search);
+}
+
+/**
+ * CSIM2, Layout: the CombatMaps of the Game build as the Combat map select lists them: the smallest first, since the
+ * screen opens with the first and a small one shows soonest.
+ */
+export function combatMapsBySize(maps: readonly CombatMap[]): readonly CombatMap[] {
+  return maps.toSorted((a, b) => a.width * a.height - b.width * b.height);
 }
 
 /** CSIM2, Layout, Walls: what the button reads, which is what pressing it does. */

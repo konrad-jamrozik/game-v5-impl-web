@@ -1908,7 +1908,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
 }) => {
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  // A Combat map on which the two sides take a while to meet, so that the fight still goes on wherever a step needs it.
+  await id(page, 'sim2-map').selectOption('compound');
   // CSIM2, Setup: the Combat panel shows the rows of the two teams and Place. Layout, Run controls: they are not shown
   // before the fight.
   await expect(id(page, 'combat-setup')).toBeVisible();

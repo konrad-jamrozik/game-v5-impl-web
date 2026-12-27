@@ -83,6 +83,7 @@ import {
   wallsButtonLabel,
   sightLegendEntries,
   startingAreaLegendEntries,
+  combatMapsBySize,
 } from '../combat-simulator-v2.ts';
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import { povMessage, povOf } from '../combat-v2/pov.ts';
@@ -573,7 +574,7 @@ export function CombatSimulatorV2({
   }, [openRunner]);
   const builtIn = useMemo<readonly CombatMap[]>(() => {
     const result = tools.getCombatMaps();
-    return result.ok ? result.value : [];
+    return result.ok ? combatMapsBySize(result.value) : [];
   }, [tools]);
   // TCOMBAT, PieceKind: the kinds of Piece and the PieceMaterials of the Game build, each kind with its Voxels, by
   // which the Map view draws a Piece and the Map editor makes its Brushes.
