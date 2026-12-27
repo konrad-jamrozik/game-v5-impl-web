@@ -1401,6 +1401,11 @@ test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, an
     'Rusted sheet roof',
     'Slate roof',
     'Green steel roof',
+    'Snow-covered roof',
+    'White roof membrane',
+    'Copper roof',
+    'Aluminium roof',
+    'Glass roof',
   ]);
   await id(page, 'maped-material').selectOption({ label: 'Roof tiles' });
   await id(page, 'maped-brush-gableRoof').click();

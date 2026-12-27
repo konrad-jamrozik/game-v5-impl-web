@@ -159,6 +159,18 @@ fixed window of 1408 × 784, the Reference window of Visual Design, a fixed cloc
 still, no CSS animations or transitions, and every font and image loaded before each picture. Where play alone would
 take long, the scenario uses Dev mode, e.g. Random outcome overrides under which one Agent is Killed for the Memorial.
 
+## Pictures of Combat maps
+
+`npm run maps:pictures -- <file>... --out <dir>` draws Combat maps as the Map view does and writes pictures of them to a
+folder, from any side and with or without the roofs. Whoever draws a Combat map, e.g. with `npm run maps:make` of the
+Spec repo, looks at it this way before it is published. It reads the files named, so a Combat map need not be in
+`content/` yet, but its Pieces must be. The comment at the top of the script explains its options.
+
+```sh
+npm run maps:pictures -- content/tactical-combat/combat_maps/motel.yaml --out <dir> --views 'se,sw!'
+npm run maps:pictures -- content/tactical-combat/combat_maps/temple.yaml --out <dir> --at 50,30 --span 30
+```
+
 ## Tactical AI tests
 
 `npm run ai:test -- --mode turnBased` judges the Tactical AI as Tactical AI Tests in the Spec repo describes.

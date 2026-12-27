@@ -639,12 +639,13 @@ export const GAME_PIECES: PieceCatalog = pieceCatalogOfGdrs(gdrs);
 export const GAME_MAP_CONTENT: TacticalContent = { ...CONTENT, pieces: GAME_PIECES };
 
 /**
- * The first CombatMap of the Game build for a test that plays on it with the Fixture kinds: with its Edge pieces, its
- * Tile objects of the kinds that the Fixture kinds have, e.g. its Sandbags and not its trees, and its Starting areas,
- * and without its ground and its roofs, which no rule reads and which name PieceMaterials of the Game build.
+ * The CombatMap `compound` of the Game build, for a test that plays on it with the Fixture kinds, since these have every
+ * kind of its Edge pieces: with its Edge pieces, its Tile objects of the kinds that the Fixture kinds have, e.g. its
+ * Sandbags and not its trees, and its Starting areas, and without its ground and its roofs, which no rule reads and
+ * which name PieceMaterials of the Game build.
  */
 export const gameMapOfPieces = (): CombatMap => {
-  const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
+  const map = builtInCombatMaps(gdrs, GAME_PIECES).find((item) => item.id === 'compound')!;
   return {
     ...map,
     objects: map.objects.filter((object) => PIECES.kind(object.kind) !== null),

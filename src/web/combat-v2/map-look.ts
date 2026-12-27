@@ -647,7 +647,7 @@ export interface LookGeometry {
 
 /** CSIM2, Drawing of the Pieces, Roof: how a roof is built, in Voxels. */
 const ROOF = {
-  /** Where no Edge piece stands under a roof, it lies as high as a Wall is. */
+  /** How high a Wall is, on which most roofs lie. */
   base: 38,
   /** A `flat` roof: how thick its slab is, how far it reaches past its Tiles, and how high and thick its rim is. */
   slab: 2,
@@ -660,25 +660,39 @@ const ROOF = {
   riseMost: 24,
 } as const;
 
-/** How a roof lies on a Combat map: on top of the highest Edge piece under it or along its rim. */
-function lookRoof(shown: MapShown, roof: CombatMapRoof): LookRoof {
-  let top = 0;
-  const reach = (edge: EdgePosition): void => {
-    const piece = edgePieceOn(shown.layout, edge);
-    if (piece !== null) {
-      top = Math.max(top, shown.pieces.form(piece.kind.id).voxels.height);
-    }
-  };
-  for (let y = roof.y; y <= roof.y + roof.depth; y += 1) {
-    for (let x = roof.x; x <= roof.x + roof.width; x += 1) {
-      if (x < roof.x + roof.width) {
-        reach({ line: 'north', x, y });
-      }
-      if (y < roof.y + roof.depth) {
-        reach({ line: 'west', x, y });
-      }
-    }
+/**
+ * How high the walls that carry a roof are, in Voxels: the lowest of its sides that have one, since a low wing leans
+ * against the High wall of a hall. A roof that has a wall along one of its sides alone, e.g. a canopy, lies as high as
+ * a Wall is. A roof with no wall along its sides lies on top of the highest Edge piece under it.
+ */
+function roofBase(shown: MapShown, { x, y, width, depth }: CombatMapRoof): number {
+  const heights = (count: number, edgeAt: (k: number) => EdgePosition): number =>
+    Math.max(
+      0,
+      ...Array.from({ length: count }, (_, k) => {
+        const piece = edgePieceOn(shown.layout, edgeAt(k));
+        return piece === null ? 0 : shown.pieces.form(piece.kind.id).voxels.height;
+      }),
+    );
+  /** The highest Edge piece along each line under the roof, from its first side to the opposite one. */
+  const across = Array.from({ length: depth + 1 }, (_, down) =>
+    heights(width, (k) => ({ line: 'north', x: x + k, y: y + down })),
+  );
+  const along = Array.from({ length: width + 1 }, (_, right) =>
+    heights(depth, (k) => ({ line: 'west', x: x + right, y: y + k })),
+  );
+  const walls = [across[0], across[depth], along[0], along[width]].filter(
+    (high): high is number => high !== undefined && high >= ROOF.base,
+  );
+  if (walls.length > 0) {
+    return walls.length === 1 ? ROOF.base : Math.min(...walls);
   }
+  const highest = Math.max(...across, ...along);
+  return highest > 0 ? highest : ROOF.base;
+}
+
+/** How a roof lies on a Combat map: on top of the walls that carry it. */
+function lookRoof(shown: MapShown, roof: CombatMapRoof): LookRoof {
   const over = roof.shape === 'gable' ? ROOF.eaves : ROOF.over;
   const ridgeAlongX = roof.width >= roof.depth;
   const half = ((ridgeAlongX ? roof.depth : roof.width) * TILE_VOXELS) / 2 + over;
@@ -688,7 +702,7 @@ function lookRoof(shown: MapShown, roof: CombatMapRoof): LookRoof {
     x1: (roof.x + roof.width) * TILE_VOXELS + over,
     z0: roof.y * TILE_VOXELS - over,
     z1: (roof.y + roof.depth) * TILE_VOXELS + over,
-    base: top > 0 ? top : ROOF.base,
+    base: roofBase(shown, roof),
     ridgeAlongX,
     rise: roof.shape === 'gable' ? Math.min(ROOF.riseMost, half * ROOF.pitch) : 0,
   };

@@ -27,6 +27,7 @@
     "web:preview": "vp preview",
     "test:browser": "playwright test",
     "screens:capture": "node scripts/capture-screens.ts",
+    "maps:pictures": "node scripts/map-pictures.ts",
     "saves:golden": "node scripts/golden-save.ts",
     "bodies:generate": "node scripts/generate-bodies.ts",
     "ai:test": "node scripts/ai-test.ts",

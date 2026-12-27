@@ -434,6 +434,73 @@ const asphalt: Draw = (x, y, texel) => {
   toned(texel, tone);
 };
 
+/** The paint of a line on a road, worn here and there, so that the asphalt under it shows. */
+const roadPaint = (x: number, y: number, texel: Texel): void => {
+  if (clouds(x, y, 44, 3, 16) + (hash(x, y, 45) - 0.5) * 0.3 > 0.78) {
+    asphalt(x, y, texel);
+  } else {
+    grey(texel, 212 + (hash(x, y, 46) - 0.5) * 24);
+  }
+};
+
+/** Asphalt with a line 12 centimetres wide along the middle of each metre, which runs across the pattern or up it. */
+const roadLine =
+  (isUpright: boolean): Draw =>
+  (x, y, texel) => {
+    const across = (isUpright ? x : y) % (S / 2);
+    if (Math.abs(across - S / 4 + 0.5) < 4) {
+      roadPaint(x, y, texel);
+    } else {
+      asphalt(x, y, texel);
+    }
+  };
+
+/** Asphalt with a bar half a metre wide to each metre, as at a crossing, which runs across the pattern or up it. */
+const roadBars =
+  (isUpright: boolean): Draw =>
+  (x, y, texel) => {
+    const across = (isUpright ? x : y) % (S / 2);
+    if (across >= S / 8 && across < (S * 3) / 8) {
+      roadPaint(x, y, texel);
+    } else {
+      asphalt(x, y, texel);
+    }
+  };
+
+/** A railway track that runs across the pattern, 3 metres wide: two rails on 5 sleepers to a repeat, in gravel. */
+const rails: Draw = (x, y, texel) => {
+  const metre = S / 3;
+  const rail = Math.min(Math.abs(y + 0.5 - 0.78 * metre), Math.abs(y + 0.5 - 2.22 * metre));
+  const sleeper = Math.abs(((x + 0.5) % (S / 5)) - S / 10);
+  if (rail < 1.6) {
+    grey(texel, 176 + (hash(x, y, 47) - 0.5) * 20);
+  } else if (rail < 3) {
+    own(texel, 74, 56, 44);
+  } else if (sleeper < 5.2 && y > 0.22 * metre && y < 2.78 * metre) {
+    const shade = 0.85 + 0.3 * noise(x / 4, y / 16, S / 4, S / 16, 48);
+    own(texel, 92 * shade, 78 * shade, 64 * shade);
+  } else {
+    gravel(x, y, texel);
+  }
+};
+
+/** The track of a tram that runs across the pattern, 3 metres wide: two rails with their grooves, in slabs. */
+const tramRails: Draw = (x, y, texel) => {
+  const metre = S / 3;
+  const near = y + 0.5 < S / 2 ? 0.78 * metre : 2.22 * metre;
+  const off = (y + 0.5 - near) * (near < S / 2 ? 1 : -1);
+  const joint = (x + 0.5) % (S / 4);
+  if (Math.abs(off) < 1.7) {
+    grey(texel, 184 + (hash(x, y, 49) - 0.5) * 20);
+  } else if (off >= 1.7 && off < 3.4) {
+    grey(texel, 30);
+  } else if (joint < 1 || Math.abs(off) > 0.62 * metre) {
+    toned(texel, 0.72);
+  } else {
+    toned(texel, 1 + (clouds(x, y, 50, 3, 8) - 0.5) * 0.3 + (hash(x, y, 58) - 0.5) * 0.14);
+  }
+};
+
 /** Paving: slabs half a metre on a side, each row half a slab along from the last, with dark joints. */
 const paving: Draw = (x, y, texel) => {
   const half = S / 2;
@@ -813,6 +880,13 @@ export const PATTERNS: Readonly<Record<PiecePattern, PatternDrawing>> = {
   hazard_stripes: { repeat: [0.5, 0.5], draw: hazardStripes },
   grass: { repeat: [4, 4], draw: grass, ground: { grows: 0.2, patches: 16 } },
   asphalt: { repeat: [2, 2], draw: asphalt, ground: { grows: 0, patches: 0, kerb: true } },
+  // Lines and bars that run from west to east, and from north to south.
+  road_line_we: { repeat: [2, 2], draw: roadLine(false), ground: { grows: 0, patches: 0, kerb: true } },
+  road_line_ns: { repeat: [2, 2], draw: roadLine(true), ground: { grows: 0, patches: 0, kerb: true } },
+  road_bars_we: { repeat: [2, 2], draw: roadBars(false), ground: { grows: 0, patches: 0, kerb: true } },
+  road_bars_ns: { repeat: [2, 2], draw: roadBars(true), ground: { grows: 0, patches: 0, kerb: true } },
+  rails: { repeat: [3, 3], draw: rails, ground: { grows: 0, patches: 0 } },
+  tram_rails: { repeat: [3, 3], draw: tramRails, ground: { grows: 0, patches: 0, kerb: true } },
   paving: { repeat: [1, 1], draw: paving },
   dirt: { repeat: [3, 3], draw: dirt, ground: { grows: 0.12, patches: 8 } },
   gravel: { repeat: [2, 2], draw: gravel, ground: { grows: 0.14, patches: 10 } },
