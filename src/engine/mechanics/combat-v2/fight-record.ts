@@ -44,6 +44,8 @@ export interface RecordedShot {
   readonly target: string;
   readonly to: TilePosition;
   readonly reaction: boolean;
+  /** What of the body of the shooter, from 0 to 1, the target could see as it was made: little of one behind cover. */
+  readonly shown: number;
   /** The Combatants it hit, and those who fell by it. */
   readonly hits: readonly string[];
   readonly fell: readonly string[];
@@ -340,6 +342,15 @@ export function recordFight(
     anew(tracks.get(each.id) as Track, each);
   }
 
+  /** What of the body of a Combatant on a Tile somebody on another would see, by how they hold it at the time. */
+  const shownTo = (now: TacticalCombatState, id: string, from: TilePosition, to: TilePosition): number => {
+    const { kneeling, lean } = now.combatants.find((each) => each.id === id) as TacticalCombatant;
+    const posture = postureIndex({ kneeling, lean });
+    return shownOn(ground, from.y * width + from.x, posture, [
+      { at: to.y * width + to.x, range: rules.sightRange },
+    ]);
+  };
+
   const readLog = (entries: readonly TacticalLogEntry[], now: TacticalCombatState): void => {
     const round = roundOf(now);
     for (const entry of entries) {
@@ -373,6 +384,7 @@ export function recordFight(
             target: entry.target,
             to: entry.to,
             reaction: entry.reaction === true,
+            shown: shownTo(now, entry.shooter, entry.from, entry.to),
             hits: [],
             fell: [],
           };
@@ -429,6 +441,7 @@ export function recordFight(
           target: entry.target,
           to: entry.to,
           reaction: false,
+          shown: shownTo(now, entry.striker, entry.from, entry.to),
           hits: entry.harm === null ? [] : [entry.target],
           fell,
         });

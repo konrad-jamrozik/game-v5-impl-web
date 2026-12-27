@@ -277,6 +277,18 @@ const nobodyFallsUnfired = (fight: FightRecord, area: Area): boolean =>
     return shot || !area(last?.to ?? each.start);
   });
 
+/** How many Steps ahead the cover of `nearest_cover` is at most, wherever the seed has the Agents start. */
+const COVER_STEPS = 4;
+
+/**
+ * Whether a shot was made from behind the cover near where the shooter started. Who kneels behind Sandbags shows a little
+ * less than half of their body, who stands there most of it, and who is beside them or in the open even more.
+ */
+const isFromNearCover = (fight: FightRecord, { by, from, shown }: RecordedShot): boolean => {
+  const start = fight.combatants.find((each) => each.id === by)?.start ?? from;
+  return shown <= 0.5 && Math.max(Math.abs(from.x - start.x), Math.abs(from.y - start.y)) <= COVER_STEPS;
+};
+
 /** An Enemy who keeps to their Tile, and so is where the test needs them. */
 const STAYS = { holdRadius: 0 };
 const holds = () => ({ stance: 'holdPosition' as const });
@@ -412,6 +424,27 @@ export const TACTICAL_AI_TESTS: readonly TacticalAiTest[] = [
           text: 'Within 3 Combat rounds, an Agent shoots at the Enemy',
           share: 0.9,
           holds: (fight) => fight.shots.some((shot) => shot.side === 'agents' && shot.round <= 3),
+        },
+        {
+          // From where they first shoot is their own choice, and nothing in it is left to chance.
+          text: `No Agent shoots before they are behind cover: the first shot of each is made at most ${COVER_STEPS} Steps from where they started, with at most half of their body in sight of the Enemy`,
+          share: 1,
+          holds: (fight) =>
+            fight.combatants.every((each) => {
+              const first = fight.shots.find((shot) => shot.by === each.id);
+              return each.side !== 'agents' || first === undefined || isFromNearCover(fight, first);
+            }),
+        },
+        {
+          // One may fall on the way there, and the Enemy may fall before both have shot.
+          text: 'Each Agent shoots at least once from behind that cover',
+          share: 0.8,
+          holds: (fight) =>
+            fight.combatants.every(
+              (each) =>
+                each.side !== 'agents' ||
+                fight.shots.some((shot) => shot.by === each.id && isFromNearCover(fight, shot)),
+            ),
         },
         beaten(12, 0.7),
       ],
