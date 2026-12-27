@@ -237,6 +237,34 @@ describe('MAPGEN, Finishing', () => {
     }
   });
 
+  it('every road leads to the rim of the Combat map, by itself or through the roads that it meets', () => {
+    for (const method of GENERATION_METHODS) {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const { map } = generateCombatMap(request({ method, seed, width: 60, height: 52 }), KINDS);
+        const isRoad = (tile: TilePosition) => groundMaterialAt(map, tile) === 'test_tarmac';
+        const road = tilesOf(map).filter(isRoad);
+        const reached = road.filter(
+          ({ x, y }) => x === 0 || y === 0 || x === map.width - 1 || y === map.height - 1,
+        );
+        const known = new Set(reached.map(({ x, y }) => `${x},${y}`));
+        for (const { x, y } of reached) {
+          for (const next of [
+            { x: x + 1, y },
+            { x: x - 1, y },
+            { x, y: y + 1 },
+            { x, y: y - 1 },
+          ]) {
+            if (isRoad(next) && !known.has(`${next.x},${next.y}`)) {
+              known.add(`${next.x},${next.y}`);
+              reached.push(next);
+            }
+          }
+        }
+        expect([method, seed, road.length - reached.length]).toEqual([method, seed, 0]);
+      }
+    }
+  });
+
   it('a generated Combat map is from 16 to 120 Tiles a side', () => {
     const { map } = generateCombatMap(request({ width: 16, height: 120 }), KINDS);
     expect([map.width, map.height]).toEqual([16, 120]);

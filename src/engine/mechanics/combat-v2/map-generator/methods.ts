@@ -36,6 +36,9 @@ const LOT_MAX = 14;
 /** MAPGEN, Generation methods, Districts: the points lie at least this many Tiles from one another. */
 const DISTRICT_SPACING = 10;
 
+/** MAPGEN, Generation methods, Districts: roads run around neighbourhoods of about this many Parcels. */
+const DISTRICTS_IN_NEIGHBOURHOOD = 10;
+
 /** MAPGEN, Generation methods, Scatter: one small Building for every this many Tiles. */
 const SCATTER_TILES_PER_BUILDING = 600;
 
@@ -73,6 +76,32 @@ function layRoad(fill: Fill, axis: 'ns' | 'we', carriage: Rect, before: number, 
     }
   }
   fill.roads.push({ axis, carriage });
+}
+
+/**
+ * Opens both ends of the carriageway of a road into the roads it meets: across the Roadside that lies between, so that
+ * a road never stops short of the one it leads to.
+ */
+function openIntoRoads(fill: Fill, axis: 'ns' | 'we', carriage: Rect): void {
+  const { grid } = fill;
+  const northToSouth = axis === 'ns';
+  const code = northToSouth ? AXIS_NS : AXIS_WE;
+  const last = (northToSouth ? carriage.height : carriage.width) - 1;
+  for (let k = 0; k < (northToSouth ? carriage.width : carriage.height); k += 1) {
+    for (const [along, direction] of [
+      [0, northToSouth ? 'north' : 'west'],
+      [last, northToSouth ? 'south' : 'east'],
+    ] as const) {
+      const x = carriage.x + (northToSouth ? k : along);
+      const y = carriage.y + (northToSouth ? along : k);
+      let next = grid.beside(grid.at(x, y), direction);
+      while (next >= 0 && fill.zone[next] === ZONE_ROADSIDE) {
+        fill.zone[next] = ZONE_ROAD;
+        fill.axis[next] = code;
+        next = grid.beside(next, direction);
+      }
+    }
+  }
 }
 
 /**
@@ -197,7 +226,8 @@ function mosaic(fill: Fill): ParcelPlan[] {
 /**
  * MAPGEN, Generation methods, Subdivision: the Combat map is cut across its longer side by a road at a place drawn
  * between 35% and 65% of its length, and each part again by a road 2 Tiles narrower, at least 2 wide, until each part
- * is less than 24 Tiles long. Each part is then cut, without roads, into Parcels of 6 to 14 Tiles a side.
+ * is less than 24 Tiles long. Each road opens into those it meets. Each part is then cut, without roads, into Parcels
+ * of 6 to 14 Tiles a side.
  */
 function subdivision(fill: Fill): ParcelPlan[] {
   const { grid, random, draws } = fill;
@@ -241,23 +271,15 @@ function subdivision(fill: Fill): ParcelPlan[] {
     const start = Math.max(4, Math.min(length - total - 4, middle - Math.floor(total / 2)));
     const narrower = Math.max(2, roadWidth - 2);
     if (northToSouth) {
-      layRoad(
-        fill,
-        'ns',
-        { x: rect.x + start + roadside, y: rect.y, width: carriage, height: rect.height },
-        roadside,
-        roadside,
-      );
+      const road = { x: rect.x + start + roadside, y: rect.y, width: carriage, height: rect.height };
+      layRoad(fill, 'ns', road, roadside, roadside);
+      openIntoRoads(fill, 'ns', road);
       cut({ ...rect, width: start }, narrower);
       cut({ ...rect, x: rect.x + start + total, width: rect.width - start - total }, narrower);
     } else {
-      layRoad(
-        fill,
-        'we',
-        { x: rect.x, y: rect.y + start + roadside, width: rect.width, height: carriage },
-        roadside,
-        roadside,
-      );
+      const road = { x: rect.x, y: rect.y + start + roadside, width: rect.width, height: carriage };
+      layRoad(fill, 'we', road, roadside, roadside);
+      openIntoRoads(fill, 'we', road);
       cut({ ...rect, height: start }, narrower);
       cut({ ...rect, y: rect.y + start + total, height: rect.height - start - total }, narrower);
     }
@@ -266,10 +288,71 @@ function subdivision(fill: Fill): ParcelPlan[] {
   return parcelsOfGroups(fill, group, () => null);
 }
 
+/** For each point: its neighbourhood. A few points drawn by chance start one each, and they grow side by side. */
+function neighbourhoodsOf(fill: Fill, region: Int32Array, points: number): Int32Array {
+  const { grid, random } = fill;
+  const beside = Array.from({ length: points }, () => new Set<number>());
+  for (let index = 0; index < region.length; index += 1) {
+    for (const next of [grid.beside(index, 'east'), grid.beside(index, 'south')]) {
+      const a = region[index] ?? 0;
+      const b = next >= 0 ? (region[next] ?? 0) : a;
+      if (a !== b) {
+        beside[a]?.add(b);
+        beside[b]?.add(a);
+      }
+    }
+  }
+  const neighbourhood = new Int32Array(points).fill(-1);
+  const order = random.shuffle(Array.from({ length: points }, (_, k) => k));
+  const reached = order.slice(0, Math.max(2, Math.round(points / DISTRICTS_IN_NEIGHBOURHOOD)));
+  reached.forEach((point, k) => {
+    neighbourhood[point] = k;
+  });
+  // Every point has a neighbour, so that growing from one reached point after another reaches them all.
+  for (const point of reached) {
+    for (const next of random.shuffle([...(beside[point] ?? [])].sort((a, b) => a - b))) {
+      if (neighbourhood[next] === -1) {
+        neighbourhood[next] = neighbourhood[point] ?? 0;
+        reached.push(next);
+      }
+    }
+  }
+  return neighbourhood;
+}
+
+/** Takes away every road that leads to the rim neither by itself nor through another, e.g. a ring inside one neighbourhood. */
+function dropRoadsOffTheRim(fill: Fill): void {
+  const { grid } = fill;
+  const leads = new Uint8Array(fill.zone.length);
+  const queue: number[] = [];
+  for (let index = 0; index < fill.zone.length; index += 1) {
+    if (fill.zone[index] === ZONE_ROAD && DIRECTIONS.some((direction) => grid.beside(index, direction) < 0)) {
+      leads[index] = 1;
+      queue.push(index);
+    }
+  }
+  for (const index of queue) {
+    for (const direction of DIRECTIONS) {
+      const next = grid.beside(index, direction);
+      if (next >= 0 && fill.zone[next] === ZONE_ROAD && leads[next] === 0) {
+        leads[next] = 1;
+        queue.push(next);
+      }
+    }
+  }
+  for (let index = 0; index < fill.zone.length; index += 1) {
+    if (fill.zone[index] === ZONE_ROAD && leads[index] === 0) {
+      fill.zone[index] = UNASSIGNED;
+    }
+  }
+}
+
 /**
  * MAPGEN, Generation methods, Districts: points are spread over the Combat map at least 10 Tiles from one another,
- * each Tile belongs to the point nearest it, and the Tiles of each point are a Parcel. Along each line where two
- * Parcels meet runs a road 2 Tiles wide without Roadsides, the Enclosure of a Yard, or nothing.
+ * each Tile belongs to the point nearest it, and the Tiles of each point are a Parcel. The Parcels are gathered into
+ * neighbourhoods of about 10, and a road 2 Tiles wide without Roadsides runs along each line where two neighbourhoods
+ * meet. Along any other line where two Parcels meet runs the Enclosure of a Yard, or nothing. Roads around whole
+ * neighbourhoods have no loose ends: each leads to another road or to the rim.
  */
 function districts(fill: Fill): ParcelPlan[] {
   const { grid, random } = fill;
@@ -301,28 +384,17 @@ function districts(fill: Fill): ParcelPlan[] {
       region[y * width + x] = best;
     }
   }
-  // The lines where two Parcels meet, each as the pair of their points; two in five carry a road.
-  const pairs = new Set<number>();
+  const neighbourhood = neighbourhoodsOf(fill, region, points.length);
   for (let index = 0; index < region.length; index += 1) {
-    for (const next of [grid.beside(index, 'east'), grid.beside(index, 'south')]) {
-      const a = region[index] ?? 0;
-      const b = next >= 0 ? (region[next] ?? 0) : a;
-      if (a !== b) {
-        pairs.add(Math.min(a, b) * points.length + Math.max(a, b));
-      }
-    }
-  }
-  const roads = new Set([...pairs].sort((a, b) => a - b).filter(() => random.chance(2, 5)));
-  for (let index = 0; index < region.length; index += 1) {
-    const own = region[index] ?? 0;
+    const own = neighbourhood[region[index] ?? 0];
     for (const direction of DIRECTIONS) {
       const next = grid.beside(index, direction);
-      const other = next >= 0 ? (region[next] ?? own) : own;
-      if (other !== own && roads.has(Math.min(own, other) * points.length + Math.max(own, other))) {
+      if (next >= 0 && neighbourhood[region[next] ?? 0] !== own) {
         fill.zone[index] = ZONE_ROAD;
       }
     }
   }
+  dropRoadsOffTheRim(fill);
   for (let index = 0; index < region.length; index += 1) {
     if (fill.zone[index] !== ZONE_ROAD) {
       continue;
