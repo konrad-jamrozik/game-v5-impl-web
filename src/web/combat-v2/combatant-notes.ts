@@ -1,6 +1,6 @@
 /**
- * CSIM2, Combatant menu: what the menu of a Combatant tells of them besides opening their PoV view: what holds them back
- * or wears them down at the moment, and, in a Turn-based Tactical combat, all that they do with the Time left that the
+ * CSIM2, Combatant menu: what the menu of a Combatant tells of them besides opening their PoV view: what they do at the
+ * moment, what they carry, what holds them back or wears them down, and, in a Turn-based Tactical combat, all that they do with the Time left that the
  * last Phase of their side gave them.
  */
 import {
@@ -17,14 +17,17 @@ import {
 import {
   ableToFight,
   conditionLine,
+  doingLine,
   explosiveText,
   hundredthsText,
+  magazineText,
   nameOf,
   phaseText,
   tileName,
   timeLeftOfWholeLine,
   timeUnitsText,
 } from './combat-model.ts';
+import { jobLine, jobOf, jobText } from './commands.ts';
 import { HELD_BACK_NAMES, stunShare } from './held-back.ts';
 
 /** What the fight does to a Combatant at the moment: its name with its value, what that changes, and what it is. */
@@ -36,6 +39,24 @@ export interface CombatantEffect {
   readonly does: string;
   /** The tooltip. */
   readonly explain: string;
+}
+
+/** What a Combatant does at the moment, and how far they are with it. */
+export interface DoingNotes {
+  /** E.g. "Aims at Enemy 2, Snap shot" or "Refills their Magazine". */
+  readonly text: string;
+  /** How much of the Tactical action has passed, e.g. "17 / 30 Ticks"; null for one who waits. */
+  readonly passed: string | null;
+}
+
+/** One line of the menu that names a thing and what it is, e.g. "Weapon" and "Rifle". */
+export interface NamedLine {
+  readonly key: string;
+  readonly name: string;
+  readonly value: string;
+  readonly warns: boolean;
+  /** The tooltip; none where the line says it all. */
+  readonly explain: string | undefined;
 }
 
 /** How far a line of the Phase has come. */
@@ -68,7 +89,7 @@ export interface PhaseNotes {
   readonly timeLeft: string | null;
 }
 
-/** A Magazine is worth a word once it holds no more than one part in so many of what it can hold. */
+/** A Magazine is worth a warning once it holds no more than one part in so many of what it can hold. */
 const LOW_MAGAZINE = 4;
 
 const percent = (part: number, whole: number): number => (whole <= 0 ? 0 : Math.floor((100 * part) / whole));
@@ -81,6 +102,69 @@ const UNNERVED_NOTES = {
 
 const NERVE =
   'They lost their nerve, so for a while nobody gives them a Tactical order, and they make no Reaction shot.';
+
+/** What a Combatant Able to fight does at the moment, with the Shot type of a shot; null for any other. */
+export function doingNotes(state: TacticalCombatState, combatant: TacticalCombatant): DoingNotes | null {
+  if (!ableToFight(combatant)) {
+    return null;
+  }
+  const { action } = combatant;
+  const doing = doingLine(state, combatant);
+  if (action === null) {
+    return { text: doing, passed: null };
+  }
+  const whole = action.ends - action.started;
+  const passed = Math.max(0, Math.min(whole, state.time - action.started));
+  const shot = action.kind === 'aim' || action.kind === 'fire' ? `, ${SHOT_TYPE_NAMES[action.shotType]}` : '';
+  const fires = action.kind === 'fire' ? state.rules.shotTypes[action.shotType].fires : 1;
+  const fire = action.kind === 'fire' && fires > 1 ? `, Fire ${action.fire + 1} of ${fires}` : '';
+  return { text: `${doing}${shot}${fire}`, passed: `${passed} / ${whole} Ticks` };
+}
+
+/**
+ * The Job of a Combatant, for one who has one, and what they carry. No rule of a Tactical combat counts the Ammo that
+ * they have besides their Magazine, so the line of the Reloads says that nothing limits them.
+ */
+export function carriedLines(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+  names: { readonly weapon: (id: string) => string; readonly armor: (id: string) => string },
+): NamedLine[] {
+  const { magazine, handling, currentArmor, effectiveArmor } = combatant;
+  const found = jobOf(state, combatant);
+  const explosives = state.explosives.flatMap(({ id, name }) => {
+    const count = combatant.explosives[id] ?? 0;
+    return count > 0 ? [`${name} ×${count}`] : [];
+  });
+  const line = (key: string, name: string, value: string, explain?: string, warns = false): NamedLine => ({
+    key,
+    name,
+    value,
+    warns,
+    explain,
+  });
+  return [
+    ...(found === null
+      ? []
+      : [line('job', 'Job', jobText(state, found.job), jobLine(state, combatant) ?? undefined)]),
+    line('weapon', 'Weapon', names.weapon(combatant.weapon)),
+    line(
+      'magazine',
+      'Magazine',
+      magazineText(combatant),
+      'How many Fires the Magazine of their weapon still holds. A Reload fills it again.',
+      magazine * LOW_MAGAZINE <= handling.magazine,
+    ),
+    line('reloads', 'Reloads', 'No limit', 'A Combatant may Reload as often as they need to.'),
+    line(
+      'armor',
+      'Armor',
+      `${names.armor(combatant.armor)}${effectiveArmor > 0 ? ` · ${currentArmor} / ${effectiveArmor}` : ''}`,
+      effectiveArmor > 0 ? 'Their current armor beside what they started the fight with.' : undefined,
+    ),
+    line('explosives', 'Explosives', explosives.length === 0 ? 'None' : explosives.join(', ')),
+  ];
+}
 
 /** The effects on a Combatant, the worst first; none for one whom nothing holds back or wears down. */
 export function effectsOn(
@@ -129,16 +213,6 @@ export function effectsOn(
       turnBased
         ? 'The fire of their opponents has them down. They lost the Time left that they had then, make no Reaction shot, and have less time in the next Phase of their side.'
         : 'The fire of their opponents holds them down until their Suppression has fallen.',
-    );
-  }
-  const { magazine, handling } = combatant;
-  if (magazine * LOW_MAGAZINE <= handling.magazine) {
-    add(
-      'magazine',
-      magazine === 0 ? 'Empty Magazine' : `Magazine ${magazine} / ${handling.magazine}`,
-      'warning',
-      magazine === 0 ? 'Reloads before they shoot again' : 'Soon has to reload',
-      'How many Fires the Magazine of their weapon still holds. A Reload fills it again.',
     );
   }
   if (suppressionHundredths > 0) {

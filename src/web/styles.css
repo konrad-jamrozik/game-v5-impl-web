@@ -6629,7 +6629,7 @@ label:has(> input[type='checkbox']:disabled) {
   cursor: pointer;
 }
 
-/* What the menu tells: the effects on the Combatant, and then what they do in the Phase. */
+/* What the menu tells: what the Combatant does and carries, the effects on them, and then what they do in the Phase. */
 .combatant-menu-part {
   display: grid;
   gap: 3px;
@@ -6656,7 +6656,8 @@ label:has(> input[type='checkbox']:disabled) {
   color: var(--danger);
 }
 
-.combatant-menu-effect .warning {
+.combatant-menu-effect .warning,
+.combatant-menu-line .warning {
   color: var(--warning);
 }
 

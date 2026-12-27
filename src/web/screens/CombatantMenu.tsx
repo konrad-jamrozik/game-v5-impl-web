@@ -1,12 +1,18 @@
 /**
  * CSIM2, Combatant menu: the menu that a click of the secondary mouse button on a Combatant opens at the pointer. It
  * stands over the screen, with no Scrim, and closes when an entry of it is pressed, on the Escape key, and on a press
- * anywhere else. Under its entries it tells what the fight does to the Combatant and what they do in the Phase, which
- * goes on while it is open.
+ * anywhere else. Under its entries it tells what the Combatant does at the moment, what they carry, what the fight does to
+ * them, and what they do in the Phase, which goes on while it is open.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PROGRESS_MARKS, type CombatantEffect, type PhaseNotes } from '../combat-v2/combatant-notes.ts';
+import {
+  PROGRESS_MARKS,
+  type CombatantEffect,
+  type DoingNotes,
+  type NamedLine,
+  type PhaseNotes,
+} from '../combat-v2/combatant-notes.ts';
 
 /** How far the menu keeps from the window's edges, in pixels. */
 const MARGIN = 8;
@@ -25,12 +31,16 @@ export function CombatantMenu(props: {
   /** The name of the Combatant, which heads the menu. */
   name: string;
   entries: readonly MenuEntry[];
+  /** What the Combatant does at the moment; null for one who is not Able to fight. */
+  doing: DoingNotes | null;
+  /** Their Job and what they carry. */
+  carried: readonly NamedLine[];
   effects: readonly CombatantEffect[];
   /** What the Combatant does in the Phase; null in a Simultaneous Tactical combat. */
   phase: PhaseNotes | null;
   onClose: () => void;
 }) {
-  const { at, name, entries, effects, phase } = props;
+  const { at, name, entries, doing, carried, effects, phase } = props;
   const menu = useRef<HTMLDivElement>(null);
   const close = useRef(props.onClose);
   close.current = props.onClose;
@@ -105,6 +115,25 @@ export function CombatantMenu(props: {
           {entry.label}
         </button>
       ))}
+      <div className="combatant-menu-part" data-testid="combatant-menu-state">
+        {doing === null ? null : (
+          <div className="combatant-menu-line underWay" data-testid="combatant-menu-doing">
+            <span>{doing.text}</span>
+            <span className="num">{doing.passed}</span>
+          </div>
+        )}
+        {carried.map((line) => (
+          <div
+            key={line.key}
+            className="combatant-menu-line"
+            data-testid={`combatant-menu-${line.key}`}
+            title={line.explain}
+          >
+            <span className="combatant-menu-note">{line.name}</span>
+            <span className={line.warns ? 'warning' : undefined}>{line.value}</span>
+          </div>
+        ))}
+      </div>
       {effects.length === 0 ? null : (
         <div className="combatant-menu-part" data-testid="combatant-menu-effects">
           {effects.map((effect) => (

@@ -382,7 +382,7 @@ import {
 } from '../tactics/options.ts';
 import { TEST_SEEDS } from '../tactics/tactical-ai-tests.ts';
 import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
-import { effectsOn, phaseNotes } from '../combat-v2/combatant-notes.ts';
+import { carriedLines, doingNotes, effectsOn, phaseNotes } from '../combat-v2/combatant-notes.ts';
 import { CombatantMenu } from './CombatantMenu.tsx';
 import { HelpDialog, type HelpShown } from './HelpDialog.tsx';
 import { SideLine } from './SideLine.tsx';
@@ -4496,6 +4496,11 @@ export function CombatSimulatorV2({
         <CombatantMenu
           at={menu.at}
           name={menuOf.name}
+          doing={doingNotes(shownState, menuOf)}
+          carried={carriedLines(shownState, menuOf, {
+            weapon: weaponName,
+            armor: (id) => content?.armors.find((armor) => armor.id === id)?.name ?? id,
+          })}
           effects={effectsOn(
             shownState,
             menuOf,

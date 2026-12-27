@@ -577,8 +577,11 @@ export function weaponStateLine({ carry }: TacticalCombatant): string {
  * CSIM2, Fight, Selected Combatant: how many Fires the Magazine of a Combatant holds, and how much of a Refill that is not
  * done yet they have made, e.g. "Magazine 3 / 30 · Refill 45% done".
  */
-export function magazineLine({ magazine, refilled, handling }: TacticalCombatant): string {
-  const held = `Magazine ${magazine} / ${handling.magazine}`;
+export const magazineLine = (combatant: TacticalCombatant): string => `Magazine ${magazineText(combatant)}`;
+
+/** The same without the name of the Magazine, for a line that names it already, e.g. "3 / 30 · Refill 45% done". */
+export function magazineText({ magazine, refilled, handling }: TacticalCombatant): string {
+  const held = `${magazine} / ${handling.magazine}`;
   return refilled === 0
     ? held
     : `${held} · Refill ${Math.floor((100 * refilled) / handling.refillTime)}% done`;
@@ -1444,7 +1447,7 @@ export const POV_HELP_LINE =
 
 /** CSIM2, Combatant menu: the help line of what it tells besides opening the PoV view. */
 export const COMBATANT_MENU_HELP_LINE =
-  'Right-click a Combatant, or their row, to see what holds them back or wears them down at the moment, e.g. their Suppression or that they are Winded. In a Turn-based Tactical combat it also lists all that they do with the Time left that the last Phase of their side gave them, with the Time Units each takes: a tick marks what is done, a triangle what is under way, and a ring what is still to come. A Combatant settles their whole Phase at its start, so what is to come is known before it shows. The Shot cost of a shot holds its Raise, its Aim, and its Recover. Under it stand their Reaction shots in the Phase of the other side, which take of the same Time left. The menu tells everything about either side, as the Combat panel does.';
+  'Right-click a Combatant, or their row, to see what they do at the moment, e.g. aim a Snap shot, and how many of its Ticks have passed, what their Job is, and what they carry: their Weapon, their Armor with what is left of it, their Explosives, and how many Fires their Magazine still holds. A Combatant may Reload as often as they need to. Below stands what holds them back or wears them down, e.g. their Suppression or that they are Winded. In a Turn-based Tactical combat it also lists all that they do with the Time left that the last Phase of their side gave them, with the Time Units each takes: a tick marks what is done, a triangle what is under way, and a ring what is still to come. A Combatant settles their whole Phase at its start, so what is to come is known before it shows. The Shot cost of a shot holds its Raise, its Aim, and its Recover. Under it stand their Reaction shots in the Phase of the other side, which take of the same Time left. The menu tells everything about either side, as the Combat panel does.';
 
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =
