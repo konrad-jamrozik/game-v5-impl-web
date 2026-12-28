@@ -10,6 +10,7 @@ import { POV_KEY, type ShotProgress } from '../combat-v2/combat-model.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
+import { FIRE_VOXEL_LEGEND, type FireVoxelBox } from '../combat-v2/voxels-of-fire.ts';
 import { povAimAt, povCamera, povEased, povZoomed, type PovLook, type PovShown } from '../combat-v2/pov.ts';
 import { sightsRadius } from '../shooting/shot.ts';
 import { Button, CloseControl } from '../ui.tsx';
@@ -38,6 +39,10 @@ export function PovView(props: {
   progress: ShotProgress | null;
   /** CSIM2, Layout, Voxels: the outlines of the bodies it shows, or null while no Voxel is outlined. */
   outlines: readonly OutlineBox[] | null;
+  /** Line of fire: the Voxels of the others by whether a shot can reach them, or null while they are not shown. */
+  voxelsOfFire: readonly FireVoxelBox[] | null;
+  lineOfFire: boolean;
+  onLineOfFire: () => void;
   /** Whether the circles of the start of an Aim and of its first Fire stand around the present one. */
   aimCircles: boolean;
   onAimCircles: () => void;
@@ -173,6 +178,7 @@ export function PovView(props: {
               boxing: false,
               combat: shown.combat,
               outlines: props.outlines,
+              voxelsOfFire: props.voxelsOfFire,
               lookAt: null,
               sights: camera,
               startingAreas: false,
@@ -218,16 +224,38 @@ export function PovView(props: {
             />
           )}
         </svg>
-        <Button
-          testId="pov-view-aim-circles"
-          sound="select"
-          className={props.aimCircles ? 'pov-view-circles combat-marked' : 'pov-view-circles'}
-          pressed={props.aimCircles}
-          tooltip="During an Aim, also show the Firing cone as the Aim started and the one that its first Fire will have"
-          onClick={props.onAimCircles}
-        >
-          Aim circles
-        </Button>
+        <div className="pov-view-switches">
+          <Button
+            testId="pov-view-aim-circles"
+            sound="select"
+            className={props.aimCircles ? 'combat-marked' : ''}
+            pressed={props.aimCircles}
+            tooltip="During an Aim, also show the Firing cone as the Aim started and the one that its first Fire will have"
+            onClick={props.onAimCircles}
+          >
+            Aim circles
+          </Button>
+          <Button
+            testId="pov-view-line-of-fire"
+            sound="select"
+            className={props.lineOfFire ? 'combat-marked' : ''}
+            pressed={props.lineOfFire}
+            tooltip="Colour every Voxel of the other Combatants by whether a shot from here can hit it, or a Piece or somebody else stands in the way"
+            onClick={props.onLineOfFire}
+          >
+            Line of fire
+          </Button>
+        </div>
+        {props.lineOfFire && message === null ? (
+          <ul className="pov-view-legend" data-testid="pov-view-legend" aria-label="Line of fire">
+            {FIRE_VOXEL_LEGEND.map(({ kind, name, colour }) => (
+              <li key={kind}>
+                <span className="map-legend-colour" style={{ color: colour }} />
+                {name}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {message === null ? null : (
           <p className="pov-view-message" data-testid="pov-view-message">
             {message}

@@ -20,7 +20,7 @@ import {
   holdsWeapon,
   weaponPoint,
 } from '../../src/engine/mechanics/combat-v2/bodies.ts';
-import { hitChanceOf, sightOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
+import { hitChanceOf, sightOf, traceShot } from '../../src/engine/mechanics/combat-v2/fire.ts';
 import {
   angleBetween,
   inFront,
@@ -60,8 +60,10 @@ import {
   tacticalBodies,
   tacticalOutlook,
   tacticalShots,
+  tacticalVoxelsOfFire,
   sightTiles,
   type SightTile,
+  type CombatantVoxelsOfFire,
   type SightLine,
   type TacticalBody,
   type TacticalContent,
@@ -1577,6 +1579,78 @@ describe('TCOMBAT: the shots a Combatant would have from a Tile', () => {
     expect(shotsOf(alone)).toEqual([]);
     expect(reasonOf(tacticalShots(CONTENT, state, 'agents-9', at(0, 0)))).toBe('unknown_combatant');
     expect(reasonOf(tacticalShots(CONTENT, state, A1, at(99, 0)))).toBe('malformed_input');
+  });
+});
+
+describe('TCOMBAT: the Voxels in the Line of fire of a Combatant', () => {
+  const voxelsOf = (state: TacticalCombatState, id = A1): readonly CombatantVoxelsOfFire[] =>
+    tacticalVoxelsOfFire(CONTENT, state, id) as readonly CombatantVoxelsOfFire[];
+  const of = (voxels: readonly CombatantVoxelsOfFire[], id: string): CombatantVoxelsOfFire =>
+    voxels.find((item) => item.combatant === id)!;
+  const heights = (corners: readonly number[]): number[] => corners.filter((_, place) => place % 3 === 2);
+
+  it('in the open every Voxel turned toward the weapon is in it, of either side', () => {
+    const state = begunByHand(
+      scene(field(), [{ tile: at(0, 0) }, { tile: at(5, 3) }], [{ tile: at(10, 0) }, { tile: at(10, 4) }]),
+    );
+    const voxels = voxelsOf(state);
+    expect(voxels.map((item) => item.combatant)).toEqual([A2, E1, E2]);
+    for (const { reached, hidden } of voxels) {
+      expect(reached.length).toBeGreaterThan(0);
+      expect(hidden).toEqual([]);
+    }
+  });
+
+  it('behind a Half-wall only what stands over it is in it, and a shot at each Voxel tells the same', () => {
+    const state = begunByHand(
+      scene(
+        withPiece(field(), at(10, 0), 'west', 'half_wall'),
+        [{ tile: at(0, 0), values: { carry: 'raised' } }],
+        [{ tile: at(10, 0) }],
+      ),
+    );
+    const { reached, hidden } = of(voxelsOf(state), E1);
+    expect(Math.min(...heights(reached))).toBeGreaterThan(Math.min(...heights(hidden)));
+    expect(Math.max(...heights(hidden))).toBeLessThanOrEqual(HALF_WALL_TOP);
+    const ground = groundOf(state.map, [], GROUND_RULES, [], PIECES);
+    const weapon = weaponOn(ground, at(0, 0), UPRIGHT, 'east');
+    const { facing } = combatant(state, E1);
+    const figure = figureIndex({ build: 'uniform', hold: 'longWeapon', carry: combatant(state, E1).carry });
+    const body = bodyOn(ground, at(10, 0), { ...UPRIGHT, figure }, facing);
+    const stopsAtBody = (corners: readonly number[]): Set<boolean> => {
+      const met = new Set<boolean>();
+      for (let place = 0; place < corners.length; place += 3) {
+        const line = {
+          dx: corners[place]! + 0.5 - weapon.x,
+          dy: corners[place + 1]! + 0.5 - weapon.y,
+          dz: corners[place + 2]! + 0.5 - weapon.z,
+        };
+        met.add(traceShot(ground.fire, weapon, line, [body]).stop.kind === 'body');
+      }
+      return met;
+    };
+    expect([...stopsAtBody(reached)]).toEqual([true]);
+    expect([...stopsAtBody(hidden)]).toEqual([false]);
+  });
+
+  it('whoever stands in the way hides those behind them, and is told as in it themselves', () => {
+    const state = begunByHand(
+      scene(field(), [{ tile: at(0, 0) }, { tile: at(9, 0) }], [{ tile: at(10, 0) }]),
+    );
+    const voxels = voxelsOf(state);
+    expect(of(voxels, A2).hidden).toEqual([]);
+    const behind = of(voxels, E1);
+    expect(behind.hidden.length).toBeGreaterThan(behind.reached.length);
+  });
+
+  it('there is nobody for one who is not Able to fight, nor any Voxel of others who are not', () => {
+    const state = begunByHand(
+      scene(field(), [{ tile: at(0, 0) }, { tile: at(5, 3) }], [{ tile: at(10, 0) }]),
+    );
+    expect(voxelsOf(withValues(state, A1, { healthHundredths: 0 }))).toEqual([]);
+    const fallen = voxelsOf(withValues(state, A2, { healthHundredths: 0 }));
+    expect(fallen.map((item) => item.combatant)).toEqual([E1]);
+    expect(reasonOf(tacticalVoxelsOfFire(CONTENT, state, 'agents-9'))).toBe('unknown_combatant');
   });
 });
 

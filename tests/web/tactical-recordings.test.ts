@@ -15,6 +15,7 @@ import {
   type CombatMode,
   type TacticalCombatState,
 } from '../../src/engine/index.ts';
+import { TacticalRunner } from '../../src/web/combat-v2/tactical-runner.ts';
 import { rowsOfTeam, tacticalSetupOf, withRowValue } from '../../src/web/combat-v2/team-rows.ts';
 import { recordingOfMission } from '../../src/web/missions/watched-fight.ts';
 import { setUpAgain, teamsOfSetup } from '../../src/web/recordings/fight-again.ts';
@@ -22,7 +23,8 @@ import { openedOfAddress } from '../../src/web/recordings/opening.ts';
 import { recordingInFile } from '../../src/web/recordings/recording-file.ts';
 import { recordingAddress, type TacticalRecording } from '../../src/web/recordings/recording.ts';
 import { otherwiseFrom, seenAsOf, seenOf, type Fields, type Seen } from '../../src/web/recordings/seen.ts';
-import { statesSeen } from '../../src/web/recordings/states-seen.ts';
+import { inputsOfFight, statesSeen } from '../../src/web/recordings/states-seen.ts';
+import { nextStretch, playedOut } from '../../src/web/recordings/play-out.ts';
 import { isAsRecorded, workedOut } from '../../src/web/recordings/work-out.ts';
 import { cutOutOf } from '../../src/web/tactics/cut-out.ts';
 import { drillBeginInputs, drillPlaceInputs, drillSetup } from '../../src/web/tactics/drills.ts';
@@ -318,6 +320,50 @@ describe('TRVIEW: the Tactical combat of a Mission, watched as a Tactical record
     expect(isAsRecorded(watched, { ...fought, time: 650 })).toBe(false);
     expect(isAsRecorded(watched, { ...fought, outcome: 'Retreated' })).toBe(false);
     expect(isAsRecorded({ ...watched, mark: 'abd' }, fought)).toBe(false);
+  });
+});
+
+describe('TREC, Coming back to a fight: a fight of which only its start and its orders are kept', () => {
+  it('is played out a stretch at a time to the same end as at once, and stops once nobody watches', async () => {
+    const arena = await openArena();
+    const first = begun(arena, 'stretches', 'simultaneous');
+    const time = 600;
+    const setup = ok(decodeTacticalSetupSeed(textOf(ok(arena.tools.advanceTacticalCombat(first, time)))));
+    const start = ok(fightAgain(setup, { until: 0, trace: true }));
+    const fight = { begun: start, inputs: inputsOfFight(setup), time, course: 1 };
+    const runner = new TacticalRunner(arena.tools);
+    const times: number[] = [];
+    const end = await playedOut(
+      runner,
+      fight,
+      () => false,
+      async (state) => {
+        times.push(state.time);
+      },
+    );
+    expect(times.length).toBeGreaterThan(1);
+    expect(times).toEqual([...new Set(times)].toSorted((a, b) => a - b));
+    expect(times.at(-1)).toBe(time);
+    expect(end).toEqual(ok(fightAgain(setup, { until: time, trace: true })));
+
+    let told = 0;
+    const left = await playedOut(
+      runner,
+      fight,
+      () => told > 0,
+      async () => {
+        told += 1;
+      },
+    );
+    expect(left).toBeNull();
+    expect(told).toBe(1);
+  });
+
+  it('goes on by longer stretches where they take little time, and by shorter ones where they take long', () => {
+    expect(nextStretch(20, 1)).toBe(40);
+    expect(nextStretch(100, 250)).toBe(100);
+    expect(nextStretch(100, 1000)).toBe(25);
+    expect(nextStretch(1, 100_000)).toBe(1);
   });
 });
 

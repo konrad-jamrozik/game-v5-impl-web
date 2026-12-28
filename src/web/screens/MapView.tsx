@@ -19,6 +19,7 @@ import {
 } from '../combat-v2/map-scene.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
+import type { FireVoxelBox } from '../combat-v2/voxels-of-fire.ts';
 
 /** What the Map view shows, which the scene is told once it is mounted and at every later change. */
 export interface MapViewShown {
@@ -55,6 +56,8 @@ export interface MapViewShown {
   readonly combat: CombatView | null;
   /** PCAT, Panel, Voxel outlines: the outlines of the bodies of the figures, or null while no outline is drawn. */
   readonly outlines: readonly OutlineBox[] | null;
+  /** CSIM2, PoV view, Line of fire: the Voxels of the figures by whether a shot can reach them; none where left out. */
+  readonly voxelsOfFire?: readonly FireVoxelBox[] | null;
   /** PCAT, Panel, Kinds: the point of the floor the camera moves to; another value moves it again, null never. */
   readonly lookAt: { readonly x: number; readonly z: number } | null;
   /** TREC, Flags: where the camera is put; another value puts it there again, null, or left out, never. */
@@ -138,6 +141,7 @@ export function MapView({
       handle.setBoxing(now.boxing);
       handle.setCombatView(now.combat);
       handle.setVoxelOutlines(now.outlines);
+      handle.setVoxelsOfFire(now.voxelsOfFire ?? null);
       handle.setSights(now.sights ?? null);
       handle.setShotMarks(now.shotMarks ?? NO_SHOT_MARKS);
     });
@@ -211,6 +215,10 @@ export function MapView({
   useEffect(() => {
     scene.current?.setVoxelOutlines(outlines);
   }, [outlines, scene]);
+  const voxelsOfFire = shown.voxelsOfFire ?? null;
+  useEffect(() => {
+    scene.current?.setVoxelsOfFire(voxelsOfFire);
+  }, [voxelsOfFire, scene]);
   useEffect(() => {
     if (lookAt !== null) {
       scene.current?.lookAt(lookAt.x, lookAt.z);

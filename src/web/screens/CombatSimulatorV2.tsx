@@ -22,7 +22,7 @@
  * CSIM2, Mission screen: on this screen the Player plays a Mission of the Campaign, or watches one, without what is for
  * the Game designer. While they play it, it shows only what the Agents' side knows.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ADVANCE_MAX_TICKS,
   SHOT_PICTURE_SPREAD_MOST,
@@ -47,6 +47,7 @@ import {
   type FightRecord,
   TASK_NAMES,
   type ShotType,
+  type Side,
   type SightTile,
   type SightTilesOf,
   type Stance,
@@ -330,6 +331,7 @@ import { glassBoxes } from '../combat-v2/map-look.ts';
 import { mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
 import { outlinedBody, outlinedIn } from '../combat-v2/body-outlines.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
+import { fireVoxelBoxes } from '../combat-v2/voxels-of-fire.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { mapGroupsOf, missionNamesOn } from '../map-selection.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
@@ -412,6 +414,7 @@ import { HelpDialog, type HelpShown } from './HelpDialog.tsx';
 import { SideLine } from './SideLine.tsx';
 import { PovView } from './PovView.tsx';
 import { useBodyOutlines, useOutlineBoxes } from './use-body-outlines.ts';
+import { useVoxelsOfFire } from './use-voxels-of-fire.ts';
 import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
@@ -536,6 +539,8 @@ const BEFORE_EVENT = 2 * TIME_UNIT;
 
 /** TSUITE: why the run controls are disabled until the fight has been played out. */
 const PLAYING_OUT = 'The fight is being played out';
+/** TREC, Coming back to a fight: why no step leads on from as far as a Tactical recording is played out. */
+const PLAYED_THIS_FAR = 'The fight is played out only this far yet';
 /** TSUITE: the same, and what is said in place of a result, for a fight that could not be played out. */
 const notPlayed = (failure: string): string => `The fight could not be played: ${failure}`;
 
@@ -1002,7 +1007,7 @@ export function CombatSimulatorV2({
       fights.current += 1;
       return fights.current;
     },
-    show: (number, { runner: by, begun, end, shown }) => {
+    show: (number, { runner: by, begun, end, shown, whole }) => {
       const wanted = sought.current;
       if (runner.current !== by) {
         runner.current?.close();
@@ -1014,7 +1019,30 @@ export function CombatSimulatorV2({
       sightAsked.current = false;
       exposuresAsked.current = false;
       keyframes.current = [begun];
-      showFight({ number, combat: end, replay: shown.time >= end.time ? null : shown, extra: 0 });
+      showFight({ number, combat: end, replay: whole && shown.time >= end.time ? null : shown, extra: 0 });
+      if (wanted !== null) {
+        seek(wanted);
+      }
+    },
+    grow: (end, whole) => {
+      const now = fightNow.current;
+      if (now === null) {
+        return;
+      }
+      let wanted =
+        ahead.current !== null && (whole !== null || ahead.current <= end.time) ? ahead.current : null;
+      if (whole !== null) {
+        runner.current?.close();
+        runner.current = whole;
+        // The Worker before answers nothing any more.
+        asked.current = null;
+        wanted ??= sought.current;
+        sought.current = null;
+      }
+      keyframes.current = withKeyframe(keyframes.current, end);
+      const shown = shownOf(now);
+      const replay = replayIn(end, shown);
+      showFight({ ...now, combat: end, replay, extra: replay === null ? 0 : now.extra });
       if (wanted !== null) {
         seek(wanted);
       }
@@ -1811,6 +1839,25 @@ export function CombatSimulatorV2({
     bodyOutlines,
     pov === null || outlinedCombatants === null ? [] : outlinedIn(pov.combat, outlinedCombatants),
   );
+  // CSIM2, PoV view, Line of fire: of the Combatants whose figures it draws, which Voxels the selected one can hit.
+  const voxelsOfFire = useVoxelsOfFire(
+    runner,
+    pov === null || !options.voxelsOfFireOn || shownState === null || fight === null
+      ? null
+      : { fight: fight.number, combatant: pov.combatant, state: shownState },
+    ({ milliseconds, probes }) => {
+      inWorker(milliseconds, probes);
+    },
+  );
+  const povSide = pov === null ? null : (actor?.side ?? null);
+  const povFigures = JSON.stringify(pov?.combat.figures.map(({ id, side }) => [id, side]) ?? []);
+  const fireVoxels = useMemo(() => {
+    if (voxelsOfFire === null || povSide === null) {
+      return null;
+    }
+    const sides = new Map(JSON.parse(povFigures) as [string, Side][]);
+    return fireVoxelBoxes(voxelsOfFire, povSide, (id) => sides.get(id) ?? null);
+  }, [voxelsOfFire, povSide, povFigures]);
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Piece of the kind
   // its Door opens as and a Piece stands only where its Voxel columns do. The ground is built again only when another
   // Door is open or another Voxel column is broken: the Doors of one Tactical combat open, and its Voxel columns break,
@@ -2159,16 +2206,28 @@ export function CombatSimulatorV2({
       newCourse([fightNow.current.combat]);
     }
   };
+  /**
+   * TREC, Coming back to a fight: the time asked for of a Tactical recording that is not played out that far yet, which
+   * shows once it is; null else.
+   */
+  const ahead = useRef<number | null>(null);
+  /**
+   * What a Tactical combat that has come to `combat` holds as its replay where `shown` shows: none at its latest moment.
+   * TREC, Coming back to a fight: while it is still played out, that is not its end, so there the replay waits for more.
+   */
+  const replayIn = (combat: TacticalCombatState, shown: TacticalCombatState): TacticalCombatState | null =>
+    shown.time >= combat.time && !recorded.isPlayedOn() ? null : shown;
   /** CSIM2, End and replay, Replay: shows the Tactical combat as it stood at a time, in hundredths of a Time Unit. */
   const seek = (time: number) => {
     const now = fightNow.current;
     if (now === null || now.combat.stage === 'placement') {
       return;
     }
+    ahead.current = time > now.combat.time && recorded.isPlayedOn() ? time : null;
     const shown = (replay: TacticalCombatState) => {
       showFight({
         ...now,
-        replay: replay.time >= now.combat.time ? null : replay,
+        replay: replayIn(now.combat, replay),
         extra: 0,
       });
     };
@@ -2185,7 +2244,14 @@ export function CombatSimulatorV2({
     if (asked.current !== null) {
       return;
     }
-    const ask: Ask = { kind: 'seek', fight: now.number, from: now.combat, leftover: 0, before: 0, time };
+    const ask: Ask = {
+      kind: 'seek',
+      fight: now.number,
+      from: now.combat,
+      leftover: 0,
+      before: 0,
+      time: target,
+    };
     asked.current = ask;
     void runner.current.playOn(state, now.combat.inputs, target, course.current).then((result) => {
       if (asked.current !== ask) {
@@ -2195,18 +2261,24 @@ export function CombatSimulatorV2({
       const wanted = sought.current;
       sought.current = null;
       const later = fightNow.current;
-      if (later === null || later.number !== ask.fight || later.combat !== ask.from) {
+      // A Tactical recording that is played out further meanwhile is still the same Tactical combat.
+      if (
+        later === null ||
+        later.number !== ask.fight ||
+        (later.combat !== ask.from && !recorded.isWatched())
+      ) {
         return;
       }
       if (result.ok) {
         inWorker(result.value.milliseconds, result.value.probes);
         showFight({
           ...later,
-          replay: result.value.state.time >= later.combat.time ? null : result.value.state,
+          replay: replayIn(later.combat, result.value.state),
           extra: 0,
         });
       }
-      if (wanted !== null && wanted !== ask.time) {
+      // The same time asked for again leads further once a Tactical recording is played out further.
+      if (wanted !== null && replayStart(later.combat, [], wanted).target !== ask.time) {
         seek(wanted);
       }
     });
@@ -2229,6 +2301,8 @@ export function CombatSimulatorV2({
       setRun(false);
       return;
     }
+    // Whoever presses Play watches on from here.
+    ahead.current = null;
     // End and replay: the replay opens at the end, from where Play starts it over.
     if (isOver(now.combat) && now.replay === null) {
       seek(0);
@@ -2344,7 +2418,7 @@ export function CombatSimulatorV2({
           keyframes.current = withKeyframe(keyframes.current, state);
           showFight({ ...later, combat: state, extra: 0 });
         } else {
-          showFight({ ...later, replay: state.time >= later.combat.time ? null : state, extra: 0 });
+          showFight({ ...later, replay: replayIn(later.combat, state), extra: 0 });
         }
       }
       // End and replay: the slider was moved while the Worker was awaited.
@@ -2458,6 +2532,10 @@ export function CombatSimulatorV2({
       return;
     }
     const from = shownOf(now);
+    if (from.time >= now.combat.time && recorded.isPlayedOn()) {
+      // TREC, Coming back to a fight: the replay has come as far as the fight is played out, and waits for more of it.
+      return;
+    }
     const before = from.time + now.extra;
     const over = ticksOver(now.extra, passed, speed);
     const worker = runner.current;
@@ -2494,7 +2572,7 @@ export function CombatSimulatorV2({
     // What of the frame is left once the end is reached counts toward the time the Map view plays on.
     const past = Math.max(0, from.time + over.ticks * TICK + over.leftover - now.combat.time);
     const replayed = (replay: TacticalCombatState, at: Fight) => {
-      const atEnd = replay.time >= at.combat.time;
+      const atEnd = replayIn(at.combat, replay) === null;
       // End and replay: the replay of a fight that has not ended stops at its latest moment, where it can be steered
       // again, and only Play or a step lets it go on from there.
       const toSteer = atEnd && at.combat.stage === 'fight';
@@ -3583,7 +3661,8 @@ export function CombatSimulatorV2({
       setOptions({ outlinesOn: !outlinesOn });
     }
   };
-  useEffect(() => {
+  // Before the first paint, so that no key pressed on what the screen shows is lost.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       keys.current(event);
     };
@@ -3901,7 +3980,14 @@ export function CombatSimulatorV2({
                     testId={`combat-replay-step-${step.by < 0 ? 'back' : 'on'}-${Math.abs(step.by)}${step.unit === 'tick' ? '-tick' : ''}`}
                     sound="select"
                     {...(step.by === 1 && step.unit === 'timeUnit' ? { keyHint: STEP_KEY } : {})}
-                    disabledReason={unwatchable ?? (offer.kind === 'none' ? offer.reason : null)}
+                    disabledReason={
+                      unwatchable ??
+                      (offer.kind !== 'none'
+                        ? null
+                        : step.by > 0 && recorded.playedOn
+                          ? PLAYED_THIS_FAR
+                          : offer.reason)
+                    }
                     onClick={() => {
                       takeStep(step);
                     }}
@@ -4373,6 +4459,11 @@ export function CombatSimulatorV2({
                 }
                 progress={actor === null || actorHidden ? null : shotProgress(shownState, actor)}
                 outlines={povOutlines}
+                voxelsOfFire={fireVoxels}
+                lineOfFire={options.voxelsOfFireOn}
+                onLineOfFire={() => {
+                  setOptions({ voxelsOfFireOn: !options.voxelsOfFireOn });
+                }}
                 aimCircles={options.aimCirclesOn}
                 onAimCircles={() => {
                   setOptions({ aimCirclesOn: !options.aimCirclesOn });

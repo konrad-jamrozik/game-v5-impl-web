@@ -7485,12 +7485,60 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* The Aim circles button, in a corner of the picture, so that the line above it keeps its whole width. */
-.pov-view-picture .pov-view-circles {
+/* TREC, Coming back to a fight: how far a Tactical recording is played out. */
+.fight-played {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fight-played-bar {
+  display: inline-block;
+  width: 160px;
+  height: 6px;
+  background: var(--divider);
+}
+
+.fight-played-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+
+/* The buttons of what else the picture shows, in a corner of it, so that the line above it keeps its whole width. */
+.pov-view-switches {
   position: absolute;
   z-index: 1;
   bottom: 6px;
   left: 6px;
+  display: flex;
+  gap: 6px;
+}
+
+/* What the colours of the Voxels tell, in another corner of the picture. */
+.pov-view-legend {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 8px;
+  background: rgb(0 0 0 / 55%);
+  font-size: 12px;
+  list-style: none;
+  pointer-events: none;
+}
+
+.pov-view-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pov-view-switches .btn {
   height: 24px;
   padding: 0 8px;
   font-size: 12px;

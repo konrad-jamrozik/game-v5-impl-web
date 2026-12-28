@@ -72,7 +72,8 @@ import {
 } from './map-model.ts';
 import { inDrawing } from './frame-profile.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
-import type { OutlineBox } from './piece-catalogue.ts';
+import type { OutlineBox, VoxelBox } from './piece-catalogue.ts';
+import { FIRE_VOXEL_KINDS, type FireVoxelBox, type FireVoxelKind } from './voxels-of-fire.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
   AIM_FILL_OPACITY,
@@ -217,6 +218,11 @@ export interface MapSceneHandle {
    * e.g. those of the Voxels of the bodies of the figures; null draws none.
    */
   setVoxelOutlines(bodies: readonly OutlineBox[] | null): void;
+  /**
+   * CSIM2, PoV view, Line of fire: draws Voxels of the bodies of the figures, filled in the colour of their kind and over
+   * everything else, so that those behind cover show too; of two of them the nearer one hides the other. Null draws none.
+   */
+  setVoxelsOfFire(boxes: readonly FireVoxelBox[] | null): void;
   /** CSIM2, Camera, Turn: the Q key turns it one step to the left, and the E key one step to the right. */
   /** CSIM2, Camera, Turn: turns the camera steadily to the left (1) or to the right (-1) until told 0. */
   setKeyTurn(direction: -1 | 0 | 1): void;
@@ -361,6 +367,8 @@ const BLAST_SMOKE_MOST = 420;
 const OUTLINES_TOWARD = 0.09;
 const OUTLINES_OPACITY = 0.85;
 const FLOOR_NAME_HEIGHT = 0.26;
+/** CSIM2, PoV view, Line of fire: how opaque a Voxel is, so that the figure or the cover behind it still shows. */
+const VOXELS_OF_FIRE_OPACITY = 0.62;
 /**
  * Voxel outlines: a box is drawn with a line wherever two Voxels meet on its faces. Where a Voxel is too small on the
  * screen for its lines to be told apart, the face is tinted evenly instead.
@@ -382,6 +390,7 @@ void main() {
 const OUTLINES_FRAGMENT = `
 uniform float opacity;
 uniform float whole;
+uniform float fill;
 varying vec3 vPlace;
 varying vec3 vFace;
 varying vec3 vColour;
@@ -392,7 +401,7 @@ void main() {
   vec3 on = (1.0 - smoothstep(wide * 0.6, wide * 1.6, near)) * across;
   float line = max(max(on.x, on.y), on.z);
   float coarse = max(max(wide.x * across.x, wide.y * across.y), wide.z * across.z);
-  float alpha = mix(line, 0.4, smoothstep(0.2, 0.5, coarse)) * opacity;
+  float alpha = max(mix(line, 0.4, smoothstep(0.2, 0.5, coarse)) * opacity, fill);
   if (whole < 0.5 && alpha < 0.03) {
     discard;
   }
@@ -659,7 +668,8 @@ export async function mountMapScene(
   const outlines = new THREE.Group();
   const pieceOutlines = new THREE.Group();
   const bodyOutlines = new THREE.Group();
-  outlines.add(pieceOutlines, bodyOutlines);
+  const voxelsOfFire = new THREE.Group();
+  outlines.add(pieceOutlines, bodyOutlines, voxelsOfFire);
   /** SSIM, Fire mode, Marks: the dots where the shots fired ended. */
   const shotMarks = new THREE.Group();
   scene.add(ground, pieces, marks, combat, highlight, regionOutline, outlines, shotMarks);
@@ -846,7 +856,7 @@ export async function mountMapScene(
       vertexShader: OUTLINES_VERTEX,
       fragmentShader: OUTLINES_FRAGMENT,
       // The whole of each face has its depth, not only its lines.
-      uniforms: { opacity: { value: 1 }, whole: { value: 1 } },
+      uniforms: { opacity: { value: 1 }, whole: { value: 1 }, fill: { value: 0 } },
       transparent: true,
       colorWrite: false,
       depthWrite: true,
@@ -854,12 +864,28 @@ export async function mountMapScene(
     lines: new THREE.ShaderMaterial({
       vertexShader: OUTLINES_VERTEX,
       fragmentShader: OUTLINES_FRAGMENT,
-      uniforms: { opacity: { value: OUTLINES_OPACITY }, whole: { value: 0 } },
+      uniforms: { opacity: { value: OUTLINES_OPACITY }, whole: { value: 0 }, fill: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
+    }),
+    /** CSIM2, PoV view, Line of fire: the lines, with the faces between them filled. */
+    filled: new THREE.ShaderMaterial({
+      vertexShader: OUTLINES_VERTEX,
+      fragmentShader: OUTLINES_FRAGMENT,
+      uniforms: {
+        opacity: { value: OUTLINES_OPACITY },
+        whole: { value: 0 },
+        fill: { value: VOXELS_OF_FIRE_OPACITY },
+      },
       transparent: true,
       depthWrite: false,
       depthFunc: THREE.LessEqualDepth,
     }),
   };
+  const voxelOfFireColours = Object.fromEntries(
+    FIRE_VOXEL_KINDS.map((kind) => [kind, new THREE.Color(palette.voxelsOfFire[kind])]),
+  ) as Record<FireVoxelKind, Three.Color>;
   const outlineColours = {
     stops: new THREE.Color(palette.outlines.stops),
     passes: new THREE.Color(palette.outlines.passes),
@@ -1717,36 +1743,46 @@ export async function mountMapScene(
   };
   /** Voxel outlines: draws the outlines of some boxes into a group. */
   const drawOutlines = (group: Three.Group, boxes: readonly OutlineBox[]): void => {
+    drawBoxes(group, boxes, outlineMaterials.lines, 20, (box) =>
+      box.side !== undefined
+        ? outlineColours.sides[box.side]
+        : box.stopsShots
+          ? outlineColours.stops
+          : outlineColours.passes,
+    );
+  };
+  /** Draws some boxes into a group: their depth from the order `order` on, and then what `look` draws of them. */
+  const drawBoxes = <Box extends VoxelBox>(
+    group: Three.Group,
+    boxes: readonly Box[],
+    look: Three.Material,
+    order: number,
+    colourOfBox: (box: Box) => Three.Color,
+  ): Three.InstancedMesh | null => {
     if (boxes.length === 0) {
-      return;
+      return null;
     }
     const hull = new THREE.InstancedMesh(unitBox, outlineMaterials.hull, boxes.length);
     const matrix = new THREE.Matrix4();
     boxes.forEach((box, index) => {
       matrix.makeScale(box.sizeX, box.sizeY, box.sizeZ).setPosition(box.x, box.y, box.z);
       hull.setMatrixAt(index, matrix);
-      hull.setColorAt(
-        index,
-        box.side !== undefined
-          ? outlineColours.sides[box.side]
-          : box.stopsShots
-            ? outlineColours.stops
-            : outlineColours.passes,
-      );
+      hull.setColorAt(index, colourOfBox(box));
     });
     hull.instanceMatrix.needsUpdate = true;
     if (hull.instanceColor !== null) {
       hull.instanceColor.needsUpdate = true;
     }
-    hull.renderOrder = 20;
+    hull.renderOrder = order;
     hull.frustumCulled = false;
     // The lines are drawn from the very boxes of the hull, so that each lies exactly where the hull has its depth.
-    const lines = new THREE.InstancedMesh(unitBox, outlineMaterials.lines, boxes.length);
+    const lines = new THREE.InstancedMesh(unitBox, look, boxes.length);
     lines.instanceMatrix = hull.instanceMatrix;
     lines.instanceColor = hull.instanceColor;
-    lines.renderOrder = 21;
+    lines.renderOrder = order + 1;
     lines.frustumCulled = false;
     group.add(hull, lines);
+    return hull;
   };
 
   /**
@@ -3672,6 +3708,24 @@ export async function mountMapScene(
         buildOutlines();
         requestDraw();
       }
+    },
+    setVoxelsOfFire(boxes) {
+      emptyGroup(voxelsOfFire, false);
+      const hull = drawBoxes(
+        voxelsOfFire,
+        boxes ?? [],
+        outlineMaterials.filled,
+        22,
+        ({ kind }) => voxelOfFireColours[kind],
+      );
+      if (hull !== null) {
+        // They are drawn after everything that a wall can hide, and nothing drawn before them hides them.
+        hull.onBeforeRender = () => {
+          renderer.state.buffers.depth.setMask(true);
+          renderer.clearDepth();
+        };
+      }
+      requestDraw();
     },
     setKeyTurn(direction) {
       // The time since the last frame is turned first, so that a key turns for exactly as long as it is held.

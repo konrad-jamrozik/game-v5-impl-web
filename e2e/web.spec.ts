@@ -1000,7 +1000,18 @@ test('TRVIEW, Watching the Tactical combat of a Mission, and MISSION, Redoing a 
   await id(page, 'watch-shown-mission').click();
   const slider = id(page, 'recorded-slider');
   await expect(slider).toBeEnabled({ timeout: 60_000 });
+  // It can be watched from its start before the whole of it is played out, also by single Ticks.
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+  await slider.fill('100');
+  const time = id(page, 'combat-replay-time');
+  await expect(time).toHaveText(/^10\.0\//);
+  await id(page, 'combat-replay-step-on-1-tick').click();
+  await expect(time).toHaveText(/^10\.1\//);
+  await id(page, 'combat-replay-step-back-1-tick').click();
+  await expect(time).toHaveText(/^10\.0\//);
   await slider.fill((await slider.getAttribute('max')) ?? '');
+  await expect(id(page, 'recorded-played')).toHaveCount(0, { timeout: 60_000 });
   for (const [place, side] of (['agents', 'enemies'] as const).entries()) {
     const told = await healthLeft(
       sides.nth(place).locator('tr[data-testid^="combatant-"] > td:nth-child(3)'),
@@ -2910,6 +2921,9 @@ test('CSIM2, PoV view: the Combatant menu opens it on a Combatant and closes it,
   await expect(id(page, 'combat-pov')).toBeChecked();
   await id(page, 'pov-view-aim-circles').click();
   await expect(id(page, 'pov-view-aim-circles')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'pov-view-legend')).toHaveCount(0);
+  await id(page, 'pov-view-line-of-fire').click();
+  await expect(id(page, 'pov-view-legend').locator('li')).toHaveCount(4);
   // Selecting another Combatant shows that one, and the entry then closes the PoV view.
   await opponent.click();
   await expect(view).toContainText(await nameOf(opponent));

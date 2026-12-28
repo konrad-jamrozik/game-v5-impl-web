@@ -3,7 +3,7 @@
  * while one is watched, its timeline and what came of it.
  */
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { GAME_BUILD, SIDES, type TacticalCombatState } from '../../engine/index.ts';
+import { GAME_BUILD, SIDES, TICK, type TacticalCombatState } from '../../engine/index.ts';
 import { sideShotsLine } from '../combat-v2/combat-model.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
@@ -248,6 +248,10 @@ function comparedText({ gameBuild }: TacticalRecording, watching: Watching): str
     : `${recorded} The present one, ${GAME_BUILD}, fights it otherwise ${from}, and that is what shows.`;
 }
 
+/** TREC, Coming back to a fight: what the progress bar tells. */
+const PLAYED_ON_TOOLTIP =
+  'Only the start of this fight and the orders given in it are kept, so the rules play it out again now. What is played out can be watched meanwhile.';
+
 /**
  * TREC, Coming back to a fight: the whole of a Tactical recording under the Map view, with what can be done with it.
  */
@@ -273,6 +277,8 @@ export function RecordedTimeline(props: {
 }) {
   const { recording, watching, unwatchable, link, onFightAgain, onDrill } = props;
   const compared = comparedText(recording, watching);
+  const { playedTo } = watching;
+  const share = playedTo === null ? 1 : Math.min(1, playedTo / Math.max(TICK, recording.time));
   return (
     <section className="fight-timeline" aria-label="Fight" data-testid="recorded-timeline">
       <div className="fight-timeline-head">
@@ -283,6 +289,22 @@ export function RecordedTimeline(props: {
         <span className="secondary" data-testid="recorded-end">
           {unwatchable ?? endText(recording)}
         </span>
+        {playedTo === null ? null : (
+          <span className="fight-played secondary num" title={PLAYED_ON_TOOLTIP}>
+            <span
+              className="fight-played-bar"
+              role="progressbar"
+              aria-label="Played out"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.floor(100 * share)}
+              data-testid="recorded-played"
+            >
+              <span style={{ width: `${100 * share}%` }} />
+            </span>
+            {`Played out: ${Math.floor(100 * share)}%`}
+          </span>
+        )}
         <span className="fight-timeline-buttons">
           {link === null ? null : <CopyLink testId="recorded-copy-link" link={link} />}
           {onFightAgain === null ? null : (
@@ -333,6 +355,8 @@ export function RecordedTimeline(props: {
 export const RecordedOutcome = memo(function RecordedOutcome(props: {
   recording: TacticalRecording;
   unwatchable: string | null;
+  /** Whether `end` is only as far as the fight is played out. */
+  playedOn: boolean;
   end: TacticalCombatState;
   events: readonly FightEvent[];
   onEvent: (event: FightEvent) => void;
@@ -344,7 +368,7 @@ export const RecordedOutcome = memo(function RecordedOutcome(props: {
         <>
           <p className="combat-panel-phase">{endText(recording)}</p>
           {/* The present Game build may not read the Tactical log of another, and then there is none. */}
-          {end.log.length === 0 ? null : (
+          {end.log.length === 0 || props.playedOn ? null : (
             <p className="combat-panel-line secondary">
               {SIDES.map((side) => sideShotsLine(end, side)).join(' · ')}
             </p>

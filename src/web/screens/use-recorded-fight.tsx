@@ -30,7 +30,13 @@ import {
   useRecordings,
 } from '../recordings/recordings.ts';
 import { seenAsOf } from '../recordings/seen.ts';
-import { NOT_WATCHED_YET, watchRecording, type WatchedBy, type Watching } from '../recordings/watching.ts';
+import {
+  NOT_WATCHED_YET,
+  watchRecording,
+  type WatchedBy,
+  type Watching,
+  type WatchingScreen,
+} from '../recordings/watching.ts';
 import { notify } from '../store.ts';
 import { cutOutOf, lookedAt } from '../tactics/cut-out.ts';
 import { courseOf, type FightEvent } from '../tactics/suite-lines.ts';
@@ -78,6 +84,8 @@ export interface FightScreen {
   /** Drops the Tactical combat it holds for another, and gives the number of that one. */
   readonly makeRoom: () => number;
   readonly show: (number: number, by: WatchedBy) => void;
+  /** The Tactical combat it holds is played out further; see `WatchingScreen`. */
+  readonly grow: WatchingScreen['grow'];
   readonly fightAgain: (number: number, by: FoughtAgain) => void;
   /** Places the Combatants of the Cut-out that it opened with. */
   readonly placeCutOut: (mode: TacticalCombatState['mode']) => void;
@@ -94,8 +102,11 @@ export interface RecordedFight {
   /** The same for the Tactical combat that is drawn, and why nothing of it can be watched yet. */
   readonly watched: boolean;
   readonly unwatchable: string | null;
-  /** The time up to which it goes, while the screen holds only a part of it; null else. */
+  /** The time up to which the Tactical recording goes, also while the screen holds only a part of it; null else. */
   readonly goesTo: number | null;
+  /** Whether the Tactical combat that shows is still played out, so that its latest moment is not its end. */
+  readonly isPlayedOn: () => boolean;
+  readonly playedOn: boolean;
   /** Whether it shows as it was seen, which does not tell what each Combatant made in the last Phase of their side. */
   readonly asSeen: boolean;
   /** The Tactical combat that is fought again, where that is the one that shows; and says that another now is. */
@@ -155,6 +166,12 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
   /** The Tactical recording that is watched, as it was opened, by the number of the Tactical combat that shows it. */
   const watched = useRef<{ readonly number: number; readonly recording: TacticalRecording } | null>(null);
   const [watching, setWatching] = useState<Watching>(NOT_WATCHED_YET);
+  /** The same at once, before the screen is drawn again. */
+  const watchingNow = useRef<Watching>(NOT_WATCHED_YET);
+  const toldOf = (next: Watching) => {
+    watchingNow.current = next;
+    setWatching(next);
+  };
   const again = useRef<{ readonly number: number; readonly by: FoughtAgain } | null>(null);
   const [camera, setCamera] = useState<CameraState | null>(null);
   const [tab, setTab] = useState<(typeof WATCHED_TABS)[number]['tab']>('fight');
@@ -208,7 +225,7 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
     const number = makeRoom();
     const own = course.current;
     watched.current = { number, recording };
-    setWatching(NOT_WATCHED_YET);
+    toldOf(NOT_WATCHED_YET);
     let isSelected = false;
     let isShown = false;
     await watchRecording(recording, {
@@ -228,16 +245,21 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
           // Only now, together with the Combat map of the fight: another Combat map is shown in the opening view.
           setCamera(opened.camera);
         }
-        if (by.whole && !isShown) {
+        if (by.watchable && !isShown) {
           isShown = true;
           now.current.run(opened.plays);
+        }
+      },
+      grow: (end, whole) => {
+        if (isWatched()) {
+          now.current.grow(end, whole);
         }
       },
       tell: (next) => {
         if (watched.current?.number !== number) {
           return;
         }
-        setWatching(next);
+        toldOf(next);
         if (next.refused !== null && now.current.fightNow.current === null) {
           notify('error', `This fight cannot be shown: ${next.refused}`);
         }
@@ -291,7 +313,8 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
   const recording =
     list.find((each) => each.id === id) ?? (isShown ? (watched.current?.recording ?? null) : null);
   const unwatchable = isShown && watching.shows === 'nothing' ? (watching.refused ?? PLAYED_OUT) : null;
-  const goesTo = unwatchable === null ? null : (recording?.time ?? null);
+  const goesTo =
+    isShown && (unwatchable === null || watching.refused === null) ? (recording?.time ?? null) : null;
   const shown = fight === null ? null : (fight.replay ?? fight.combat);
   const isPlaced = shown !== null && shown.stage !== 'placement';
   const asSeen = isShown && watching.shows === 'seen';
@@ -378,6 +401,7 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
             <RecordedOutcome
               recording={recording}
               unwatchable={unwatchable}
+              playedOn={watching.playedTo !== null}
               end={combat}
               events={events}
               onEvent={on.onEvent}
@@ -390,6 +414,8 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
     watched: isShown,
     unwatchable,
     goesTo,
+    isPlayedOn: () => isWatched() && watchingNow.current.playedTo !== null,
+    playedOn: isShown && watching.playedTo !== null,
     asSeen,
     again: againNow,
     keepAgain: (by, number) => {

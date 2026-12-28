@@ -33,6 +33,7 @@ import {
   bodyVoxels,
   directionStep,
   figureIndex,
+  mayStandInTheWay,
   stanceOf as stanceOfBody,
   weaponPoint,
   type Body,
@@ -43,7 +44,7 @@ import {
 } from './bodies.ts';
 import { openDetectionChance, showInPlainView } from './detection.ts';
 import { EXPLOSIVES_CARRIED_MAX, explosiveOf, type Explosive } from './explosives.ts';
-import { aimPointOf, hitChanceOf, sightOf, type Seen } from './fire.ts';
+import { aimPointOf, hitChanceOf, sightOf, voxelsOfFire, type Seen, type VoxelsOfFire } from './fire.ts';
 import { facingNearest, type Facing } from './geometry.ts';
 import { bodyOn, groundOf, kneelsUpAt, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
 import {
@@ -1859,6 +1860,56 @@ export interface SightTile {
    * and who makes a Standard step onto the Tile, in the open.
    */
   readonly chance: number;
+}
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `getVoxelsOfFire`: the Voxels of the body of one Combatant that are turned
+ * toward the Weapon voxel of the Combatant asked about, by whether a straight line from there reaches them.
+ */
+export interface CombatantVoxelsOfFire extends VoxelsOfFire {
+  readonly combatant: string;
+}
+
+/**
+ * TCOMBAT, Tactical combat in the Session API: what a shot of a Combatant could meet of each other Combatant Able to
+ * fight, of either side, were the first turned toward the other as in an Aim: each Voxel of the body that a shot meets, by
+ * whether it lies in the Line of fire. The opponents are as the side of the Combatant knows them, as for every shot. A
+ * Combatant that is not Able to fight has none.
+ */
+export function tacticalVoxelsOfFire(
+  build: TacticalBuild,
+  stateValue: unknown,
+  id: unknown,
+): readonly CombatantVoxelsOfFire[] | Rejection {
+  const state = tacticalCombatStateOf(stateValue, build);
+  if (state === null) {
+    return malformed(NOT_A_STATE);
+  }
+  const whole = simOf(state, build);
+  const unit = combatantOf(whole, id);
+  if (isRejected(unit)) {
+    return unit;
+  }
+  if (!unit.able) {
+    return [];
+  }
+  const sim = pictureOf(whole, unit.c.side);
+  const others = sim.units.filter((other) => other.able && !other.standIn && other.c.id !== unit.c.id);
+  return others.map((target) => {
+    const to = target.c.tile;
+    const weapon = weaponOfUnit(sim, unit, to, unit.c.carry === 'atHip');
+    const between = others.filter((other) => other !== target && mayStandInTheWay(weapon, to, other.c.tile));
+    return {
+      combatant: target.c.id,
+      ...voxelsOfFire(
+        sim.ground.fire,
+        weapon,
+        struckBodyOf(sim, target),
+        between.map((other) => struckBodyOf(sim, other)),
+        inSightRange(unit, unit.c.tile, to),
+      ),
+    };
+  });
 }
 
 /** Whose Line of sight is asked for: that of one Combatant, or that of every Combatant of a side. */

@@ -209,14 +209,18 @@ export function catalogueFigures(kind: PieceKind, turns: number): FigurePose[] {
   ];
 }
 
-/** One box of the Voxel outlines, by its middle and its size, in metres. */
-export interface OutlineBox {
+/** One box of Voxels, by its middle and its size, in metres. */
+export interface VoxelBox {
   readonly x: number;
   readonly y: number;
   readonly z: number;
   readonly sizeX: number;
   readonly sizeY: number;
   readonly sizeZ: number;
+}
+
+/** One box of the Voxel outlines. */
+export interface OutlineBox extends VoxelBox {
   /** Whether its Voxels stop a shot, by which its outline has one colour or the other. */
   readonly stopsShots: boolean;
   /**

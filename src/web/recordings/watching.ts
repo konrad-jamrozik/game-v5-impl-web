@@ -3,6 +3,10 @@
  * however long it takes to work out. Meanwhile the present Game build fights it again: where that goes the same way,
  * the screen goes on with it, since it also tells the Plans and the Jobs of each moment; where it goes otherwise, the
  * screen says so, and from when on, and still shows what was seen.
+ *
+ * Of most Tactical recordings, e.g. that of a Combat of an Autopilot run, only the Tactical setup seed and the Tactical
+ * inputs are kept, so nothing shows until it is fought again. It is played out a stretch at a time in one Worker, and
+ * what is played out can be watched at once, by another Worker, so that the replay never waits for a stretch.
  */
 import {
   decodeTacticalSetupSeed,
@@ -13,6 +17,7 @@ import {
   type TacticalCombatState,
 } from '../../engine/index.ts';
 import { TacticalRunner } from '../combat-v2/tactical-runner.ts';
+import { playedOut } from './play-out.ts';
 import { inOrder, markOf, type TacticalRecording } from './recording.ts';
 import { seenOfRecording } from './recordings.ts';
 import { otherwiseFrom, type Seen } from './seen.ts';
@@ -32,9 +37,11 @@ export interface Watching {
   readonly otherwise: Otherwise | null;
   /** Why the present Game build cannot fight it; null where it can, or where that is not known yet. */
   readonly refused: string | null;
+  /** The time up to which it is played out, while the rest still is and it does not show as it was seen; null else. */
+  readonly playedTo: number | null;
 }
 
-export const NOT_WATCHED_YET: Watching = { shows: 'nothing', otherwise: null, refused: null };
+export const NOT_WATCHED_YET: Watching = { shows: 'nothing', otherwise: null, refused: null, playedTo: null };
 
 /** The states that a screen shows a Tactical recording by. */
 export interface WatchedBy {
@@ -44,7 +51,9 @@ export interface WatchedBy {
   readonly end: TacticalCombatState;
   /** The state at the time that the screen shows. */
   readonly shown: TacticalCombatState;
-  /** Whether the whole of it can be watched, or only `shown` shows, while the rest is still played out. */
+  /** Whether it can be watched up to `end`, or only `shown` shows, while the moment asked for is not reached yet. */
+  readonly watchable: boolean;
+  /** Whether `end` is its end, or only as far as it is played out. */
   readonly whole: boolean;
 }
 
@@ -55,6 +64,11 @@ export interface WatchingScreen {
   readonly course: number;
   readonly timeShown: () => number;
   readonly show: (by: WatchedBy) => void;
+  /**
+   * What shows is played out further, up to `end`, with everything else as it is, also a replay that runs; at its end,
+   * with the Worker that played it out and keeps all of its states, which belongs to the screen from then on.
+   */
+  readonly grow: (end: TacticalCombatState, whole: TacticalRunner | null) => void;
   readonly tell: (watching: Watching) => void;
   /** Whether the screen shows something else by now. */
   readonly isLeft: () => boolean;
@@ -104,60 +118,101 @@ export async function watchRecording(recording: TacticalRecording, screen: Watch
       begun: states(0),
       end: states(recording.time),
       shown: states(screen.timeShown()),
+      watchable: true,
       whole: true,
     });
     screen.tell({ ...NOT_WATCHED_YET, shows });
   }
   const begun = fightAgain(held.value, { until: 0, trace: true });
   if (!begun.ok) {
-    screen.tell({ shows, otherwise: null, refused: begun.error.message });
+    screen.tell({ ...NOT_WATCHED_YET, shows, refused: begun.error.message });
     return;
   }
   const inputs = inputsOfFight(held.value);
   const runner = new TacticalRunner(tools);
-  let isShown = states === null;
-  if (isShown) {
+  /** Whether `runner` belongs to the screen. */
+  let isGiven = false;
+  let isWatchable = false;
+  const stateAt = async (time: number): Promise<TacticalCombatState | null> => {
+    const played = await runner.playOn(begun.value, inputs, time, course);
+    return played.ok ? played.value.state : null;
+  };
+  /** Shows what is played out up to `end`: from the moment asked for on, once that is reached. */
+  const showUpTo = async (end: TacticalCombatState, watcher: TacticalRunner): Promise<void> => {
+    const playedTo = end.time;
+    if (isWatchable) {
+      screen.grow(end, null);
+      screen.tell({ ...NOT_WATCHED_YET, shows: 'fought', playedTo });
+      return;
+    }
+    const moment = Math.min(screen.timeShown(), recording.time);
+    const shown = moment > end.time ? null : await stateAt(moment);
+    if (isLeft()) {
+      return;
+    }
+    isWatchable = shown !== null;
+    screen.tell({ ...NOT_WATCHED_YET, shows: isWatchable ? 'fought' : 'nothing', playedTo });
+    if (shown !== null) {
+      screen.show({ runner: watcher, begun: begun.value, end, shown, watchable: true, whole: false });
+    }
+  };
+  let watcher: TacticalRunner | null = null;
+  if (states === null) {
     const start = begun.value;
-    screen.show({ runner, begun: start, end: start, shown: start, whole: false });
+    watcher = new TacticalRunner(tools);
+    screen.tell({ ...NOT_WATCHED_YET, playedTo: 0 });
+    screen.show({
+      runner: watcher,
+      begun: start,
+      end: start,
+      shown: start,
+      watchable: false,
+      whole: false,
+    });
   }
   try {
-    const stateAt = async (time: number): Promise<TacticalCombatState | null> => {
-      const played = await runner.playOn(begun.value, inputs, time, course);
-      return played.ok ? played.value.state : null;
-    };
-    if (states === null) {
-      // E.g. of a link: the moment asked for shows as soon as it is reached, and the rest is played out behind it.
-      const moment = Math.min(screen.timeShown(), recording.time);
-      const reached = await waitedFor(stateAt(moment), isLeft);
-      if (reached !== null && !isLeft()) {
-        screen.show({ runner, begun: begun.value, end: reached, shown: reached, whole: false });
-      }
-    }
-    const end = await waitedFor(stateAt(recording.time), isLeft);
+    const end = await playedOut(
+      runner,
+      { begun: begun.value, inputs, time: recording.time, course },
+      isLeft,
+      async (reached) => {
+        if (watcher !== null) {
+          await showUpTo(reached, watcher);
+        }
+      },
+    );
     const otherwise = end === null ? null : await partedAt(recording, seen, end, stateAt);
     if (isLeft()) {
       return;
     }
+    const showsNow = isWatchable ? 'fought' : shows;
     if (end === null) {
       screen.tell({
-        shows,
+        shows: showsNow,
         otherwise: null,
         refused: 'It does not allow one of the Tactical inputs that were made.',
+        playedTo: null,
       });
       return;
     }
     if (states !== null && otherwise !== null) {
-      screen.tell({ shows, otherwise, refused: null });
+      screen.tell({ shows, otherwise, refused: null, playedTo: null });
+      return;
+    }
+    if (isWatchable) {
+      isGiven = true;
+      screen.tell({ shows: 'fought', otherwise, refused: null, playedTo: null });
+      screen.grow(end, runner);
       return;
     }
     const shown = await stateAt(Math.min(screen.timeShown(), end.time));
     if (!isLeft() && shown !== null) {
-      isShown = true;
-      screen.show({ runner, begun: begun.value, end, shown, whole: true });
-      screen.tell({ shows: 'fought', otherwise, refused: null });
+      isGiven = true;
+      screen.tell({ shows: 'fought', otherwise, refused: null, playedTo: null });
+      screen.show({ runner, begun: begun.value, end, shown, watchable: true, whole: true });
     }
   } finally {
-    if (!isShown) {
+    if (!isGiven) {
       runner.close();
     }
   }
@@ -192,23 +247,4 @@ export async function momentOf(
   } finally {
     runner.close();
   }
-}
-
-/** How often it is looked whether the screen still waits for an answer, in milliseconds. */
-const LOOKS_EVERY = 250;
-
-/** What a promise gives, or null as soon as nobody waits for it any more, so that its Worker can be ended. */
-function waitedFor<T>(answer: Promise<T | null>, isLeft: () => boolean): Promise<T | null> {
-  return new Promise((resolve) => {
-    const looks = setInterval(() => {
-      if (isLeft()) {
-        clearInterval(looks);
-        resolve(null);
-      }
-    }, LOOKS_EVERY);
-    void answer.then((value) => {
-      clearInterval(looks);
-      resolve(value);
-    });
-  });
 }

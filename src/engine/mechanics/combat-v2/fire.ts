@@ -17,7 +17,7 @@
  * stops the slopes that pass through it.
  */
 import { asin, cos, hypot, sin, tan } from '../../../kernel/index.ts';
-import { holdsWeapon, type Body, type VoxelPoint } from './bodies.ts';
+import { bodyHolds, bodyVoxels, holdsWeapon, type Body, type VoxelPoint } from './bodies.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { TILE_VOXELS } from './pieces.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
@@ -249,6 +249,71 @@ export function lineIsFree(ground: VoxelGround, from: VoxelPoint, to: VoxelPoint
     }
     return false;
   });
+}
+
+/** The Voxels of the outside of a body that is turned toward a Weapon voxel, by whether a line from there reaches them. */
+export interface VoxelsOfFire {
+  /** Each by the place of its west, north, and lower corner in Voxels, one after the other as `x`, `y`, and `z`. */
+  readonly reached: readonly number[];
+  readonly hidden: readonly number[];
+}
+
+/**
+ * TCOMBAT, Line of fire: which Voxels of a body the straight lines from the middle of a Weapon voxel to their middles
+ * reach, with neither a standing Voxel of a Piece nor one of the bodies `others` in the way. The body itself is not in the
+ * way: of its Voxels only those are told that have a face toward the Weapon voxel with no Voxel of the body on it. As for
+ * a shot, a body that holds the Weapon voxel stops no line, and none reaches it. Where `inRange` is false none is
+ * reached.
+ */
+export function voxelsOfFire(
+  ground: VoxelGround,
+  weapon: VoxelPoint,
+  body: Body,
+  others: readonly Body[],
+  inRange = true,
+): VoxelsOfFire {
+  const reached: number[] = [];
+  const hidden: number[] = [];
+  const inWay = others.filter((other) => !holdsWeapon(other, weapon));
+  const reachable = inRange && !holdsWeapon(body, weapon);
+  const middles = bodyVoxels(body);
+  /** The step from a Voxel toward the Weapon voxel along one axis; 0 where they are level with each other. */
+  const toward = (from: number, to: number): number => (to - from > 0.5 ? 1 : from - to > 0.5 ? -1 : 0);
+  for (let at = 0; at < middles.length; at += 3) {
+    const middle = {
+      x: middles[at] as number,
+      y: middles[at + 1] as number,
+      z: middles[at + 2] as number,
+    };
+    const [x, y, z] = [Math.floor(middle.x), Math.floor(middle.y), Math.floor(middle.z)];
+    const stepX = toward(middle.x, weapon.x);
+    const stepY = toward(middle.y, weapon.y);
+    const stepZ = toward(middle.z, weapon.z);
+    const isOutside =
+      (stepX !== 0 && !bodyHolds(body, x + stepX, y, z)) ||
+      (stepY !== 0 && !bodyHolds(body, x, y + stepY, z)) ||
+      (stepZ !== 0 && !bodyHolds(body, x, y, z + stepZ));
+    if (!isOutside) {
+      continue;
+    }
+    const isReached =
+      reachable &&
+      lineIsFree(ground, weapon, middle) &&
+      inWay.every(
+        (other) =>
+          bodyMet(
+            other,
+            weapon.x,
+            weapon.y,
+            weapon.z,
+            middle.x - weapon.x,
+            middle.y - weapon.y,
+            middle.z - weapon.z,
+          ) >= 1,
+      );
+    (isReached ? reached : hidden).push(x, y, z);
+  }
+  return { reached, hidden };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

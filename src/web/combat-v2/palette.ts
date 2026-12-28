@@ -25,6 +25,13 @@ export interface MapPalette {
    * outline, which nothing else on the Map view has.
    */
   readonly figureOutlines: Readonly<Record<Side, string>>;
+  /**
+   * CSIM2, PoV view, Line of fire: a Voxel of an opponent that a shot can reach and one that it cannot, and the same of
+   * the own side.
+   */
+  readonly voxelsOfFire: Readonly<
+    Record<'opponentReached' | 'opponentHidden' | 'ownReached' | 'ownHidden', string>
+  >;
   /** The stripes on the floor of each Starting area: a grey slightly tinted with the Side colour of its side. */
   readonly startingAreas: Readonly<Record<Side, string>>;
   /** MAPED, Strokes: the highlight of what a Stroke covers: Text. */
@@ -120,6 +127,12 @@ export const MAP_PALETTE: MapPalette = {
   figureOutlines: {
     agents: '#00e5ff',
     enemies: '#ff2bd0',
+  },
+  voxelsOfFire: {
+    opponentReached: '#5dff3b',
+    opponentHidden: '#ffc21a',
+    ownReached: '#ff2e4d',
+    ownHidden: '#3d8bff',
   },
   startingAreas: {
     agents: '#a3a996',

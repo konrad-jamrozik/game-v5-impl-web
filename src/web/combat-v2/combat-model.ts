@@ -1458,7 +1458,7 @@ export const KNOWLEDGE_HELP_LINE = `Each side knows only what its Combatants hav
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
-  'Right-click a Combatant, or their row, and press PoV in the menu to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Firing cone of their shot, a dashed circle half of that, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Firing cone as the Aim started, and the one that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Firing cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
+  'Right-click a Combatant, or their row, and press PoV in the menu to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Firing cone of their shot, a dashed circle half of that, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Firing cone as the Aim started, and the one that its first Fire will have if the target makes no Step. Press Line of fire there to see every Voxel of the other Combatants in one of four colours: of the other side and of their own side, those that a shot from where they stand can hit, and those behind a Piece or behind somebody else, which show through it. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Firing cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
 
 /** CSIM2, Combatant menu: what it tells besides opening the PoV view, in either Combat mode. */
 export const MENU_HELP =
@@ -1934,9 +1934,9 @@ export const REPLAY_STEPS: readonly ReplayStep[] = [
   { by: 100, unit: 'timeUnit' },
 ];
 
-/** CSIM2, Mission screen: the steps are of whole TU, so that its controls fit two lines. */
+/** CSIM2, Mission screen: the steps are of whole TU and of 1 Tick, so that its controls fit two lines. */
 export const MISSION_REPLAY_STEPS: readonly ReplayStep[] = REPLAY_STEPS.filter(
-  ({ unit }) => unit === 'timeUnit',
+  ({ by, unit }) => unit === 'timeUnit' || Math.abs(by) === 1,
 );
 
 /** CSIM2, End and replay: the steps of time that stand beside the other run controls of a Turn-based one. */

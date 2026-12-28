@@ -24,6 +24,7 @@ import {
   sameCombatMap,
   type CombatMap,
   type CombatantExposure,
+  type CombatantVoxelsOfFire,
   type FightRecord,
   type ProbeTotal,
   type Result,
@@ -94,6 +95,12 @@ export type TacticalRequest =
     }
   | { readonly id: number; readonly kind: 'exposures'; readonly from: StateRef }
   | { readonly id: number; readonly kind: 'sightTiles'; readonly from: StateRef; readonly who: SightTilesOf }
+  | {
+      readonly id: number;
+      readonly kind: 'voxelsOfFire';
+      readonly from: StateRef;
+      readonly combatant: string;
+    }
   | { readonly id: number; readonly kind: 'profile'; readonly on: boolean }
   /** SSIM, Fire mode: the Volleys of one press, fired apart from the drawing; see `shooting/fire.ts`. */
   | { readonly id: number; readonly kind: 'fire'; readonly order: FireOrder };
@@ -230,6 +237,14 @@ export type TacticalAnswer =
   | {
       readonly id: number;
       readonly ok: true;
+      readonly kind: 'voxelsOfFire';
+      readonly voxels: readonly CombatantVoxelsOfFire[];
+      readonly milliseconds: number;
+      readonly probes: Readonly<Record<string, ProbeTotal>> | null;
+    }
+  | {
+      readonly id: number;
+      readonly ok: true;
       readonly kind: 'fired';
       readonly volleys: readonly FiredVolley[];
     }
@@ -245,6 +260,13 @@ export interface ExposuresRead {
 /** What `getSightTiles` gives for a state as the Worker worked it out, with the time it took and its probes. */
 export interface SightTilesRead {
   readonly tiles: readonly SightTile[];
+  readonly milliseconds: number;
+  readonly probes: Readonly<Record<string, ProbeTotal>> | null;
+}
+
+/** What `getVoxelsOfFire` gives for a state as the Worker worked it out, with the time it took and its probes. */
+export interface VoxelsOfFireRead {
+  readonly voxels: readonly CombatantVoxelsOfFire[];
   readonly milliseconds: number;
   readonly probes: Readonly<Record<string, ProbeTotal>> | null;
 }
@@ -487,15 +509,11 @@ const sameEntries = (a: readonly unknown[], b: readonly unknown[]): boolean =>
 function builtBack(recorded: Recorded): TacticalCombatState {
   const { stretch } = recorded;
   const { log, trace } = stretch;
+  // The lists are copied also where they are whole, since the Tactical combat that goes on may still add to them.
   return deepFreeze({
     ...recorded.fields,
-    log: log.length === recorded.log ? log : log.slice(0, recorded.log),
-    trace:
-      recorded.trace === null || trace === null
-        ? null
-        : trace.length === recorded.trace
-          ? trace
-          : trace.slice(0, recorded.trace),
+    log: log.slice(0, recorded.log),
+    trace: recorded.trace === null || trace === null ? null : trace.slice(0, recorded.trace),
     inputs: stretch.inputs,
   }) as unknown as TacticalCombatState;
 }
@@ -558,7 +576,7 @@ export class CourseStates {
       stretch.trace = trace;
     } else {
       stretch = {
-        inputs: state.inputs,
+        inputs: [...state.inputs],
         texts: state.inputs.map((record) => JSON.stringify(record)),
         log: state.log,
         trace,
@@ -843,6 +861,27 @@ export class TacticalRunner {
         const result = this.session.getSightTiles(state, who);
         return result.ok
           ? done({ tiles: result.value, milliseconds: performance.now() - started, probes: null })
+          : result;
+      },
+    );
+  }
+
+  /**
+   * CSIM2, PoV view: what `session.combatSimulator.getVoxelsOfFire` gives for `state` and a Combatant, worked out apart
+   * from the drawing, since a large fight has thousands of such Voxels.
+   */
+  voxelsOfFire(state: TacticalCombatState, combatant: string): Promise<Result<VoxelsOfFireRead>> {
+    return this.ask(
+      { id: this.next++, kind: 'voxelsOfFire', from: this.refOf(state), combatant },
+      (answer) =>
+        answer.kind === 'voxelsOfFire'
+          ? done({ voxels: answer.voxels, milliseconds: answer.milliseconds, probes: answer.probes })
+          : refused('The Worker gave no Line of fire.'),
+      () => {
+        const started = performance.now();
+        const result = this.session.getVoxelsOfFire(state, combatant);
+        return result.ok
+          ? done({ voxels: result.value, milliseconds: performance.now() - started, probes: null })
           : result;
       },
     );

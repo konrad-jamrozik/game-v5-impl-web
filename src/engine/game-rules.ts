@@ -33,6 +33,7 @@ import {
   tacticalShots,
   tacticalStateAt,
   tacticalStrain,
+  tacticalVoxelsOfFire,
   sightTiles,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import { issue, type TacticalCombatState } from './mechanics/combat-v2/tactical-state.ts';
@@ -432,6 +433,9 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getSightTiles') {
         return sightTiles(tactical, given['state'], given['who']);
+      }
+      if (tool === 'getVoxelsOfFire') {
+        return tacticalVoxelsOfFire(tactical, given['state'], given['combatant']);
       }
       if (tool === 'getSightLines') {
         return sightLines(tactical, given['state'], given['combatant']);

@@ -588,5 +588,17 @@ describe('CSIM2: End and replay', () => {
     expect(recording.latest(1, parted, -1, state.time)?.time).toBe(input - TICK);
     // Nor does another course.
     expect(recording.latest(2, state.inputs, -1, state.time)).toBeNull();
+    // The Tactical combat goes on from a state whose latest moment was read, up to where it takes any other.
+    const readAt = state.time;
+    const read = recording.latest(1, state.inputs, -1, readAt);
+    const text = JSON.stringify(read);
+    let on = state;
+    while (on.log.length === state.log.length && on.stage === 'fight') {
+      on = played(recorded.advanceTacticalCombat(on, 100));
+    }
+    expect(on.log.length).toBeGreaterThan(state.log.length);
+    expect(on).toEqual(ok(tools.getTacticalStateAt(on, on.time)));
+    expect(JSON.stringify(read)).toBe(text);
+    expect(recording.latest(1, on.inputs, -1, readAt)).toEqual(read);
   }, 120_000);
 });

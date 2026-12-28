@@ -140,6 +140,22 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
     );
     return;
   }
+  if (request.kind === 'voxelsOfFire') {
+    const result = tools.getVoxelsOfFire(from, request.combatant);
+    scope.postMessage(
+      result.ok
+        ? ({
+            id: request.id,
+            ok: true,
+            kind: 'voxelsOfFire',
+            voxels: result.value,
+            milliseconds: performance.now() - started,
+            probes: profiling ? takeTacticalProbes() : null,
+          } satisfies TacticalAnswer)
+        : ({ id: request.id, ok: false, message: result.error.message } satisfies TacticalAnswer),
+    );
+    return;
+  }
   if (request.kind === 'record') {
     // The recorder of the Test run plays the fight, and every state it goes through is kept for the replay.
     const kept = recording.tools<Extract<Result<never>, { readonly ok: false }>>(tools, request.course);

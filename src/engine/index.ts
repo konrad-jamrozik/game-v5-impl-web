@@ -119,6 +119,7 @@ import {
   type TacticalShotOption,
   type SightTile,
   type SightTilesOf,
+  type CombatantVoxelsOfFire,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import type {
   TacticalBuild,
@@ -385,6 +386,7 @@ export {
   type TacticalSighting,
   type SightTile,
   type SightTilesOf,
+  type CombatantVoxelsOfFire,
 } from './mechanics/combat-v2/tactical-combat.ts';
 export {
   AIM_SPREADS_TICKS_MAX,
@@ -813,6 +815,15 @@ export interface Engine {
        */
       getSightTiles(state: TacticalCombatState, who: SightTilesOf): Result<readonly SightTile[]>;
       /**
+       * Which Voxels of each other Combatant Able to fight, of either side, lie in the Line of fire of the Combatant, and
+       * which do not, e.g. behind a Wall or behind somebody else, with the opponents as the side of the Combatant knows
+       * them.
+       */
+      getVoxelsOfFire(
+        state: TacticalCombatState,
+        combatant: string,
+      ): Result<readonly CombatantVoxelsOfFire[]>;
+      /**
        * Each Combatant of the other side that is Able to fight and that the Combatant has in sight or that has the
        * Combatant in sight, with which of the two holds, or both.
        */
@@ -972,8 +983,8 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
 }
 
 /**
- * The operations of `session.combatSimulator` by which a Tactical combat goes on, and the Exposures and the Line of
- * sight of its states.
+ * The operations of `session.combatSimulator` by which a Tactical combat goes on, and the Exposures, the Line of sight,
+ * and the Voxels in the Line of fire of its states.
  */
 export type TacticalTools = Pick<
   Engine['session']['combatSimulator'],
@@ -983,6 +994,7 @@ export type TacticalTools = Pick<
   | 'getTacticalStateAt'
   | 'getExposures'
   | 'getSightTiles'
+  | 'getVoxelsOfFire'
 >;
 
 /** TSIM, Values: the GDRs of numbers that a Tactical combat takes as values in place of those of the Game build. */
@@ -1114,6 +1126,8 @@ export function createTacticalTools(): WorkerTacticalTools {
     getTacticalStateAt: (state, time) => run('getTacticalStateAt', { state, time }),
     getExposures: (state) => run<readonly CombatantExposure[]>('getExposures', { state }),
     getSightTiles: (state, who) => run<readonly SightTile[]>('getSightTiles', { state, who }),
+    getVoxelsOfFire: (state, combatant) =>
+      run<readonly CombatantVoxelsOfFire[]>('getVoxelsOfFire', { state, combatant }),
   };
 }
 
@@ -1443,6 +1457,11 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             state,
             who,
           }) as Result<readonly SightTile[]>,
+        getVoxelsOfFire: (state, combatant) =>
+          core.combatSimulatorTool(CONTROLLER, 'getVoxelsOfFire', {
+            state,
+            combatant,
+          }) as Result<readonly CombatantVoxelsOfFire[]>,
         getSightLines: (state, combatant) =>
           core.combatSimulatorTool(CONTROLLER, 'getSightLines', {
             state,

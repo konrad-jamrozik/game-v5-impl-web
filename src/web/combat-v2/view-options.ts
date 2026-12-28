@@ -75,10 +75,14 @@ export interface ViewOptions {
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   readonly spreadConeOn: boolean;
-  /** PoV view: the PoV checkbox, whether the PoV view is enlarged, and whether it shows the Aim circles. */
+  /**
+   * PoV view: the PoV checkbox, whether the PoV view is enlarged, and whether it shows the Aim circles and the Voxels in
+   * the Line of fire.
+   */
   readonly povOn: boolean;
   readonly povEnlarged: boolean;
   readonly aimCirclesOn: boolean;
+  readonly voxelsOfFireOn: boolean;
   /** Sight: the Show select, i.e. what the Map view shows, and the Contacts checkbox. */
   readonly knowledge: KnowledgeChoice;
   readonly contactsOn: boolean;
@@ -146,6 +150,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   povOn: false,
   povEnlarged: false,
   aimCirclesOn: false,
+  voxelsOfFireOn: false,
   knowledge: OPENING_KNOWLEDGE_CHOICE,
   contactsOn: true,
   taskSymbolsOn: true,
@@ -271,6 +276,7 @@ export function viewOptionsOf(value: unknown, opening: ViewOptions = OPENING_VIE
     ...switchesOf(held, opening),
     povEnlarged: onOff(held['povEnlarged'], opening.povEnlarged),
     aimCirclesOn: onOff(held['aimCirclesOn'], opening.aimCirclesOn),
+    voxelsOfFireOn: onOff(held['voxelsOfFireOn'], opening.voxelsOfFireOn),
     knowledge:
       KNOWLEDGE_CHOICES.find((item) => item.choice === held['knowledge'])?.choice ?? opening.knowledge,
     switchesKept:
