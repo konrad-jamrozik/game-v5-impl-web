@@ -10,6 +10,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { createCli } from '../src/cli/cli.ts';
 import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
+import { combatMapNames, selectCombatMap } from './combat-map.ts';
 import { autoResolveMission } from './missions-dialog.ts';
 import { openView, showStatusBar } from './open-view.ts';
 
@@ -1293,10 +1294,7 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Combat simulator V2' })).toBeVisible();
-  // CSIM2, Layout: the select holds every CombatMap by its name, and the screen opens with the first.
-  const maps = await id(page, 'sim2-map').locator('option').allTextContents();
-  expect(maps.length).toBeGreaterThan(0);
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(maps[0]!);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   // Layout, Walls: walls are cut down when the screen opens, so the button offers to show them all.
   await expect(id(page, 'sim2-walls')).toContainText('Show all walls');
   await expect(id(page, 'sim2-reset-view')).toBeEnabled();
@@ -1346,15 +1344,36 @@ test('CSIM2, View options: the screen opens again with the Combat map and the se
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  const maps = id(page, 'sim2-map');
-  await expect(maps.locator('option:checked')).toHaveText(/./);
-  const second = (await maps.locator('option').nth(1).getAttribute('value'))!;
-  await maps.selectOption(second);
+  await selectCombatMap(page, 'Compound');
   await id(page, 'combat-seed').fill('41');
   await expect.poll(() => storedConfiguration(page)).toContain('\\"seed\\":\\"41\\"');
   await page.reload();
-  await expect(id(page, 'sim2-map')).toHaveValue(second);
+  await expect(id(page, 'sim2-map-name')).toHaveText('Compound');
   await expect(id(page, 'combat-seed')).toHaveValue('41');
+});
+
+test('CSIM2, Map selection: a Combat map is used alone or with the Enemies of its Mission, and going back changes nothing', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await selectCombatMap(page, 'Suburban house');
+  await expect(id(page, 'sim2-map-mission')).toHaveText('Raid safehouse');
+  const enemies = id(page, 'combat-team-enemies').locator('option:checked');
+  await expect(enemies).not.toHaveText('Raid safehouse');
+  // The screen opens at the Combat map shown. While it is open, the keys of the simulator wait, and Escape goes back.
+  await id(page, 'sim2-map').click();
+  await expect(id(page, 'map-details')).toContainText('Suburban house');
+  await id(page, 'map-card-motel').click();
+  await expect(id(page, 'map-details')).toContainText('Apprehend member');
+  await page.keyboard.press('m');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'map-selection')).toHaveCount(0);
+  await expect(id(page, 'map-editor')).toHaveCount(0);
+  await expect(id(page, 'sim2-map-name')).toHaveText('Suburban house');
+  await id(page, 'sim2-map').click();
+  await id(page, 'map-use-enemies').click();
+  await expect(id(page, 'sim2-map-name')).toHaveText('Suburban house');
+  await expect(enemies).toHaveText('Raid safehouse');
 });
 
 test('CSIM2, Layout: the Look button and the Roofs button switch, and the screen opens again as both were left', async ({
@@ -1439,9 +1458,8 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  const builtIn = await id(page, 'sim2-map').locator('option').allTextContents();
-  const first = builtIn[0]!;
+  const builtIn = await combatMapNames(page);
+  const first = (await id(page, 'sim2-map-name').textContent())!;
   // Opening the Map editor: the M key presses the button, which reads what pressing it does.
   await expect(id(page, 'sim2-edit-map')).toContainText('Edit map');
   await expect(id(page, 'map-editor')).toHaveCount(0);
@@ -1464,10 +1482,10 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
     'One ground ✓',
   ]);
 
-  // Duplicate: a Custom Combat map named after the Combat map shown, listed under "Custom", and shown.
+  // Duplicate: a Custom Combat map named after the Combat map shown, and shown.
   await id(page, 'maped-duplicate').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(`${first} copy`);
-  await expect(id(page, 'sim2-map').locator('optgroup')).toHaveAttribute('label', 'Custom');
+  await expect(id(page, 'sim2-map-name')).toHaveText(`${first} copy`);
+  await expect(id(page, 'sim2-map-mission')).toHaveText('Custom');
   await expect(id(page, 'maped-not-edited')).toHaveCount(0);
   await expect(id(page, 'maped-name')).toHaveValue(`${first} copy`);
   // The Map editor opens with Wall, and one Brush is selected at a time.
@@ -1482,7 +1500,7 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   await expect(id(page, 'maped-name')).toHaveValue(`${first} copy`);
   await id(page, 'maped-name').fill('Yard');
   await id(page, 'maped-name').press('Enter');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Yard');
+  await expect(id(page, 'sim2-map-name')).toHaveText('Yard');
   // Undo and redo: a new name is one step, which Ctrl+Z takes back and Ctrl+Y makes again.
   await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
   await page.keyboard.press('Control+z');
@@ -1504,7 +1522,7 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
 
   // New: named "Custom map", 40 Tiles wide and 32 high, holding nothing, so neither side has room to stand.
   await id(page, 'maped-new').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
+  await expect(id(page, 'sim2-map-name')).toHaveText('Custom map');
   await expect(id(page, 'maped-width')).toHaveValue('40');
   await expect(id(page, 'maped-height')).toHaveValue('32');
   await expect(id(page, 'maped-checks').locator('li')).toHaveText([
@@ -1516,30 +1534,30 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   // The Custom Combat maps are a Global configuration setting, so they outlast the Session.
   await expect.poll(() => storedConfiguration(page)).toContain('Custom map');
   await page.reload();
-  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Yard', 'Custom map']);
+  await expect(id(page, 'sim2-map-name')).toHaveText('Custom map');
+  // Map selection: the Custom Combat maps come after those of the Game build.
+  expect(await combatMapNames(page)).toEqual([...builtIn, 'Yard', 'Custom map']);
 
-  // Delete: after a confirmation, the Custom Combat map is gone and the select shows its first Combat map.
-  await id(page, 'sim2-map').selectOption({ label: 'Custom map' });
+  // Delete: after a confirmation, the Custom Combat map is gone and the screen shows its first Combat map.
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-delete').click();
   await expect(id(page, 'confirm')).toContainText('Delete Custom map?');
   await id(page, 'confirm-cancel').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
+  await expect(id(page, 'sim2-map-name')).toHaveText('Custom map');
   await id(page, 'maped-delete').click();
   await id(page, 'confirm-ok').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(first);
-  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Yard']);
+  await expect(id(page, 'sim2-map-name')).toHaveText(first);
   // Closing the Map editor loses nothing.
   await page.keyboard.press('m');
   await expect(id(page, 'map-editor')).toHaveCount(0);
-  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Yard']);
+  expect(await combatMapNames(page)).toEqual([...builtIn, 'Yard']);
 });
 
 test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, and the Variant select, the Material select, and the Quarter turn button say which of several is put', async ({
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-new').click();
   // The five groups, in their order. The Map editor opens with Wall, so the Edge pieces show their Brushes.
@@ -1628,7 +1646,7 @@ test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, an
   await expect(id(page, 'maped-brush-eraseRoof')).toHaveAttribute('aria-checked', 'true');
 
   // A CombatMap of the Game build is not edited: its Brushes are disabled, and nothing says which of several is put.
-  await id(page, 'sim2-map').selectOption({ index: 0 });
+  await selectCombatMap(page, 'Compound');
   await expect(id(page, 'maped-not-edited')).toBeVisible();
   await expect(id(page, 'maped-brush-eraseRoof')).toBeDisabled();
   await expect(id(page, 'maped-puts')).toHaveCount(0);
@@ -1638,7 +1656,7 @@ test('MAPED, Regions and Stamps: Ctrl+A marks the whole Combat map, each operati
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-new').click();
   // The Region part shows while a Region is marked, with its size and Acts on, which takes every part at first.
@@ -1687,7 +1705,7 @@ test('MAPED, Regions and Stamps: Ctrl+A marks the whole Combat map, each operati
   await expect(id(page, 'maped-region')).toHaveCount(0);
 
   // On a CombatMap of the Game build, every operation on a Region but Copy is disabled.
-  await id(page, 'sim2-map').selectOption({ index: 0 });
+  await selectCombatMap(page, 'Compound');
   await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
   await page.keyboard.press('Control+a');
   await expect(id(page, 'maped-copy')).toBeEnabled();
@@ -1705,7 +1723,7 @@ test('MAPED, Regions and Stamps: Ctrl+A marks the whole Combat map, each operati
   await page.keyboard.press('Control+c');
   // The Stamp outlasts a change of the Combat map shown, and Ctrl+V pastes it also while no Region is marked; during
   // the Paste, the Mirror buttons act on it.
-  await id(page, 'sim2-map').selectOption({ label: 'Custom map' });
+  await selectCombatMap(page, 'Custom map');
   await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
   await expect(id(page, 'maped-region')).toHaveCount(0);
   await page.keyboard.press('Control+v');
@@ -1720,7 +1738,7 @@ test('MAPED, Finding a Brush: the Slash key puts the focus in Find, which shows 
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-new').click();
   await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
@@ -1754,17 +1772,10 @@ test('PCAT, Opening the Piece catalogue: its button and the C key open its panel
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // The button stands after the button of the Map editor, and reads what pressing it does.
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
+  // The button reads what pressing it does.
   await expect(id(page, 'sim2-catalogue')).toContainText('Catalogue');
   await expect(id(page, 'sim2-catalogue')).not.toContainText('Close');
-  // The fonts change how wide a button is, so the two are measured once they have loaded.
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
-  const editBox = (await id(page, 'sim2-edit-map').boundingBox())!;
-  const catalogueBox = (await id(page, 'sim2-catalogue').boundingBox())!;
-  expect(catalogueBox.x).toBeGreaterThanOrEqual(editBox.x + editBox.width);
   await expect(id(page, 'piece-catalogue')).toHaveCount(0);
   await id(page, 'sim2-catalogue').click();
   await expect(id(page, 'sim2-catalogue')).toContainText('Close catalogue');
@@ -1802,7 +1813,7 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'sim2-catalogue').click();
   // Show: a select of what the Map view shows, which opens at "One kind".
   await expect(id(page, 'pcat-show').locator('option')).toHaveText(['One kind', 'All kinds', 'Combat map']);
@@ -1888,7 +1899,7 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
   await expect.poll(() => storedConfiguration(page)).toContain('\\"catalogueBreak\\":\\"smallHole\\"');
   await expect.poll(() => storedConfiguration(page)).toContain('\\"catalogueKind\\":\\"sedan\\"');
   await page.reload();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await expect(id(page, 'piece-catalogue')).toHaveCount(0);
   await expect(id(page, 'combat-panel')).toBeVisible();
   await id(page, 'sim2-catalogue').click();
@@ -1902,7 +1913,7 @@ test('MAPED, Generate dialog and Regenerate: the Map generator makes a Custom Co
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-generate').click();
   // At the first, the dialog opens at the first Biome by name, Mosaic, 48 by 40 Tiles, the Map seed 1, and 8 Drafts.
@@ -1924,7 +1935,7 @@ test('MAPED, Generate dialog and Regenerate: the Map generator makes a Custom Co
   // The Draft kept becomes a Custom Combat map named after the Biome, the Generation method, and the Map seed, which
   // the Map editor shows and the setting keeps, and the dialog closes. Generate is no step.
   await expect(id(page, 'maped-generate-dialog')).toHaveCount(0);
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(`${biomeNames[0]}, Mosaic 1`);
+  await expect(id(page, 'sim2-map-name')).toHaveText(`${biomeNames[0]}, Mosaic 1`);
   await expect(id(page, 'maped-name')).toHaveValue(`${biomeNames[0]}, Mosaic 1`);
   await expect(id(page, 'maped-undo')).toBeDisabled();
   await expect(id(page, 'maped-measures')).toHaveText(/^Map score \d+/);
@@ -1952,9 +1963,7 @@ test('MAPED, Export and import: a Combat map leaves and enters as the text of a 
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  const builtIn = await id(page, 'sim2-map').locator('option').allTextContents();
-  const first = builtIn[0]!;
+  const first = (await id(page, 'sim2-map-name').textContent())!;
   await id(page, 'sim2-edit-map').click();
   // Export: the Combat map shown, of either kind, as read-only text.
   await id(page, 'maped-export').click();
@@ -1975,13 +1984,13 @@ test('MAPED, Export and import: a Combat map leaves and enters as the text of a 
   await id(page, 'maped-import-text').fill(exported.replace('type: CombatMap', 'type: Weapon'));
   await id(page, 'maped-import-ok').click();
   await expect(id(page, 'maped-import-problem')).toHaveText('The text is a Weapon, not a CombatMap.');
-  await expect(id(page, 'sim2-map').locator('option')).toHaveText(builtIn);
+  await expect(id(page, 'sim2-map-name')).toHaveText(first);
   // The text of a CombatMap GDR file makes a Custom Combat map with the name the text gives, made new, and shows it.
   await id(page, 'maped-import-text').fill(exported);
   await expect(id(page, 'maped-import-problem')).toHaveCount(0);
   await id(page, 'maped-import-ok').click();
   await expect(id(page, 'maped-import-dialog')).toHaveCount(0);
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(`${first} 2`);
+  await expect(id(page, 'sim2-map-name')).toHaveText(`${first} 2`);
   await expect(id(page, 'maped-name')).toBeEnabled();
   // What was imported is what was exported, but for its name.
   await id(page, 'maped-export').click();
@@ -2043,7 +2052,7 @@ test('MAPED: a Combat map with its `edge_pieces` and its Tile objects is importe
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'sim2-edit-map').click();
   // Import: a text in the earlier format, which drew what each Tile holds as `tiles`, makes nothing.
   await id(page, 'maped-import').click();
@@ -2053,7 +2062,7 @@ test('MAPED: a Combat map with its `edge_pieces` and its Tile objects is importe
   await id(page, 'maped-import-cancel').click();
   // A text with the properties of a CombatMap makes a Custom Combat map, here a valid one.
   await importMap(page, DRAWN_MAP);
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Yard');
+  await expect(id(page, 'sim2-map-name')).toHaveText('Yard');
   await expect(id(page, 'maped-checks').locator('li')).toHaveText([
     "Room to stand, Agents' side ✓",
     "Room to stand, Enemies' side ✓",
@@ -2081,7 +2090,7 @@ test('MAPED: a Combat map with its `edge_pieces` and its Tile objects is importe
   // The Global configuration keeps it with the kind of each Tile object, so it outlasts the Session.
   await expect.poll(() => storedConfiguration(page)).toContain('\\"kind\\":\\"sandbags\\"');
   await page.reload();
-  await id(page, 'sim2-map').selectOption({ label: 'Yard' });
+  await expect(id(page, 'sim2-map-name')).toHaveText('Yard');
   // Try it: a Tactical combat is fought on it.
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-try-it').click();
@@ -2114,7 +2123,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
   // A Combat map on which the two sides take a while to meet, so that the fight still goes on wherever a step needs it.
-  await id(page, 'sim2-map').selectOption('compound');
+  await selectCombatMap(page, 'Compound');
   // CSIM2, Setup: the Combat panel shows the rows of the two teams and Place. Layout, Run controls: they are not shown
   // before the fight.
   await expect(id(page, 'combat-setup')).toBeVisible();
@@ -2464,7 +2473,7 @@ test('CSIM2, End and replay: a Turn-based Tactical combat goes on and back by it
 }) => {
   test.setTimeout(120_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'combat-mode').selectOption('turnBased');
   await id(page, 'combat-place').click();
   await id(page, 'combat-begin').click();
@@ -2502,12 +2511,11 @@ test('CSIM2, End and replay: a Turn-based Tactical combat goes on and back by it
 
 test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not valid', async ({ page }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  const first = (await id(page, 'sim2-map').locator('option').allTextContents())[0]!;
+  const first = (await id(page, 'sim2-map-name').textContent())!;
   // MAPED, Map controls, New: a new Custom Combat map holds nothing, so neither side has room to stand.
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-new').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
+  await expect(id(page, 'sim2-map-name')).toHaveText('Custom map');
   // The Combat panel shows whenever the Map editor is closed.
   await expect(id(page, 'combat-panel')).toHaveCount(0);
   await id(page, 'sim2-edit-map').click();
@@ -2518,8 +2526,8 @@ test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not val
     'This Combat map is not valid, so no Tactical combat is fought on it.',
   );
   await expect(id(page, 'combat-place')).toBeDisabled();
-  // A Custom Combat map is chosen in the same select, and a valid Combat map can be fought on.
-  await id(page, 'sim2-map').selectOption({ label: first });
+  // A valid Combat map can be fought on.
+  await selectCombatMap(page, first);
   await expect(id(page, 'combat-setup-message')).toHaveCount(0);
   await id(page, 'combat-place').click();
   await expect(id(page, 'combat-placement')).toBeVisible();
@@ -2530,7 +2538,7 @@ test('CSIM2, Setup: what a row and the Combatant archetypes tab set is kept with
 }) => {
   test.setTimeout(120_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   // Teams: Add and Remove, and a Combatant archetype, which fills its row again when it is selected.
   const rows = id(page, 'combat-setup-agents').locator('tbody tr');
   const count = await rows.count();
@@ -2582,7 +2590,7 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
 }) => {
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   const explosives = ['frag_grenade', 'incendiary_grenade', 'stun_grenade', 'rocket', 'c4_charge'];
   for (const explosive of explosives) {
     await id(page, `combat-setup-agents-1-${explosive}`).fill('2');
@@ -2641,7 +2649,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
 }) => {
   test.setTimeout(120_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'combat-place').click();
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
@@ -2695,7 +2703,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   // reload waits for it.
   await expect.poll(() => storedConfiguration(page)).toContain('\\"selectedFolded\\":false');
   await page.reload();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'combat-place').click();
   await id(page, 'combat-begin').click();
   await expectMarked('standard');
@@ -2706,7 +2714,7 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
 }) => {
   test.setTimeout(120_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   // Agent 1 carries a Shotgun, whose Weapon handling offers the Hip shot and the Snap shot, and Agent 2 a Rifle,
   // whose Weapon handling offers the Aimed shot and the Burst as well.
   await id(page, 'combat-setup-agents-1-weapon').selectOption('shotgun');
@@ -2759,7 +2767,7 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   // reload waits for it.
   await expect.poll(() => storedConfiguration(page)).toContain('\\"selectedFolded\\":false');
   await page.reload();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'combat-place').click();
   await id(page, 'combat-row-agents-2').click();
   await id(page, 'combat-begin').click();
@@ -2771,7 +2779,7 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
 }) => {
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'combat-place').click();
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
@@ -2873,7 +2881,7 @@ test('CSIM2, PoV view: the Combatant menu opens it on a Combatant and closes it,
   page,
 }) => {
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'sim2-map-name')).toHaveText(/./);
   await id(page, 'combat-place').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');

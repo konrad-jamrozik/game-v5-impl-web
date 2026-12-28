@@ -186,15 +186,15 @@ async function begin(page: Page): Promise<string> {
     return String(gl.getParameter(info === null ? gl.RENDERER : info.UNMASKED_RENDERER_WEBGL));
   });
   console.log(`Graphics: ${renderer}`);
-  const select = page.getByTestId('sim2-map');
-  await select.waitFor();
-  const maps = await select
-    .locator('option')
-    .evaluateAll((options) => options.map((each) => (each as HTMLOptionElement).value));
+  await page.getByTestId('sim2-map').click();
+  const maps = await page
+    .getByTestId('map-selection')
+    .locator('.map-card')
+    .evaluateAll((cards) => cards.map((each) => each.getAttribute('data-map') ?? ''));
   if (!maps.includes(mapId)) {
     throw new Error(`No CombatMap ${mapId}; there are ${maps.join(', ')}`);
   }
-  await select.selectOption(mapId);
+  await page.getByTestId(`map-card-${mapId}`).dblclick();
   if (agentsTeam && enemiesTeam) {
     await page.getByTestId('combat-team-agents').selectOption(agentsTeam);
     await page.getByTestId('combat-team-enemies').selectOption(enemiesTeam);

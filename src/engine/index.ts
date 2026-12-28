@@ -3,7 +3,7 @@
  * interface is an adapter over this API and implements no gameplay rule of its own.
  */
 import {
-  RAW_GDR_FILES,
+  rawGdrFiles,
   bootstrapGdrCatalog,
   buildGdrCatalog,
   combatantArchetypesGdrFile,
@@ -63,7 +63,7 @@ import {
 import type { GlobalConfigurationReport, SettingValue } from './session/global-configuration.ts';
 import type { CampaignState, TurnReport } from './state/types.ts';
 import type { InitiativeOperationLevelsView, RevealedCompendiumView } from './views/views.ts';
-import type { QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
+import { foughtQuickly, type QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
 import type { QuickCombatReport, QuickCombatTotals } from './mechanics/quick-combat/quick-combat-report.ts';
 import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
@@ -132,7 +132,11 @@ import type {
 } from './mechanics/combat-v2/tactical-state.ts';
 import { attributeStatsOf, type AttributeStats } from './mechanics/combat-v2/attribute-stats.ts';
 import type { Attributes } from './mechanics/combat-v2/attributes.ts';
-import { playedSetupSeedOf as playedSeedOf, tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
+import {
+  playedSetupSeedOf as playedSeedOf,
+  quickBuildOf,
+  tacticalBuildOf,
+} from './mechanics/missions/mission-fight.ts';
 
 export type * from './player-api.ts';
 export type { MissionCombat } from './rules.ts';
@@ -1018,7 +1022,7 @@ const tacticalParametersOf = (
     const held = read(values) as { readonly problem?: string };
     return held.problem ?? null;
   },
-  gdrText: (values) => file(values as Readonly<Record<string, unknown>>, RAW_GDR_FILES),
+  gdrText: (values) => file(values as Readonly<Record<string, unknown>>, rawGdrFiles()),
 });
 
 export const TACTICAL_PARAMETERS: Readonly<Record<TacticalParametersKind, TacticalParameters>> = {
@@ -1055,7 +1059,7 @@ export function shootingValuesGdrText(
   return shootingValuesGdrFiles(
     handlings as unknown as readonly Readonly<Record<string, unknown>>[],
     parameters,
-    RAW_GDR_FILES,
+    rawGdrFiles(),
   );
 }
 
@@ -1067,7 +1071,7 @@ export function shootingValuesGdrText(
 export function combatantArchetypesGdrTexts(
   archetypes: readonly Pick<CombatantArchetype, 'id' | 'level' | 'terror'>[],
 ): readonly { readonly path: string; readonly text: string }[] {
-  return COMBATANT_SIDES.map((side) => combatantArchetypesGdrFile(side, archetypes, RAW_GDR_FILES));
+  return COMBATANT_SIDES.map((side) => combatantArchetypesGdrFile(side, archetypes, rawGdrFiles()));
 }
 
 /**
@@ -1194,6 +1198,17 @@ export const fightTacticalCombat = (
   setupSeed: string,
   each?: (state: TacticalCombatState) => void,
 ): Result<TacticalCombatResult> => ofSetupSeeds((build) => foughtOut(build, setupSeed, each));
+
+/**
+ * QCOMBAT: fights the Quick combat of the two sides of a Tactical setup seed, given as its text, as Autopilot fights that
+ * of a Mission, for a thread that has no Session.
+ */
+export const fightQuickCombat = (setupSeed: string): Result<TacticalCombatResult> =>
+  ofSetupSeeds(() => {
+    const held = decodedSetupSeed(setupSeed);
+    const fought = isRejection(held) ? held : foughtQuickly(quickBuildOf(bootstrapGdrCatalog()), held);
+    return isRejection(fought) ? fought : fought.result;
+  });
 
 /** TCOMBAT, Result of a Tactical combat: that of a state that has ended. */
 export const tacticalCombatResultOf = (state: TacticalCombatState): TacticalCombatResult =>

@@ -28,14 +28,15 @@ export function ChartDot(props: { x: number; y: number; color?: string; classNam
   );
 }
 
-export function SeriesChart({ chart }: { chart: AgencyChart }) {
+/** `fitted` draws the plot at the size that the style sheet gives it, e.g. in a narrow column, and not scaled to it. */
+export function SeriesChart({ chart, fitted = false }: { chart: AgencyChart; fitted?: boolean }) {
   const [lastOnly, setLastOnly] = useLastTurns(chart.key);
   // VIS, Charts: while the Last 100 Turns checkbox is checked, only the last 100 of the Turns it would show.
   const shown = shownChart(chart, lastOnly);
   const [hover, setHover] = useState<number | null>(null);
   // VIS, Charts: while the chart is shown full screen, its plot is drawn at the size it takes on screen.
   const screen = useChartFullScreen(chart.key);
-  const [plotRef, plotSize] = usePlotSize(screen.full);
+  const [plotRef, plotSize] = usePlotSize(screen.full || fitted);
   // VIS, Charts: while another chart of the view is shown full screen, this one is not shown.
   if (screen.hidden) {
     return null;
@@ -76,7 +77,10 @@ export function SeriesChart({ chart }: { chart: AgencyChart }) {
   const highlight = shownTurn === null ? null : hoverRect(scene, shownTurn);
 
   return (
-    <figure className={`chart chart-wide${screen.full ? ' chart-full' : ''}`} data-testid={chart.key}>
+    <figure
+      className={`chart chart-wide${screen.full ? ' chart-full' : fitted ? ' chart-fitted' : ''}`}
+      data-testid={chart.key}
+    >
       {caption}
       {legendRow}
       <div className="chart-plot" ref={plotRef}>

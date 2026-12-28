@@ -199,6 +199,23 @@ the Simulators dialog of the Main menu. `npm run ai:flag` without anything else 
 `--folder <folder>` names. With `--cut-out` it writes the moment as the draft of a Tactical AI test, and with `--fight`
 it also says what comes of that draft on the seeds of a Test run.
 
+## What the Autopilot simulator kept
+
+The Autopilot simulator of the Main menu plays whole Campaigns with Autopilot, many at once, and fights any Combat of them
+again as a What-if. The game writes its Autopilot runs, and each What-if that was persisted to disk, into `autopilot_runs`
+in the same folder as the Tactical recordings. `npm run autopilot:read` tells them in text, by the names and the
+addresses that the game gives them.
+
+```sh
+npm run autopilot:read                              # what the folder holds
+npm run autopilot:read -- k3f9-7                    # an Autopilot run: its stats at the end, and its Combats
+npm run autopilot:read -- k3f9-7/12 --again         # its twelfth Combat, fought again by the code here, blow by blow
+npm run autopilot:read -- p2w8                      # a What-if: how far its Combats differ, and in what
+npm run ai:flag -- p2w8/T7@57.5 --who agents-1      # who stood where in its seventh Tactical combat at 57.5 TU
+```
+
+`--json` gives what a file holds, for a script that computes with it.
+
 ## Fights of Missions
 
 `npm run missions:fight` fights the Tactical combats of Missions many times over with made-up teams, headless and side by

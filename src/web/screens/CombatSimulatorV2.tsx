@@ -230,7 +230,9 @@ import { commandMarksOf, sideCommand } from '../combat-v2/commands.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity } from '../combat-v2/symbols.ts';
 import {
   keptTeams,
+  missionTeams,
   openingTeams,
+  rowsOfTeam,
   setupContentOf,
   setupContentWith,
   tacticalSetupOf,
@@ -329,6 +331,7 @@ import { mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-m
 import { outlinedBody, outlinedIn } from '../combat-v2/body-outlines.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
+import { mapGroupsOf, missionNamesOn } from '../map-selection.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { keepSoundOutputOpen, loadSoundsAhead, playSound } from '../sound-player.ts';
@@ -337,7 +340,7 @@ import { SCREEN_LIMIT_SETTING, SCREEN_LIMIT_SHORT_LABEL, SCREEN_LIMIT_TOOLTIP } 
 import { SCREEN_LIMIT_KEY, inTextField, isScreenLimitKey } from '../screen-limit-key.ts';
 import { knownLogLines, type KnownLog } from '../missions/known-log.ts';
 import { missionHelpParts, missionSwitchHelp } from '../missions/mission-help.ts';
-import type { MissionOnScreen } from '../missions/mission-on-screen.ts';
+import { closeTitleOf, type MissionOnScreen } from '../missions/mission-on-screen.ts';
 import { missionSiteTitleText } from '../mission-gains.ts';
 import { notify, resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
 import {
@@ -357,6 +360,7 @@ import {
   RegionPart,
 } from './CombatMapEditor.tsx';
 import { GenerateMapDialog } from './GenerateMapDialog.tsx';
+import { CombatMapSelection } from './CombatMapSelection.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
 import { ArchetypesTab, CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } from './CombatSetup.tsx';
 import { PanelTabs } from './PanelTabs.tsx';
@@ -708,8 +712,8 @@ export function CombatSimulatorV2({
    */
   const pointed = useRef<PointedAt | null>(null);
   /**
-   * MAPED, Regions: the Region marked, or null while none is. It stays marked until another is marked, the select shows
-   * another Combat map, or the Escape key unmarks it.
+   * MAPED, Regions: the Region marked, or null while none is. It stays marked until another is marked, another Combat
+   * map is shown, or the Escape key unmarks it.
    */
   const [region, setRegion] = useState<Region | null>(null);
   /** MAPED, Regions: the Tile at the press of the drag with the Shift key held that marks a Region, while it lasts. */
@@ -724,14 +728,15 @@ export function CombatSimulatorV2({
   const [recent, setRecent] = useState<readonly RecentBrush[]>([]);
   /** MAPED, Finding a Brush, Find: the field, in which the Slash key puts the focus. */
   const findField = useRef<HTMLInputElement | null>(null);
-  const [dialog, setDialog] = useState<'export' | 'import' | 'generate' | null>(null);
+  /** The dialog open over the screen: one of the Map editor's, or CSIM2, Map selection. */
+  const [dialog, setDialog] = useState<'export' | 'import' | 'generate' | 'maps' | null>(null);
   /** MAPED, Generate dialog: the values of the last generation, which the next opens with; null before the first. */
   const [lastGeneration, setLastGeneration] = useState<GenerationValues | null>(null);
   /** MAPED, Regions, Regenerate: the Make select, which opens at Fitting. */
   const [make, setMake] = useState<Make>('fitting');
   /** MAPED, Regions, Regenerate: the Biome chosen in its select; null while it shows that of the last generation. */
   const [regenerateBiome, setRegenerateBiome] = useState<string | null>(null);
-  // MAPED, Undo and redo: the steps of the Custom Combat map shown, forgotten when the select shows another.
+  // MAPED, Undo and redo: the steps of the Custom Combat map shown, forgotten when another Combat map is shown.
   const [steps, setSteps] = useState<{
     readonly id: string;
     readonly history: EditHistory;
@@ -748,8 +753,16 @@ export function CombatSimulatorV2({
     const result = tools.getExplosives();
     return result.ok ? result.value : [];
   }, [tools]);
-  /** CSIM2, Setup: what the Game build gives the rows of the two teams, e.g. its Combatant archetypes. */
-  const setupContent = useMemo<SetupContent | null>(() => setupContentOf(tools), [tools]);
+  /**
+   * CSIM2, Setup: what the Game build gives the rows of the two teams, e.g. its Combatant archetypes. The Enemies of each
+   * Mission come after the teams of the Game build, so that a Combat map can be tried with those of its Mission.
+   */
+  const setupContent = useMemo<SetupContent | null>(() => {
+    const given = setupContentOf(tools);
+    return given === null || content === null
+      ? given
+      : { ...given, teams: [...given.teams, ...missionTeams(content.missionSiteArchetypes)] };
+  }, [tools, content]);
   /** CSIM2, Combatant archetypes, Edits: the values changed on that tab. */
   const archetypeEdits = useMemo(
     () =>
@@ -1078,6 +1091,11 @@ export function CombatSimulatorV2({
     [arena, suiteFight.id],
   );
   const mapListed = [...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0];
+  /** CSIM2, Map selection: every Combat map in its group, once the screen on which one is selected is open. */
+  const mapGroups = useMemo(
+    () => (dialog === 'maps' ? mapGroupsOf(content, builtIn, customs) : []),
+    [dialog, content, builtIn, customs],
+  );
   const map = testsOn
     ? suiteGround
     : tacticsOn
@@ -1086,6 +1104,9 @@ export function CombatSimulatorV2({
         ? fightMap
         : ((recorded.ownMap ? fight?.combat.map : mapListed) ?? null);
   const custom = map !== null && customs.some((item) => item.id === map.id);
+  /** CSIM2, Layout, Combat map: what the button names under the Combat map: the Mission that is fought on it. */
+  const mapMission =
+    (map === null ? '' : missionNamesOn(content, map.id)) || (custom ? 'Custom' : 'No Mission');
   const drawing = editing && custom;
   /** MAPED, Regions: the Region marked, as much of it as lies on the Combat map shown, e.g. after Undo of a Resize. */
   const marked = region === null || map === null ? null : regionWithin(region, map);
@@ -4037,7 +4058,7 @@ export function CombatSimulatorV2({
         plays !== null
           ? 'Leave the Tactical combat'
           : onMission
-            ? 'Back to the Campaign'
+            ? closeTitleOf(mission.does === 'watch' ? mission : {})
             : 'Back to the Main menu'
       }
       escape={false}
@@ -4081,6 +4102,9 @@ export function CombatSimulatorV2({
         <div className="sim2-bar sim2-bar-mission">
           <h1 className="sim2-mission-title" title={missionSiteTitleText(mission.title)}>
             {mission.title.name}
+            {mission.does === 'play' || mission.shortName === undefined ? null : (
+              <span className="watched-name">{mission.shortName}</span>
+            )}
           </h1>
           <div className="sim2-line">
             {runControls?.play}
@@ -4122,103 +4146,94 @@ export function CombatSimulatorV2({
               {runControls.steps}
             </div>
           )}
-          {/* TSIM, Layout: the Combat map select and the button of the Map editor are not shown, since a Drill brings its
-            Combat map, and so does a fight of the Tactical AI test suite. */}
+          {/* TSIM, Layout: the Combat map, the Map editor, and the Piece catalogue are not offered, since a Drill brings
+            its Combat map, and so does a fight of the Tactical AI test suite. */}
           {ownGround ? null : (
-            <div className="sim2-stack">
-              {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
-              <select
-                className="sim2-map-select"
+            <>
+              {/* Layout, Combat map: its name over that of its Mission, as high as the two lines of the row. It opens
+                Map selection. While a Tactical combat is under way it is disabled, and narrow, since the Run controls
+                take its room. */}
+              <button
+                type="button"
+                className={`btn btn-plain sim2-map${tactical === null ? '' : ' sim2-map-narrow'}`}
                 data-testid="sim2-map"
-                aria-label="Combat map"
-                value={map?.id ?? ''}
-                // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
+                data-map={map?.id}
+                data-sound="select"
                 disabled={tactical !== null}
-                title={tactical === null ? 'Combat map' : 'A Tactical combat is under way on this Combat map'}
-                onChange={(event) => {
-                  show(event.target.value);
+                title={
+                  tactical === null
+                    ? `${map?.name ?? ''} · ${mapMission}. Select another Combat map`
+                    : `${map?.name ?? ''} · ${mapMission}. A Tactical combat is under way on this Combat map`
+                }
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  setDialog('maps');
                 }}
               >
-                {builtIn.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-                {/* TREC: a Tactical recording may bring a Combat map that is not among them, e.g. that of a Drill. */}
-                {map === null || map === mapListed || !recorded.ownMap ? null : (
-                  <option value={map.id}>{map.name}</option>
-                )}
-                {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
-                {customs.length === 0 ? null : (
-                  <optgroup label="Custom">
-                    {customs.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-              <Button
-                testId="sim2-edit-map"
-                sound="select"
-                shortcut={EDIT_MAP_KEY}
-                disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-                onClick={toggleEditor}
-              >
-                {editMapButtonLabel(editing)}
-              </Button>
-            </div>
+                <span className="sim2-map-name" data-testid="sim2-map-name">
+                  {map?.name ?? 'No Combat map'}
+                </span>
+                <span className="sim2-map-mission" data-testid="sim2-map-mission">
+                  {map === null ? '' : mapMission}
+                </span>
+              </button>
+              {/* PCAT, Opening the Piece catalogue: a stack of two with the button of the Map editor. */}
+              <div className="sim2-stack">
+                <Button
+                  testId="sim2-edit-map"
+                  sound="select"
+                  shortcut={EDIT_MAP_KEY}
+                  disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
+                  onClick={toggleEditor}
+                >
+                  {editMapButtonLabel(editing)}
+                </Button>
+                <Button
+                  testId="sim2-catalogue"
+                  sound="select"
+                  shortcut={CATALOGUE_KEY}
+                  disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
+                  onClick={toggleCatalogue}
+                >
+                  {catalogueButtonLabel(cataloguing)}
+                </Button>
+              </div>
+            </>
           )}
           <div className="sim2-stack">
-            {/* PCAT, Opening the Piece catalogue: after the button of the Map editor, a stack of two with Walls. */}
-            {ownGround ? null : (
-              <Button
-                testId="sim2-catalogue"
-                sound="select"
-                shortcut={CATALOGUE_KEY}
-                disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-                onClick={toggleCatalogue}
-              >
-                {catalogueButtonLabel(cataloguing)}
-              </Button>
-            )}
             {wallsButton}
-          </div>
-          {/* Layout, Look and Roofs: a stack of two of their own, so that the row stays two lines high. */}
-          <div className="sim2-stack">
             {lookButton}
-            {roofsButton}
           </div>
-          {/* Layout, Crowns: hides and shows the Crowns, apart from the roofs. */}
+          {/* Layout, Roofs and Crowns: each hides and shows what stands over the ground, the one apart from the other. */}
           <div className="sim2-stack">
+            {roofsButton}
             {crownsButton}
-            {/* CSIM2, Layout, Voxels: draws the outline of every Voxel of the Pieces and of the bodies. */}
-            <label
-              className="inline"
-              title={
-                cataloguing
-                  ? 'The Piece catalogue has its own Voxel outlines checkbox'
-                  : 'Outline every Voxel of each Piece and of the body of each Combatant, in their Side colour'
-              }
-            >
-              <input
-                type="checkbox"
-                data-testid="sim2-voxels"
-                checked={voxelsShown}
-                disabled={cataloguing}
-                onChange={(event) => {
-                  setOptions({ voxelsShown: event.target.checked });
-                  event.currentTarget.blur();
-                }}
-              />
-              <span>Voxels</span>
-            </label>
           </div>
           <div className="sim2-stack sim2-stack-right">
             <div className="sim2-stack-row sim2-corner">
               {/* CSIM2, Layout, Reset view: in the first line of the last stack, where the row has room for it. */}
               {resetViewButton}
+              {/* CSIM2, Layout, Voxels: draws the outline of every Voxel of the Pieces and of the bodies. */}
+              <label
+                className="inline"
+                title={
+                  cataloguing
+                    ? 'The Piece catalogue has its own Voxel outlines checkbox'
+                    : 'Outline every Voxel of each Piece and of the body of each Combatant, in their Side colour'
+                }
+              >
+                <input
+                  type="checkbox"
+                  data-testid="sim2-voxels"
+                  checked={voxelsShown}
+                  disabled={cataloguing}
+                  onChange={(event) => {
+                    setOptions({ voxelsShown: event.target.checked });
+                    event.currentTarget.blur();
+                  }}
+                />
+                <span>Voxels</span>
+              </label>
               {/* CSIM2, Layout, Grid: the checkbox that shows and hides the grid of Tiles. */}
               {gridCheckbox}
               {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
@@ -4932,6 +4947,26 @@ export function CombatSimulatorV2({
           }}
         />
       )}
+      {dialog === 'maps' ? (
+        <CombatMapSelection
+          groups={mapGroups}
+          pieces={pieces}
+          shown={map?.id ?? null}
+          onUse={({ map: used, mission: fought }, withEnemies) => {
+            show(used.id);
+            if (withEnemies && fought !== null && setupContent !== null && shownTeams !== null) {
+              setTeams({
+                ...shownTeams,
+                enemies: { team: fought.id, rows: rowsOfTeam(setupContent, fought.id) },
+              });
+            }
+            setDialog(null);
+          }}
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      ) : null}
       {dialog === 'export' && map !== null ? (
         <ExportMapDialog
           text={combatMapText(map)}

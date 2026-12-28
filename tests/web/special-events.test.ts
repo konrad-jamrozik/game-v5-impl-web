@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { gameDataView } from '../../src/engine/views/views.ts';
 import { buildGdrCatalog } from '../../src/gdr/catalog.ts';
-import { RAW_GDR_FILES } from '../../src/gdr/generated/raw-gdrs.ts';
+import { rawGdrFiles } from '../../src/gdr/index.ts';
 import {
   campaignStartEvent,
   clearCampaignStart,
@@ -14,7 +14,7 @@ import { gdrs } from '../helpers/game.ts';
 
 const FILE = 'turn-summary/special_events.yaml';
 const eventsFile = (gdrsOfFile: unknown[]) => [
-  ...RAW_GDR_FILES.filter((file) => file.path !== FILE),
+  ...rawGdrFiles().filter((file) => file.path !== FILE),
   { path: FILE, gdrs: gdrsOfFile },
 ];
 const special = (id: string) => ({

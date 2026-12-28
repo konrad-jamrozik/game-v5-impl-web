@@ -8,6 +8,8 @@
  *   npm run ai:flag -- 1              the moment of the first Flag of that list
  *   npm run ai:flag -- k3f9@57.5      any other moment, in Time Units, of the one whose identifier ends with k3f9
  *   npm run ai:flag -- k3f9           the whole of it: its Flags, who fell, and the Nonsense that the game found, by time
+ *   npm run ai:flag -- k3f9-7/12@57.5 a moment of a Tactical combat of the Autopilot simulator, or without a time the
+ *                                     whole of it, by the name that the simulator gives it; see `autopilot-read.ts`
  *   npm run ai:flag -- "<link>"       the moment of a link that was copied in the game
  *   npm run ai:flag -- 1 --cut-out    the moment as the draft of a Tactical AI test
  *
@@ -52,6 +54,7 @@ import {
   whenText,
 } from '../src/web/recordings/recording-lines.ts';
 import { recordingAddress, type Flag, type TacticalRecording } from '../src/web/recordings/recording.ts';
+import { workedOut } from '../src/web/recordings/work-out.ts';
 import { cutOutOf, groundAbout, lookedAt, type CutOut } from '../src/web/tactics/cut-out.ts';
 import { TEST_SEEDS } from '../src/web/tactics/tactical-ai-tests.ts';
 import {
@@ -74,6 +77,7 @@ import { buildHere, lastPhaseOf, toldMoment, type ToldMoment } from './recorded-
 import {
   flagsOf,
   momentNamed,
+  nameOfRead,
   newestFlags,
   recordingsFolder,
   recordingsIn,
@@ -104,14 +108,10 @@ const say = (...lines: readonly string[]): void => {
 /** The time column of what is told. */
 const timeText = (time: number): string => (time / TIME_UNIT).toFixed(1).padStart(8);
 /** How a moment is named for a command, that of a Flag at another time as well. */
-const nameOfMoment = (
-  recording: TacticalRecording,
-  time: number,
-  flag: Pick<Flag, 'time'> | null = null,
-): string =>
+const nameOfMoment = (read: RecordingRead, time: number, flag: Pick<Flag, 'time'> | null = null): string =>
   flag === null || flag.time === time
-    ? `${shortId(recording)}@${time / TIME_UNIT}`
-    : `${shortId(recording)}@${flag.time / TIME_UNIT} --at ${time / TIME_UNIT}`;
+    ? `${nameOfRead(read)}@${time / TIME_UNIT}`
+    : `${nameOfRead(read)}@${flag.time / TIME_UNIT} --at ${time / TIME_UNIT}`;
 const noteText = (note: string): string => (note === '' ? 'no note' : `"${note}"`);
 
 function tellList(folder: string, list: readonly RecordingRead[], unread: readonly string[]): void {
@@ -142,18 +142,26 @@ function tellList(folder: string, list: readonly RecordingRead[], unread: readon
   }
 }
 
-function headLines(recording: TacticalRecording): string[] {
+function headLines({ recording, combat }: RecordingRead): string[] {
   return [
     `${foughtText(recording)} · seed ${recording.seed} · ${sidesText(recording)} · ${endText(recording)}`,
     `Agents: ${kindsText(recording.sides.agents)} · Enemies: ${kindsText(recording.sides.enemies)}`,
-    `Tactical recording ${recording.id}, begun ${whenText(recording.begun)}`,
+    combat === undefined
+      ? `Tactical recording ${recording.id}, begun ${whenText(recording.begun)}`
+      : `The Tactical combat ${combat} of the Autopilot simulator`,
   ];
 }
 
 /** The whole of a Tactical recording: what in it is worth a look, and when that was. */
-function tellRecording({ recording }: RecordingRead): void {
-  say(...headLines(recording), `Fought by the Game build ${recording.gameBuild}.`);
-  const { findings, flags } = recording;
+function tellRecording(read: RecordingRead): void {
+  const { recording } = read;
+  say(...headLines(read), `Fought by the Game build ${recording.gameBuild}.`);
+  const { flags } = recording;
+  let { findings } = recording;
+  if (findings === null) {
+    const worked = workedOut(recording.setup, recording.time);
+    findings = worked.ok ? worked.value.findings : null;
+  }
   const events = findings === null ? [] : eventsFound(findings);
   const told = [
     ...flags.map(({ time, note }) => ({ time, text: `⚑ ${noteText(note)}` })),
@@ -161,9 +169,9 @@ function tellRecording({ recording }: RecordingRead): void {
   ].sort((a, b) => a.time - b.time);
   say('', ...told.map(({ time, text }) => `${timeText(time)} · ${text}`));
   if (findings === null) {
-    say('The game has not looked yet who fell and what Nonsense was done in it.');
+    say('The game has not looked yet who fell and what Nonsense was done in it, and the code here cannot.');
   }
-  say('', `A moment of it: npm run ai:flag -- ${nameOfMoment(recording, told[0]?.time ?? 0)}`);
+  say('', `A moment of it: npm run ai:flag -- ${nameOfMoment(read, told[0]?.time ?? 0)}`);
 }
 
 /** What the code here makes of a Tactical combat that another Game build may have fought. */
@@ -237,7 +245,7 @@ async function tellMoment(
     flag === null
       ? `${momentText(time)}, without a Flag`
       : `⚑ ${momentText(flag.time)} · ${noteText(flag.note)}`,
-    ...headLines(recording),
+    ...headLines(named),
     foughtLine(recording, told),
     ...(selected.length === 0
       ? []
@@ -302,13 +310,13 @@ async function tellMoment(
           `Why somebody decided so can only be told by the code that fought it: check out ${recording.gameBuild.split(' ').at(-1)} in a worktree of its own.`,
         ]
       : [
-          `Why somebody decided so: npm run ai:look -- --recording ${shortId(recording)}${ofFolder} --from ${span[0]} --to ${span[1]} --who ${selected[0] ?? on[0]?.id ?? 'agents-1'}`,
+          `Why somebody decided so: npm run ai:look -- --recording ${nameOfRead(named)}${ofFolder} --from ${span[0]} --to ${span[1]} --who ${selected[0] ?? on[0]?.id ?? 'agents-1'}`,
         ]),
-    `The moment as the draft of a Tactical AI test: npm run ai:flag -- ${nameOfMoment(recording, time, flag)}${more} --cut-out --fight`,
+    `The moment as the draft of a Tactical AI test: npm run ai:flag -- ${nameOfMoment(named, time, flag)}${more} --cut-out --fight`,
     ...(decided >= time
       ? []
       : [
-          `The same from before it was settled, ${state.turn === null ? 'e.g. 30 TU earlier' : `i.e. from the start of the last Phase of the ${SIDE_NAMES[side]}`}: npm run ai:flag -- ${nameOfMoment(recording, decided, flag ?? { time })}${more} --cut-out --fight`,
+          `The same from before it was settled, ${state.turn === null ? 'e.g. 30 TU earlier' : `i.e. from the start of the last Phase of the ${SIDE_NAMES[side]}`}: npm run ai:flag -- ${nameOfMoment(named, decided, flag ?? { time })}${more} --cut-out --fight`,
         ]),
   );
 }
@@ -367,19 +375,17 @@ function draft(arena: Arena, named: NamedMoment, told: ToldMoment): void {
     const isKnown = ({ spotted, contact }: TacticalCombatant): boolean => spotted || contact !== null;
     return `the ${SIDE_NAMES[side]} knew of ${taken[otherSide(side)].filter(isKnown).length} of its ${taken[otherSide(side)].length} opponents here`;
   };
-  const id = values.name ?? `flag_${shortId(recording)}_${Math.floor(time / TIME_UNIT)}`;
+  const own = nameOfRead(named);
+  const id = values.name ?? `flag_${own.replaceAll(/\W/g, '_')}_${Math.floor(time / TIME_UNIT)}`;
   const { test, code, names } = draftedTest(
     cutOut,
     {
       id,
-      name:
-        values.name === undefined
-          ? `Flag ${shortId(recording)} at ${momentText(time)}`
-          : id.replaceAll('_', ' '),
+      name: values.name === undefined ? `Flag ${own} at ${momentText(time)}` : id.replaceAll('_', ' '),
       shows: flag === null || flag.note === '' ? 'TODO: what the moment asks for' : flag.note,
       mode: recording.mode,
       comment: [
-        `A draft, from ${flag === null ? 'the moment' : flag.time === time ? 'the Flag' : `the moment before the Flag at ${momentText(flag.time)},`} at ${momentText(time)} of the Tactical recording ${recording.id}: ${recording.ground}, ${COMBAT_MODE_NAMES[recording.mode]}, seed ${recording.seed}, fought by the Game build ${recording.gameBuild}. Its Tile (0, 0) is (${from.x}, ${from.y}) there.`,
+        `A draft, from ${flag === null ? 'the moment' : flag.time === time ? 'the Flag' : `the moment before the Flag at ${momentText(flag.time)},`} at ${momentText(time)} of the Tactical ${named.combat === undefined ? `recording ${recording.id}` : `combat ${named.combat}`}: ${recording.ground}, ${COMBAT_MODE_NAMES[recording.mode]}, seed ${recording.seed}, fought by the Game build ${recording.gameBuild}. Its Tile (0, 0) is (${from.x}, ${from.y}) there.`,
         after.length === 0
           ? `In the ${LOOKS_AHEAD} Combat rounds after it nobody here fell, and the game found no Nonsense.`
           : `What came of it there: ${after.map((event) => `${event.text} at ${timeUnitsText(event.time)} TU`).join('; ')}.`,
@@ -445,7 +451,7 @@ const { list, unread } = folder === null ? { list: [], unread: [] } : recordings
 if (name === undefined) {
   tellList(folder ?? '', list, unread);
 } else {
-  const given = momentNamed(name, list);
+  const given = momentNamed(name, list, folder);
   const named =
     given.time === null || values.at === undefined
       ? given

@@ -3,7 +3,7 @@
  * Follow, and its view then covers the whole screen as the Quick combat replay does; the Back control and Escape
  * return. The Equip table of AVIEW covers the whole screen the same way.
  */
-import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, use, useLayoutEffect, useState, type ReactNode, type RefCallback } from 'react';
 import { createPortal } from 'react-dom';
 
 /** CRPLAY, Whole screen: its content covers the status bar, the Side panel, and the Globe stage while `active`. */
@@ -54,17 +54,17 @@ export function FullScreenButton(props: { onPress: () => void; testId?: string }
 }
 
 /**
- * The size of a chart's plot on screen while it is shown full screen, so that its viewBox matches it one to one;
- * null otherwise, or before it is first measured.
+ * The size of a chart's plot on screen while it is `measured`, e.g. shown full screen, so that its viewBox matches it one
+ * to one; null otherwise, or before it is first measured.
  */
 export function usePlotSize(
-  full: boolean,
-): [RefObject<HTMLDivElement | null>, { width: number; height: number } | null] {
-  const ref = useRef<HTMLDivElement>(null);
+  measured: boolean,
+): [RefCallback<HTMLDivElement>, { width: number; height: number } | null] {
+  // The element is held as a state, since a chart gets its plot only with its first ended Turn.
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
-    const element = ref.current;
-    if (!full || element === null) {
+    if (!measured || element === null) {
       setSize(null);
       return undefined;
     }
@@ -80,6 +80,6 @@ export function usePlotSize(
     return () => {
       observer.disconnect();
     };
-  }, [full]);
-  return [ref, size];
+  }, [measured, element]);
+  return [setElement, size];
 }

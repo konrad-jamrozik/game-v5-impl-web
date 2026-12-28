@@ -59,6 +59,17 @@ export function progressGain(hundredths: number): string {
   return decimalText(hundredths);
 }
 
+const ENDING_REASONS: Readonly<Record<string, string>> = {
+  CampaignObjectiveAchieved: 'the Campaign objective is achieved',
+  ExistentialOperationNotStopped: 'an existential operation was not stopped',
+  PanicAtTheLimit: 'Panic reached its limit',
+  MoneyBelowZero: 'money fell below zero',
+};
+
+/** Why a Campaign ended, e.g. "Panic reached its limit and money fell below zero". */
+export const endingReasonsText = (reasons: readonly string[]): string =>
+  reasons.map((reason) => ENDING_REASONS[reason] ?? reason).join(' and ');
+
 /** One Consequence that applied, and whether it is good or bad for the Player. */
 export interface ConsequencePart {
   readonly text: string;

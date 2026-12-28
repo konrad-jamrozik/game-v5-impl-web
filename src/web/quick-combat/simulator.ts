@@ -11,12 +11,12 @@ import {
   type Engine,
   type QuickSetup,
   type Side,
-  type TacticalCombatTeamGdr,
 } from '../../engine/index.ts';
 import { newSeed } from '../combat-v2/combat-model.ts';
 import {
   combatantsOfTeams,
   keptTeams,
+  missionTeams,
   rowsOfTeam,
   setupContentOf,
   teamsOf,
@@ -61,23 +61,9 @@ export function simulatorContentOf(tools: Tools): SimulatorContent | null {
     return null;
   }
   const missions = content.value.missionSiteArchetypes;
-  const teams = missions.map(({ id, name, enemies }): TacticalCombatTeamGdr => ({
-    type: 'TacticalCombatTeam',
-    id,
-    name,
-    side: 'enemies',
-    combatants: enemies.map(({ archetype, count }) => ({
-      archetype,
-      count,
-      missions: 0,
-      weapon: null,
-      armor: null,
-      explosives: null,
-    })),
-  }));
   const used = [...new Set(missions.map(({ combatMap }) => combatMap))];
   return {
-    setup: { ...setup, teams: [...teams, ...setup.teams] },
+    setup: { ...setup, teams: [...missionTeams(missions), ...setup.teams] },
     maps: used.map((id) => ({ id, name: maps.value.find((map) => map.id === id)?.name ?? id })),
     mapOfTeam: new Map(missions.map(({ id, combatMap }) => [id, combatMap])),
   };

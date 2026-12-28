@@ -18,7 +18,7 @@ import {
 } from '../../src/engine/mechanics/combat-v2/attributes.ts';
 import { statsOf } from '../../src/engine/mechanics/combat-v2/stats.ts';
 import { startTacticalCombat } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import { CONTENT, RULES, SEED, STRAIN, combatants, field, reasonOf } from '../helpers/tactical-combat.ts';
@@ -178,7 +178,7 @@ describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTea
   /** Builds the Game build with some properties of the GDRs that `of` picks set to other values, or removed. */
   const buildWith =
     (of: (gdr: Record<string, unknown>) => boolean, values: Record<string, unknown>) => (): unknown => {
-      const files = (RAW_GDR_FILES as readonly RawFile[]).map((file) =>
+      const files = (rawGdrFiles() as readonly RawFile[]).map((file) =>
         file.gdrs.some(of) ? structuredClone(file) : file,
       );
       for (const gdr of files.flatMap((file) => file.gdrs).filter(of)) {

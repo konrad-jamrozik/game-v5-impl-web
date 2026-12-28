@@ -14,6 +14,7 @@ import {
   type AttributeParametersGdr,
   type CombatMap,
   type CombatMode,
+  type CombatSimulatorContent,
   type CombatantArchetype,
   type CombatantSide,
   type Engine,
@@ -90,6 +91,28 @@ export function setupContentOf(
     rules: rules.value,
   };
 }
+
+/**
+ * CSIM, Teams, and CSIM2, Map selection: the Enemies of each Mission as a team of the Enemies' side, which has the
+ * identifier and the name of its MissionSiteArchetype.
+ */
+export const missionTeams = (
+  missions: CombatSimulatorContent['missionSiteArchetypes'],
+): readonly TacticalCombatTeamGdr[] =>
+  missions.map(({ id, name, enemies }) => ({
+    type: 'TacticalCombatTeam',
+    id,
+    name,
+    side: 'enemies',
+    combatants: enemies.map(({ archetype, count }) => ({
+      archetype,
+      count,
+      missions: 0,
+      weapon: null,
+      armor: null,
+      explosives: null,
+    })),
+  }));
 
 /** CSIM2, Combatant archetypes: what the setup is filled from, with each value changed in place of the Game build's. */
 export const setupContentWith = (content: SetupContent, edits: ArchetypeEdits): SetupContent => ({

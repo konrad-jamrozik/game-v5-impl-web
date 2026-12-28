@@ -58,7 +58,7 @@ import type {
   TacticalOrderRequest,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
@@ -1737,7 +1737,7 @@ describe('TCOMBAT: Explosive and the TacticalCombatParameters of Burning Tiles',
   /** Builds the Game build with some properties of its first GDR of a Type set to other values. */
   const buildWith = (type: string, values: Record<string, unknown>) => () => {
     // Only the file that holds the GDR is copied: a build reads its files and changes none.
-    const files = (RAW_GDR_FILES as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
+    const files = (rawGdrFiles() as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
       (file) => (file.gdrs.some((item) => item['type'] === type) ? structuredClone(file) : file),
     );
     const gdr = files.flatMap((file) => file.gdrs).find((item) => item['type'] === type)!;

@@ -2,12 +2,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { gameDataView } from '../../src/engine/views/views.ts';
 import { buildGdrCatalog } from '../../src/gdr/catalog.ts';
-import { RAW_GDR_FILES } from '../../src/gdr/generated/raw-gdrs.ts';
+import { rawGdrFiles } from '../../src/gdr/index.ts';
 import { detailViewName, fileName } from '../../src/web/artwork-names.ts';
 import { gdrs } from '../helpers/game.ts';
 
 const artworkFile = (gdrsOfFile: unknown[]) => [
-  ...RAW_GDR_FILES.filter((file) => file.path !== 'visual-design/background_artworks.yaml'),
+  ...rawGdrFiles().filter((file) => file.path !== 'visual-design/background_artworks.yaml'),
   { path: 'visual-design/background_artworks.yaml', gdrs: gdrsOfFile },
 ];
 const artwork = (detailView: string, opacity = 12) => ({
@@ -32,9 +32,9 @@ describe('VIS: Background artwork', () => {
       { id: 'missions_artwork', detailView: 'missions', image: 'assets/images/x.jpg', opacityPct: 40 },
     ]);
     // The Game build shows each BackgroundArtwork GDR it holds.
-    const authored = RAW_GDR_FILES.flatMap((file) => file.gdrs as readonly Record<string, unknown>[]).filter(
-      (gdr) => gdr['type'] === 'BackgroundArtwork',
-    );
+    const authored = rawGdrFiles()
+      .flatMap((file) => file.gdrs as readonly Record<string, unknown>[])
+      .filter((gdr) => gdr['type'] === 'BackgroundArtwork');
     expect(gameDataView(gdrs).backgroundArtworks).toEqual(
       authored.map((gdr) => ({
         id: gdr['id'],

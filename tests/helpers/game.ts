@@ -29,7 +29,7 @@ import { newInstanceId, type ProcessingOrder } from '../../src/engine/turn/advan
 import { authoredName } from '../../src/gdr/compendium-articles.ts';
 import {
   ATTRIBUTES,
-  RAW_GDR_FILES,
+  rawGdrFiles,
   buildGdrCatalog,
   type GdrCatalog,
   type RawGdrFile,
@@ -57,7 +57,7 @@ export function articleFile(id: string): string {
  * so that completing `terminate_red_dawn` discovers it.
  */
 export const RED_DAWN_ONLY_FILES: readonly RawGdrFile[] = (() => {
-  const files = structuredClone(RAW_GDR_FILES) as { path: string; gdrs: Record<string, unknown>[] }[];
+  const files = rawGdrFiles() as { path: string; gdrs: Record<string, unknown>[] }[];
   const leftOut = new Set<unknown>(LEFT_OUT_FACTIONS);
   for (const file of files) {
     for (const gdr of file.gdrs) {

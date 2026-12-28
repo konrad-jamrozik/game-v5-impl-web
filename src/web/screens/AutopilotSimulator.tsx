@@ -1,0 +1,628 @@
+/**
+ * ASIM: the Autopilot simulator. Autopilot plays many Campaigns at once, each from its start to its Campaign ending. The
+ * left column launches them and lists what is kept; beside it the runs of a launch stand under each other, and the one
+ * that is selected shows in full. A Combat of a run takes their place while it is watched, or fought again as a What-if.
+ *
+ * It is a tool of the Game designer for a wide screen, so it is not laid out for the Reference window: in a smaller window
+ * it scrolls.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AUTOPILOT_AIS } from '../../ai/index.ts';
+import { isNamed, nameGiven, shortNameOf, type Named } from '../autopilot-runs/addresses.ts';
+import { CHOICES_SETTING, choicesOf, type Choices } from '../autopilot-runs/choices.ts';
+import { CombatStopped } from '../autopilot-runs/combat-pool.ts';
+import { closeKeptLaunch, openLaunch, useOpenedLaunch } from '../autopilot-runs/kept-launch.ts';
+import {
+  askForRunsFolder,
+  dropRuns,
+  dropWhatIf,
+  keptFile,
+  keptRun,
+  keptWhatIf,
+  openKept,
+  useKept,
+  type KeptLaunch,
+} from '../autopilot-runs/kept-runs.ts';
+import {
+  closeLaunch,
+  launchRuns,
+  runsGoOn,
+  stopLaunch,
+  stopRun,
+  useLaunch,
+  type PlayedRun,
+  type RunPlan,
+} from '../autopilot-runs/launching.ts';
+import { several } from '../autopilot-runs/run-lines.ts';
+import { fileNameOf } from '../autopilot-runs/run-files.ts';
+import { seedOfRun, shortRunId, type Run, type RunCombat } from '../autopilot-runs/run.ts';
+import {
+  GOES_OTHERWISE,
+  watchedCombat,
+  type ToWatch,
+  type WatchedCombat,
+} from '../autopilot-runs/watching.ts';
+import {
+  beginWhatIf,
+  closeWhatIfs,
+  forgetWhatIf,
+  persistWhatIf,
+  stopWhatIf,
+  useWhatIfs,
+  whatIfsUnkept,
+  type ShownWhatIf,
+} from '../autopilot-runs/what-ifs.ts';
+import type { WhatIf } from '../autopilot-runs/what-if.ts';
+import { askToConfirm } from '../confirm.ts';
+import { groupDigits } from '../format.ts';
+import { useRecordings } from '../recordings/recordings.ts';
+import { notify, setSetting, settingValue, useSnapshot } from '../store.ts';
+import { Button, CloseControl, typingIn } from '../ui.tsx';
+import { KeptList, LaunchForm } from './AutopilotLaunches.tsx';
+import { RunPane } from './AutopilotRun.tsx';
+import { GainTiles, OutcomeKey, RunsTable } from './AutopilotRuns.tsx';
+import { CombatPane, type Asked } from './AutopilotWhatIf.tsx';
+import { MissionScreen, QuickMissionScreen } from './MissionScreen.tsx';
+
+/** How long the runs that still go on have to be kept once the simulator closes, in milliseconds. */
+const CLOSING = 4_000;
+
+/** A What-if that was read from the disk, as those of this Session are shown. */
+const shownOf = ({ head, body }: WhatIf): ShownWhatIf => ({
+  head,
+  body,
+  goesOn: false,
+  underWay: new Map(),
+  failures: [],
+  elapsed: null,
+  kept: true,
+});
+
+/** Gives the browser a file to be kept where it keeps what it downloads. */
+function download(file: Blob, name: string): void {
+  const address = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = address;
+  link.download = name;
+  link.click();
+  // Not at once, since a browser may read it only after the press is handled.
+  window.setTimeout(() => {
+    URL.revokeObjectURL(address);
+  }, 60_000);
+}
+
+const failureText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** What takes the place of the runs: a Combat of one of them, with the What-if of it that shows. */
+interface CombatShown {
+  readonly asked: Asked;
+  readonly whatIf: string | null;
+  readonly chosen: string | null;
+}
+
+/** By which run a Combat is named: a Replay that goes as its run does is not kept, and its Combats are those of the run. */
+const keptAs = (played: PlayedRun): string =>
+  played.replay !== null && played.replay.otherwise === null ? played.replay.of.head.id : played.id;
+
+export function AutopilotSimulator({ opening, onClose }: { opening: Named | null; onClose: () => void }) {
+  const configuration = useSnapshot().configuration;
+  const choices = choicesOf(settingValue(configuration, CHOICES_SETTING));
+  const setChoices = (next: Choices) => {
+    void setSetting(CHOICES_SETTING, JSON.stringify(next));
+  };
+  const kept = useKept();
+  const now = useLaunch();
+  const opened = useOpenedLaunch();
+  const launch = opened ?? now;
+  const whatIfs = useWhatIfs();
+  const { folder } = useRecordings();
+
+  const [chosen, setChosen] = useState<{ readonly run: string; readonly combat: number | null } | null>(null);
+  const [shown, setShown] = useState<CombatShown | null>(null);
+  // A What-if that is no longer of this Session, read from the disk.
+  const [read, setRead] = useState<ShownWhatIf | null>(null);
+  const [watched, setWatched] = useState<WatchedCombat | null>(null);
+  const [watching, setWatching] = useState(false);
+
+  // Whether the folder was read as well, which may hold runs that this browser does not know yet.
+  const [allRead, setAllRead] = useState(false);
+  useEffect(() => {
+    void openKept().then(() => {
+      setAllRead(true);
+    });
+  }, []);
+
+  // What still goes on, and a What-if that is not on disk, are lost with the page, so the browser asks before it goes.
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (runsGoOn() || whatIfsUnkept() > 0) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      window.removeEventListener('beforeunload', onLeave);
+    };
+  }, []);
+
+  const run = launch?.runs.find(({ id }) => id === chosen?.run) ?? launch?.runs[0] ?? null;
+  const select = useCallback((id: string, combat: number | null) => {
+    setChosen({ run: id, combat });
+  }, []);
+
+  const openKeptLaunch = (which: KeptLaunch) => {
+    setShown(null);
+    setChosen(null);
+    if (which.id === now?.head.id) {
+      closeKeptLaunch();
+    } else {
+      void openLaunch(which);
+    }
+  };
+
+  const openWhatIf = async (id: string, called: string | null) => {
+    const own = whatIfs.find(({ head }) => head.id === id) ?? null;
+    const held = own === null ? await keptWhatIf(id) : null;
+    const found = held === null ? own : shownOf(held);
+    if (found === null) {
+      notify('error', `The What-if ${shortRunId(id)} cannot be read.`);
+      return;
+    }
+    setRead(own === null ? found : null);
+    setShown({
+      asked: { combat: found.head.asked, setupSeed: found.head.setup.setupSeed },
+      whatIf: id,
+      chosen: called,
+    });
+  };
+
+  /** Opens what is named, and tells whether it is kept here. */
+  const openNamed = (named: Named): boolean => {
+    if (named.kind === 'whatIf') {
+      const id = [...whatIfs, ...kept.whatIfs].find(({ head }) => isNamed(head.id, named))?.head.id;
+      if (id !== undefined) {
+        void openWhatIf(id, named.combat);
+      }
+      return id !== undefined;
+    }
+    const of = kept.launches.find(({ runs }) => runs.some(({ id }) => isNamed(id, named)));
+    const id = of?.runs.find((each) => isNamed(each.id, named))?.id;
+    if (of === undefined || id === undefined) {
+      return false;
+    }
+    openKeptLaunch(of);
+    setChosen({ run: id, combat: named.combat === null ? null : Number(named.combat) });
+    return true;
+  };
+  // ASIM, Names and addresses: what the address names is opened once what is kept has been read, and without such an
+  // address the newest launch.
+  const openedBefore = useRef<Named | 'newest' | null>(null);
+  const open = useRef<() => void>(() => undefined);
+  open.current = () => {
+    const [newest] = kept.launches;
+    if (opening === null) {
+      if (openedBefore.current === null && now === null && newest !== undefined) {
+        openedBefore.current = 'newest';
+        openKeptLaunch(newest);
+      }
+    } else if (openedBefore.current !== opening) {
+      if (openNamed(opening)) {
+        openedBefore.current = opening;
+      } else if (allRead) {
+        openedBefore.current = opening;
+        notify(
+          'error',
+          `${opening.kind === 'run' ? 'No Autopilot run' : 'No What-if'} ${nameGiven(opening)} is kept here.`,
+        );
+      }
+    }
+  };
+  useEffect(() => {
+    if (kept.read) {
+      open.current();
+    }
+  }, [kept.read, allRead, opening]);
+
+  const begin = (plans: readonly RunPlan[]) => {
+    openedBefore.current ??= 'newest';
+    closeKeptLaunch();
+    setShown(null);
+    setChosen(null);
+    launchRuns(plans);
+  };
+  /**
+   * Has the browser allow the game to write into the folder again, which only a press may ask for, and with `choosing`
+   * has the user choose one where none was chosen.
+   */
+  const openFolder = async (choosing: boolean) => {
+    if (folder.state === 'notAllowed' || (choosing && folder.state === 'notChosen')) {
+      await askForRunsFolder(folder.state === 'notChosen');
+    }
+  };
+  /** Gives the file of something kept to a browser that writes into no folder; null in one that does. */
+  const downloadOf = (kind: 'run' | 'whatIf', id: string): (() => void) | null =>
+    folder.state !== 'notOffered'
+      ? null
+      : () => {
+          void keptFile(kind, id).then((file) => {
+            if (file !== null) {
+              download(file, fileNameOf(kind, id));
+            }
+          });
+        };
+  const replay = async (which: readonly { readonly id: string }[]) => {
+    void openFolder(false);
+    const runs: Run[] = [];
+    for (const { id } of which) {
+      const held = await keptRun(id);
+      if (held !== null) {
+        runs.push(held);
+      }
+    }
+    if (runs.length < which.length) {
+      notify('error', `${several(which.length - runs.length, 'run')} could not be read.`);
+    }
+    if (runs.length > 0) {
+      begin(
+        runs.map((was) => ({
+          setup: { seed: was.head.seed, combats: was.head.combats, ai: was.head.ai },
+          was,
+        })),
+      );
+    }
+  };
+  /** Deletes once the user has confirmed it, also from the folder, which the browser may have to be asked for first. */
+  const confirmDeletion = async (title: string, body: string, drop: () => void) => {
+    if (await askToConfirm({ title, body, confirm: 'Delete', irreversible: true })) {
+      await openFolder(false);
+      drop();
+    }
+  };
+
+  const watch = async (what: ToWatch) => {
+    setWatching(true);
+    try {
+      const { watched: next, otherwise } = await watchedCombat(what);
+      if (otherwise) {
+        notify('info', GOES_OTHERWISE);
+      }
+      setWatched(next);
+    } catch (error) {
+      if (!(error instanceof CombatStopped)) {
+        notify('error', `This Combat cannot be shown: ${failureText(error)}`);
+      }
+    } finally {
+      setWatching(false);
+    }
+  };
+
+  const isKept = (id: string): boolean =>
+    kept.launches.some(({ runs }) => runs.some((each) => each.id === id));
+
+  const leave = async () => {
+    const goOn = now === null ? 0 : now.runs.filter(({ head }) => head === null).length;
+    const lost = whatIfsUnkept();
+    const sentences = [
+      ...(goOn === 0
+        ? []
+        : [
+            `${several(goOn, 'run')} still ${goOn === 1 ? 'goes' : 'go'} on. They are stopped, and what they have played so far is kept.`,
+          ]),
+      ...(lost === 0
+        ? []
+        : [
+            `${several(lost, 'What-if')} ${lost === 1 ? 'is' : 'are'} not on disk, and ${lost === 1 ? 'is' : 'are'} lost.`,
+          ]),
+    ];
+    if (
+      sentences.length > 0 &&
+      !(await askToConfirm({
+        title: 'Close the Autopilot simulator?',
+        body: sentences.join('\n'),
+        confirm: 'Close',
+        irreversible: lost > 0,
+      }))
+    ) {
+      return;
+    }
+    if (runsGoOn()) {
+      stopLaunch();
+      const until = performance.now() + CLOSING;
+      while (runsGoOn() && performance.now() < until) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
+      }
+    }
+    closeWhatIfs();
+    closeLaunch();
+    closeKeptLaunch();
+    onClose();
+  };
+
+  // Escape goes back from a Combat to the runs. It never closes the simulator, whose runs may have taken long.
+  useEffect(() => {
+    if (shown === null || watched !== null) {
+      return undefined;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !typingIn(event.target)) {
+        event.preventDefault();
+        setShown(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [shown, watched]);
+
+  const watchCombat = useCallback((combat: RunCombat, of: PlayedRun) => {
+    void watchRef.current({
+      setupSeed: combat.setupSeed,
+      kind: of.setup.combats,
+      end: combat.end,
+      title: { name: combat.name, details: `Turn ${groupDigits(combat.turn)}` },
+      shortName: shortNameOf({ id: keptAs(of), combat: String(combat.n) }),
+    });
+  }, []);
+  const watchRef = useRef(watch);
+  watchRef.current = watch;
+
+  const whatIfShown =
+    shown === null || shown.whatIf === null
+      ? null
+      : (whatIfs.find(({ head }) => head.id === shown.whatIf) ??
+        (read?.head.id === shown.whatIf ? read : null));
+
+  const goesOn = now !== null && now.state !== 'over' ? now : null;
+  return (
+    <main className="simulator auto-simulator" data-testid="autopilot-simulator">
+      <CloseControl
+        testId="auto-close"
+        title="Back to the Main menu"
+        escape={false}
+        onClose={() => {
+          void leave();
+        }}
+      />
+      <header className="simulator-head">
+        <h1>Autopilot simulator</h1>
+      </header>
+      <div className={shown === null ? 'auto-columns' : 'auto-columns auto-columns-combat'}>
+        <div className="auto-left">
+          <LaunchForm
+            choices={choices}
+            onChoices={setChoices}
+            goesOn={goesOn}
+            onStop={stopLaunch}
+            onLaunch={(seed) => {
+              void openFolder(false);
+              const ai = AUTOPILOT_AIS[0]?.id ?? '';
+              begin(
+                Array.from({ length: choices.runs }, (_, place) => ({
+                  setup: { seed: seedOfRun(seed, place + 1, choices.runs), combats: choices.combats, ai },
+                  was: null,
+                })),
+              );
+            }}
+          />
+          <KeptList
+            now={now}
+            shownLaunch={shown === null ? (launch?.head.id ?? null) : null}
+            shownWhatIf={shown?.whatIf ?? null}
+            whatIfs={whatIfs}
+            onLaunch={openKeptLaunch}
+            onNow={() => {
+              setShown(null);
+              closeKeptLaunch();
+            }}
+            onWhatIf={(id) => {
+              void openWhatIf(id, null);
+            }}
+            onDeleteLaunch={(which) => {
+              void confirmDeletion(
+                // A title shows in capital letters, which a name such as "k3f9" is not typed with.
+                `Delete ${which.runs.length === 1 ? 'the run' : `all ${groupDigits(which.runs.length)} runs`} of the launch?`,
+                `The launch ${shortRunId(which.id)} is deleted from this browser and from the folder.`,
+                () => {
+                  dropRuns(
+                    which.id,
+                    which.runs.map(({ id }) => id),
+                  );
+                  if (opened?.head.id === which.id) {
+                    closeKeptLaunch();
+                  }
+                },
+              );
+            }}
+            onDeleteWhatIf={(id, onDisk) => {
+              void confirmDeletion(
+                'Delete the What-if?',
+                `The What-if ${shortRunId(id)} ${onDisk ? 'is deleted from this browser and from the folder' : 'is not on disk, so nothing of it is left'}.`,
+                () => {
+                  forgetWhatIf(id);
+                  if (onDisk) {
+                    dropWhatIf(id);
+                  }
+                  if (shown?.whatIf === id) {
+                    setShown(null);
+                  }
+                },
+              );
+            }}
+          />
+        </div>
+        {shown !== null ? (
+          <CombatPane
+            key={`${shown.asked.combat.run}/${shown.asked.combat.n}`}
+            asked={shown.asked}
+            whatIf={whatIfShown}
+            chosen={shown.chosen}
+            counts={choices.whatIf}
+            onCounts={(whatIf) => {
+              setChoices({ ...choices, whatIf });
+            }}
+            watching={watching}
+            folder={folder.state === 'open' ? folder.name : null}
+            onDownload={shown.whatIf === null ? null : downloadOf('whatIf', shown.whatIf)}
+            onBack={() => {
+              setShown(null);
+            }}
+            onWatch={(what, called) => {
+              const { combat } = shown.asked;
+              const named =
+                called === null
+                  ? { id: combat.run, combat: String(combat.n) }
+                  : { id: shown.whatIf ?? '', combat: called };
+              void watch({
+                ...what,
+                title: { name: combat.name, details: `Turn ${groupDigits(combat.turn)}` },
+                // One that is fought only to be watched has no name, since none would find it again.
+                shortName: what.end === null ? null : shortNameOf(named),
+              });
+            }}
+            onBegin={(setup) => {
+              setRead(null);
+              setShown({ ...shown, whatIf: beginWhatIf(shown.asked.combat, setup), chosen: null });
+            }}
+            onStop={() => {
+              if (shown.whatIf !== null) {
+                stopWhatIf(shown.whatIf);
+              }
+            }}
+            onPersist={() => {
+              const id = shown.whatIf;
+              if (id !== null) {
+                // The browser asks for the folder first, since it does so only just after a press.
+                void openFolder(true)
+                  .then(() => persistWhatIf(id))
+                  .then((isKept) => {
+                    if (!isKept) {
+                      notify('error', 'The What-if could not be kept.');
+                    }
+                  });
+              }
+            }}
+          />
+        ) : launch === null || run === null ? (
+          <section className="pane auto-empty">
+            <p className="muted">
+              {!kept.read
+                ? 'Reading the kept runs.'
+                : kept.launches.length === 0
+                  ? 'No Autopilot run yet.'
+                  : 'No run is open.'}
+            </p>
+          </section>
+        ) : (
+          <>
+            <section className="pane auto-middle" aria-label="Runs">
+              <header className="auto-run-head">
+                <h2>
+                  {launch.replays ? 'Replay' : 'Launch'}{' '}
+                  <span className="auto-id">{shortRunId(launch.head.id)}</span>
+                </h2>
+                <OutcomeKey />
+                <span className="auto-run-buttons">
+                  {opened === null || launch.runs.length < 2 ? null : (
+                    <Button
+                      testId="auto-replay-all"
+                      tooltip="Play all of the runs again from their seeds, and compare each Turn and each Combat with what they were"
+                      disabledReason={goesOn === null ? null : 'The runs of the last launch still go on'}
+                      onClick={() => {
+                        void replay(launch.runs);
+                      }}
+                    >
+                      Replay all
+                    </Button>
+                  )}
+                </span>
+              </header>
+              <GainTiles launch={launch} />
+              <RunsTable
+                launch={launch}
+                selected={run.id}
+                selectedCombat={chosen?.run === run.id ? chosen.combat : null}
+                onSelect={select}
+              />
+            </section>
+            <RunPane
+              key={run.id}
+              run={run}
+              kept={isKept(run.id)}
+              selectedCombat={chosen?.run === run.id ? chosen.combat : null}
+              replayRefused={
+                goesOn !== null
+                  ? 'The runs of the last launch still go on'
+                  : isKept(keptAs(run))
+                    ? null
+                    : 'The run is not kept'
+              }
+              onCombat={(n) => {
+                select(run.id, n);
+              }}
+              onWatch={(combat) => {
+                watchCombat(combat, run);
+              }}
+              onWhatIf={(combat) => {
+                setRead(null);
+                setShown({
+                  asked: {
+                    combat: {
+                      run: keptAs(run),
+                      n: combat.n,
+                      turn: combat.turn,
+                      name: combat.name,
+                      kind: run.setup.combats,
+                      end: combat.end,
+                    },
+                    setupSeed: combat.setupSeed,
+                  },
+                  whatIf:
+                    whatIfs.find(({ head: { asked } }) => asked.run === keptAs(run) && asked.n === combat.n)
+                      ?.head.id ?? null,
+                  chosen: null,
+                });
+              }}
+              onStop={() => {
+                stopRun(run.id);
+              }}
+              onReplay={() => {
+                void replay([{ id: keptAs(run) }]);
+              }}
+              onDownload={downloadOf('run', run.id)}
+              onDelete={() => {
+                void confirmDeletion(
+                  'Delete the run?',
+                  `The run ${shortRunId(run.id)} is deleted from this browser and from the folder.`,
+                  () => {
+                    dropRuns(launch.head.id, [run.id]);
+                    if (opened !== null) {
+                      closeKeptLaunch();
+                    }
+                  },
+                );
+              }}
+            />
+          </>
+        )}
+      </div>
+      {watched === null ? null : watched.kind === 'tactical' ? (
+        <MissionScreen
+          mission={watched.mission}
+          onClose={() => {
+            setWatched(null);
+          }}
+        />
+      ) : (
+        <QuickMissionScreen
+          mission={watched.mission}
+          onClose={() => {
+            setWatched(null);
+          }}
+        />
+      )}
+    </main>
+  );
+}

@@ -40,6 +40,8 @@ export function LineChart(props: {
   valueNote?: string;
   /** How a value of the series is written, e.g. with two decimals for Panic; by default as it is, digits grouped. */
   valueText?: (value: number) => string;
+  /** Draws the plot at the size that the style sheet gives it, and not scaled to it. */
+  fitted?: boolean;
   testId?: string;
 }) {
   const [lastOnly, setLastOnly] = useLastTurns(props.testId ?? props.title);
@@ -57,7 +59,8 @@ export function LineChart(props: {
   const headline = props.headline === true;
   // VIS, Charts: while the chart is shown full screen, its plot is drawn at the size it takes on screen.
   const screen = useChartFullScreen(props.testId ?? props.title);
-  const [plotRef, plotSize] = usePlotSize(screen.full);
+  const fitted = props.fitted === true;
+  const [plotRef, plotSize] = usePlotSize(screen.full || fitted);
   // VIS, Charts: while another chart of the view is shown full screen, this one is not shown.
   if (screen.hidden) {
     return null;
@@ -66,7 +69,7 @@ export function LineChart(props: {
   const height = plotSize?.height ?? (headline ? 230 : 170);
   const first = points[0];
   const last = points.at(-1);
-  const className = `${headline ? 'chart chart-headline' : 'chart'}${screen.full ? ' chart-full' : ''}`;
+  const className = `${headline ? 'chart chart-headline' : 'chart'}${screen.full ? ' chart-full' : fitted ? ' chart-fitted' : ''}`;
   if (first === undefined || last === undefined) {
     return (
       <figure className={className} data-testid={props.testId}>

@@ -5,7 +5,11 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import { musicControlShownAt } from '../combat-simulator-v2.ts';
-import type { MissionOnScreen, QuickMissionWatched } from '../missions/mission-on-screen.ts';
+import {
+  closeTitleOf,
+  type MissionOnScreen,
+  type QuickMissionWatched,
+} from '../missions/mission-on-screen.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { typingIn } from '../ui.tsx';
@@ -82,7 +86,8 @@ export function QuickMissionScreen({
       <QuickCombatOnScreen
         report={mission.report}
         title={mission.title.name}
-        closeTitle="Back to the Campaign"
+        shortName={mission.shortName}
+        closeTitle={closeTitleOf(mission)}
         onClose={onClose}
       />
     </OverCampaign>

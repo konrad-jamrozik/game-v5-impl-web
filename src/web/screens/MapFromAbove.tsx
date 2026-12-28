@@ -12,7 +12,7 @@ import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { CloseControl } from '../ui.tsx';
 
-/** The Player learns where their own Agents start, and never where the Enemies do. */
+/** The sides whose Starting areas a picture shows, unless it says otherwise: the Player never learns the Enemies'. */
 const SIDES_SHOWN: readonly Side[] = ['agents'];
 
 /** "32 × 24 Tiles": the size of a Combat map, from west to east and from north to south. */
@@ -52,12 +52,15 @@ export function MapFromAbove(props: {
   shown: KnownCombatMap;
   /** What the picture shows, for whoever cannot see it. */
   label: string;
+  /** The sides whose Starting areas it shows. */
+  sides?: readonly Side[];
   testId?: string;
   children?: ReactNode;
 }) {
   const { map, pieces } = props.shown;
+  const { sides = SIDES_SHOWN } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const shapes = useMemo(() => mapFromAbove(map, pieces, SIDES_SHOWN), [map, pieces]);
+  const shapes = useMemo(() => mapFromAbove(map, pieces, sides), [map, pieces, sides]);
   useLayoutEffect(() => {
     const element = canvas.current;
     if (element === null) {

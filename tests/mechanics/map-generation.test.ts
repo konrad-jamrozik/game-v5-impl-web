@@ -32,7 +32,7 @@ import {
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { pieceCatalogOfGdrs, type PieceMaterial } from '../../src/engine/mechanics/combat-v2/pieces.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import { PIECES, at, open, piecesWith, withArea, withObject, withPiece } from '../helpers/tactical-combat.ts';
@@ -157,7 +157,7 @@ describe('MAPGEN, Biomes: Biome as GDRs', () => {
   const BIOME_ID = gdrs.biomes[0]!.id;
   /** Builds the Game build with the first of its Biomes changed. */
   const biomeWith = (change: (gdr: Raw) => void) => () => {
-    const files = structuredClone(RAW_GDR_FILES) as { path: string; gdrs: Raw[] }[];
+    const files = rawGdrFiles() as { path: string; gdrs: Raw[] }[];
     change(
       files.flatMap((file) => file.gdrs).find((gdr) => gdr['type'] === 'Biome' && gdr['id'] === BIOME_ID)!,
     );

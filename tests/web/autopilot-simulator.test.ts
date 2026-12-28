@@ -1,0 +1,188 @@
+/**
+ * Tests of ASIM, Autopilot Simulator, on the modules that decide it without a page: what a Launch tells of its own speed,
+ * from when on a Replay goes otherwise, what a What-if fights and what it says of its Combats, and by which names all of
+ * it is found again. That Campaigns are played, kept, and opened by their address is checked in `e2e/web.spec.ts`.
+ */
+import { beforeAll, describe, expect, it } from 'vite-plus/test';
+import { fightQuickCombat, type CombatOutcome, type Engine } from '../../src/engine/index.ts';
+import {
+  addressOf,
+  namedByAddress,
+  namedByText,
+  shortNameOf,
+} from '../../src/web/autopilot-runs/addresses.ts';
+import { choicesOf, countsWith } from '../../src/web/autopilot-runs/choices.ts';
+import { fileNameOf, fileTextOf, heldIn, keptInFile } from '../../src/web/autopilot-runs/run-files.ts';
+import {
+  endOfResult,
+  gainOf,
+  otherwiseIn,
+  type CombatEnd,
+  type CombatKind,
+  type PersonAfter,
+  type RunCombat,
+  type RunTurn,
+} from '../../src/web/autopilot-runs/run.ts';
+import { verdictsOf } from '../../src/web/autopilot-runs/what-if-lines.ts';
+import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/web/autopilot-runs/what-if.ts';
+import { firstSetup, foughtOf, simulatorContentOf } from '../../src/web/quick-combat/simulator.ts';
+import { ok, startEngine } from '../helpers/engine.ts';
+
+let tools: Engine['session']['combatSimulator'];
+/** The Tactical setup seed of a Combat of the Game build. */
+let setupSeed: string;
+
+beforeAll(async () => {
+  const { engine } = await startEngine();
+  tools = engine.session.combatSimulator;
+  const content = simulatorContentOf(tools)!;
+  ({ setupSeed } = ok(tools.fightQuickCombat(foughtOf(content, firstSetup(content)))));
+});
+
+const person = (condition: PersonAfter[0]): PersonAfter => [condition, condition === 0 ? 3_000 : 0, 0, 0];
+
+/** How a Combat of ten Agents ended of whom `out` are out of the fight. */
+const ended = (outcome: CombatOutcome, out: number): CombatEnd => ({
+  outcome,
+  time: 1_000,
+  agents: Array.from({ length: 10 }, (_, place) => person(place < out ? 1 : 0)),
+  enemies: [person(outcome === 'Won' ? 2 : 0)],
+});
+
+describe('ASIM: Speed-up', () => {
+  it('divides the time one after the other by the time at once, and by the Autopilot runs or the threads', () => {
+    const minute = 60_000;
+    const three = gainOf({ elapsed: 70_000, alone: 3 * minute, threads: 3 }, 3)!;
+    expect(three.speedUp).toBeCloseTo(2.57, 2);
+    expect(three.efficiency).toBeCloseTo(0.86, 2);
+    expect(three.saved).toBe(110_000);
+    expect(three.perThread).toBeNull();
+    const fifty = gainOf({ elapsed: 5 * minute, alone: 50 * minute, threads: 16 }, 50)!;
+    expect(fifty.efficiency).toBeCloseTo(0.2, 5);
+    expect(fifty.perThread).toBeCloseTo(0.625, 5);
+  });
+});
+
+describe('ASIM: Replay', () => {
+  /** A Turn at whose start the Agency had some money. */
+  const turn = (number: number, money: number): RunTurn => ({
+    entry: { turn: number } as RunTurn['entry'],
+    moneyAtStart: money,
+    panicAfterHundredths: 0,
+  });
+  const combat = (n: number, of: number, end: CombatEnd): RunCombat =>
+    ({ n, turn: of, setupSeed, end }) as RunCombat;
+  const turns = [turn(1, 500), turn(2, 450), turn(3, 400)];
+  const combats = [combat(1, 2, ended('Won', 1)), combat(2, 3, ended('Wiped', 10))];
+
+  it('tells the first Turn that went otherwise, and the Combat that did', () => {
+    const run = { turns, combats };
+    expect(otherwiseIn(run, structuredClone(run))).toBeNull();
+    // As far as a Replay has come, it goes the same.
+    expect(otherwiseIn(run, { turns: turns.slice(0, 2), combats: combats.slice(0, 1) })).toBeNull();
+    const [first] = combats;
+    expect(otherwiseIn(run, { turns, combats: [first!, combat(2, 3, ended('Wiped', 9))] })).toEqual({
+      turn: 3,
+      combat: 2,
+    });
+    expect(otherwiseIn(run, { turns: [turns[0]!, turn(2, 451), turns[2]!], combats })).toEqual({
+      turn: 2,
+      combat: null,
+    });
+  });
+});
+
+describe('ASIM: What-if', () => {
+  const counts = { tactical: 25, quick: 25 };
+
+  it('fights the same two sides each time, each of its Combats on a seed of its own', () => {
+    const fight = (n: number): CombatEnd =>
+      endOfResult(ok(fightQuickCombat(setupSeedOf({ setupSeed, seed: 'again', counts }, { n })!)));
+    const ends = [1, 2, 3, 4, 5].map(fight);
+    expect(fight(1)).toEqual(ends[0]);
+    const [first] = ends;
+    for (const end of ends) {
+      expect([end.agents.length, end.enemies.length]).toEqual([first!.agents.length, first!.enemies.length]);
+    }
+    expect(new Set(ends.map((end) => JSON.stringify(end))).size).toBe(ends.length);
+  });
+
+  it('never has more than 50 Combats of both kinds together', () => {
+    expect(countsWith({ tactical: 25, quick: 25 }, 'tactical', 40)).toEqual({ tactical: 40, quick: 10 });
+    expect(countsWith({ tactical: 5, quick: 5 }, 'quick', 99)).toEqual({ tactical: 0, quick: 50 });
+    expect(choicesOf('{"runs":80,"whatIf":{"tactical":30,"quick":30}}')).toEqual({
+      runs: 50,
+      combats: 'tactical',
+      whatIf: { tactical: 30, quick: 20 },
+    });
+  });
+
+  /** The Combats of a kind, each by its Combat outcome and how many of its ten Agents are out of the fight. */
+  const fought = (
+    kind: CombatKind,
+    ends: readonly (readonly [CombatOutcome, number])[],
+  ): readonly WhatIfCombat[] =>
+    ends.map(([outcome, out], place) => ({ kind, n: place + 1, end: ended(outcome, out), ms: 1 }));
+  const asked = { run: 'k3f9-7', n: 12, turn: 40, name: 'Raid safehouse', kind: 'tactical' } as const;
+  /** What a What-if says, by what it is about: `good` for as expected, else that chance or the kind of Combat matters. */
+  const saidOf = (own: CombatEnd, combats: readonly WhatIfCombat[]): Readonly<Record<string, string>> =>
+    Object.fromEntries(verdictsOf({ ...asked, end: own }, combats, 500).map(({ id, tone }) => [id, tone]));
+
+  it('tells Combats that all end alike from those that chance decides, and a usual one from an unusual one', () => {
+    const alike = fought(
+      'tactical',
+      [2, 2, 2, 3, 2, 2, 1, 2, 2, 2].map((out) => ['Won', out]),
+    );
+    expect(saidOf(ended('Won', 2), alike)).toEqual({ tactical: 'good', asked: 'good' });
+    expect(saidOf(ended('Wiped', 10), alike)).toEqual({ tactical: 'good', asked: 'warning' });
+    const apart = fought(
+      'tactical',
+      [0, 10, 1, 9, 2, 10, 0, 8, 10, 1].map((out) => [out > 5 ? 'Wiped' : 'Won', out]),
+    );
+    expect(saidOf(ended('Won', 2), apart)).toEqual({ tactical: 'bad', asked: 'good' });
+  });
+
+  it('says that the two kinds of Combat differ only where chance does not explain it', () => {
+    const some = [2, 3, 2, 4, 3, 2, 3, 2, 3, 4];
+    const kindsOf = (quick: readonly number[]): string | undefined =>
+      saidOf(ended('Won', 2), [
+        ...fought(
+          'tactical',
+          some.map((out) => ['Won', out]),
+        ),
+        ...fought(
+          'quick',
+          quick.map((out) => ['Won', out]),
+        ),
+      ])['between'];
+    expect(kindsOf([3, 2, 3, 2, 4, 3, 2, 3, 3, 2])).toBe('good');
+    expect(kindsOf([7, 8, 6, 7, 9, 8, 7, 6, 8, 7])).toBe('warning');
+    // Two of a kind are too few to tell.
+    expect(kindsOf([9, 9])).toBeUndefined();
+  });
+});
+
+describe('ASIM: Names and addresses', () => {
+  it('finds a Combat again by its short name and by its address', () => {
+    const run = { kind: 'run', id: '20261228-091500-k3f9-7', combat: '12' } as const;
+    expect(shortNameOf(run)).toBe('k3f9-7/12');
+    expect(namedByText('k3f9-7/12')).toEqual({ ...run, id: 'k3f9-7' });
+    const whatIf = { kind: 'whatIf', id: '20261228-101500-p2w8', combat: 'T7' } as const;
+    expect(shortNameOf(whatIf)).toBe('p2w8/T7');
+    expect(namedByText('p2w8/T7')).toEqual({ ...whatIf, id: 'p2w8' });
+    for (const named of [run, whatIf, { ...run, combat: null }]) {
+      expect(namedByAddress(new URL(addressOf(named), 'https://example.org/').hash)).toEqual(named);
+    }
+    expect(namedByAddress('#tactical-recording=20261228-091500-k3f9')).toBeNull();
+  });
+
+  it('reads what was persisted to disk from its file, and nothing from a file that is damaged', () => {
+    const combats = [{ kind: 'quick', n: 1, end: ended('Won', 1), ms: 3 }] as const;
+    const whatIf = { head: { id: '20261228-101500-p2w8' }, body: { combats } } as unknown as WhatIf;
+    const text = fileTextOf({ kind: 'whatIf', ...whatIf });
+    expect(keptInFile(text)).toEqual({ kind: 'whatIf', ...whatIf });
+    expect(heldIn(fileNameOf('whatIf', whatIf.head.id))).toEqual({ kind: 'whatIf', id: whatIf.head.id });
+    expect(keptInFile(text.slice(0, -5))).toBeNull();
+    expect(keptInFile('{"format":2}')).toBeNull();
+  });
+});

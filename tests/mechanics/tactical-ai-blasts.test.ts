@@ -31,7 +31,7 @@ import {
   type TacticalOrderRequest,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   AI,
@@ -341,7 +341,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
   it('expected_burns is a whole number from 0 to 20', () => {
     /** Builds the Game build with another expected_burns, as a GDR file holds the number. */
     const buildWith = (value: unknown) => () => {
-      const files = (RAW_GDR_FILES as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
+      const files = (rawGdrFiles() as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
         (file) =>
           file.gdrs.some((item) => item['type'] === 'TacticalAiParameters') ? structuredClone(file) : file,
       );

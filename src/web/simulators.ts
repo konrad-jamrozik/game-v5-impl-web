@@ -8,6 +8,7 @@ import { combatSimulatorV2ButtonShown } from './combat-simulator-v2.ts';
 
 /** A screen that the Simulators dialog may offer. */
 export type Simulator =
+  | 'autopilotSimulator'
   | 'quickCombatSimulator'
   | 'combatSimulatorV2'
   | 'shootingSimulator'
@@ -22,6 +23,12 @@ export interface OfferedSimulator {
 }
 
 const SIMULATORS: readonly OfferedSimulator[] = [
+  {
+    simulator: 'autopilotSimulator',
+    name: 'Autopilot simulator',
+    purpose:
+      'Autopilot plays whole Campaigns, up to 50 at once, and each Combat in them is watched and tried again.',
+  },
   {
     simulator: 'quickCombatSimulator',
     name: 'Quick combat simulator',
@@ -71,12 +78,16 @@ export const tacticsSimulatorShown = combatSimulatorV2ButtonShown;
 /** TSUITE, Opening the Test suite screen: the same gate hides it and the Combat simulator V2. */
 export const testSuiteShown = combatSimulatorV2ButtonShown;
 
+/** ASIM, Opening the Autopilot simulator: the same gate hides it and the Combat simulator V2. */
+export const autopilotSimulatorShown = combatSimulatorV2ButtonShown;
+
 /**
  * MENU, Simulators: the screens the Simulators dialog offers, in the order of `SIMULATORS`, each while it is shown. The
  * Main menu shows the Simulators button while this is not empty.
  */
 export function offeredSimulators(configuration: GlobalConfigurationReport): readonly OfferedSimulator[] {
   const shown: Readonly<Record<Simulator, boolean>> = {
+    autopilotSimulator: autopilotSimulatorShown(configuration),
     quickCombatSimulator: quickCombatSimulatorShown(configuration),
     combatSimulatorV2: combatSimulatorV2ButtonShown(configuration),
     shootingSimulator: shootingSimulatorShown(configuration),

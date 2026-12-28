@@ -54,6 +54,12 @@
   --beam: #7fd8f0;
   --beam-fringe: #b99cff;
   --sight: #b44dff;
+  /* VIS, Colours: the Combat outcomes and the two kinds of Combat in the charts of the Autopilot simulator. */
+  --outcome-won: #23a889;
+  --outcome-retreated: #c49318;
+  --outcome-wiped: #d93a3a;
+  --kind-tactical: #4aa3df;
+  --kind-quick: #f07015;
   /* VIS, Colours: the fills of a row of the Attack list by its attacker's side. */
   --agent-attack-tint: rgb(183 199 122 / 7%);
   --enemy-attack-tint: rgb(255 127 120 / 7%);
@@ -3715,6 +3721,296 @@ summary {
   border-radius: var(--radius);
 }
 
+/* CSIM2, Map selection: a whole screen over the simulator: every Combat map as a card in its group, beside the selected
+   one. */
+.map-selection {
+  position: fixed;
+  left: var(--screen-x);
+  top: var(--screen-y);
+  z-index: 8;
+  width: var(--screen-w);
+  height: var(--screen-h);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 24px 20px;
+  background: var(--background);
+}
+
+.map-selection-head {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.map-selection-head h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 36px;
+}
+
+.map-selection-head > .close-control {
+  position: static;
+  height: 36px;
+  margin-left: auto;
+}
+
+.map-area-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+  color: var(--text-secondary);
+}
+
+.map-area-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-area-mark {
+  width: 16px;
+  height: 12px;
+  border: 2px solid;
+}
+
+.map-selection-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  /* A wide window shows all its cards at once, eight to a row in one of 2,560 px. */
+  grid-template-columns: minmax(0, 2.35fr) minmax(430px, 1fr);
+  gap: 20px;
+}
+
+.map-groups {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-right: 10px;
+  overflow-y: auto;
+}
+
+.map-groups h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+
+.map-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.map-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 8px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: 14px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-card:hover {
+  border-color: var(--accent);
+}
+
+.map-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-fill);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Every picture stands in a frame of one shape, as large as the frame lets a Combat map of its shape be. */
+.map-card-picture,
+.map-details-picture {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+.map-card-picture {
+  aspect-ratio: 5 / 4;
+  margin-bottom: 6px;
+}
+
+.map-card-picture > .map-from-above,
+.map-details-picture > .map-from-above {
+  width: min(100cqw, calc(100cqh * var(--map-shape)));
+}
+
+/* The line around each Starting area, as wide in a small picture as in a large one. */
+.map-areas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.map-areas path {
+  fill: none;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.map-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.map-card-head > .muted {
+  flex: none;
+  font-size: 12px;
+}
+
+.map-card-name {
+  flex: 1;
+  overflow: hidden;
+  font: 600 18px/22px var(--font-heading);
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-card-purpose {
+  overflow: hidden;
+  line-height: 19px;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.map-facts > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-fact-name {
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--text-muted);
+}
+
+.map-card > .map-facts {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  white-space: nowrap;
+}
+
+.map-card > .map-facts .figure {
+  font-size: 12px;
+}
+
+.map-details {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.map-details h2 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 30px;
+}
+
+.map-details header p {
+  margin: 0;
+  font-size: 15px;
+}
+
+/* The picture is as wide as the panel, or as large as the height that the rest of the panel leaves lets it be. */
+.map-details-picture {
+  flex: 0 1 auto;
+  min-height: 180px;
+  aspect-ratio: var(--map-shape);
+}
+
+.map-details > .map-facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.map-details > .map-facts .figure {
+  font-size: 16px;
+}
+
+.map-enemies {
+  padding-top: 6px;
+  border-top: 1px solid var(--divider);
+}
+
+.map-enemies h3 {
+  margin: 0 0 2px;
+  font: 13px var(--font-body);
+  color: var(--text-muted);
+}
+
+.map-enemies ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-enemies li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.map-enemies li > .figure {
+  min-width: 18px;
+  text-align: right;
+}
+
+.map-enemies li > .muted {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.map-enemy-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-enemy-figure {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.map-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .deploy-figures {
   display: flex;
   align-items: baseline;
@@ -6402,10 +6698,53 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 4px 10px;
 }
 
-/* The Combat map select keeps its width whatever the names of the Combat maps, so that a long name never widens the
-   row. */
-.sim2-bar .sim2-map-select {
-  width: 140px;
+/* CSIM2, Layout, Combat map: as high as the two lines of the row. It keeps its width whatever the names of the Combat
+   map and of its Mission, so that a long one never widens the row. */
+.sim2-bar .btn.sim2-map {
+  width: 250px;
+  height: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 28px 0 12px;
+  position: relative;
+  text-align: left;
+  text-transform: none;
+}
+
+.sim2-bar .btn.sim2-map-narrow {
+  width: 158px;
+  padding-right: 12px;
+}
+
+/* The mark of a control that opens a list to select from. */
+.sim2-bar .btn.sim2-map:not(.sim2-map-narrow)::after {
+  content: '▾';
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+}
+
+.sim2-map-name,
+.sim2-map-mission {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.sim2-map-name {
+  font-size: 18px;
+  line-height: 22px;
+}
+
+.sim2-map-mission {
+  font: 13px/17px var(--font-body);
+  color: var(--text-secondary);
 }
 
 .sim2-bar h1 {
@@ -10370,4 +10709,1136 @@ input.ssim-seed {
 
 .fight-event-enemies {
   bottom: 1px;
+}
+
+/* ASIM, Layout: the Autopilot simulator fills a wide screen: what is launched and kept, the runs of a launch, and the one
+   that is selected. A window narrower than all three scrolls sideways. */
+.auto-simulator {
+  gap: 12px;
+  padding: 16px 20px;
+  --close-inset-top: 14px;
+  --close-inset-right: 20px;
+  overflow-x: auto;
+}
+
+.auto-columns {
+  display: grid;
+  grid-template-columns: 330px minmax(660px, 1fr) minmax(860px, 1.3fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+
+.auto-columns-combat {
+  grid-template-columns: 330px minmax(1532px, 1fr);
+}
+
+.auto-columns .pane {
+  background: var(--surface);
+}
+
+.auto-columns h2 {
+  font-size: 18px;
+}
+
+.auto-columns p {
+  margin: 0;
+}
+
+/* A name such as "k3f9-7" keeps its small letters in a heading, since it is typed with them. */
+.auto-id {
+  font-family: var(--font-figure);
+  letter-spacing: 0;
+  text-transform: none;
+  word-spacing: normal;
+}
+
+/* What a watched Combat is called, beside its title. */
+.watched-name {
+  margin-left: 12px;
+  color: var(--text-secondary);
+  font: 15px var(--font-figure);
+  letter-spacing: 0;
+  text-transform: none;
+  word-spacing: normal;
+  user-select: all;
+}
+
+.auto-empty {
+  grid-column: 2 / -1;
+}
+
+.auto-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+}
+
+.auto-launch {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 14px;
+}
+
+.auto-simulator .field {
+  margin: 0;
+}
+
+.auto-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.auto-field-row input {
+  flex: 1;
+  min-width: 60px;
+  height: 36px;
+}
+
+.auto-field-row input[type='number'] {
+  flex: none;
+  width: 72px;
+}
+
+.auto-field-row .btn {
+  padding: 0 11px;
+  letter-spacing: 0.06em;
+}
+
+.auto-simulator .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* ASIM, Keeping: the launches and the What-ifs, each a line that opens it. */
+.auto-kept {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  overflow: auto;
+}
+
+.auto-kept h2:not(:first-child) {
+  margin-top: 8px;
+}
+
+.auto-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.auto-kept-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.auto-kept-row {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--divider);
+}
+
+.auto-kept-row > button:first-child {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  flex: 1;
+  min-width: 0;
+  gap: 0 8px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 13px / 1.4 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.auto-kept-row > button:first-child:hover {
+  background: var(--raised);
+}
+
+.auto-kept-row > button:first-child > .muted {
+  grid-column: 1 / -1;
+}
+
+.auto-kept-row strong {
+  font: 700 14px var(--font-figure);
+  word-spacing: normal;
+}
+
+.auto-kept-shown {
+  background: var(--raised);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.auto-kept-row .auto-kept-delete {
+  flex: none;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+/* ASIM, Speed-up: what the runs gained by going on at once. */
+.auto-middle,
+.auto-run,
+.auto-combat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 10px;
+}
+
+.auto-middle {
+  container: auto-middle / inline-size;
+}
+
+.auto-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  gap: 2px;
+}
+
+/* A time such as "24 min 59 s" has no room there with all six beside each other. */
+@container auto-middle (max-width: 780px) {
+  .auto-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.auto-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--raised);
+}
+
+.auto-tile > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.auto-tile-value {
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.auto-tile-main .auto-tile-value {
+  color: var(--accent-text);
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.auto-tile-note {
+  min-height: 1.45em;
+  font-size: 12px;
+}
+
+/* ASIM, An Autopilot run while it goes on: a line for each run. */
+.auto-runs-scroll,
+.auto-combats {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.auto-runs-scroll table,
+.auto-combats table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.auto-runs-scroll th,
+.auto-runs-scroll td,
+.auto-combats th,
+.auto-combats td {
+  height: 26px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--raised);
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.auto-runs-dense tbody th,
+.auto-runs-dense tbody td {
+  height: 22px;
+}
+
+.auto-runs-dense .auto-strip,
+.auto-runs-dense .auto-strip svg {
+  height: 20px;
+}
+
+.auto-simulator th.num,
+.auto-simulator td.num {
+  font-size: 12px;
+  text-align: right;
+}
+
+.auto-simulator thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-bottom-color: var(--border);
+  color: var(--text-muted);
+  font: 600 12px var(--font-heading);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.auto-simulator thead th.num {
+  font: 600 12px var(--font-heading);
+}
+
+.auto-simulator tbody th {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.auto-row {
+  cursor: pointer;
+}
+
+.auto-row:hover,
+.auto-row-pointed {
+  background: var(--raised);
+}
+
+.auto-row-selected {
+  background: var(--raised);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.auto-col-place {
+  width: 36px;
+}
+
+.auto-col-state {
+  width: 104px;
+}
+
+.auto-col-turn {
+  width: 44px;
+}
+
+.auto-col-panic {
+  width: 70px;
+}
+
+.auto-col-money {
+  width: 72px;
+}
+
+.auto-col-agents {
+  width: 66px;
+}
+
+.auto-col-killed {
+  width: 50px;
+}
+
+.auto-col-rating {
+  width: 66px;
+}
+
+.auto-col-missions {
+  width: 112px;
+}
+
+.auto-col-factions {
+  width: 66px;
+}
+
+.auto-col-combats {
+  width: 66px;
+}
+
+.auto-col-under-way {
+  width: 240px;
+}
+
+/* A narrower column leaves out what the selected run shows as well. */
+@container auto-middle (max-width: 1020px) {
+  .auto-runs .auto-wide {
+    display: none;
+  }
+
+  .auto-runs .auto-col-under-way {
+    width: 220px;
+  }
+}
+
+@container auto-middle (max-width: 760px) {
+  .auto-runs .auto-roomy {
+    display: none;
+  }
+}
+
+.auto-under-way {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.auto-runs-scroll td.auto-strip-cell {
+  padding: 0 6px;
+  overflow: visible;
+}
+
+.auto-strip {
+  position: relative;
+  display: block;
+  height: 24px;
+}
+
+.auto-strip svg {
+  display: block;
+  width: 100%;
+  height: 24px;
+}
+
+.auto-strip-line {
+  fill: var(--border);
+}
+
+.auto-won {
+  fill: var(--outcome-won);
+}
+
+.auto-retreated {
+  fill: var(--outcome-retreated);
+}
+
+.auto-wiped {
+  fill: var(--outcome-wiped);
+}
+
+.auto-strip-chosen {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+.auto-simulator thead th.auto-strip-head {
+  position: sticky;
+  height: 36px;
+  padding: 0;
+  overflow: visible;
+  vertical-align: top;
+}
+
+.auto-strip-legend {
+  display: block;
+  padding: 2px 6px;
+}
+
+.auto-strip-tick {
+  position: absolute;
+  bottom: 1px;
+  color: var(--axis);
+  font: 11px var(--font-figure);
+  letter-spacing: 0;
+  transform: translateX(-50%);
+}
+
+.auto-key,
+.auto-kinds-key {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--text-secondary);
+  font: 11px var(--font-figure);
+  letter-spacing: 0;
+  text-transform: none;
+  word-spacing: normal;
+}
+
+.auto-key > span,
+.auto-kinds-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.auto-key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+}
+
+.auto-key-won {
+  background: var(--outcome-won);
+}
+
+.auto-key-retreated {
+  background: var(--outcome-retreated);
+}
+
+.auto-key-wiped {
+  background: var(--outcome-wiped);
+}
+
+/* The run that is selected. */
+.auto-run {
+  container: auto-run / inline-size;
+}
+
+.auto-run-head,
+.auto-results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.auto-run-buttons {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.auto-simulator .auto-run-buttons .btn,
+.auto-simulator .auto-folder .btn,
+.auto-reference .btn {
+  height: 30px;
+  padding: 0 10px;
+}
+
+.auto-run-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  font-size: 13px;
+}
+
+.auto-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.07fr) minmax(0, 1.85fr) minmax(0, 1.08fr);
+  gap: 8px 18px;
+  padding: 8px 10px;
+  background: var(--raised);
+}
+
+.auto-stats h3 {
+  margin-bottom: 2px;
+}
+
+.auto-stats dl {
+  margin: 0;
+}
+
+.auto-stats dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auto-stats dt {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.auto-stats dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 12px / 1.65 var(--font-figure);
+  word-spacing: normal;
+  white-space: nowrap;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+/* A list that may be long goes on for a few lines, and its tooltip has all of it. */
+.auto-stats dd[style] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+}
+
+.auto-factions {
+  grid-column: 1 / -1;
+  align-self: start;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.auto-factions th,
+.auto-factions td {
+  padding: 0 12px 0 0;
+  overflow: hidden;
+  line-height: 1.6;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.auto-simulator .auto-factions thead th {
+  position: static;
+  background: none;
+}
+
+.auto-factions td:nth-child(n + 3) {
+  font: 12px / 1.65 var(--font-figure);
+  word-spacing: normal;
+}
+
+.auto-run-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(200px, 1fr) minmax(0, 0.8fr);
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+
+/* A narrow one leaves out what the name of the Mission site and its tooltip tell as well. */
+@container auto-run (max-width: 1080px) {
+  .auto-combats .auto-wide {
+    display: none;
+  }
+}
+
+@container auto-run (min-width: 1680px) {
+  .auto-stats {
+    grid-template-columns:
+      minmax(0, 0.8fr) minmax(0, 1.07fr) minmax(0, 1.85fr) minmax(0, 1.08fr)
+      minmax(max-content, 2.2fr);
+  }
+
+  .auto-factions {
+    grid-column: 5;
+  }
+
+  .auto-run-body {
+    grid-template-columns: minmax(0, 1.7fr) minmax(440px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .auto-run-body .auto-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.auto-col-faction {
+  width: 104px;
+}
+
+.auto-col-kind {
+  width: 68px;
+}
+
+.auto-col-map {
+  width: 130px;
+}
+
+.auto-col-sides {
+  width: 64px;
+}
+
+.auto-col-ratio {
+  width: 60px;
+}
+
+.auto-col-outcome {
+  width: 82px;
+}
+
+.auto-col-count {
+  width: 42px;
+}
+
+.auto-col-work {
+  width: 84px;
+}
+
+.auto-col-actions {
+  width: 132px;
+}
+
+.auto-col-called {
+  width: 56px;
+}
+
+.auto-col-name {
+  width: 90px;
+}
+
+.auto-combats .auto-widest {
+  display: none;
+}
+
+@container auto-run (min-width: 1700px) {
+  .auto-combats .auto-widest {
+    display: table-column;
+  }
+
+  .auto-combats th.auto-widest,
+  .auto-combats td.auto-widest {
+    display: table-cell;
+  }
+}
+
+.auto-combats td.auto-actions {
+  padding: 0;
+  text-align: right;
+}
+
+.auto-actions .btn {
+  height: 22px;
+  margin-left: 4px;
+  padding: 0 7px;
+  background: none;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+/* The charts of a run take the size of their column, so that their letters keep theirs. */
+.auto-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  min-height: 0;
+  gap: 8px;
+  overflow: auto;
+}
+
+.auto-charts .chart {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  background: var(--raised);
+}
+
+.auto-charts .chart figcaption {
+  margin-bottom: 4px;
+}
+
+.auto-charts .chart figcaption h4 {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.auto-charts .chart-legend {
+  gap: 2px 12px;
+  margin-bottom: 4px;
+}
+
+.auto-charts .chart-value {
+  font-size: 15px;
+}
+
+/* The plot takes what is left of its box, so that a chart without a legend is as tall as its neighbour. */
+.chart-fitted .chart-plot {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+}
+
+.chart-fitted .chart-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.auto-chart-back {
+  align-self: flex-start;
+  margin: 12px 12px 0;
+}
+
+/* ASIM, What-if: a Combat, what it is fought again with, and what that came to. */
+.auto-combat {
+  overflow: auto;
+}
+
+.auto-forms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 12px;
+}
+
+.auto-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-end;
+  gap: 10px 20px;
+  padding: 10px 12px;
+  background: var(--raised);
+}
+
+.auto-form > h3 {
+  flex-basis: 100%;
+}
+
+.auto-form .auto-field-row input {
+  flex: none;
+  width: 150px;
+}
+
+.auto-form .auto-field-row .auto-count input {
+  width: 64px;
+}
+
+.auto-count {
+  padding-left: 8px;
+  border-left: 4px solid;
+}
+
+.auto-count-tactical {
+  border-color: var(--kind-tactical);
+}
+
+.auto-count-quick {
+  border-color: var(--kind-quick);
+}
+
+.auto-kind {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
+
+.auto-kind-tactical {
+  background: var(--kind-tactical);
+}
+
+.auto-kind-quick {
+  background: var(--kind-quick);
+}
+
+.auto-results {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 560px;
+  gap: 10px;
+}
+
+.auto-results-body {
+  display: grid;
+  grid-template-columns: minmax(720px, 1.35fr) minmax(620px, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 0.7fr);
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+
+.auto-results {
+  container: auto-results / inline-size;
+}
+
+@container auto-results (min-width: 2100px) {
+  .auto-results-body {
+    grid-template-columns: minmax(820px, 1.3fr) minmax(600px, 1fr) minmax(600px, 0.75fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .auto-results-body .auto-findings {
+    grid-row: auto;
+  }
+}
+
+.auto-findings {
+  display: flex;
+  flex-direction: column;
+  grid-row: 1 / span 2;
+  min-height: 0;
+  gap: 10px;
+  overflow: auto;
+}
+
+.auto-verdicts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.auto-verdict {
+  padding: 8px 12px;
+  background: var(--raised);
+  border-left: 3px solid var(--border);
+}
+
+.auto-verdict h3 {
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+
+.auto-verdict p {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.auto-verdict-good {
+  border-color: var(--positive);
+}
+
+.auto-verdict-warning {
+  border-color: var(--warning);
+}
+
+.auto-verdict-bad {
+  border-color: var(--danger);
+}
+
+.auto-plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.auto-plot {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--raised);
+}
+
+.auto-plot figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.auto-plot h4 {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.auto-plot-note {
+  min-height: 1.5em;
+  color: var(--text-secondary);
+  font: 12px / 1.5 var(--font-figure);
+  word-spacing: normal;
+}
+
+.auto-outcome-line {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+/* 2 px of the ground between two segments. */
+.auto-outcome-bar {
+  display: flex;
+  height: 24px;
+  gap: 2px;
+}
+
+.auto-outcome-bar > span {
+  flex-basis: 0;
+  min-width: 3px;
+  overflow: hidden;
+  color: var(--background);
+  font: 700 12px / 24px var(--font-figure);
+  text-align: center;
+}
+
+.auto-measure svg,
+.auto-agents-plot svg {
+  display: block;
+}
+
+.auto-half {
+  opacity: 0.16;
+}
+
+.auto-group-tactical .auto-half {
+  fill: var(--kind-tactical);
+}
+
+.auto-group-quick .auto-half {
+  fill: var(--kind-quick);
+}
+
+.auto-median {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+}
+
+.auto-axis {
+  stroke: var(--border);
+}
+
+.auto-dot {
+  stroke: var(--raised);
+  stroke-width: 1;
+}
+
+.auto-group-tactical .auto-dot {
+  fill: var(--kind-tactical);
+}
+
+.auto-group-quick .auto-dot {
+  fill: var(--kind-quick);
+}
+
+.auto-dot.auto-dot-pointed {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.auto-asked {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.auto-spreads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font: 12px / 1.5 var(--font-figure);
+  word-spacing: normal;
+}
+
+.auto-spreads b,
+.auto-plot-note b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.auto-agents {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  max-height: 100%;
+  min-height: 0;
+}
+
+/* It is as tall as its lines, and scrolls where the screen has no room for all of them. */
+.auto-agents-plot {
+  min-height: 60px;
+  overflow: hidden auto;
+}
+
+.auto-ramp {
+  background: linear-gradient(90deg, var(--surface), var(--danger));
+}
+
+.auto-key i.auto-ramp {
+  width: 48px;
+}
+
+.auto-key-dead {
+  background: var(--text);
+}
+
+.auto-key-incapacitated {
+  background: linear-gradient(0deg, var(--text) 50%, var(--surface) 50%);
+}
+
+.auto-cell-ground {
+  fill: var(--surface);
+}
+
+.auto-cell {
+  fill: var(--danger);
+}
+
+.auto-cell-out {
+  fill: var(--text);
+}
+
+.auto-person,
+.auto-person-share {
+  fill: var(--text-secondary);
+  font: 11px var(--font-body);
+}
+
+.auto-person-share {
+  font-family: var(--font-figure);
+  word-spacing: normal;
+}
+
+.auto-person-pointed text {
+  fill: var(--text);
+}
+
+.auto-column-pointed {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.auto-cells-hit {
+  fill: transparent;
+}
+
+.auto-one-by-one {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 10px;
+}
+
+.auto-reference {
+  flex: none;
+  padding: 8px 12px;
+  background: var(--raised);
+}
+
+.auto-reference header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.auto-reference dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 6px 0 0;
+}
+
+.auto-reference dt {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.auto-reference dd {
+  margin: 0;
+  font: 12px / 1.6 var(--font-figure);
+  overflow-wrap: anywhere;
+  word-spacing: normal;
+  user-select: all;
 }

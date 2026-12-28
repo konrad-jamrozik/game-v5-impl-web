@@ -69,6 +69,7 @@ describe('GUI: Changed settings', () => {
       'tacticsSimulatorViewOptions',
       'missionScreenViewOptions',
       'shootingSimulatorOptions',
+      'autopilotSimulatorSetup',
       'customCombatMaps',
       'screenLimit',
       'sidePanelHidden',

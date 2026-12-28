@@ -67,7 +67,7 @@ import { playerTurnCountAfter, tutorialSettings } from '../tutorials.ts';
 import { showsTurnSummary, turnSummary, turnSummaryHasContent } from '../turn-summary.ts';
 import { Button, Fact, Meter, typingIn, withShortcut } from '../ui.tsx';
 import { turnsSinceLastFactionActivity } from '../faction-activity.ts';
-import { decimalText, groupDigits, panicText } from '../format.ts';
+import { decimalText, endingReasonsText, groupDigits, panicText } from '../format.ts';
 import { AgentsView } from './AgentsView.tsx';
 import { AutopilotBar } from './AutopilotBar.tsx';
 import { ChartsView } from './ChartsView.tsx';
@@ -99,13 +99,6 @@ import { TurnSummary } from './TurnSummary.tsx';
 import { UndoRedoButtons, type UndoRedo } from './UndoRedo.tsx';
 import { UpgradesView } from './UpgradesView.tsx';
 import { StorageView } from './EquipmentViews.tsx';
-
-const REASONS: Record<string, string> = {
-  CampaignObjectiveAchieved: 'the Campaign objective is achieved',
-  ExistentialOperationNotStopped: 'an existential operation was not stopped',
-  PanicAtTheLimit: 'Panic reached its limit',
-  MoneyBelowZero: 'money fell below zero',
-};
 
 /** The open Detail view, and the item a Situation panel or Turn report item selected in it. */
 interface OpenView {
@@ -899,8 +892,8 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
               role="status"
             >
               <strong>{state.ending.ending}</strong> in Turn {groupDigits(state.ending.turn)}:{' '}
-              {state.ending.reasons.map((reason) => REASONS[reason] ?? reason).join(' and ')}. The Campaign
-              has ended; you can still look around, undo, or return to an Autosave.
+              {endingReasonsText(state.ending.reasons)}. The Campaign has ended; you can still look around,
+              undo, or return to an Autosave.
             </div>
           )}
 

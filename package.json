@@ -36,6 +36,7 @@
     "ai:film": "node scripts/ai-film.ts",
     "ai:flag": "node scripts/ai-flag.ts",
     "ai:same": "node scripts/ai-same.ts",
+    "autopilot:read": "node scripts/autopilot-read.ts",
     "ai:test:draw": "node scripts/ai-test-draw.ts",
     "missions:fight": "node scripts/mission-fights.ts",
     "fights:sample": "node scripts/sample-fights.ts",

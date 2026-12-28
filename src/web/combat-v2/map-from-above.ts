@@ -101,6 +101,47 @@ function areaShapes(map: CombatMap, sides: readonly Side[], pieces: PieceCatalog
   return shapes;
 }
 
+/** The stretches of `count` places beside each other at which `holds`, each from its first place to past its last. */
+function stretches(
+  count: number,
+  holds: (place: number) => boolean,
+): (readonly [from: number, to: number])[] {
+  const found: (readonly [number, number])[] = [];
+  let from: number | null = null;
+  for (let place = 0; place <= count; place += 1) {
+    const inside = place < count && holds(place);
+    if (inside && from === null) {
+      from = place;
+    } else if (!inside && from !== null) {
+      found.push([from, place]);
+      from = null;
+    }
+  }
+  return found;
+}
+
+/**
+ * The line around the Starting area of a side as the path of an SVG picture in Tiles, so that the area stands out from
+ * any ground. It goes around each part of an area that lies in several places.
+ */
+export function areaOutline(map: CombatMap, pieces: PieceCatalog, side: Side): string {
+  const layout = layoutOf(map, pieces);
+  const inArea = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < map.width && y < map.height && startingAreaAt(layout, { x, y }) === side;
+  const lines: string[] = [];
+  for (let y = 0; y <= map.height; y += 1) {
+    for (const [from, to] of stretches(map.width, (x) => inArea(x, y - 1) !== inArea(x, y))) {
+      lines.push(`M${from} ${y}H${to}`);
+    }
+  }
+  for (let x = 0; x <= map.width; x += 1) {
+    for (const [from, to] of stretches(map.height, (y) => inArea(x - 1, y) !== inArea(x, y))) {
+      lines.push(`M${x} ${from}V${to}`);
+    }
+  }
+  return lines.join('');
+}
+
 /** The parts of a Tile object from the lowest to the highest, each the darker the lower it lies. */
 function objectShapes(object: TileObject, pieces: PieceCatalog): MapShape[] {
   const { kind, variant, turns } = object;

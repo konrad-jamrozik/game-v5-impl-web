@@ -12,7 +12,7 @@ import {
   gameDataView,
   turnReportView,
 } from '../../src/engine/views/views.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import {
   addMissionSite,
   advance,
@@ -484,8 +484,9 @@ describe('FACTION: examples', () => {
 
   it('Initial Factions are created in the authored order of their FactionArchetypes', () => {
     // FACTION, Initial Factions; GDR, GDR authoring format: the first FactionArchetype's Faction is faction-1.
-    const bootstrap = buildGdrCatalog(RAW_GDR_FILES);
-    const authored = RAW_GDR_FILES.flatMap((file) => file.gdrs as readonly Record<string, unknown>[])
+    const bootstrap = buildGdrCatalog(rawGdrFiles());
+    const authored = rawGdrFiles()
+      .flatMap((file) => file.gdrs as readonly Record<string, unknown>[])
       .filter((gdr) => gdr['type'] === 'FactionArchetype')
       .map((gdr) => gdr['id'] as string);
     expect(authored.length).toBeGreaterThan(1);

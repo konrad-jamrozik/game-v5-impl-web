@@ -153,6 +153,21 @@ async function writeFolder(asking: boolean): Promise<void> {
   }
 }
 
+/** Reads which folder was chosen, and which Tactical recordings it holds, unless that is known already. */
+async function knowFolder(): Promise<void> {
+  if (folder === null) {
+    folder = folderOf(await store.setting('folder'));
+    const kept = await store.setting('written');
+    written = typeof kept === 'object' && kept !== null ? (kept as Record<string, string>) : {};
+  }
+}
+
+/** The folder that was chosen, for others who write into it, where the browser lets the game do so now; null otherwise. */
+export async function folderToWrite(): Promise<Folder | null> {
+  await queued('storage', knowFolder);
+  return folder !== null && (await mayWrite(folder, false).catch(() => false)) ? folder : null;
+}
+
 /** TREC, Folder: has the user choose the folder, or allow the game to write into the one chosen; only a press may ask. */
 export async function askForFolder(another: boolean): Promise<void> {
   if (folder === null || another) {
@@ -217,11 +232,7 @@ function change(
 /** Shows the Tactical recordings that are kept, those that another page of the browser made since among them. */
 export function openRecordings(): Promise<void> {
   void queued('storage', async () => {
-    if (folder === null) {
-      folder = folderOf(await store.setting('folder'));
-      const kept = await store.setting('written');
-      written = typeof kept === 'object' && kept !== null ? (kept as Record<string, string>) : {};
-    }
+    await knowFolder();
     const stored = await store.all();
     const own = [...unstored.values()].filter((recording) => recording !== null);
     show({ list: newestFirst([...stored.filter(({ id }) => !unstored.has(id)), ...own]) });

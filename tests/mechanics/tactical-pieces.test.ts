@@ -48,7 +48,7 @@ import {
   placedOnEdge,
   placedOnTile,
 } from '../../src/engine/mechanics/combat-v2/voxels.ts';
-import { MAP_GENERATOR_WALL, RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { MAP_GENERATOR_WALL, rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
@@ -836,7 +836,7 @@ describe('TCOMBAT: PieceKind and PieceMaterial as GDRs', () => {
     entries({ shape: 'box', from: [0, 0, -1], to: [15, 10, 1], material: STONE, ...values });
   /** Builds the Game build with one GDR of a Type changed, the one with an identifier where one is given. */
   const buildWith = (type: string, change: (gdr: Raw, all: Raw[]) => void, id?: string) => () => {
-    const files = structuredClone(RAW_GDR_FILES) as { path: string; gdrs: Raw[] }[];
+    const files = rawGdrFiles() as { path: string; gdrs: Raw[] }[];
     const all = files.flatMap((file) => file.gdrs);
     change(
       all.find((gdr) => gdr['type'] === type && (id === undefined || gdr['id'] === id))!,
@@ -1036,7 +1036,9 @@ describe('TCOMBAT: PieceKind and PieceMaterial as GDRs', () => {
     const roof = gdrs.pieceMaterials.find((material) => material.covers === 'roof')!.id;
     // The first PieceMaterial of the Game build states no `covers`, stops a shot, and is one of the parts of a kind.
     const first = gdrs.pieceMaterials[0]!;
-    const raw = RAW_GDR_FILES.flatMap((file) => file.gdrs as Raw[]).find((gdr) => gdr['id'] === first.id)!;
+    const raw = rawGdrFiles()
+      .flatMap((file) => file.gdrs as Raw[])
+      .find((gdr) => gdr['id'] === first.id)!;
     expect(['covers' in raw, first.covers, first.stopsShots]).toEqual([false, 'piece', true]);
     expect(materialWith({ covers: 'piece' })).not.toThrow();
     expect(materialWith({ covers: 'wall' })).toThrow();

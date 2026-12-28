@@ -949,6 +949,8 @@ export function QuickCombatOnScreen(props: {
   report: QuickCombatReport;
   /** What the Quick combat was fought for, e.g. the Mission site of a Mission; none in the Quick combat simulator. */
   title?: string;
+  /** What the user calls it by, where it has such a name. */
+  shortName?: string | undefined;
   combatKey?: string | number;
   /** What the tooltip of the close control says. */
   closeTitle: string;
@@ -978,6 +980,7 @@ export function QuickCombatOnScreen(props: {
           <div className="detail-title">
             <h2>
               {props.title ?? 'Quick combat replay'}
+              {props.shortName === undefined ? null : <span className="watched-name">{props.shortName}</span>}
               <span className="detail-aside">
                 {props.title === undefined ? '' : 'Quick combat · '}
                 {count('agents')} Agents vs {count('enemies')} Enemies

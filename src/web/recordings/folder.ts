@@ -9,7 +9,9 @@ export interface Folder {
   readonly name: string;
   queryPermission(asked: { readonly mode: 'readwrite' }): Promise<PermissionState>;
   requestPermission(asked: { readonly mode: 'readwrite' }): Promise<PermissionState>;
-  getFileHandle(name: string, options: { readonly create: true }): Promise<FileSystemFileHandle>;
+  getFileHandle(name: string, options?: { readonly create: true }): Promise<FileSystemFileHandle>;
+  getDirectoryHandle(name: string, options: { readonly create: true }): Promise<Folder>;
+  keys(): AsyncIterable<string>;
   removeEntry(name: string): Promise<void>;
 }
 
@@ -49,11 +51,29 @@ export async function mayWrite(folder: Folder, asking: boolean): Promise<boolean
   return now === 'granted' || (asking && (await folder.requestPermission(WRITING)) === 'granted');
 }
 
-export async function writeInto(folder: Folder, name: string, text: string): Promise<void> {
+export async function writeInto(
+  folder: Folder,
+  name: string,
+  content: string | Uint8Array<ArrayBuffer>,
+): Promise<void> {
   const file = await folder.getFileHandle(name, { create: true });
   const writing = await file.createWritable();
-  await writing.write(text);
+  await writing.write(content);
   await writing.close();
+}
+
+/** The names of everything in a folder. */
+export async function filesIn(folder: Folder): Promise<readonly string[]> {
+  const names: string[] = [];
+  for await (const name of folder.keys()) {
+    names.push(name);
+  }
+  return names;
+}
+
+export async function readFrom(folder: Folder, name: string): Promise<Uint8Array<ArrayBuffer>> {
+  const file = await (await folder.getFileHandle(name)).getFile();
+  return new Uint8Array(await file.arrayBuffer());
 }
 
 /** Removes a file that the game wrote; one that is gone already is no failure. */

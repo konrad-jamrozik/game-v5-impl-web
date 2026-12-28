@@ -552,8 +552,15 @@ export interface CombatSimulatorContent {
   readonly missionSiteArchetypes: readonly {
     readonly id: string;
     readonly name: string;
+    /** MISSION, MissionSiteArchetype: `initiative` or `response`. */
+    readonly kind: string;
+    /** FACTION, Faction operation level: of the `response` kind, and null for the `initiative` kind. */
+    readonly operationLevel: number | null;
     readonly combatMap: string;
+    readonly teamLimit: number;
     readonly enemies: readonly { readonly archetype: string; readonly count: number }[];
+    /** COMBAT, Combat rating: that of all its Enemies as created. */
+    readonly enemiesCombatRating: number;
   }[];
 }
 

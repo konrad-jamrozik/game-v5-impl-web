@@ -1531,7 +1531,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
 
 /** `session.combatSimulator.getContent()`: TCOMBAT, Tactical combat in the Session API. */
 export function combatSimulatorContentView(gdrs: GdrCatalog): CombatSimulatorContent {
-  const { weapons, armors, ranks } = gameDataView(gdrs);
+  const { weapons, armors, ranks, missionSiteArchetypes } = gameDataView(gdrs);
   return deepFreeze<CombatSimulatorContent>({
     weapons,
     armors,
@@ -1542,11 +1542,15 @@ export function combatSimulatorContentView(gdrs: GdrCatalog): CombatSimulatorCon
       abbreviation,
       level,
     })),
-    missionSiteArchetypes: gdrs.missionSiteArchetypes.map(({ id, name, combatMap, enemies }) => ({
-      id,
-      name,
-      combatMap,
-      enemies: enemies.map(([archetype, count]) => ({ archetype, count })),
+    missionSiteArchetypes: missionSiteArchetypes.map((site) => ({
+      id: site.id,
+      name: site.name,
+      kind: site.kind,
+      operationLevel: site.operationLevel,
+      combatMap: site.combatMap,
+      teamLimit: site.teamLimit,
+      enemies: site.enemies.map(({ enemyArchetype, count }) => ({ archetype: enemyArchetype, count })),
+      enemiesCombatRating: site.enemiesCombatRating,
     })),
   });
 }

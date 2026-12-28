@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { namedByAddress, opensAtAutopilotSimulator } from './autopilot-runs/addresses.ts';
 import { musicControlShownAt, musicPlaysAt, opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
 import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
+import { AutopilotSimulator } from './screens/AutopilotSimulator.tsx';
 import { Campaign } from './screens/Campaign.tsx';
 import { CombatSimulatorV2 } from './screens/CombatSimulatorV2.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
@@ -46,6 +48,8 @@ export function App() {
     setOpened(({ number }) => ({ number: number + 1, what }));
     setSimulator(what.kind === 'drill' ? 'tacticsSimulator' : 'combatSimulatorV2');
   };
+  // ASIM, Names and addresses: the run or the What-if that the address names, which the Autopilot simulator shows.
+  const [openingRun, setOpeningRun] = useState(() => namedByAddress(window.location.hash));
   const openLink = useRef(openRecording);
   openLink.current = openRecording;
   useEffect(() => {
@@ -55,6 +59,11 @@ export function App() {
         notify('error', named);
       } else if (named !== null && opens) {
         openLink.current(named);
+      }
+      const run = namedByAddress(window.location.hash);
+      if (run !== null && opens) {
+        setOpeningRun(run);
+        setSimulator('autopilotSimulator');
       }
     };
     read(false);
@@ -72,6 +81,7 @@ export function App() {
   const closeSimulator = () => {
     setSimulator(null);
     setOpeningFight(null);
+    setOpeningRun(null);
     setOpened(({ number }) => ({ number, what: null }));
   };
 
@@ -97,9 +107,11 @@ export function App() {
 
   // VIS, Screen limit: one area for every screen, set before the screen is painted.
   const limited = screenLimitOn(snapshot.configuration.settings);
+  // ASIM, Layout: the Autopilot simulator is made for a wide screen, so that no limit makes it smaller.
+  const limits = limited && simulator !== 'autopilotSimulator';
   useLayoutEffect(() => {
-    applyScreenLimit(limited);
-  }, [limited]);
+    applyScreenLimit(limits);
+  }, [limits]);
 
   // VIS, Window check: while its dialog stands, every button, input, and keyboard shortcut beneath it is disabled.
   const windowCheck = useWindowCheck();
@@ -118,6 +130,8 @@ export function App() {
       >
         {snapshot.status.hasCurrentCampaign && snapshot.state !== null ? (
           <Campaign snapshot={snapshot} state={snapshot.state} />
+        ) : simulator === 'autopilotSimulator' ? (
+          <AutopilotSimulator opening={openingRun} onClose={closeSimulator} />
         ) : simulator === 'combatSimulatorV2' ? (
           <CombatSimulatorV2
             key={opened.number}
@@ -179,9 +193,12 @@ export function App() {
  * `quick-combat-simulator`; CSIM2, Opening the Combat simulator V2: one whose query holds `combat-simulator-v2`; SSIM,
  * Opening the Shooting simulator: one whose query holds `shooting-simulator`; TSIM, Opening the Tactics simulator: one
  * whose query holds `tactics-simulator`; TSUITE, Opening the Test suite screen: one whose query holds
- * `tactical-ai-tests`.
+ * `tactical-ai-tests`; ASIM, Opening the Autopilot simulator: one whose query holds `autopilot-simulator`.
  */
 function openingSimulator(search: string): Simulator | null {
+  if (opensAtAutopilotSimulator(search)) {
+    return 'autopilotSimulator';
+  }
   if (opensAtCombatSimulatorV2(search)) {
     return 'combatSimulatorV2';
   }

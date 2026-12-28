@@ -74,6 +74,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Shooting simulator options',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
+  autopilotSimulatorSetup: {
+    name: 'Autopilot simulator setup',
+    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
+  },
   customCombatMaps: { name: 'Custom Combat maps', words: (value) => customMapCount(value) },
   screenLimit: { name: 'Screen limit', words: onOff },
   sidePanelHidden: { name: 'Side panel', words: (value) => (value === true ? 'hidden' : 'shown') },

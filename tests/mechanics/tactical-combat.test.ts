@@ -50,7 +50,7 @@ import {
   type PieceMaterial,
 } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { EngineDefect } from '../../src/kernel/index.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
@@ -466,7 +466,7 @@ describe('TCOMBAT: CombatMap', () => {
 
   /** The CombatMaps of a Game build whose first CombatMap is changed as its raw GDR is. */
   const mapsWith = (change: (gdr: Record<string, unknown>) => void) => () => {
-    const files = structuredClone(RAW_GDR_FILES) as { path: string; gdrs: Record<string, unknown>[] }[];
+    const files = rawGdrFiles() as { path: string; gdrs: Record<string, unknown>[] }[];
     change(files.flatMap((file) => file.gdrs).find((gdr) => gdr['type'] === 'CombatMap')!);
     const built = buildGdrCatalog(files);
     return builtInCombatMaps(built, pieceCatalogOfGdrs(built));
@@ -887,7 +887,7 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
   /** Builds the Game build with some properties of its first GDR of a Type set to other values. */
   const buildWith = (type: string, values: Record<string, unknown>) => () => {
     // Only the file that holds the GDR is copied: a build reads its files and changes none.
-    const files = (RAW_GDR_FILES as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
+    const files = (rawGdrFiles() as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
       (file) => (file.gdrs.some((item) => item['type'] === type) ? structuredClone(file) : file),
     );
     const gdr = files.flatMap((file) => file.gdrs).find((item) => item['type'] === type)!;

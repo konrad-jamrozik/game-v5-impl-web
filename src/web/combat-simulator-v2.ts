@@ -50,8 +50,8 @@ export function musicControlShownAt(search: string): boolean {
 }
 
 /**
- * CSIM2, Layout: the CombatMaps of the Game build as the Combat map select lists them: the smallest first, since the
- * screen opens with the first and a small one shows soonest.
+ * CSIM2, Layout: the CombatMaps of the Game build, the smallest first, since the screen opens with the first and a small
+ * one shows soonest.
  */
 export function combatMapsBySize(maps: readonly CombatMap[]): readonly CombatMap[] {
   return maps.toSorted((a, b) => a.width * a.height - b.width * b.height);

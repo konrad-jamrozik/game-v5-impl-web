@@ -20,8 +20,16 @@ export interface MissionPlayed {
   readonly onFought: (fought: TacticalCombatState) => void;
 }
 
+/** What a Combat has that is watched elsewhere than in its Campaign, i.e. in the Autopilot simulator. */
+interface WatchedElsewhere {
+  /** What the tooltip of its close control says. */
+  readonly closeTitle?: string;
+  /** What the user calls it by, e.g. "k3f9-7/12", which shows beside its title. */
+  readonly shortName?: string;
+}
+
 /** TRVIEW, Watching the Tactical combat of a Mission. */
-export interface MissionWatched {
+export interface MissionWatched extends WatchedElsewhere {
   readonly does: 'watch';
   readonly title: MissionSiteTitle;
   readonly opened: OpenedRecording;
@@ -29,8 +37,11 @@ export interface MissionWatched {
 
 export type MissionOnScreen = MissionPlayed | MissionWatched;
 
+/** What the tooltip of the close control of a Mission's Combat says. */
+export const closeTitleOf = ({ closeTitle = 'Back to the Campaign' }: WatchedElsewhere): string => closeTitle;
+
 /** TRVIEW, Watching the Quick combat of a Mission, where one was fought in place of its Tactical combat. */
-export interface QuickMissionWatched {
+export interface QuickMissionWatched extends WatchedElsewhere {
   readonly title: MissionSiteTitle;
   readonly report: QuickCombatReport;
 }

@@ -3,6 +3,7 @@
  * offers no WebGL 2, so the Map view shows its message, and the rest of the screen works.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { selectCombatMap } from './combat-map.ts';
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 
@@ -20,7 +21,7 @@ test('TREC: a Flag set with F9 while the fight goes on, and its link, lead back 
 }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/?combat-simulator-v2');
-  await id(page, 'sim2-map').selectOption('compound');
+  await selectCombatMap(page, 'Compound');
   await id(page, 'combat-place').click();
   await id(page, 'combat-begin').click();
   await id(page, 'combat-row-agents-2').click();

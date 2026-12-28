@@ -173,13 +173,19 @@ export function FightTrack(props: {
 }
 
 /** Copies the address at which the game shows a fight at the moment that shows, and says so for a while. */
-export function CopyLink(props: { testId: string; link: () => string; disabledReason?: string | null }) {
+export function CopyLink(props: {
+  testId: string;
+  link: () => string;
+  /** What the address shows, where that is no moment of a fight. */
+  tooltip?: string;
+  disabledReason?: string | null;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
       testId={props.testId}
       sound="select"
-      tooltip="The address at which the game shows this fight at this moment"
+      tooltip={props.tooltip ?? 'The address at which the game shows this fight at this moment'}
       disabledReason={props.disabledReason ?? null}
       onClick={() => {
         void navigator.clipboard?.writeText(props.link()).then(() => {
