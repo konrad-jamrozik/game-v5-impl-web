@@ -72,6 +72,11 @@ export interface AgentView {
   readonly armor: string;
   readonly armorName: string;
   readonly armorPoints: number;
+  /**
+   * EQUIP, Equipping Agents: how many of each Explosive they carry, by its identifier, in the order of the GDRs, without
+   * those of which they carry none.
+   */
+  readonly explosives: Readonly<Record<string, number>>;
   /** TSTRAIN, Load: the weight that the Agent carries, and their Carrying capacity, in hundredths of a kilogram. */
   readonly loadHundredths: number;
   readonly carryingCapacityHundredths: number;
@@ -94,8 +99,7 @@ export interface AgentView {
   readonly ableToFight: boolean;
   /**
    * MISSION, Glossary, Deployable Agent: whether the Agent is Serving, In base, can take orders, and is Capable for
-   * deployment, i.e. At assignment on Standby or Training, Able to fight, and with a Weapon that works in a Tactical
-   * combat. A Derived value.
+   * deployment, i.e. At assignment on Standby or Training and Able to fight. A Derived value.
    */
   readonly deployable: boolean;
   /**
@@ -414,10 +418,11 @@ export interface HistoryView {
   };
 }
 
-/** One entry of `equipAgents`: the Agent and the Weapon or Armor to put on it, as for `equipAgent`. */
+/** One entry of `equipAgents`: the Agent, the Weapon, Armor, or Explosive, and of an Explosive how many they carry then. */
 export interface EquipChangeView {
   readonly agent: string;
   readonly equipment: string;
+  readonly count?: number;
 }
 
 /** One entry of `buyItems` or `sellItems`: an Item or an AmmoType and a count of at least 1. */
@@ -426,17 +431,31 @@ export interface ItemEntryView {
   readonly count: number;
 }
 
+/** TCOMBAT, Explosives: what the Blast of an Explosive does beside its damage. */
+export interface ExplosiveEffectsView {
+  /** The Stun of somebody at the Blast point; 0 for an Explosive that stuns nobody. */
+  readonly stun: number;
+  /** How far the Blast harms, and how far it leaves flames, in hundredths of a Tile; null for one that leaves none. */
+  readonly blastRadiusHundredths: number;
+  readonly burnRadiusHundredths: number | null;
+}
+
 /** EQUIP: one Item or AmmoType as the Agency holds it. */
 export interface EquipmentItemView {
   readonly id: string;
-  readonly kind: 'weapon' | 'armor' | 'ammo';
+  readonly kind: 'weapon' | 'armor' | 'explosive' | 'ammo';
   readonly name: string;
+  /** What one costs; of an AmmoType, what `ammoPackRounds` rounds cost. */
   readonly price: number;
-  /** The `base_weapon_damage` of a Weapon or the `base_armor` of an Armor; null for an AmmoType. */
+  /** The `base_weapon_damage` of a Weapon, the `base_armor` of an Armor, or the `damage` of an Explosive; else null. */
   readonly stat: number | null;
-  /** The AmmoType a Weapon spends; null otherwise. */
+  /** What an Explosive does beside its damage; null otherwise. */
+  readonly effects: ExplosiveEffectsView | null;
+  /** The AmmoType of the rounds that a Weapon shoots; null otherwise. */
   readonly ammoType: string | null;
-  /** TSTRAIN, Load: what a Weapon or an Armor adds to the Load of who carries it, in hundredths of a kilogram; else 0. */
+  /** TCOMBAT, Magazine: how many rounds a full Magazine of a Weapon holds; else 0. */
+  readonly magazine: number;
+  /** TSTRAIN, Load: what one of an Item adds to the Load of who has it on them, in hundredths of a kilogram; else 0. */
   readonly weightHundredths: number;
   /** EQUIP, Owned count. */
   readonly owned: number;
@@ -452,12 +471,16 @@ export interface EquipmentItemView {
   readonly ammoShort: boolean;
 }
 
-/** EQUIP: what the Agency holds, in Game build order: Weapons, then Armors, then AmmoTypes; Items only. */
+/** EQUIP: what the Agency holds, in Game build order: Weapons, Armors, Explosives, and AmmoTypes; Items only. */
 export interface EquipmentView {
   readonly items: readonly EquipmentItemView[];
   /** EQUIP, Selling Items: `sale_price_fraction` as an exact fraction. */
   readonly salePriceFraction: { readonly numerator: number; readonly denominator: number };
-  readonly ammoShortRoundsPerAgent: number;
+  /** EQUIP, EquipmentParameters: the properties of the same names. */
+  readonly ammoPackRounds: number;
+  readonly magazinesCarried: number;
+  readonly explosivesPerAgent: number;
+  readonly ammoShortMagazinesPerAgent: number;
   /** The Fallback Weapon and the Fallback Armor, by identifier and `name`. */
   readonly fallbackWeapon: string;
   readonly fallbackArmor: string;
@@ -620,7 +643,15 @@ export interface GameDataView {
     readonly price: number;
   }[];
   /** TCOMBAT, Explosives: every Explosive GDR. */
-  readonly explosives: readonly { readonly id: string; readonly name: string }[];
+  readonly explosives: readonly (ExplosiveEffectsView & {
+    readonly id: string;
+    readonly name: string;
+    /** The damage that its Blast does to somebody at the Blast point. */
+    readonly damage: number;
+    /** In hundredths of a kilogram. */
+    readonly weightHundredths: number;
+    readonly price: number | null;
+  })[];
   readonly enemyArchetypes: readonly {
     readonly id: string;
     readonly name: string;
@@ -781,10 +812,18 @@ export interface TutorialBubbleView {
   readonly visible: boolean;
 }
 
-/** The Combat ratings of a team of Agents and of a Mission site's Enemies, and whether deploying is accepted. */
+/**
+ * The Combat ratings of a team of Agents and of a Mission site's Enemies, what the team would have to shoot with, and
+ * whether deploying is accepted.
+ */
 export interface DeploymentPreview {
   readonly teamCombatRating: number;
   readonly enemiesCombatRating: number | null;
+  /**
+   * EQUIP, Rounds for a Mission: with how many rounds each of these Agents would set out beside those who are Deployed
+   * already, by Instance ID; an Agent whose Weapon uses no AmmoType is left out.
+   */
+  readonly rounds: Readonly<Record<string, number>>;
   readonly accepted: boolean;
   readonly reason: string | null;
   readonly message: string | null;
@@ -868,8 +907,8 @@ export interface PlayerApi {
     previewDeployment(missionSite: string | null, agents: readonly string[]): Result<DeploymentPreview>;
     /**
      * AVIEW, Equip grid: the Combat rating each of these Serving Agents would have wearing the Weapon or Armor
-     * `equipment` in place of the one they wear of that kind, by Agent, as their Agent view would report it after
-     * `equipAgent`; it changes nothing and is not a Player action.
+     * `equipment` in place of the one they wear of that kind, or carrying an Explosive, by Agent, as their Agent view
+     * would report it after `equipAgent`; it changes nothing and is not a Player action.
      */
     previewEquipment(equipment: string, agents: readonly string[]): Result<Readonly<Record<string, number>>>;
     /**
@@ -889,8 +928,11 @@ export interface PlayerApi {
     hireAgents(count: number): Promise<Result<ActionOutcome>>;
     dismissAgents(agents: readonly string[]): Promise<Result<ActionOutcome>>;
     purchaseUpgrade(upgrade: string): Promise<Result<ActionOutcome>>;
-    /** EQUIP, Equipping Agents: puts a Weapon or an Armor on a Serving Agent, through Storage. */
-    equipAgent(agent: string, equipment: string): Promise<Result<ActionOutcome>>;
+    /**
+     * EQUIP, Equipping Agents: has a Serving Agent wear a Weapon or an Armor, or carry `count` of an Explosive, all
+     * through Storage; a count is given for an Explosive alone.
+     */
+    equipAgent(agent: string, equipment: string, count?: number): Promise<Result<ActionOutcome>>;
     /** EQUIP, Equipping Agents: several `equipAgent` changes in one Player action, in order, all or none. */
     equipAgents(changes: readonly EquipChangeView[]): Promise<Result<ActionOutcome>>;
     /** EQUIP, Buying Items. */

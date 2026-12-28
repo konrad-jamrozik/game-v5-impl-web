@@ -378,7 +378,7 @@ export function applyAdvanceTurn(
   // MISSION, Mission resolution: in ascending order of the number of the Instance IDs of the Missions. The World state
   // each leaves the next takes no part in its Tactical combat, so `order` does not apply to them.
   void order;
-  for (const fight of missionFights(world)) {
+  for (const fight of missionFights(world, gdrs)) {
     const { mission, site, team, enemies: siteEnemies } = fight;
     const archetype = must(
       gdrs.missionSiteArchetypes.find((item) => item.id === site.archetype),
@@ -448,14 +448,20 @@ export function applyAdvanceTurn(
         addExhaustion(agent.state, survivorExhaustion);
       }
     }
-    // MISSION, Resolving one Mission, step 4: EQUIP, Mission equipment losses and Spoils of war.
+    // MISSION, Resolving one Mission, step 4: EQUIP, Mission equipment.
     const equipment = settleMissionEquipment({
       world,
       gdrs,
       outcome: report.outcome,
-      killed: team.filter((agent) => killed.includes(agent.id)).map((agent) => agent.state),
-      survivors: team.filter((agent) => !killed.includes(agent.id)).map((agent) => agent.state),
-      enemyWeapons: siteEnemies.map((enemy) => ({ enemy: enemy.id, weapon: enemy.state.weapon })),
+      team: team.map((agent, place) => {
+        const { start, final } = must(report.combatants[place], 'Agent');
+        return { agent: agent.state, killed: killed.includes(agent.id), start, final };
+      }),
+      enemies: siteEnemies.map((enemy, place) => ({
+        enemy: enemy.id,
+        weapon: enemy.state.weapon,
+        explosives: must(report.combatants[team.length + place], 'Enemy').final.explosives,
+      })),
       random,
     });
     // MISSION, Resolving one Mission, and AGENT, Mission growth: every survivor, Won or Lost, gains the same.

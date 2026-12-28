@@ -68,27 +68,17 @@ export const agentsCombatRating = (
   );
 
 /**
- * TCOMBAT, Weapon handling: whether a Tactical combat can be fought with a Weapon. Nobody is deployed with one for which
- * there is no Weapon handling yet, e.g. a knife.
- */
-export const isWeaponUsable = (weapon: string, gdrs: Pick<GdrCatalog, 'weaponHandlings'>): boolean =>
-  gdrs.weaponHandlings.some((handling) => handling.weapon === weapon);
-
-/** The GDRs that tell whether an Agent is Capable for deployment. */
-export type DeploymentGdrs = PersonGdrs & Pick<GdrCatalog, 'weaponHandlings'>;
-
-/**
  * MISSION, Glossary, Capable for deployment: the Agent would be Able to fight as soon as their Tactical combat starts,
- * by the rule of the Tactical combat itself (REUSE, Rules read by other rules), and has a Weapon that works in one.
+ * by the rule of the Tactical combat itself (REUSE, Rules read by other rules).
  */
-export const isCapableForDeployment = (agent: AgentState, gdrs: DeploymentGdrs): boolean =>
-  isPersonAbleToFight(personOfAgent(agent, gdrs), gdrs) && isWeaponUsable(agent.weapon, gdrs);
+export const isCapableForDeployment = (agent: AgentState, gdrs: PersonGdrs): boolean =>
+  isPersonAbleToFight(personOfAgent(agent, gdrs), gdrs);
 
 /**
  * MISSION, Glossary, Deployable Agent: a Serving Agent who is In base, can take orders, and is Capable for
  * deployment, i.e. one At assignment on a Base Assignment; a Recovering Agent is In base but cannot take orders.
  */
-export const isDeployableAgent = (agent: AgentState, gdrs: DeploymentGdrs): boolean =>
+export const isDeployableAgent = (agent: AgentState, gdrs: PersonGdrs): boolean =>
   isServing(agent) && isInBase(agent) && canTakeOrders(agent) && isCapableForDeployment(agent, gdrs);
 
 /**

@@ -142,6 +142,7 @@ const setupOf = (combatant: TacticalCombatant): TacticalCombatantSetup => ({
   weapon: combatant.weapon,
   armor: combatant.armor,
   explosives: combatant.explosives,
+  ...(combatant.spareRounds === null ? {} : { rounds: combatant.spareRounds + combatant.magazine }),
   ...(combatant.invincible === true ? { invincible: true } : {}),
 });
 

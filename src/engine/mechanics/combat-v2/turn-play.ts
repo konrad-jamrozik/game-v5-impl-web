@@ -67,13 +67,14 @@ import {
   stepPlace,
   turnsToward,
 } from './moves.ts';
-import { Openness, SafeWays, closeness, openRatesOf, watchedGround } from './plan-ground.ts';
+import { Openness, SafeWays, closeness, openRatesSeenOf, watchedGround } from './plan-ground.ts';
 import { isLookedFor, markInSight, marksOf } from './search.ts';
 import {
   TICK,
   TIME_UNIT,
   carryOfShot,
   carryTime,
+  fullest,
   isFromHip,
   refilledOnce,
   reloadTime,
@@ -81,6 +82,7 @@ import {
   type ShotType,
 } from './shots.ts';
 import { pressedShare, spreadFactor, stepTimesOf } from './strain.ts';
+import { strikeChance, strikingTiles } from './strikes.ts';
 import {
   bestExplosiveOf,
   bestStrikeOf,
@@ -90,6 +92,7 @@ import {
   shotChoices,
   type ShotChoice,
   type ShotPlan,
+  type StrikePlan,
 } from './tactical-ai.ts';
 import {
   inFrontOf,
@@ -150,8 +153,8 @@ interface Breadth {
   readonly foreseenFoes: number;
   readonly foreseenOwn: number;
   /**
-   * How many shots from where they are, and from elsewhere, are foreseen, and how many places to go to for each time to go
-   * there.
+   * How many shots from where they are, and from elsewhere, are foreseen, for whoever has nothing to shoot with how many
+   * places to strike from, and how many places to go to for each time to go there.
    */
   readonly shotsHere: number;
   readonly shotsThere: number;
@@ -274,6 +277,8 @@ export interface Play {
   readonly cautious?: boolean;
   /** A Strike or a Use explosive from where it stands. */
   readonly order: TacticalOrderRequest | null;
+  /** Whether they go there to strike somebody, having nothing to shoot with. */
+  readonly strikes?: boolean;
   /** How long, in Ticks, whoever rests does so before they weigh anew, and whether they reload, where that is foreseen. */
   readonly rests?: number;
   readonly reloads?: boolean;
@@ -951,11 +956,17 @@ const watchWorth = ({ watch, reserve, live }: Weighing, left: number): number =>
   live === null ? watch * Math.min(1, left / reserve) : watch;
 
 /**
- * TCOMBAT, Magazine: what comes of the Fires that a Magazine holds once the Phase is over: nothing where it is full, and
- * the worse the fewer they are, above all where they would not last for the next Phase.
+ * TCOMBAT, Magazine: what comes of the Fires that a Magazine holds once the Phase is over: nothing where it is as full as
+ * the Spare rounds allow, and the worse the fewer they are, above all where they would not last for the next Phase.
  */
 const heldWorth = ({ full, uses, empty }: Weighing, held: number): number =>
-  -empty * (TURN_AI.lacks * (1 - held / full) + (1 - TURN_AI.lacks) * (1 - Math.min(1, held / uses)));
+  full === 0
+    ? 0
+    : -empty * (TURN_AI.lacks * (1 - held / full) + (1 - TURN_AI.lacks) * (1 - Math.min(1, held / uses)));
+
+/** The most that the Magazine of the Combatant, which then holds some Fires, comes to hold with their Spare rounds. */
+const fullestFrom = ({ unit: { c } }: Weighing, held: number): number =>
+  fullest(c.handling, held, c.spareRounds);
 
 /** What it is worth to rest without a Reload: whoever has a Fire left, and is not Ducking, may make a Reaction shot. */
 const waitWorth = (weighing: Weighing, left: number, held: number, watches: boolean): number =>
@@ -966,31 +977,31 @@ const reloadCost = ({ unit: { c } }: Weighing): number => (c.refilled > 0 ? 0 : 
 
 /** What it is worth to reload with all of the Time left, or until the Magazine is full, and then to wait. */
 function reloadWorth(weighing: Weighing, left: number, held: number, watches: boolean): number {
-  const { handling, magazine, refilled } = weighing.unit.c;
+  const { handling, magazine, refilled, spareRounds } = weighing.unit.c;
   const { refillTime } = handling;
+  const full = fullestFrom(weighing, held);
   if (weighing.live !== null) {
     // It goes on until the Magazine is full, however long that takes, and until then they shoot at nobody.
-    const time = reloadTime(handling, held, held === magazine ? refilled : 0);
+    const time = reloadTime(handling, held, held === magazine ? refilled : 0, spareRounds);
     return (
-      waitWorth(weighing, left, weighing.full, watches) -
+      waitWorth(weighing, left, full, watches) -
       (watches ? (weighing.watch * time) / weighing.span : 0) -
       (held === magazine ? reloadCost(weighing) : TURN_AI.reloads)
     );
   }
   let time = left + (held === magazine ? refilled : 0);
   let holds = held;
-  while (holds < weighing.full && time >= refillTime) {
+  const refills = (now: number): number => Math.min(full, refilledOnce(handling, now, null));
+  while (holds < full && time >= refillTime) {
     time -= refillTime;
-    holds = refilledOnce(handling, holds);
+    holds = refills(holds);
   }
   const worth =
-    waitWorth(weighing, holds < weighing.full ? 0 : time, holds, watches) -
+    waitWorth(weighing, holds < full ? 0 : time, holds, watches) -
     (held === magazine && refilled > 0 ? 0 : TURN_AI.reloads);
-  return holds < weighing.full
+  return holds < full
     ? worth +
-        ((heldWorth(weighing, refilledOnce(handling, holds)) - heldWorth(weighing, holds)) *
-          TURN_AI.begun *
-          time) /
+        ((heldWorth(weighing, refills(holds)) - heldWorth(weighing, holds)) * TURN_AI.begun * time) /
           refillTime
     : worth;
 }
@@ -1006,7 +1017,7 @@ function idleWorth(weighing: Weighing, left: number, held: number): number {
   if (Number.isNaN(worth)) {
     worth = Math.max(
       waitWorth(weighing, left, held, true),
-      held < weighing.full ? reloadWorth(weighing, left, held, true) : -Infinity,
+      held < fullestFrom(weighing, held) ? reloadWorth(weighing, left, held, true) : -Infinity,
     );
     known[left] = worth;
   }
@@ -1913,9 +1924,9 @@ export function weighingOf(
       care *
       TURN_AI.watch *
       Math.max(0.2, Math.min(1, (36 - Math.sqrt(nearest)) / 12)),
-    full: handling.magazine,
+    full: fullest(handling, c.magazine, c.spareRounds),
     uses,
-    empty: Math.min(TURN_AI.emptiest, (TURN_AI.empty * reloadTime(handling, 0, 0)) / span),
+    empty: Math.min(TURN_AI.emptiest, (TURN_AI.empty * reloadTime(handling, 0, 0, null)) / span),
     idle: [],
     leaves: leavesOf(picture, unit, job, known),
     leads: job !== null && GOES.has(job.kind),
@@ -2362,7 +2373,7 @@ function reachOf(weighing: Weighing): void {
       at: foe.at,
       toward: -1,
       sightRange: foe.range,
-      rates: openRatesOf(picture, foe.unit),
+      rates: openRatesSeenOf(picture, foe.unit),
     })),
   );
   ways.search(ground, {
@@ -2734,6 +2745,9 @@ function decidedOn(weighing: Weighing): Omit<Decided, 'weighing'> {
   }
   if (!keepsDown) {
     weighHandToHand(weighing, near, here, consider);
+  }
+  if (plans.strikes !== null) {
+    weighStrikesElsewhere(weighing, plans.strikes, consider);
   }
   weighShotsElsewhere(weighing, here, visible, least, consider, () => best.worth);
   const found = live === null ? null : foreseenBest(weighing, live, all);
@@ -3210,7 +3224,7 @@ function doingOf(weighing: Weighing, forecast: Forecast, play: Play): Doing {
     !stays || play.foe !== null || watches
       ? 0
       : refills
-        ? reloadTime(c.handling, c.magazine, c.refilled)
+        ? reloadTime(c.handling, c.magazine, c.refilled, c.spareRounds)
         : (play.rests ?? restsFor(weighing));
   const way = stays ? [unit.at] : ways.wayTo(play.tile);
   const times = timesOn(weighing, way, cautious);
@@ -3405,7 +3419,7 @@ function foreseenBest(
           }
         }
       }
-    } else if (foe !== null) {
+    } else if (foe !== null || play.strikes === true) {
       const key = tile * 10 + posture;
       if (there < breadth.shotsThere && !shotsAt.has(key)) {
         shotsAt.add(key);
@@ -3657,6 +3671,9 @@ function weighShotsElsewhere(
   consider: (play: Play) => void,
   bestSoFar: () => number,
 ): void {
+  if (visible.length === 0) {
+    return;
+  }
   const { picture, breadth, unit, left, live, foes, lists: kept, turned } = weighing;
   const { ground } = picture;
   const { width } = ground;
@@ -3716,7 +3733,7 @@ function weighShotsElsewhere(
       (live === null &&
         Math.floor((left - (ran[tile] as number)) / whole) > Math.floor(Math.max(0, left - walks) / whole));
     const arrives = isRun ? (ran[tile] as number) : walks;
-    if (arrives + least > left || visible.length === 0) {
+    if (arrives + least > left) {
       continue;
     }
     if (tile !== unit.at && live?.taken.has(tile) === true) {
@@ -3932,6 +3949,83 @@ function facingOfWay(ground: Ground, ways: SafeWays, tile: number): Facing {
   return facingNearest((tile % width) - (from % width), Math.floor(tile / width) - Math.floor(from / width));
 }
 
+/** How many Blows one after the other at one opponent are weighed at the most. */
+const BLOWS = 6;
+
+/**
+ * Weighs to go to where a Strike reaches an opponent, for a Combatant who has nothing to shoot with, by what their Blows
+ * from there come to. Once they are there they weigh anew what to do, and so also whom to strike. In a Simultaneous
+ * Tactical combat they may go as far for it as a Forecast looks ahead, which tells whether they get there.
+ */
+function weighStrikesElsewhere(
+  weighing: Weighing,
+  strikes: StrikePlan,
+  consider: (play: Play) => void,
+): void {
+  const { picture, unit, live, foes, lists: kept } = weighing;
+  const { ground } = picture;
+  const { ways, time, runs, ran, hurt, stopped, stuck } = kept;
+  const left = live === null ? weighing.left : LOOK_AHEAD.horizon;
+  const beside = new Map<number, TurnFoe[]>();
+  for (const foe of foes) {
+    for (const tile of foe.unit.standIn ? [] : strikingTiles(ground, foe.at)) {
+      const those = beside.get(tile);
+      if (those === undefined) {
+        beside.set(tile, [foe]);
+      } else {
+        those.push(foe);
+      }
+    }
+  }
+  for (let place = 1; place < ways.count; place += 1) {
+    const tile = ways.reached[place] as number;
+    const those = beside.get(tile);
+    if (those === undefined || live?.taken.has(tile) === true) {
+      continue;
+    }
+    // They run where they would have no time for a Blow otherwise.
+    const isRun = runs[tile] === 1 || (time[tile] as number) + strikes.time > left;
+    const rests = left - ((isRun ? ran[tile] : time[tile]) as number);
+    const blows = Math.min(BLOWS, Math.floor(rests / strikes.time));
+    if (blows <= 0) {
+      continue;
+    }
+    for (const foe of those) {
+      const isWarded = inFrontOf(picture, foe.unit, tileAt(ground, tile));
+      const harm = (strikeChance(picture, unit, foe.unit, isWarded) * strikes.damage) / 10;
+      const share = (blows * harm) / foe.tough;
+      consider({
+        worth:
+          (1 - (stopped[tile] as number)) *
+            (worthOf(share) +
+              bestRest(
+                weighing,
+                tile,
+                UPRIGHT,
+                rests - blows * strikes.time,
+                hurt[tile] as number,
+                foe,
+                share / 2,
+                unit.c.magazine,
+              )) +
+          (stuck[tile] as number) +
+          goesOnTo(weighing, tile) -
+          unpinnedAt(weighing, tile) -
+          weighing.leaves -
+          TURN_AI.step * (1 + stepsTo(ways, tile)),
+        tile,
+        posture: UPRIGHT,
+        foe: null,
+        shotType: null,
+        shots: 0,
+        runs: isRun,
+        order: null,
+        strikes: true,
+      });
+    }
+  }
+}
+
 /** Weighs a Strike and a Use explosive from where the Combatant stands. */
 function weighHandToHand(
   weighing: Weighing,
@@ -3950,7 +4044,7 @@ function weighHandToHand(
   if (strike !== null && strike.order !== null && strike.foe !== null) {
     const foe = foes.find((each) => each.unit === strike.foe);
     if (foe !== undefined) {
-      const blows = Math.min(6, Math.floor(left / rules.blowTime));
+      const blows = Math.min(BLOWS, Math.floor(left / rules.blowTime));
       const each = (strike.value * rules.blowTime * 100) / TIME_UNIT;
       const share = (blows * each) / foe.tough;
       consider({

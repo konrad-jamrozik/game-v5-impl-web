@@ -53,7 +53,7 @@ function deployed(archetype: string, count: number) {
 
 /** What the only Mission of a Campaign would be fought from now. */
 const setupSeedNow = ({ world }: CampaignState): string =>
-  setupSeedOfMission(world.current, missionFights(world.current)[0]!, gdrs);
+  setupSeedOfMission(world.current, missionFights(world.current, gdrs)[0]!, gdrs);
 
 describe('MISSION: the Tactical combat of a Mission', () => {
   it('has a Combat map with room for a team of the Team limit and for every Enemy, whatever the Mission site', () => {
@@ -73,10 +73,17 @@ describe('MISSION: the Tactical combat of a Mission', () => {
   it('has the Agents and the Enemies as they are, on the Combat map of the Mission site, and in the Simultaneous mode', () => {
     const { state: before, site, team, enemies } = deployed('foil_sabotage', 2);
     const [a1] = team as [string];
+    const explosives = { frag_grenade: 2 };
     const state = tweak(before, (world) => {
       const { state: veteran } = world.agents[a1]!;
       setLevel(veteran, 5.2);
-      Object.assign(veteran, { weapon: 'rifle', armor: 'ballistic_vest', exactExhaustionHundredths: 1250 });
+      Object.assign(veteran, {
+        weapon: 'rifle',
+        armor: 'ballistic_vest',
+        explosives,
+        exactExhaustionHundredths: 1250,
+      });
+      Object.assign(world.agency.state.storage, { rifle_ammo: 40, pistol_ammo: 25 });
     });
     const held = decodeTacticalSetupSeed(setupSeedNow(state));
     if (isRejection(held)) {
@@ -88,8 +95,21 @@ describe('MISSION: the Tactical combat of a Mission', () => {
       // Nobody of either side is placed by hand: the Tactical combat begins at once.
       inputs: [{ time: 0, input: { kind: 'begin' } }],
       agents: [
-        { attributes: allAt(520), weapon: 'rifle', armor: 'ballistic_vest', exhaustion: 12.5 },
-        { attributes: allAt(300), weapon: 'combat_pistol', armor: 'standard_uniform' },
+        {
+          attributes: allAt(520),
+          weapon: 'rifle',
+          armor: 'ballistic_vest',
+          exhaustion: 12.5,
+          explosives,
+          rounds: 40,
+        },
+        {
+          attributes: allAt(300),
+          weapon: 'combat_pistol',
+          armor: 'standard_uniform',
+          explosives: {},
+          rounds: 25,
+        },
       ],
     });
     const world = state.world.current;
@@ -217,14 +237,19 @@ describe('MISSION: Tactical combat report', () => {
     const [a1, a2] = team as [string, string];
     const [e1, e2, e3] = enemies as [string, string, string];
     const state = tweak(before, (world) => {
-      Object.assign(world.agents[a1]!.state, { armor: 'ballistic_vest', exactExhaustionHundredths: 1150 });
+      Object.assign(world.agents[a1]!.state, {
+        armor: 'ballistic_vest',
+        explosives: { frag_grenade: 2 },
+        exactExhaustionHundredths: 1150,
+      });
+      world.agency.state.storage['pistol_ammo'] = 100;
     });
     const mission = missionAt(state, site);
     // The first of each side does all the harm to the other side.
     const after = advance(
       state,
       winning(site, {
-        [a1]: { healthLost: 12, exhaustion: 8 },
+        [a1]: { healthLost: 12, exhaustion: 8, shot: 13, used: { frag_grenade: 1 } },
         [a2]: { condition: 'dead', killedBy: e2 },
         [e3]: { condition: 'incapacitated', healthLost: 18 },
       }),
@@ -237,8 +262,10 @@ describe('MISSION: Tactical combat report', () => {
       mostHealthHundredths: 2000,
       weapon: 'combat_pistol',
       armor: 'basic_clothing',
-      start: { healthHundredths: 2000, armorPoints: 0, exhaustion: 0 },
     };
+    // Enemies never run out of rounds; two Agents share those in Storage.
+    const enemyHas = { rounds: null, explosives: {} };
+    const enemyStarts = { healthHundredths: 2000, armorPoints: 0, exhaustion: 0 };
     const dead = {
       healthHundredths: 0,
       armorPoints: 0,
@@ -262,7 +289,13 @@ describe('MISSION: Tactical combat report', () => {
             side: 'agent',
             ...agentStart,
             armor: 'ballistic_vest',
-            start: { healthHundredths: 3000, armorPoints: 20, exhaustion: 12 },
+            start: {
+              healthHundredths: 3000,
+              armorPoints: 20,
+              exhaustion: 12,
+              rounds: 50,
+              explosives: { frag_grenade: 2 },
+            },
             final: {
               healthHundredths: 1800,
               armorPoints: 0,
@@ -270,6 +303,8 @@ describe('MISSION: Tactical combat report', () => {
               exactExhaustionHundredths: 1950,
               condition: 'ableToFight',
               unconscious: false,
+              rounds: 37,
+              explosives: { frag_grenade: 1 },
             },
             killedBy: null,
             damageDealtHundredths: 5800,
@@ -280,8 +315,14 @@ describe('MISSION: Tactical combat report', () => {
             side: 'agent',
             ...agentStart,
             armor: 'standard_uniform',
-            start: { healthHundredths: 3000, armorPoints: 0, exhaustion: 0 },
-            final: dead,
+            start: {
+              healthHundredths: 3000,
+              armorPoints: 0,
+              exhaustion: 0,
+              rounds: 50,
+              explosives: {},
+            },
+            final: { ...dead, rounds: 50, explosives: {} },
             killedBy: e2,
             damageDealtHundredths: 0,
             damageTakenHundredths: 3000,
@@ -289,7 +330,8 @@ describe('MISSION: Tactical combat report', () => {
           {
             id: e1,
             ...enemyStart,
-            final: dead,
+            start: { ...enemyStarts, ...enemyHas },
+            final: { ...dead, ...enemyHas },
             killedBy: a1,
             damageDealtHundredths: 4200,
             damageTakenHundredths: 2000,
@@ -297,7 +339,8 @@ describe('MISSION: Tactical combat report', () => {
           {
             id: e2,
             ...enemyStart,
-            final: dead,
+            start: { ...enemyStarts, ...enemyHas },
+            final: { ...dead, ...enemyHas },
             killedBy: a1,
             damageDealtHundredths: 0,
             damageTakenHundredths: 2000,
@@ -305,7 +348,8 @@ describe('MISSION: Tactical combat report', () => {
           {
             id: e3,
             ...enemyStart,
-            final: { ...dead, healthHundredths: 200, condition: 'incapacitated' },
+            start: { ...enemyStarts, ...enemyHas },
+            final: { ...dead, ...enemyHas, healthHundredths: 200, condition: 'incapacitated' },
             killedBy: null,
             damageDealtHundredths: 0,
             damageTakenHundredths: 1800,

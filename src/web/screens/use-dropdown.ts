@@ -1,10 +1,12 @@
 /**
  * AVIEW, Equipment picker and Assignment picker: a dropdown whose list hangs in a layer over the whole window, so that
  * a table's scroll box, e.g. the Agents table's, never clips it. It opens below the cell it hangs from, or above it when
- * there is more room there, and closes on a press outside it and when what it hangs from moves.
+ * there is more room there, and closes on a press outside it, on the Escape key, and when what it hangs from moves.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { currentScreenSpan } from '../screen-limit.ts';
+import { playSound } from '../sound-player.ts';
+import { SOUND } from '../sounds.ts';
 
 export function useDropdown() {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -27,11 +29,22 @@ export function useDropdown() {
         setAnchor(null);
       }
     };
+    // VIS, Close controls, Escape: it closes the picker alone, before the Campaign screen sees the key.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        playSound(SOUND.back);
+        setAnchor(null);
+      }
+    };
     document.addEventListener('mousedown', close);
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', dismiss, true);
     window.addEventListener('resize', dismiss);
     return () => {
       document.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', dismiss, true);
       window.removeEventListener('resize', dismiss);
     };

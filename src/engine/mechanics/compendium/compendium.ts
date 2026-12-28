@@ -52,7 +52,7 @@ export function metSubjects(
           Object.values(world.agents).map((agent) => agent.state),
           gdrs,
         );
-  for (const item of [...gdrs.weapons.values(), ...gdrs.armors.values()]) {
+  for (const item of [...gdrs.weapons.values(), ...gdrs.armors.values(), ...gdrs.explosives]) {
     const owned = (world.agency?.state.storage[item.id] ?? 0) + (equipped.get(item.id) ?? 0);
     if (isItem(item) && (owned > 0 || itemUnlocked(item, world))) {
       met.add(item.id);
@@ -68,6 +68,7 @@ export function metSubjects(
       if (archetype !== undefined) {
         met.add(archetype.weapon);
         met.add(archetype.armor);
+        Object.keys(archetype.explosives).forEach((explosive) => met.add(explosive));
       }
     }
   }
@@ -128,6 +129,7 @@ export function articleVisible(
     case 'Weapon':
     case 'Armor':
     case 'AmmoType':
+    case 'Explosive':
       return (met ?? metSubjects(world, gdrs)).has(subject);
     // FACTION, Player-visible information: while a Faction whose Archetype it is exists.
     case 'FactionArchetype':
@@ -172,13 +174,12 @@ export function articleVisible(
     // Nor a CombatMap: `session.combatSimulator.getCombatMaps()` returns them. Nor a Biome:
     // `session.combatSimulator.getBiomes()` returns them.
     // Nor the TacticalCombatParameters, the TacticalAiParameters, the TacticalDetectionParameters, the
-    // TacticalStrainParameters, a TacticalCombatTeam, a WeaponHandling, an Explosive, a PieceKind, or a PieceMaterial:
+    // TacticalStrainParameters, a TacticalCombatTeam, a WeaponHandling, a PieceKind, or a PieceMaterial:
     // `session.combatSimulator` returns them.
     case 'DetachedCombatTeam':
     case 'CombatMap':
     case 'Biome':
     case 'WeaponHandling':
-    case 'Explosive':
     case 'PieceKind':
     case 'PieceMaterial':
     case 'TacticalCombatParameters':

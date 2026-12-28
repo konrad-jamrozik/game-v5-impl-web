@@ -318,8 +318,12 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const base = useMemo<ShootingValues | null>(() => {
     const handlings = tools.getWeaponHandlings();
     const parameters = tools.getTacticalCombatParameters();
+    // Of a Weapon with which nobody shoots, e.g. a Knife, there is nothing to show here.
     return handlings.ok && parameters.ok
-      ? { handlings: handlings.value, parameters: parameters.value }
+      ? {
+          handlings: handlings.value.filter(({ shotTypes }) => shotTypes.length > 0),
+          parameters: parameters.value,
+        }
       : null;
   }, [tools]);
   // SSIM, Glossary, Shooting values: those of the Game build with the edits in place of the values they change. Edits

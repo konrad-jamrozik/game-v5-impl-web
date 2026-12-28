@@ -718,7 +718,10 @@ test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a 
   const name = (await fallback.locator('span').first().innerText()).trim();
   await fallback.click();
   await expect(id(page, 'weapon-agent-1')).toContainText(name);
-  await expect(id(page, 'weapon-agent-2')).toHaveAttribute('title', `Right-click: equip ${name}`);
+  await expect(id(page, 'weapon-agent-2')).toHaveAttribute(
+    'title',
+    new RegExp(`\nRight-click: equip ${name}$`),
+  );
   await id(page, 'weapon-agent-2').click({ button: 'right' });
   await expect(id(page, 'weapon-agent-2')).toContainText(name);
   // agent-2 already wears it, so the engine rejects the repeat, and the GUI shows its reason.
@@ -726,7 +729,40 @@ test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a 
   await expect(id(page, 'notice-error')).toContainText(`already wears the ${name}`);
 });
 
-test('MVIEW, Deploy table: it picks the team, nobody with a Knife, and offers an Item that an Agent it does not show wears', async ({
+test('AVIEW, Explosives picker: it stays open while each press gives one or takes one, and a right-click gives the same again', async ({
+  page,
+}) => {
+  await newCampaign(page, 'explosives-picker');
+  await id(page, 'nav-storage').click();
+  const buy = id(page, 'trade-frag_grenade').getByRole('button', { name: 'Buy one more Frag grenade' });
+  for (let bought = 0; bought < 3; bought += 1) {
+    await buy.click();
+  }
+  await id(page, 'trade').click();
+  await openAgents(page);
+  await id(page, 'open-equip').click();
+  await id(page, 'explosives-agent-1').click();
+  const count = id(page, 'explosives-count-frag_grenade');
+  await expect(count).toHaveText('0');
+  await expect(id(page, 'explosives-fewer-frag_grenade')).toBeDisabled();
+  await id(page, 'explosives-more-frag_grenade').click();
+  await id(page, 'explosives-more-frag_grenade').click();
+  await expect(count).toHaveText('2');
+  await id(page, 'explosives-fewer-frag_grenade').click();
+  await expect(count).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'explosives-picker')).toHaveCount(0);
+  await expect(id(page, 'explosives-agent-1')).toContainText('1F');
+  await id(page, 'explosives-agent-2').click({ button: 'right' });
+  await expect(id(page, 'explosives-agent-2')).toContainText('1F');
+  // No Explosives takes all of them off.
+  await id(page, 'explosives-agent-1').click();
+  await id(page, 'explosives-none').click();
+  await expect(count).toHaveText('0');
+  await expect(id(page, 'explosives-row-frag_grenade')).toContainText('2 in store');
+});
+
+test('MVIEW, Deploy table: it picks the team and offers an Item that an Agent it does not show wears', async ({
   page,
 }) => {
   // The Prologue leaves an Active Mission site and Agents wearing Weapons of several kinds.
@@ -789,10 +825,6 @@ test('MVIEW, Deploy table: it picks the team, nobody with a Knife, and offers an
   await expect(id(page, 'team-combat-share')).toBeVisible();
   expect(await buyLeft(), 'Buy missing Ammo with every Agent checked').toBe(emptyTeamLeft);
   await id(page, 'deploy-select-all').uncheck();
-  // MVIEW, Deploy table: nobody is deployed with the Fallback Weapon alone, and the disabled checkbox says why.
-  const pick = id(page, `deploy-pick-${agent}`);
-  await expect(pick).toBeDisabled();
-  await expect(pick).toHaveAttribute('data-blocked-by', /give them another Weapon first/);
   // Storage holds none of the Weapon they had, yet the picker offers it, counting only the Agents the Deploy table does
   // not show, and takes it off one of them: every Agent it shows keeps what they wear.
   const shownWearers = await team.locator('[data-testid^="weapon-agent-"]').filter({ hasText: name }).count();
@@ -805,8 +837,7 @@ test('MVIEW, Deploy table: it picks the team, nobody with a Knife, and offers an
     shownWearers + 1,
   );
   await expect(id(page, 'notice-error')).toHaveCount(0);
-  // Another Weapon makes them Deployable again.
-  await pick.check();
+  await id(page, `deploy-pick-${agent}`).check();
   await expect(id(page, 'team-combat-rating')).toBeVisible();
   await expect(id(page, 'transport')).toHaveText(/^Transport \d+\/\d+$/);
   await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
@@ -1058,21 +1089,19 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
   await id(page, 'missions-concluded').click();
   const details = page.locator('[data-testid^="site-details-"]');
   await expect(details).toBeVisible();
-  // Only a Mission with many Combatants has a pane that scrolls so far; null for every other Mission site.
+  // Null for a Mission site without a Mission. The pane is made low, so that it scrolls past the header row even after a
+  // Mission with few Enemies.
   let headerGap: number | null = null;
   for (const site of await id(page, 'view-missions').locator('.pane-list [data-testid^="site-"]').all()) {
     await site.click();
     headerGap = await details.evaluate((pane) => {
+      pane.style.maxHeight = '240px';
       const table = pane.querySelector('[data-testid="concluded-enemies"] table.grid');
       const header = table?.querySelector('thead th');
       if (table === null || table === undefined || header === null || header === undefined) {
         return null;
       }
-      const past = table.getBoundingClientRect().top - pane.getBoundingClientRect().top + 30;
-      if (pane.scrollHeight - pane.clientHeight < past) {
-        return null;
-      }
-      pane.scrollTop = past;
+      pane.scrollTop = table.getBoundingClientRect().top - pane.getBoundingClientRect().top + 30;
       return Math.round(header.getBoundingClientRect().top - pane.getBoundingClientRect().top);
     });
     if (headerGap !== null) {
@@ -1216,20 +1245,21 @@ test('STVIEW, Trading: the Storage View buys through its trade panel, on the rig
   const ammo = id(page, 'storage-pistol_ammo');
   const ownedBefore = Number((await ammo.locator('td').nth(2).innerText()).replaceAll(',', ''));
   const control = id(page, 'trade-pistol_ammo');
-  await control.getByRole('button', { name: 'Buy one more Pistol ammo' }).click({ modifiers: ['Shift'] });
-  await control.getByRole('button', { name: 'Buy one more Pistol ammo' }).click();
-  // STVIEW, Trade count: a purchase shows as a signed count above 0, and the left arrow buys one fewer.
-  await expect(control.locator('input')).toHaveValue('+11');
-  await control.getByRole('button', { name: 'Buy one fewer Pistol ammo' }).click();
-  await expect(control.locator('input')).toHaveValue('+10');
-  await expect(id(page, 'trade-bar')).toContainText('10 Pistol ammo');
+  await control.getByRole('button', { name: 'Buy 10 more Pistol ammo' }).click({ modifiers: ['Shift'] });
+  await control.getByRole('button', { name: 'Buy 10 more Pistol ammo' }).click();
+  // STVIEW, Trade count: a purchase shows as a signed count above 0, in steps of the rounds that its price is for, and
+  // the left arrow buys a step fewer.
+  await expect(control.locator('input')).toHaveValue('+110');
+  await control.getByRole('button', { name: 'Buy 10 fewer Pistol ammo' }).click();
+  await expect(control.locator('input')).toHaveValue('+100');
+  await expect(id(page, 'trade-bar')).toContainText('100 Pistol ammo');
   // STVIEW: the Storage View covers the whole screen, and the trade panel stands on the right of the table.
   await expect(id(page, 'nav-storage')).toHaveCount(0);
   const table = await id(page, 'storage-table').boundingBox();
   const bar = await id(page, 'trade-bar').boundingBox();
   expect(bar?.x ?? 0).toBeGreaterThanOrEqual((table?.x ?? 0) + (table?.width ?? 0));
   await id(page, 'trade').click();
-  await expect(ammo.locator('td').nth(2)).toHaveText((ownedBefore + 10).toLocaleString('en-US'));
+  await expect(ammo.locator('td').nth(2)).toHaveText((ownedBefore + 100).toLocaleString('en-US'));
 });
 
 test('CSIM2, Opening the Combat simulator V2: its address shows the screen, which closes to the Main menu', async ({
@@ -3321,8 +3351,8 @@ test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the 
   await id(page, 'layout-grid').click();
   await expect(id(page, 'equip-group-team').getByTestId(`equip-badge-${agent}`)).toBeVisible();
 
-  // The team member takes the weakest Weapon that anybody can be deployed with, so a better one is available to the team:
-  // Best kit gives it back to them, which raises the team's Combat rating.
+  // The team member takes the weakest Weapon that shoots, so a better one is available to the team: Best kit gives it back
+  // to them, which raises the team's Combat rating.
   await startDrag(page, weakestGunRack(page));
   await dragOver(page, id(page, `equip-badge-${agent}`));
   await page.mouse.up();

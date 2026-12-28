@@ -296,6 +296,7 @@ export const TEST_RIFLE: WeaponHandling = {
   weight: 400,
   pellets: null,
   pelletSpread: null,
+  blowDamage: null,
 };
 export const TEST_CARBINE: WeaponHandling = {
   weapon: 'test_carbine',
@@ -315,6 +316,7 @@ export const TEST_CARBINE: WeaponHandling = {
   weight: 300,
   pellets: null,
   pelletSpread: null,
+  blowDamage: null,
 };
 export const TEST_SHOTGUN: WeaponHandling = {
   weapon: 'test_shotgun',
@@ -334,6 +336,7 @@ export const TEST_SHOTGUN: WeaponHandling = {
   weight: 350,
   pellets: 8,
   pelletSpread: 400,
+  blowDamage: null,
 };
 export const TEST_SCOPED_RIFLE: WeaponHandling = {
   weapon: 'test_scoped_rifle',
@@ -353,6 +356,7 @@ export const TEST_SCOPED_RIFLE: WeaponHandling = {
   weight: 600,
   pellets: null,
   pelletSpread: null,
+  blowDamage: null,
 };
 
 /** The Fixture Weapon handlings as a Turn-based Tactical combat holds them, i.e. with their Shot costs, in Ticks. */

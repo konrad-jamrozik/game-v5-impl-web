@@ -18,7 +18,7 @@ import {
   type Ground,
 } from './ground.ts';
 import { madeRaised, type StepTimes, type StepType } from './movement.ts';
-import { TICK, aimTime, carryOfShot, carryTime, isFromHip } from './shots.ts';
+import { TICK, aimTime, carryOfShot, carryTime, isFromHip, mayReload } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { strikeReaches } from './strikes.ts';
 import {
@@ -157,8 +157,8 @@ const NO_TIMES = new Int32Array(0);
  *   behind cover goes at once.
  * - Shoot: a Refill first where their Magazine is empty, then Rotations the shorter way round until the Tile of the target
  *   lies in front of them, then what brings their weapon to the hip for a Hip shot, or up for every other Shot type, then
- *   the Aim. Their body stays as it is, but for a Lean back before a Refill.
- * - Reload: one Refill after another until the Magazine is full.
+ *   the Aim. Their body stays as it is, but for a Lean back before a Refill. The order fails once they have no round left.
+ * - Reload: one Refill after another until the Magazine is full or no Spare rounds are left.
  * - Strike: Rotations the shorter way round until the Tile of the target lies in front of them, then the Blow. The order
  *   fails as soon as the Strike does not reach the target.
  * - Face: a Lean back when they have a Lean other than the one named, a Kneel or a Stand up when they are not as named,
@@ -227,7 +227,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
         return FAILED;
       }
       if (c.magazine === 0) {
-        return refill(sim, unit);
+        return mayReload(c) ? refill(sim, unit) : FAILED;
       }
       const toward = facingNearest(target.c.tile.x - c.tile.x, target.c.tile.y - c.tile.y);
       if (!inFront(c.tile, c.facing, target.c.tile)) {
@@ -294,7 +294,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       return start({ kind: 'blow', ...times(sim, sim.rules.blowTime), target: target.c.id });
     }
     case 'reload':
-      return c.magazine >= c.handling.magazine ? DONE : refill(sim, unit);
+      return mayReload(c) ? refill(sim, unit) : DONE;
     case 'bomb': {
       // Use explosive ends when the Release has taken effect.
       if (fired) {

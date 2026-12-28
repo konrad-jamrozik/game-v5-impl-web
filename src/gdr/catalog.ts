@@ -69,6 +69,23 @@ export interface RawGdrFile {
 /** GDR identifiers: a lowercase letter, then lowercase letters, digits, and underscores. */
 const ID_PATTERN = /^[a-z][a-z0-9_]*$/;
 
+/**
+ * TCOMBAT, WeaponHandling: the properties that the Weapon handling of every Weapon with which somebody shoots has beside
+ * its `shot_types`, and those that some of them have; that of any other Weapon has none of them.
+ */
+const SHOOTING_PROPERTIES = [
+  'recover',
+  'start_spread',
+  'best_spread',
+  'aim_half_time',
+  'kick',
+  'tracking',
+  'range',
+  'magazine',
+  'refill_time',
+] as const;
+const FURTHER_SHOOTING_PROPERTIES = ['shot_costs', 'refill_fires', 'pellets', 'pellet_spread'] as const;
+
 const id = z.string().regex(ID_PATTERN);
 const name = z.string().min(1);
 const whole = (min: number) => z.int().min(min);
@@ -305,8 +322,11 @@ const stepTypeValues = entries(z.unknown())
   .transform((stepType) => Object.fromEntries(stepType))
   .pipe(z.strictObject({ pace: hundredths(1), unsteadiness: hundredths(100) }));
 
+/** TCOMBAT: the most that a Combatant carries of one Explosive. */
+const CARRIED_OF_ONE_EXPLOSIVE_MAX = 9;
+
 /** COMBAT, EnemyArchetype, and ATTR, TacticalCombatTeam: how many of which Explosives a Combatant carries. */
-const explosivesCarried = entries(z.int().min(1).max(9)).transform(
+const explosivesCarried = entries(z.int().min(1).max(CARRIED_OF_ONE_EXPLOSIVE_MAX)).transform(
   (pairs) => Object.fromEntries(pairs) as Record<string, number>,
 );
 
@@ -431,18 +451,24 @@ const schemas = {
       type: z.literal('EquipmentParameters'),
       fallback_armor: id,
       starting_ammo: entries(whole(1)),
+      ammo_pack_rounds: whole(1),
+      magazines_carried: whole(1),
+      explosives_per_agent: z.int().min(0).max(CARRIED_OF_ONE_EXPLOSIVE_MAX),
       sale_price_fraction: decimal,
       spoils_ammo_max: whole(0),
-      ammo_short_rounds_per_agent: whole(0),
+      ammo_short_magazines_per_agent: whole(0),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
       fallbackArmor: g.fallback_armor,
       startingAmmo: Object.fromEntries(g.starting_ammo),
+      ammoPackRounds: g.ammo_pack_rounds,
+      magazinesCarried: g.magazines_carried,
+      explosivesPerAgent: g.explosives_per_agent,
       salePriceFraction: g.sale_price_fraction,
       spoilsAmmoMax: g.spoils_ammo_max,
-      ammoShortRoundsPerAgent: g.ammo_short_rounds_per_agent,
+      ammoShortMagazinesPerAgent: g.ammo_short_magazines_per_agent,
     })),
   EnemyArchetype: z
     .strictObject({
@@ -1085,7 +1111,8 @@ const schemas = {
     })),
   // TCOMBAT, WeaponHandling: each time is a whole number of Ticks of at least 1, and each other number that is no
   // whole number is read into its whole number of hundredths. A Spread and the `tracking` are more than 0, so at
-  // least 1 hundredth.
+  // least 1 hundredth. A Weapon with which nobody shoots, e.g. a Knife, has none of the properties that a shot reads;
+  // they are read as the least values that they may have, with no Shot type and a Magazine of 0.
   WeaponHandling: z
     .strictObject({
       id,
@@ -1093,25 +1120,41 @@ const schemas = {
       weapon: id,
       raise: whole(1),
       lower: whole(1),
-      recover: whole(1),
-      start_spread: hundredths(1),
-      best_spread: hundredths(1),
-      aim_half_time: whole(1),
-      kick: hundredths(0),
-      tracking: hundredths(1),
-      range: whole(1),
-      shot_types: z.array(z.string()).min(1),
+      recover: whole(1).optional(),
+      start_spread: hundredths(1).optional(),
+      best_spread: hundredths(1).optional(),
+      aim_half_time: whole(1).optional(),
+      kick: hundredths(0).optional(),
+      tracking: hundredths(1).optional(),
+      range: whole(1).optional(),
+      shot_types: z.array(z.string()).min(1).optional(),
       shot_costs: z.array(whole(1)).optional(),
-      magazine: whole(1),
-      refill_time: whole(1),
+      magazine: whole(1).optional(),
+      refill_time: whole(1).optional(),
       refill_fires: whole(1).optional(),
       weight: hundredths(0),
       pellets: z.int().min(2).max(30).optional(),
       pellet_spread: hundredths(1).optional(),
+      blow_damage: z.int().min(1).max(1000).optional(),
     })
     .transform((g, context) => {
+      const shoots = g.shot_types !== undefined;
+      const wrong = shoots
+        ? SHOOTING_PROPERTIES.find((property) => g[property] === undefined)
+        : [...SHOOTING_PROPERTIES, ...FURTHER_SHOOTING_PROPERTIES].find(
+            (property) => g[property] !== undefined,
+          );
+      if (wrong !== undefined) {
+        context.addIssue({
+          code: 'custom',
+          message: shoots
+            ? `${wrong} must be present, since shot_types is`
+            : `${wrong} must be left out, since shot_types is`,
+        });
+        return z.NEVER;
+      }
       const shotTypes: ShotType[] = [];
-      for (const key of g.shot_types) {
+      for (const key of g.shot_types ?? []) {
         const shotType = SHOT_TYPE_OF_KEY.get(key);
         if (shotType === undefined || shotTypes.includes(shotType)) {
           context.addIssue({
@@ -1131,21 +1174,22 @@ const schemas = {
         weapon: g.weapon,
         raise: g.raise,
         lower: g.lower,
-        recover: g.recover,
-        startSpread: g.start_spread,
-        bestSpread: g.best_spread,
-        aimHalfTime: g.aim_half_time,
-        kick: g.kick,
-        tracking: g.tracking,
-        range: g.range,
+        recover: g.recover ?? 1,
+        startSpread: g.start_spread ?? 1,
+        bestSpread: g.best_spread ?? 1,
+        aimHalfTime: g.aim_half_time ?? 1,
+        kick: g.kick ?? 0,
+        tracking: g.tracking ?? 1,
+        range: g.range ?? 1,
         shotTypes,
         shotCosts: g.shot_costs ?? null,
-        magazine: g.magazine,
-        refillTime: g.refill_time,
+        magazine: g.magazine ?? 0,
+        refillTime: g.refill_time ?? 1,
         refillFires: g.refill_fires ?? null,
         weight: g.weight,
         pellets: g.pellets ?? null,
         pelletSpread: g.pellet_spread ?? null,
+        blowDamage: g.blow_damage ?? null,
       };
     }),
   // TCOMBAT, Explosive: each time is a whole number of Ticks, and each radius is read into its whole number of
@@ -1168,7 +1212,10 @@ const schemas = {
       burn_radius: hundredths(1).optional(),
       burn_time: whole(1).optional(),
       blast: z.enum(BLAST_LOOKS),
+      price: whole(1).optional(),
+      unlocked_by: z.array(id).min(1).optional(),
     })
+    .refine((g) => g.unlocked_by === undefined || g.price !== undefined)
     .transform((g) => ({
       type: g.type,
       id: g.id,
@@ -1186,6 +1233,8 @@ const schemas = {
       burnRadius: g.burn_radius ?? null,
       burnTime: g.burn_time ?? null,
       blast: g.blast,
+      price: g.price ?? null,
+      unlockedBy: g.unlocked_by ?? null,
     })),
   // TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks, and each factor and each angle is read
   // into its whole number of hundredths. A Step, 45° of a Rotation, a Kneel, a Stand up, a Lean out, a Fire after the
@@ -2206,17 +2255,43 @@ const WEAPON_HANDLING_PROPERTIES: PropertyTable = [
   ['weight', 'weight', 'hundredths'],
   ['pellets', 'pellets', 'whole'],
   ['pelletSpread', 'pellet_spread', 'hundredths'],
+  ['blowDamage', 'blow_damage', 'whole'],
 ];
 
 /** The properties of a WeaponHandling that a Game build leaves out where a Tactical combat holds null. */
-const NULL_FOR_NONE: readonly string[] = ['pellets', 'pelletSpread', 'shotCosts', 'refillFires'];
+const NULL_FOR_NONE: readonly string[] = [
+  'pellets',
+  'pelletSpread',
+  'shotCosts',
+  'refillFires',
+  'blowDamage',
+];
+
+/** Those that it leaves out for a Weapon with which nobody shoots, i.e. where a Tactical combat holds no Shot type. */
+const OF_SHOTS: ReadonlySet<string> = new Set(
+  WEAPON_HANDLING_PROPERTIES.filter(([, key]) =>
+    ([...SHOOTING_PROPERTIES, ...FURTHER_SHOOTING_PROPERTIES, 'shot_types'] as string[]).includes(key),
+  ).map(([property]) => property),
+);
+
+/** The properties of a Weapon handling given as a value that a WeaponHandling GDR authors. */
+const heldByGdr = (value: object): Record<string, unknown> => {
+  const { shotTypes } = value as { readonly shotTypes?: unknown };
+  const shootsNot = Array.isArray(shotTypes) && shotTypes.length === 0;
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([property, held]) =>
+        (held !== null || !NULL_FOR_NONE.includes(property)) && !(shootsNot && OF_SHOTS.has(property)),
+    ),
+  );
+};
 
 /**
  * TCOMBAT, Tactical combat in the Session API, `startTacticalCombat`: Weapon handlings given as values with the
  * properties of a WeaponHandling as a Tactical combat holds them, e.g. as `getWeaponHandlings` returns them, each read
  * by the schema the WeaponHandling GDRs of a Game build are read by, and all of them checked by the same rules as
  * those GDRs, against the Weapon GDRs `weapons`; otherwise the first problem. A `pellets`, a `pellet_spread`, a
- * `shot_costs`, and a `refill_fires` of null stand for none.
+ * `shot_costs`, a `refill_fires`, and a `blow_damage` of null stand for none.
  */
 export function weaponHandlingsOfValues(
   values: readonly unknown[],
@@ -2227,9 +2302,7 @@ export function weaponHandlingsOfValues(
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       return { problem: `Weapon handling ${place + 1}: not a value with the properties of a WeaponHandling` };
     }
-    const given: Record<string, unknown> = Object.fromEntries(
-      Object.entries(value).filter(([property, held]) => held !== null || !NULL_FOR_NONE.includes(property)),
-    );
+    const given = heldByGdr(value);
     if (Array.isArray(given['shotTypes'])) {
       given['shotTypes'] = (given['shotTypes'] as unknown[]).map((shotType) =>
         SHOT_TYPES.includes(shotType as ShotType) ? SHOT_TYPE_KEYS[shotType as ShotType] : shotType,
@@ -2431,7 +2504,9 @@ export function shootingValuesGdrFiles(
     if (handling === undefined) {
       return gdr;
     }
-    const given: Record<string, unknown> = { ...handling };
+    const { shotTypes } = handling;
+    const given: Record<string, unknown> =
+      Array.isArray(shotTypes) && shotTypes.length === 0 ? heldByGdr(handling) : { ...handling };
     if (Array.isArray(given['shotTypes'])) {
       given['shotTypes'] = (given['shotTypes'] as unknown[]).map((shotType) =>
         SHOT_TYPES.includes(shotType as ShotType) ? SHOT_TYPE_KEYS[shotType as ShotType] : shotType,
@@ -3356,7 +3431,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   problems.push(...biomeProblems(biomes, pieceKinds, pieceMaterials));
   // COMBAT, Weapon, Armor, and Ammo; EQUIP, EquipmentParameters: every reference resolves, and the fallbacks are no Items.
   const leadIds = new Set(all<LeadGdr>('Lead').map((lead) => lead.id));
-  for (const item of [...weapons.values(), ...armors.values()]) {
+  for (const item of [...weapons.values(), ...armors.values(), ...explosives]) {
     for (const lead of item.unlockedBy ?? []) {
       if (!leadIds.has(lead)) {
         problems.push(`${item.type} ${item.id}: unlocked_by ${lead} is not a Lead`);

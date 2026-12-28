@@ -212,11 +212,11 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expect(id(page, 'equip-badge-grid')).toBeVisible();
   await expectFits(page, 'the Deploy grid');
   await id(page, 'layout-table').click();
-  // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
+  // GUI, Warning before a deployment: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
-    await expectFits(page, 'the confirmation of deploying tired Agents');
+    await expectFits(page, 'the warning before a deployment');
     await id(page, 'confirm-ok').click();
   }
   await expect(id(page, `deploy-pick-${team[0] ?? ''}`)).toHaveCount(0);

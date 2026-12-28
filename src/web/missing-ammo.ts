@@ -1,15 +1,16 @@
 /**
- * AVIEW, Buy missing Ammo: the Missing Ammo of each AmmoType that is Ammo short and Unlocked, i.e. the rounds that
- * bring its count in Storage up to what its Serving Agents need, the cost of buying them all, and the lines of the
- * button's tooltip.
+ * AVIEW, Buy missing Ammo: the Missing Ammo of each AmmoType that is Ammo short and Unlocked, i.e. the whole packs of
+ * rounds that bring its count in Storage up to what its Serving Agents need, the cost of buying them all, and the lines
+ * of the button's tooltip.
  */
 import type { EquipmentView } from '../engine/index.ts';
 import { groupDigits } from './format.ts';
+import { purchaseCost } from './trade-values.ts';
 
 export interface MissingAmmo {
   /** The `buyItems` entries: each AmmoType with its Missing Ammo, in Game build order. */
   readonly entries: readonly { readonly id: string; readonly count: number }[];
-  /** EQUIP, Buying Items: the sum of `price × count`. */
+  /** EQUIP, Buying Items: what the entries cost. */
   readonly cost: number;
   /** One line per AmmoType with Missing Ammo, then one per Ammo short AmmoType that is not Unlocked. */
   readonly lines: readonly string[];
@@ -28,9 +29,10 @@ export function missingAmmo(equipment: EquipmentView): MissingAmmo {
       locked.push(`${item.name}: Ammo short, not Unlocked`);
       continue;
     }
-    const count = item.ammoNeeded - item.available;
+    const pack = equipment.ammoPackRounds;
+    const count = Math.ceil((item.ammoNeeded - item.available) / pack) * pack;
     entries.push({ id: item.id, count });
-    cost += item.price * count;
+    cost += purchaseCost([{ price: item.price, count, rounds: true }], equipment);
     lines.push(`${item.name}: ${groupDigits(count)} rounds`);
   }
   return { entries, cost, lines: [...lines, ...locked] };

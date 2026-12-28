@@ -120,7 +120,7 @@ Google Fonts, in a dark theme only.
   - Operations: Missions (Mission sites with their Enemies, Consequences, and Combat map from above, and the Deploy table,
     in which a team is picked and equipped), Leads (the Discovered Leads in groups, the selected Lead with its Progress
     bar, and its Investigation's team), and Agents (over the whole screen: the Agent table and the Equip table, each also
-    as a grid, with Hire, the Assignment buttons, Dismiss, the Equipment picker, each Agent's details, and the Memorial).
+    as a grid, with Hire, the Assignment buttons, Dismiss, the pickers for equipment, each Agent's details, and the Memorial).
   - Base: Storage (the Items and Ammo the agency owns, and selling them), Upgrades (one card per Upgrade with what one
     more purchase changes), and Acquisitions (buying Items and Ammo).
   - Records: Turn report (what the last Advance turn did, with each Tactical combat report and a link to watch the Tactical

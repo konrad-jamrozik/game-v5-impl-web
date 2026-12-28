@@ -20,7 +20,7 @@ import { facingToward, stepPlace } from './moves.ts';
 import { isFighting, isInFight } from './fire-teams.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
 import { isLookedFor, isMarked } from './search.ts';
-import { isFromHip, reloadTime, shotTime } from './shots.ts';
+import { isFromHip, mayReload, reloadTime, shotTime } from './shots.ts';
 import { decideBy, delayOf, reactBy } from './tactical-orders.ts';
 import {
   decidesFor,
@@ -443,7 +443,10 @@ function settledAs(course: Course, unit: Unit, weighing: Weighing, play: Play): 
         goes +
           shooting +
           Math.max(
-            reloads ? reloadTime(c.handling, c.magazine, goes > 0 ? 0 : c.refilled) + c.handling.raise : 0,
+            reloads
+              ? reloadTime(c.handling, c.magazine, goes > 0 ? 0 : c.refilled, c.spareRounds) +
+                  c.handling.raise
+              : 0,
             play.rests ?? restsFor(weighing, to, goes + shooting),
           ),
       ),
@@ -675,7 +678,7 @@ function nextOf(course: Course, picture: Sim, unit: Unit, play: TacticalPlay): D
         };
   }
   // They rest.
-  if (play.reloads && !changes && c.magazine < c.handling.magazine) {
+  if (play.reloads && !changes && mayReload(c)) {
     return { unit, order: { kind: 'reload' }, play, turned };
   }
   const told = jobOf(course, unit).job?.facing ?? null;

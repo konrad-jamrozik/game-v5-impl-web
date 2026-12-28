@@ -26,6 +26,8 @@ export interface BasicAiThresholds {
   readonly ammoReserve: number;
   /** Sidearm price: the most a Weapon bought for an Agent with the Fallback Weapon may cost. */
   readonly sidearmPrice: number;
+  /** Explosives each: how many Explosives everybody who could be deployed together is to carry. */
+  readonly explosivesEach: number;
   /** Spare Items: the Items of each Weapon and Armor no Agent is to wear that are kept rather than sold. */
   readonly spareItems: number;
   /** Rest share: the share of the roster expected to be resting or on Recovery, in percent. */
@@ -54,6 +56,7 @@ export const BASIC_AI_THRESHOLDS: BasicAiThresholds = {
   farmingPanicPct: 30,
   ammoReserve: 2,
   sidearmPrice: 10,
+  explosivesEach: 2,
   spareItems: 4,
   restSharePct: 20,
   leastNetIncome: 25,

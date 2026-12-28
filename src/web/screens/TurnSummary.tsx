@@ -402,9 +402,14 @@ export function TurnSummary(
   const seen = useRef(new Set<number>());
   seen.current.add(index);
   const dialog = useRef<HTMLDivElement>(null);
+  // Pressed at the event before the last or after the first, "›" or "‹" turns off and would take the focus with it, and
+  // the keys no longer reached the dialog.
   useEffect(() => {
-    dialog.current?.focus();
-  }, []);
+    const focused = document.activeElement;
+    if (dialog.current?.contains(focused) !== true || (focused as HTMLButtonElement).disabled) {
+      dialog.current?.focus();
+    }
+  }, [index]);
   const go = (next: number) => {
     if (next >= 0 && next <= last && next !== index) {
       props.onIndexChange(next);

@@ -10,6 +10,7 @@ import {
 } from '../mechanics/investigations/investigations.ts';
 import { ATTRIBUTES } from '../mechanics/combat-v2/attributes.ts';
 import { healthOfAgent, mostHealthOfAgent, personOfEnemy } from '../mechanics/agents/agents.ts';
+import { explosivesCarried } from '../mechanics/equipment/equipment.ts';
 import { isServing, type CampaignState } from './types.ts';
 
 export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[] {
@@ -95,6 +96,16 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
     }
     if (!gdrs.weapons.has(s.weapon) || !gdrs.armors.has(s.armor)) {
       fail(`${where}: Weapon or Armor does not resolve`);
+    }
+    // EQUIP, Equipping Agents: whole numbers of at least 1 of known Explosives, no more than an Agent carries.
+    if (
+      Object.entries(s.explosives).some(
+        ([id, count]) =>
+          !Number.isInteger(count) || count < 1 || !gdrs.explosives.some((explosive) => explosive.id === id),
+      ) ||
+      explosivesCarried(s) > gdrs.equipment.explosivesPerAgent
+    ) {
+      fail(`${where}: the Explosives are not ones that an Agent can carry`);
     }
     // ATTR, Attribute points: of each of the twelve Attributes, a whole number of at least 0.
     if (

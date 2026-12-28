@@ -15,7 +15,7 @@ import { UNREACHED, handOn, lineOpen, seenFrom, seerOn, tilesIn, type Ground } f
 import type { StepTimes } from './movement.ts';
 import { KNEELING } from './moves.ts';
 import { TIME_UNIT, type WeaponHandling } from './shots.ts';
-import { damageRateOf, plansOf, type ShooterPlans } from './tactical-ai.ts';
+import { damageRateOf, plansOf, plansSeenOf, type ShooterPlans } from './tactical-ai.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
 
 /** The squares of the distances, in Tiles, that `openRatesOf` holds a Damage rate for: up to 45 Tiles. */
@@ -26,11 +26,19 @@ const openRatesKept = new WeakMap<WeaponHandling, Map<string, Int32Array>>();
 
 /**
  * TAI, Plans, Watched ground: the Damage rates, in hundredths, of a Kneeling shooter against a Combatant that stands in
- * the open, by the square of the distance between them in Tiles.
+ * the open, by the square of the distance between them in Tiles; those of the Blows of somebody who has nothing to shoot
+ * with, who reaches one right beside them alone.
  */
-export function openRatesOf(sim: Sim, unit: Unit): Int32Array {
-  return openRates(unit.c.handling, plansOf(sim, unit));
-}
+export const openRatesOf = (sim: Sim, unit: Unit): Int32Array =>
+  openRates(unit.c.handling, plansOf(sim, unit));
+
+/** The same for an opponent, by their Weapon alone. */
+export const openRatesSeenOf = (sim: Sim, unit: Unit): Int32Array =>
+  openRates(unit.c.handling, plansSeenOf(sim, unit));
+
+/** How surely a Blow hits somebody who strikes as well, in thousandths, and up to which square of a distance it reaches. */
+const STRIKES = 500;
+const BESIDE = 2;
 
 function openRates(handling: WeaponHandling, plans: ShooterPlans): Int32Array {
   let kept = openRatesKept.get(handling);
@@ -38,12 +46,17 @@ function openRates(handling: WeaponHandling, plans: ShooterPlans): Int32Array {
     kept = new Map();
     openRatesKept.set(handling, kept);
   }
-  const key = `${plans.cone} ${plans.damage}`;
+  const { cone, damage, strikes } = plans;
+  const key = strikes === null ? `${cone} ${damage}` : plans.who;
   let rates = kept.get(key);
   if (rates === undefined) {
     const table = tableInTheOpen(0);
     rates = Int32Array.from({ length: SQUARES }, (_, square) =>
-      damageRateOf(plans.kneeling, plans.damage, table, lengthPlaceOf(Math.max(1, square)), 100),
+      strikes === null
+        ? damageRateOf(plans.kneeling, damage, table, lengthPlaceOf(Math.max(1, square)), 100)
+        : square > BESIDE
+          ? 0
+          : Math.floor((STRIKES * strikes.damage) / strikes.time),
     );
     kept.set(key, rates);
   }

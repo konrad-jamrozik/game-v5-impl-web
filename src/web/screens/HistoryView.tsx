@@ -8,6 +8,7 @@ import type { HistoryEntry } from '../../engine/index.ts';
 import { actionLines, expenditures, type ActionNames } from '../history-actions.ts';
 import { groupDigits, panicText } from '../format.ts';
 import { historyRows } from '../history-rows.ts';
+import { itemNamesOf } from '../item-names.ts';
 import { agentNameOf, agentNames } from '../agent-names.ts';
 import { usePlaceState } from '../place.tsx';
 import type { Snapshot } from '../store.ts';
@@ -126,11 +127,7 @@ export function HistoryView({
     missionSite: (id) => missionSites.find((site) => site.id === id)?.name ?? id,
     upgrade: (id) => state?.agency.upgrades.find((upgrade) => upgrade.id === id)?.name ?? id,
     agent: (id) => agentNameOf(agentNamesById, id),
-    item: (id) =>
-      snapshot.gameData?.weapons.find((item) => item.id === id)?.name ??
-      snapshot.gameData?.armors.find((item) => item.id === id)?.name ??
-      snapshot.gameData?.ammoTypes.find((item) => item.id === id)?.name ??
-      id,
+    item: itemNamesOf(snapshot.gameData),
   };
   const toggle = (turn: number) => {
     const next = new Set(open);

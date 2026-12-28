@@ -389,7 +389,7 @@ function SiteDetails(props: {
           />
           <ConcludedEquipment
             record={record}
-            catalog={equipmentCatalog(snapshot.gameData, state.agency.equipment.salePriceFraction)}
+            catalog={equipmentCatalog(snapshot.gameData, state.agency.equipment)}
           />
         </>
       ) : null}

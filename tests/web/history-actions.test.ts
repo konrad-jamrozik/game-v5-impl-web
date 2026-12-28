@@ -25,6 +25,19 @@ describe('HVIEW: Player actions list', () => {
     ]);
   });
 
+  it('tells how many of an Explosive an Agent carries in the end, whatever they carried on the way', () => {
+    const give = (count: number, equipment = 'rocket') =>
+      item('equipAgent', { agent: 'agent-7', equipment, count });
+    expect(
+      actionLines([give(1), give(2), give(3), give(1, 'grenade'), give(0, 'grenade')], names).map(
+        ({ numbers, text }) => [numbers, text],
+      ),
+    ).toEqual([
+      ['1–3', 'Equipped Jan Kowalski with 3 rockets'],
+      ['4–5', 'Took every grenade off Jan Kowalski'],
+    ]);
+  });
+
   it('counts the distinct Agents of an equipAgents line', () => {
     const changes = [
       { agent: 'agent-7', equipment: 'rifle' },

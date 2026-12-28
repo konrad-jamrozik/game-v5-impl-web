@@ -27,7 +27,8 @@ import type { StepType } from './movement.ts';
 import { KNEELING, UPRIGHT, bodyTime, posturesAt } from './moves.ts';
 import { TICK, aimTime, carryTime, reloadTime, type ShotType } from './shots.ts';
 import { PRESSED_MOST, pressOfHit, pressedShare } from './strain.ts';
-import { haveHipShot, type ShooterPlans, type ShotPlan } from './tactical-ai.ts';
+import { strikeChance, strikingTiles } from './strikes.ts';
+import { haveHipShot, type ShooterPlans, type ShotPlan, type StrikePlan } from './tactical-ai.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
 import { TURN_AI, fadeOf, fadesIn, guessedPress, hipReachOf, unsteadyBy } from './turn-weigh.ts';
 
@@ -142,8 +143,12 @@ export interface Fighter {
   readonly awaits: number;
 }
 
-/** How one shoots at another from where both are. */
+/**
+ * How one shoots at another from where both are, or strikes at them where they have nothing to shoot with: a Blow is as one
+ * Fire that nothing widens.
+ */
 interface Volley {
+  readonly strikes: boolean;
   readonly plan: number;
   readonly fromHip: boolean;
   /**
@@ -319,6 +324,7 @@ function formVolley(
     presses[fire] = most / (1 + 0.45 * wide * Math.sqrt(wide));
   }
   return {
+    strikes: false,
     plan: best,
     fromHip: plan.fromHip,
     harms,
@@ -329,6 +335,27 @@ function formVolley(
     recover: handling.recover,
     rate,
     low,
+  };
+}
+
+/** The places of the only Fire of a Blow, and what it is of the Composure damage of a shot. */
+const NO_PLACE = new Float64Array(1);
+
+/** How one strikes at another who wards them off, once they are beside them. */
+function blowOf(sim: Sim, striker: Fighter, target: Fighter, { damage, time }: StrikePlan): Volley {
+  const does = (strikeChance(sim, striker.unit, target.unit, true) * damage) / 10;
+  return {
+    strikes: true,
+    plan: -1,
+    fromHip: false,
+    harms: Float64Array.of(does),
+    presses: NO_PLACE,
+    places: NO_PLACE,
+    aim: time - TICK,
+    interval: 0,
+    recover: 0,
+    rate: does / time,
+    low: 1,
   };
 }
 
@@ -354,6 +381,8 @@ const shotsLeft = new Int32Array(FIGHTERS);
 const carries: WeaponCarry[] = [];
 const begun = new Float64Array(FIGHTERS);
 const holds = new Float64Array(FIGHTERS);
+/** The rounds that each of the side has besides; Infinity for one who never runs out of them. */
+const spares = new Float64Array(FIGHTERS);
 /** Whether they had to reload for want of a single Fire. */
 const wasEmpty = new Uint8Array(FIGHTERS);
 /** The body that an opponent has taken on their Tile to have somebody in view, or has after they were Ducking; -1 for none. */
@@ -514,6 +543,14 @@ function volleyOn(
     return known;
   }
   const by = fighters[shooter] as Fighter;
+  const { strikes } = by.plans;
+  if (strikes !== null) {
+    const blow = strikingTiles(ground, to).includes(from)
+      ? blowOf(picture, by, fighters[target] as Fighter, strikes)
+      : null;
+    volleys.set(key, blow);
+    return blow;
+  }
   const fixed = by.own ? 'target' : 'shooter';
   let estimate = estimateOf(ground, from, fromBody, to, toBody, fixed, by.range);
   let low = estimate.shown <= COVERED ? LOW_COVERED : LOW_OPEN;
@@ -639,6 +676,21 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
     return least === Infinity ? Infinity : time + LOOK * Math.ceil((least - time) / LOOK);
   };
 
+  /** What the Magazine of somebody of the side holds, and their rounds besides, as they are now. */
+  const load = (who: number): void => {
+    const { magazine, spareRounds } = (fighters[who] as Fighter).unit.c;
+    holds[who] = magazine;
+    spares[who] = spareRounds ?? Infinity;
+  };
+  /** Fills the Magazine of somebody of the side as far as their rounds go; gives how long a Reload of an empty one takes. */
+  const reload = (who: number): number => {
+    const { handling } = (fighters[who] as Fighter).unit.c;
+    const spare = spares[who] as number;
+    const adds = Math.min(handling.magazine - (holds[who] as number), spare);
+    holds[who] = (holds[who] as number) + adds;
+    spares[who] = spare - adds;
+    return reloadTime(handling, 0, 0, spare === Infinity ? null : spare);
+  };
   const start = (who: number, doing: Doing, from: number): void => {
     doings[who] = doing;
     placesOn[who] = 0;
@@ -650,7 +702,7 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
     aims[who] = doing.target;
     fireOn[who] = doing.fire;
     if (doing.refills) {
-      holds[who] = (fighters[who] as Fighter).unit.c.handling.magazine;
+      reload(who);
     }
     const isDown = down[who] === 1;
     isFiring[who] = doing.fires >= 0 && !isDown ? 1 : 0;
@@ -672,7 +724,7 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
     down[who] = c.ducking ? 1 : 0;
     wentDown[who] = 0;
     wakes[who] = c.ducking ? fadesIn(picture, is) : 0;
-    holds[who] = c.magazine;
+    load(who);
     wasEmpty[who] = 0;
     took[who] = -1;
     askedFor[who] = -1;
@@ -792,12 +844,12 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
   /** Somebody looks at whom they shoot, and aims. */
   const choose = (who: number, time: number): void => {
     const doing = doings[who] as Doing;
-    const { own, reacts, notices, noticed, awaits, unit } = fighters[who] as Fighter;
+    const { own, reacts, notices, noticed, awaits, unit, plans } = fighters[who] as Fighter;
     looksSince[who] = -1;
     if (doing.then !== null && doing.clear > 0 && ((shotsLeft[who] as number) <= 0 || isDown(who, time))) {
       if (isClear(doing, time)) {
         if (doing.refills && time < doing.free) {
-          holds[who] = unit.c.magazine;
+          load(who);
         }
         goesAt = time;
         start(who, shifted(doing.then, time), time);
@@ -814,10 +866,11 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
       next[who] = wakes[who] as number;
       return;
     }
-    if (own && (holds[who] as number) <= 0) {
+    if (own && plans.strikes === null && (holds[who] as number) <= 0) {
       wasEmpty[who] = 1;
-      holds[who] = unit.c.handling.magazine;
-      next[who] = time + reloadTime(unit.c.handling, 0, 0);
+      const takes = reload(who);
+      // Whoever has no round left does nothing more that a Forecast tells.
+      next[who] = (holds[who] as number) > 0 ? time + takes : Infinity;
       return;
     }
     const was = aims[who] as number;
@@ -912,7 +965,11 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
       took[who] = body;
       stir(who, time, who);
     }
-    const carry: WeaponCarry = volley.fromHip ? 'atHip' : 'raised';
+    const carry: WeaponCarry = volley.strikes
+      ? (carries[who] as WeaponCarry)
+      : volley.fromHip
+        ? 'atHip'
+        : 'raised';
     const brings =
       carryTime(rules, unit.c.handling, carries[who] as WeaponCarry, carry) - (begun[who] as number);
     if ((shotsLeft[who] as number) <= 0 && isDown(best, time) && volley.low < LOW_WAITS) {
@@ -951,12 +1008,12 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
       (nervous[Math.round(100 * Math.min(1, pressedNow(who, time)))] as number) +
       unsteadyBy(rules, doing.stepType, time - doing.stepped);
     let steady = 1;
-    if (wider > 0) {
+    if (wider > 0 && !volley.strikes) {
       const place = volley.places[fire] as number;
       steady = openChance(inTheOpen, place + wider) / Math.max(1, openChance(inTheOpen, place));
       does *= steady;
     }
-    if (!by.own && target !== 0 && (lives[0] as number) > OUT) {
+    if (!by.own && target !== 0 && !volley.strikes && (lives[0] as number) > OUT) {
       const share = strays(who, target, time);
       const past = share < 0.05 ? null : volleyAt(forecast, who, 0, time, plansOn[who] as number);
       if (past !== null) {
@@ -984,11 +1041,9 @@ function playAhead(forecast: Forecast, mine: Doing, minded: number, presses: num
       stir(who, time, who);
       return;
     }
-    if (by.own && holds[who] <= 0) {
-      const { handling } = by.unit.c;
-      until += reloadTime(handling, 0, 0);
+    if (by.own && !volley.strikes && holds[who] <= 0) {
+      until += reload(who);
       wasEmpty[who] = 1;
-      holds[who] = handling.magazine;
     }
     next[who] = until;
   };

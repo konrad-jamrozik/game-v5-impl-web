@@ -29,7 +29,22 @@ export interface Fate {
   readonly condition?: TacticalCondition;
   /** Of one who is dead: who killed them, by default the first of the other side; null for a burn. */
   readonly killedBy?: string | null;
+  /** How many rounds they shoot, and how many of each Explosive they use; by default none. */
+  readonly shot?: number;
+  readonly used?: Readonly<Record<string, number>>;
 }
+
+/** What somebody has left of what they carry, by the identifier of each Explosive. */
+const leftOf = (
+  explosives: Readonly<Record<string, number>>,
+  used: Readonly<Record<string, number>>,
+): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(explosives).flatMap(([id, count]) => {
+      const left = count - (used[id] ?? 0);
+      return left > 0 ? [[id, left]] : [];
+    }),
+  );
 
 /** How the Tactical combat of a Mission ends, decided by a test. */
 export type Fight = (fight: MissionFight, gdrs: GdrCatalog) => TacticalCombatResult;
@@ -42,15 +57,25 @@ export const DECIDED_TIME = 500;
  * that every Enemy is dead when it is Won, and every Agent when it is Wiped.
  */
 export function ending(outcome: CombatOutcome, fates: Readonly<Record<string, Fate>> = {}): Fight {
-  return ({ team, enemies }, gdrs) => {
+  return ({ team, enemies, rounds }, gdrs) => {
     const sides = {
-      agents: team.map((agent) => ({ id: agent.id, person: personOfAgent(agent.state, gdrs) })),
-      enemies: enemies.map((enemy) => ({ id: enemy.id, person: personOfEnemy(enemy.state, gdrs) })),
+      agents: team.map((agent, place) => ({
+        id: agent.id,
+        person: personOfAgent(agent.state, gdrs),
+        rounds: rounds[place] ?? null,
+        explosives: agent.state.explosives,
+      })),
+      enemies: enemies.map((enemy) => ({
+        id: enemy.id,
+        person: personOfEnemy(enemy.state, gdrs),
+        rounds: null,
+        explosives: must(gdrs.enemyArchetypes.get(enemy.archetype), 'EnemyArchetype').explosives,
+      })),
     };
     const sideResult = (side: 'agents' | 'enemies'): CombatantResult[] => {
       const other = side === 'agents' ? 'enemies' : 'agents';
       const falls = outcome === (side === 'agents' ? 'Wiped' : 'Won');
-      return sides[side].map(({ id, person }): CombatantResult => {
+      return sides[side].map(({ id, person, rounds: had, explosives }): CombatantResult => {
         const fate = fates[id] ?? {};
         const condition = fate.condition ?? (falls ? 'dead' : 'ableToFight');
         const lost =
@@ -71,6 +96,8 @@ export function ending(outcome: CombatOutcome, fates: Readonly<Record<string, Fa
                 : { side: other, place: sides[other].findIndex((item) => item.id === killer) },
           damageDealtHundredths: 0,
           damageTakenHundredths: lost,
+          rounds: had === null ? null : had - (fate.shot ?? 0),
+          explosives: leftOf(explosives, fate.used ?? {}),
         };
       });
     };
@@ -106,6 +133,8 @@ export function decidedAtOnce(
     throw new Error(held.message);
   }
   const rng = seedRng(held.seed);
+  // What each of them uses up is drawn apart, so that it changes nothing of who falls.
+  const spending = seedRng(`${held.seed}-spending`);
   const worth = (side: readonly TacticalCombatantSetup[]) =>
     side.reduce((sum, item) => sum + averageLevel({ ...allAt(500), ...item.attributes }), 0);
   const agents = worth(held.agents);
@@ -139,6 +168,13 @@ export function decidedAtOnce(
         killedBy: condition === 'dead' ? { side: other, place: 0 } : null,
         damageDealtHundredths: 0,
         damageTakenHundredths: health - healthHundredths,
+        rounds: item.rounds === undefined ? null : uniformInt(spending, 0, item.rounds),
+        explosives: leftOf(
+          item.explosives ?? {},
+          Object.fromEntries(
+            Object.entries(item.explosives ?? {}).map(([id, count]) => [id, uniformInt(spending, 0, count)]),
+          ),
+        ),
       };
     });
   return {

@@ -122,15 +122,15 @@ export function doingNotes(state: TacticalCombatState, combatant: TacticalCombat
 }
 
 /**
- * The Job of a Combatant, for one who has one, and what they carry. No rule of a Tactical combat counts the Ammo that
- * they have besides their Magazine, so the line of the Reloads says that nothing limits them.
+ * The Job of a Combatant, for one who has one, and what they carry. Whoever is told no number of rounds never runs out of
+ * them, so the line of their Spare rounds says that nothing limits them. A Weapon with which nobody shoots has neither.
  */
 export function carriedLines(
   state: TacticalCombatState,
   combatant: TacticalCombatant,
   names: { readonly weapon: (id: string) => string; readonly armor: (id: string) => string },
 ): NamedLine[] {
-  const { magazine, handling, currentArmor, effectiveArmor } = combatant;
+  const { magazine, spareRounds, handling, currentArmor, effectiveArmor } = combatant;
   const found = jobOf(state, combatant);
   const explosives = state.explosives.flatMap(({ id, name }) => {
     const count = combatant.explosives[id] ?? 0;
@@ -148,14 +148,26 @@ export function carriedLines(
       ? []
       : [line('job', 'Job', jobText(state, found.job), jobLine(state, combatant) ?? undefined)]),
     line('weapon', 'Weapon', names.weapon(combatant.weapon)),
-    line(
-      'magazine',
-      'Magazine',
-      magazineText(combatant),
-      'How many Fires the Magazine of their weapon still holds. A Reload fills it again.',
-      magazine * LOW_MAGAZINE <= handling.magazine,
-    ),
-    line('reloads', 'Reloads', 'No limit', 'A Combatant may Reload as often as they need to.'),
+    ...(handling.magazine === 0
+      ? []
+      : [
+          line(
+            'magazine',
+            'Magazine',
+            magazineText(combatant),
+            'How many Fires the Magazine of their weapon still holds. A Reload fills it again.',
+            magazine * LOW_MAGAZINE <= handling.magazine,
+          ),
+          line(
+            'spare-rounds',
+            'Spare rounds',
+            spareRounds === null ? 'No limit' : String(spareRounds),
+            spareRounds === null
+              ? 'They may Reload as often as they need to.'
+              : 'The rounds they have beside those in their Magazine. Once both are used up they can only Strike or use Explosives.',
+            spareRounds !== null && spareRounds < handling.magazine,
+          ),
+        ]),
     line(
       'armor',
       'Armor',

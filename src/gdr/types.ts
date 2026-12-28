@@ -48,7 +48,7 @@ export interface WeaponGdr {
   readonly shot: WeaponShot;
   /** EQUIP, Item: the money one costs; null for a Weapon that is no Item, e.g. the Fallback Weapon. */
   readonly price: number | null;
-  /** COMBAT, Ammo in a Combat: the AmmoType one Agent attack with it spends; present exactly when `price` is. */
+  /** COMBAT, Weapon: the AmmoType of the rounds that it shoots; present exactly when `price` is. */
   readonly ammoType: string | null;
   /** EQUIP, Unlocked Items: the Leads of which any one, once completed, unlocks it; null when Unlocked from the start. */
   readonly unlockedBy: readonly string[] | null;
@@ -76,7 +76,7 @@ export interface AmmoTypeGdr {
   readonly type: 'AmmoType';
   readonly id: string;
   readonly name: string;
-  /** The money one round costs: a whole number of at least 1. */
+  /** The money that `ammoPackRounds` rounds of it cost: a whole number of at least 1. */
   readonly price: number;
 }
 
@@ -88,9 +88,15 @@ export interface EquipmentParametersGdr {
   readonly fallbackArmor: string;
   /** The rounds of each AmmoType in the Storage of a new Campaign; an AmmoType absent starts at 0. */
   readonly startingAmmo: Readonly<Record<string, number>>;
+  /** How many rounds the `price` of an AmmoType buys. */
+  readonly ammoPackRounds: number;
+  /** The most Magazines of rounds that an Agent takes along to a Mission. */
+  readonly magazinesCarried: number;
+  /** The most Explosives that an Agent carries, of all kinds together. */
+  readonly explosivesPerAgent: number;
   readonly salePriceFraction: Rational;
   readonly spoilsAmmoMax: number;
-  readonly ammoShortRoundsPerAgent: number;
+  readonly ammoShortMagazinesPerAgent: number;
 }
 
 /** COMBAT, Armor: the base armor of the Combatants equipped with it. */
@@ -929,6 +935,10 @@ export interface ExplosiveGdr {
   /** How long those Tiles burn; null exactly when `burnRadius` is. */
   readonly burnTime: number | null;
   readonly blast: BlastLook;
+  /** EQUIP, Item: the money one costs; null for an Explosive that is no Item. */
+  readonly price: number | null;
+  /** EQUIP, Unlocked Items: as for a Weapon. */
+  readonly unlockedBy: readonly string[] | null;
 }
 
 /** TCOMBAT, Glossary, Shot type: the six ways a Combatant shoots, in the order the specification lists them. */
@@ -970,14 +980,17 @@ export interface WeaponHandlingGdr {
   readonly tracking: number;
   /** The distance within which the Tactical AI brings the Weapon to bear: a whole number of Tiles. */
   readonly range: number;
-  /** The Shot types the Weapon offers, in the order the specification lists the Shot types. */
+  /**
+   * The Shot types the Weapon offers, in the order the specification lists the Shot types; none for a Weapon with which
+   * nobody shoots, e.g. a Knife, whose other values of a shot then mean nothing.
+   */
   readonly shotTypes: readonly ShotType[];
   /**
    * TCOMBAT, Shot cost: how much time each of those Shot types takes of a Phase, in the order of `shotTypes`; null
    * for a Weapon handling given as a value that names none.
    */
   readonly shotCosts: readonly number[] | null;
-  /** TCOMBAT, Magazine: how many Fires a full Magazine of the Weapon holds. */
+  /** TCOMBAT, Magazine: how many Fires a full Magazine of the Weapon holds; 0 for one with which nobody shoots. */
   readonly magazine: number;
   /** How long a Refill of the Weapon lasts. */
   readonly refillTime: number;
@@ -989,6 +1002,8 @@ export interface WeaponHandlingGdr {
   readonly pelletSpread: number | null;
   /** The weight of the Weapon, in hundredths of a kilogram. */
   readonly weight: number;
+  /** The weapon damage of a Blow with the Weapon; null for one with which it is that of the TacticalCombatParameters. */
+  readonly blowDamage: number | null;
 }
 
 /** TCOMBAT, TacticalCombatParameters, Step type: how fast the Steps of one Step type go, and what they leave. */

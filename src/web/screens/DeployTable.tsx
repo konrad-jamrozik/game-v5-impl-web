@@ -4,7 +4,7 @@
  * the Load, and the Weapon and the Armor, which the Player changes here too.
  * Two rows on top compare the team with the Enemies. Its title row names the Mission site and its Enemies, tells the
  * places left and the team's Combat rating, and shows the Combat map; its primary button deploys the team, after the
- * warning on deploying tired Agents, and returns to the Missions View. While the Agents View layout is Grid, the Deploy
+ * warning before a deployment, and returns to the Missions View. While the Agents View layout is Grid, the Deploy
  * grid stands in place of the table.
  */
 import { useState } from 'react';
@@ -43,14 +43,16 @@ import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { act, settingValue, theEngine, type Snapshot } from '../store.ts';
 import type { SortTier } from '../table-sort.ts';
-import { confirmTiredDeployment } from '../tired-deployment.ts';
+import { confirmDeployment } from '../deployment-warning.ts';
 import { Button, withShortcut } from '../ui.tsx';
 import {
   agentLine,
   attributeColumns,
   combatRatingColumn,
+  atWidth,
   equipmentColumn,
   exhaustionColumn,
+  explosivesColumn,
   healthColumn,
   loadColumn,
   missionsColumn,
@@ -72,16 +74,10 @@ import { TutorialBubble } from './TutorialBubble.tsx';
 const CLEARLY_APART = 50;
 
 /** MVIEW, Deploy table: why an Agent cannot be picked, or null where they can. */
-function blockedBy(agent: AgentView): string | null {
-  if (agent.deployable) {
-    return null;
-  }
-  const kind = agent.assignment?.kind;
-  if (!agent.canTakeOrders || (kind !== 'Standby' && kind !== 'Training') || !agent.ableToFight) {
-    return 'Only an Agent At assignment on Standby or in Training that is able to fight can be deployed.';
-  }
-  return `Nobody fights a Tactical combat with a ${agent.weaponName} yet: give them another Weapon first.`;
-}
+const blockedBy = (agent: AgentView): string | null =>
+  agent.deployable
+    ? null
+    : 'Only an Agent At assignment on Standby or in Training that is able to fight can be deployed.';
 
 /** The average of a value over some people, in hundredths of a level, rounded down; 0 for nobody. */
 const averageOf = <T,>(people: readonly T[], value: (person: T) => number): number =>
@@ -209,6 +205,8 @@ export function DeployTable(props: {
   const openDetails = (id: string) => {
     props.onShow({ kind: 'agent', agent: id });
   };
+  // MVIEW, Deploy table: only what the Agents have that it does not show counts as available beside Storage.
+  const source = { state, locked, shown: agents.map((agent) => agent.id) };
   const hideCheck = (key: keyof HideChecks, label: string) => {
     // MVIEW, Deploy grid: an Agent on Recovery is never Deployable, so Hide recovering stands checked and disabled,
     // and the setting keeps what the Player last chose for the Deploy table.
@@ -329,7 +327,7 @@ export function DeployTable(props: {
               kind="plain"
               testId="best-kit"
               disabledReason={bestKitReason}
-              tooltip="Give each team member, from the highest Average level down, the best Weapon and Armor available to the team that they can carry without being slowed down"
+              tooltip="Give each team member, from the highest Average level down, the best Weapon and Armor available to the team that they can carry without being slowed down, and then share out the Explosives"
               onClick={() => {
                 act(() => player.actions.equipAgents(bestKit.changes));
               }}
@@ -342,7 +340,8 @@ export function DeployTable(props: {
               testId="team-deploy"
               disabledReason={reason}
               onClick={() => {
-                void confirmTiredDeployment(state, team).then((confirmed) => {
+                const rounds = preview?.ok === true ? preview.value.rounds : {};
+                void confirmDeployment(teamAgents, rounds).then((confirmed) => {
                   if (confirmed) {
                     act(() => player.actions.deployAgents(site.id, team));
                     props.onDeployed();
@@ -404,17 +403,17 @@ export function DeployTable(props: {
             <AgentTable
               agents={agents}
               columns={[
-                nameColumn({ testId: 'equip-details-', onOpen: openDetails, symbol: true }),
-                missionsColumn,
-                combatRatingColumn,
-                healthColumn,
-                exhaustionColumn(levels),
+                atWidth(209, nameColumn({ testId: 'equip-details-', onOpen: openDetails, symbol: true })),
+                atWidth(52, { ...missionsColumn, label: 'Miss.' }),
+                atWidth(47, combatRatingColumn),
+                atWidth(63, healthColumn),
+                atWidth(48, exhaustionColumn(levels)),
                 // MVIEW, Deploy table: of the Physical Attributes, Health and Load tell enough here.
                 ...attributeColumns('Physical'),
                 loadColumn,
-                // MVIEW, Deploy table: only the Items of the Agents it does not show count as available.
-                equipmentColumn('weapon', { state, locked, shown: agents.map((agent) => agent.id) }),
-                equipmentColumn('armor', { state, locked, shown: agents.map((agent) => agent.id) }),
+                equipmentColumn('weapon', source),
+                equipmentColumn('armor', source),
+                explosivesColumn(source),
               ]}
               tiers={tiers}
               onTiers={setTiers}

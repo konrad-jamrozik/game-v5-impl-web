@@ -20,6 +20,7 @@ import type {
   WorldStateChanges,
 } from '../../engine/player-api.ts';
 import { applyWorldStateChanges, type WorldStateViews } from '../world-state-changes.ts';
+import { explosivesToBuy, planExplosives, roundsFor } from './equipping.ts';
 import {
   memberWeight,
   ratingOf,
@@ -97,7 +98,7 @@ class Turn {
   private saving = false;
   /** Whether a health recovery Upgrade was bought this Turn. */
   private healthBought = false;
-  /** Whether a Rate Upgrade was bought this Turn (BASICAI, Purchases, item 7: at most one a Turn). */
+  /** Whether a Rate Upgrade was bought this Turn (BASICAI, Purchases: at most one a Turn). */
   private rateBought = false;
 
   constructor(player: PlayerApi, thresholds: BasicAiThresholds) {
@@ -164,10 +165,10 @@ class Turn {
   // ---- Step 1: equip ------------------------------------------------------------------------------
 
   /**
-   * BASICAI, Equipping: the whole Equipping plan in one equipAgents, an entry for each Weapon or Armor the plan changes.
-   * The entries follow Storage as they change it, so an entry freeing an Item another Agent is to wear comes before the
-   * entry putting it on; when the Agents to change wait on each other's Items, the first of them takes the fallback,
-   * which frees its Item, and later takes its share.
+   * BASICAI, Equipping: the whole Equipping plan in one equipAgents, an entry for each Weapon, Armor, or Explosive the
+   * plan changes. The entries follow Storage as they change it, so an entry freeing an Item another Agent is to have
+   * comes before the entry giving it to them; when the Agents to change wait on each other's Items, the first of them
+   * takes the fallback, which frees its Item, and later takes its share.
    */
   private async equip(state: CurrentLiveWorldStateView, pass: Pass): Promise<boolean> {
     const view = state.agency.equipment;
@@ -216,6 +217,16 @@ class Turn {
         pending = pending.filter((agent) => worn.get(agent.id) !== target(agent));
       }
     }
+    const { explosives } = this.data;
+    const carried = planExplosives(serving, view, explosives, this.t.explosivesEach);
+    const given = serving.flatMap((agent) =>
+      explosives.map(({ id }) => ({
+        change: { agent: agent.id, equipment: id, count: carried.get(agent.id)?.[id] ?? 0 },
+        had: agent.explosives[id] ?? 0,
+      })),
+    );
+    changes.push(...given.filter(({ change, had }) => change.count < had).map(({ change }) => change));
+    changes.push(...given.filter(({ change, had }) => change.count > had).map(({ change }) => change));
     if (changes.length === 0) {
       return false;
     }
@@ -238,7 +249,7 @@ class Turn {
    * BASICAI, Glossary, Projected Agent: an Agent on Standby, Training, or Recovery after the Recovery lookahead,
    * recovering only in the Advance turns in which they are not In transit, at the Agency's current rates. Their turns
    * are the first Advance turn after which they are a Deployable Agent, none when that is beyond the lookahead. Nobody
-   * who has only the Fallback Weapon is one, because no Tactical combat can be fought with it yet.
+   * who has only the Fallback Weapon is one, because with it they would have to come next to an Enemy to harm them.
    */
   private projected(state: CurrentLiveWorldStateView, agent: AgentView, index: number): Candidate | null {
     const kind = agent.assignment?.kind;
@@ -720,18 +731,20 @@ class Turn {
     const agency = state.agency;
     const equipment = agency.equipment;
     const upkeepPerAgent = this.data.economy['upkeepPerAgent'] ?? 0;
-    const per = equipment.ammoShortRoundsPerAgent;
     const plan = pass.plan;
 
-    // 1. Ammo: each Unlocked AmmoType up to the Ammo reserve times its Ammo need under the Buying plan.
+    // 1. Ammo: each Unlocked AmmoType up to the Ammo reserve times its Ammo need under the Buying plan, in packs.
+    const pack = equipment.ammoPackRounds;
     const ammo = equipment.items
       .filter((item) => item.kind === 'ammo' && item.unlocked)
-      .map((item) => ({ item, want: this.t.ammoReserve * per * (plan.buying.carriers.get(item.id) ?? 0) }))
-      .filter(({ item, want }) => item.available < want)
-      .map(({ item, want }) => ({ id: item.id, count: want - item.available, price: item.price }));
+      .map((item) => {
+        const want = this.t.ammoReserve * (plan.buying.rounds.get(item.id) ?? 0);
+        return { id: item.id, packs: Math.max(0, ceilDiv(want - item.available, pack)), price: item.price };
+      })
+      .filter(({ packs }) => packs > 0);
     if (ammo.length > 0) {
-      const cost = ammo.reduce((sum, item) => sum + item.price * item.count, 0);
-      const entries: ItemEntryView[] = ammo.map(({ id, count }) => ({ id, count }));
+      const cost = ammo.reduce((sum, item) => sum + item.price * item.packs, 0);
+      const entries: ItemEntryView[] = ammo.map(({ id, packs }) => ({ id, count: packs * pack }));
       return this.buy(
         state,
         `ammo ${entries.map((e) => `${e.id}:${e.count}`).join(',')}`,
@@ -756,7 +769,23 @@ class Turn {
       );
     }
 
-    // 3. Hires up to the wanted roster that the planned net income allows; the Agent cap when it alone stops them.
+    // 3. Explosives for everybody who could be deployed together, as many as the money allows now.
+    const together = Math.min(agency.transportCap, plan.eligible.length);
+    for (const lacking of explosivesToBuy(together, equipment, this.data.explosives, this.t.explosivesEach)) {
+      const { id, price } = lacking;
+      let { count } = lacking;
+      while (count > 0 && !this.affordable(state, count * price, agency.projectedUpkeep)) {
+        count -= 1;
+      }
+      const key = `explosives ${id}:${count}`;
+      if (count > 0 && !this.rejected.has(key)) {
+        return this.buy(state, key, count * price, agency.projectedUpkeep, () =>
+          this.player.actions.buyItems([{ id, count }]),
+        );
+      }
+    }
+
+    // 4. Hires up to the wanted roster that the planned net income allows; the Agent cap when it alone stops them.
     const roster = agency.servingAgents;
     const size = this.t.researchTeamSize;
     const rest = Math.min(99, Math.max(0, this.t.restSharePct));
@@ -818,7 +847,7 @@ class Turn {
       );
     }
 
-    // 4. Health recovery while more than the Recovery share of the Serving Agents are on Recovery.
+    // 5. Health recovery while more than the Recovery share of the Serving Agents are on Recovery.
     const recovering = state.agents.filter((agent) => agent.assignment?.kind === 'Recovery').length;
     const health = this.upgradeOf(state, 'health_recovery');
     if (!this.healthBought && health !== undefined && recovering * 100 > roster * this.t.recoverySharePct) {
@@ -830,7 +859,7 @@ class Turn {
       return bought;
     }
 
-    // 5. Strength while the Strength gap is open.
+    // 6. Strength while the Strength gap is open.
     if (plan.gap) {
       const choice = this.strengthPurchase(state, plan);
       if (choice !== null) {
@@ -838,7 +867,7 @@ class Turn {
       }
     }
 
-    // BASICAI, Purchases, item 6: Kit, the next Weapon or Armor Kit level for the Eligible Agents due it.
+    // 7. Kit: the next Weapon or Armor Kit level for the Eligible Agents due it.
     const kit = this.kitPurchase(state, plan);
     if (kit !== null) {
       let count = kit.count;
@@ -851,7 +880,7 @@ class Turn {
       );
     }
 
-    // 7. The Training cap while the Strike team exceeds it, else the Rate Upgrade with the fewest acquisitions.
+    // 8. The Training cap while the Strike team exceeds it, else the Rate Upgrade with the fewest acquisitions.
     const training = this.upgradeOf(state, 'training_cap');
     if (training !== undefined && strike > agency.trainingCap) {
       return this.buy(state, `buy ${training.id}`, training.price, agency.projectedUpkeep, () =>
@@ -872,7 +901,7 @@ class Turn {
   }
 
   /**
-   * BASICAI, Purchases, item 6, Kit, with BASICAI, Glossary, Kit level: Weapon Items from 0 and Armor Items from 1 by
+   * BASICAI, Purchases, Kit, with BASICAI, Glossary, Kit level: Weapon Items from 0 and Armor Items from 1 by
    * their stat. Of the first Transport cap of the Eligible Agents, one whose Weapon Kit level, as the Buying plan gives
    * it, is at most its Armor Kit level is due the Unlocked Weapon of the next Kit level; any other the best Unlocked
    * Armor up to its Weapon Kit level. The first Agent due anything sets the Item, and every one due it is counted.
@@ -932,7 +961,7 @@ class Turn {
   }
 
   /**
-   * BASICAI, Purchases, item 5: the purchase that adds most Rested rating to the Strike team for its money: a Weapon or an
+   * BASICAI, Purchases, Strength: the purchase that adds most Rested rating to the Strike team for its money: a Weapon or an
    * Armor for the member who gains most, its Ammo reserve counted in a Weapon's cost; or a Transport cap Upgrade when
    * the Strike team fills the Transport cap and more Agents may go together, with the hires that fill it counted in its
    * cost.
@@ -943,7 +972,6 @@ class Turn {
   ): { key: string; price: number; action: () => Promise<Result<CommitOutcome>> } | null {
     const p = plan.rating;
     const equipment = state.agency.equipment;
-    const per = equipment.ammoShortRoundsPerAgent;
     const size = plan.strike.length;
     const teamFactor = size === 0 ? 0 : size ** (p.exponent - 1);
     const members = plan.eligible.slice(0, size);
@@ -981,7 +1009,8 @@ class Turn {
         item.ammoType === null
           ? 0
           : (equipment.items.find((other) => other.id === item.ammoType)?.price ?? 0);
-      const cost = item.price + this.t.ammoReserve * per * ammoPrice;
+      const reserve = this.t.ammoReserve * roundsFor(item, equipment);
+      const cost = item.price + (reserve * ammoPrice) / equipment.ammoPackRounds;
       const id = item.id;
       consider(gain, cost, `strength ${id}`, item.price, () =>
         this.player.actions.buyItems([{ id, count: 1 }]),

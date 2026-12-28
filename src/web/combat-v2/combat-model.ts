@@ -33,6 +33,8 @@ import {
   facingNearest,
   isDucking,
   isFromHip,
+  mayReload,
+  mayShoot,
   otherSide,
   reloadTime,
   rotatedFacing,
@@ -574,10 +576,16 @@ export function weaponStateLine({ carry }: TacticalCombatant): string {
 }
 
 /**
- * CSIM2, Fight, Selected Combatant: how many Fires the Magazine of a Combatant holds, and how much of a Refill that is not
- * done yet they have made, e.g. "Magazine 3 / 30 · Refill 45% done".
+ * CSIM2, Fight, Selected Combatant: how many Fires the Magazine of a Combatant holds, how much of a Refill that is not
+ * done yet they have made, and how many Spare rounds they have where these can run out, e.g. "Magazine 3 / 30 · Refill 45%
+ * done · 60 Spare rounds"; null for somebody whose Weapon has no Magazine, e.g. a Knife.
  */
-export const magazineLine = (combatant: TacticalCombatant): string => `Magazine ${magazineText(combatant)}`;
+export const magazineLine = (combatant: TacticalCombatant): string | null =>
+  combatant.handling.magazine === 0
+    ? null
+    : `Magazine ${magazineText(combatant)}${
+        combatant.spareRounds === null ? '' : ` · ${combatant.spareRounds} Spare rounds`
+      }`;
 
 /** The same without the name of the Magazine, for a line that names it already, e.g. "3 / 30 · Refill 45% done". */
 export function magazineText({ magazine, refilled, handling }: TacticalCombatant): string {
@@ -976,18 +984,22 @@ export function reloadButton(
   { turn }: TacticalCombatState,
   combatant: TacticalCombatant,
 ): Pick<ExplosiveButton, 'label' | 'disabledReason' | 'tooltip'> {
-  const { handling, magazine, refilled, name } = combatant;
-  const isFull = magazine >= handling.magazine;
-  const time = `${timeUnitsText(reloadTime(handling, magazine, refilled))} TU`;
+  const { handling, magazine, refilled, spareRounds, name } = combatant;
+  const may = mayReload(combatant);
+  const time = `${timeUnitsText(reloadTime(handling, magazine, refilled, spareRounds))} TU`;
   const taking =
     turn === null ? time : `${time} of the Combatant's Time left, and what is left of it in their next Phase`;
   return {
-    label: turn === null || isFull ? 'Reload' : `Reload · ${time}`,
+    label: turn === null || !may ? 'Reload' : `Reload · ${time}`,
     disabledReason: !ableToFight(combatant)
       ? `${name} is not Able to fight`
-      : isFull
-        ? 'The Magazine is full'
-        : null,
+      : handling.magazine === 0
+        ? 'Their Weapon has no Magazine'
+        : magazine >= handling.magazine
+          ? 'The Magazine is full'
+          : may
+            ? null
+            : `${name} has no Spare rounds left`,
     tooltip: `The Combatant fills the Magazine of their weapon again, which takes ${taking}`,
   };
 }
@@ -2223,7 +2235,7 @@ export function secondaryClick(
         kind: 'order',
         combatant: actor.id,
         order:
-          attack === 'strike'
+          attack === 'strike' || !mayShoot(actor)
             ? { kind: 'strike', target: on.id }
             : { kind: 'shoot', target: on.id, shotType: attack },
       };

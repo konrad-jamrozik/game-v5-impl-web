@@ -9,6 +9,7 @@ import { agentNameOf, agentNames } from '../agent-names.ts';
 import { enemyLabels } from '../enemy-labels.ts';
 import { groupDigits, progressGain, progressPoints } from '../format.ts';
 import { exhaustionLevels } from '../condition.tsx';
+import { itemNamesOf } from '../item-names.ts';
 import {
   equipmentCatalog,
   joinedLines,
@@ -168,10 +169,7 @@ export function TurnReportView(props: {
           report={shownCombat}
           growth={mission?.growth ?? []}
           nameOf={(id) => labels.get(id) ?? id}
-          itemName={(id) =>
-            [...(gameData?.weapons ?? []), ...(gameData?.armors ?? [])].find((item) => item.id === id)
-              ?.name ?? id
-          }
+          itemName={itemNamesOf(gameData)}
           levels={exhaustionLevels(gameData)}
           onOpen={props.onOpen}
         />
@@ -262,12 +260,8 @@ function Sections(props: {
       <span className="list-value">{what}</span>
     </button>
   );
-  const itemName = (id: string) =>
-    gameData?.weapons.find((item) => item.id === id)?.name ??
-    gameData?.armors.find((item) => item.id === id)?.name ??
-    gameData?.ammoTypes.find((item) => item.id === id)?.name ??
-    id;
-  const catalog = equipmentCatalog(gameData, state.agency.equipment.salePriceFraction);
+  const itemName = itemNamesOf(gameData);
+  const catalog = equipmentCatalog(gameData, state.agency.equipment);
   const missionTitle = (mission: (typeof report.missions)[number]) =>
     titleOf(mission.missionSite, mission.missionSiteArchetype, mission.kind);
   const names = agentNames(state.agents, snapshot.retired?.agents);

@@ -260,7 +260,12 @@ export function ValuesTab(props: {
           sound="select"
           tooltip="weapon_handlings.yaml and tactical_combat_parameters.yaml with the Shooting values"
           onClick={() => {
-            const text = gdrCopyText(shootingValuesGdrText(values.handlings, values.parameters));
+            // The text stands for the whole file, so it holds the Weapons with which nobody shoots as well.
+            const all = props.tools.getWeaponHandlings();
+            const handlings = (all.ok ? all.value : values.handlings).map(
+              (each) => values.handlings.find(({ weapon }) => weapon === each.weapon) ?? each,
+            );
+            const text = gdrCopyText(shootingValuesGdrText(handlings, values.parameters));
             void navigator.clipboard?.writeText(text).then(() => {
               setCopied(true);
             });

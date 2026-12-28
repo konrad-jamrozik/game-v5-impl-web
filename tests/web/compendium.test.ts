@@ -170,8 +170,9 @@ describe('COMPV: Panes', () => {
     expect(firstArticle([], plain)).toBeNull();
   });
 
-  it('lists every Weapon, then every AmmoType, under Weapons', () => {
+  it('lists every Weapon, then every AmmoType, then every Explosive, under Weapons', () => {
     const weapons = [
+      subject('frag_grenade', 'Frag grenade', 'Explosive'),
       subject('rifle_ammo', 'Rifle ammo', 'AmmoType'),
       subject('rifle', 'Rifle', 'Weapon'),
       subject('pistol_ammo', 'Pistol ammo', 'AmmoType'),
@@ -183,6 +184,7 @@ describe('COMPV: Panes', () => {
       'Rifle',
       'Pistol ammo',
       'Rifle ammo',
+      'Frag grenade',
     ]);
   });
 
@@ -374,8 +376,9 @@ describe('COMPV: Article sections', () => {
     expect(build.map((item) => item.title)).toEqual(ATTRIBUTES.map((item) => ATTRIBUTE_NAMES[item]));
   });
 
-  it('Weapons: the Weapons, then the AmmoTypes', () => {
+  it('Weapons: the Weapons, then the AmmoTypes, then the Explosives', () => {
     const list = [
+      subject('rocket', 'Rocket', 'Explosive'),
       subject('rifle_ammo', 'Rifle ammo', 'AmmoType'),
       subject('rifle', 'Rifle', 'Weapon'),
       subject('knife', 'Knife', 'Weapon'),
@@ -383,6 +386,7 @@ describe('COMPV: Article sections', () => {
     expect(shownSections(list, 'Weapons')).toEqual([
       ['Weapons', ['Knife', 'Rifle']],
       ['Ammo', ['Rifle ammo']],
+      ['Explosives', ['Rocket']],
     ]);
   });
 
@@ -702,7 +706,7 @@ describe('COMPV: Subject data sheets', () => {
     ];
     expect(explosivesOf(several.id)).toBe(
       Object.entries(several.explosives)
-        .map(([id, count]) => `${count} × ${gdrs.explosives.find((item) => item.id === id)!.name}`)
+        .map(([id, count]) => `${count} × [${gdrs.explosives.find((item) => item.id === id)!.name}]`)
         .join(' · '),
     );
     expect(explosivesOf(none.id)).toBeUndefined();
@@ -725,6 +729,21 @@ describe('COMPV: Subject data sheets', () => {
       max,
     });
     expect(rows['Carried by']).toContain(`[${gdrs.agentArchetype.name}]`);
+  });
+
+  it('Explosive data sheet: what it does, how far, and which Enemies carry it', () => {
+    const rows = (id: string) => rowsOf(revealedSheetOf(newCampaign(), id));
+    const { damage, stun, price } = gdrs.explosives.find((item) => item.id === 'frag_grenade')!;
+    const frag = rows('frag_grenade');
+    expect(frag).toMatchObject({ Damage: String(damage), Stun: String(stun), Price: `${price} money` });
+    expect(frag['Carried by']?.split(' · ')).toHaveLength(
+      [...gdrs.enemyArchetypes.values()].filter((enemy) => enemy.explosives['frag_grenade'] !== undefined)
+        .length,
+    );
+    // Only one that leaves flames tells how far they reach, and one that harms nobody does no damage.
+    expect(frag['Radius of its flames']).toBeUndefined();
+    expect(rows('incendiary_grenade')['Radius of its flames']).toMatch(/^\d+(\.\d)? Tiles$/);
+    expect(rows('stun_grenade')['Damage']).toBe('None');
   });
 
   it('Armor data sheet: its armor and who wears it', () => {

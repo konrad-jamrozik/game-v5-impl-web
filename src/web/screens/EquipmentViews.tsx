@@ -1,13 +1,17 @@
 /**
- * STVIEW, the Storage View: the Items and Ammo the agency holds and can buy, grouped into Weapons, Armor, and Ammo,
- * with a trade bar that gathers the chosen counts into one sale and one purchase.
+ * STVIEW, the Storage View: the Items and Ammo the agency holds and can buy, grouped into Weapons, Ammo, Explosives, and
+ * Armor, with a trade bar that gathers the chosen counts into one sale and one purchase.
  */
 import { useState, type KeyboardEvent } from 'react';
 import type { CurrentLiveWorldStateView, EquipmentItemView, EquipmentView } from '../../engine/index.ts';
+import { countOn } from '../equip-grid.ts';
+import { explosiveEffects } from '../explosives.ts';
 import { groupDigits } from '../format.ts';
+import { countedItem } from '../item-names.ts';
 import { usePlace } from '../place.tsx';
 import { stepOf } from '../stepper.ts';
 import { run, theEngine } from '../store.ts';
+import { exactSaleValue, purchaseCost, saleValue, type TradeEntry } from '../trade-values.ts';
 import { Button, Grid } from '../ui.tsx';
 import { DetailView } from './DetailView.tsx';
 import type { ReportTarget } from './TurnReportView.tsx';
@@ -16,6 +20,7 @@ import { AmmoWarning, ArmorIcon, SwordIcon } from './equipment-icons.tsx';
 const GROUPS: readonly { readonly kind: EquipmentItemView['kind']; readonly name: string }[] = [
   { kind: 'weapon', name: 'Weapons' },
   { kind: 'ammo', name: 'Ammo' },
+  { kind: 'explosive', name: 'Explosives' },
   { kind: 'armor', name: 'Armor' },
 ];
 
@@ -56,10 +61,15 @@ function useFoldedGroups() {
   };
 }
 
-/** EQUIP, Sale value: round down(sale_price_fraction × Σ price × count), rounded once for the whole sale. */
-export function saleValueOf(view: EquipmentView, priced: number): number {
-  return Math.floor((priced * view.salePriceFraction.numerator) / view.salePriceFraction.denominator);
-}
+/** So many of each Item, and so many rounds of each AmmoType, at their prices. */
+const tradeEntries = (
+  items: readonly EquipmentItemView[],
+  count: (item: EquipmentItemView) => number,
+): TradeEntry[] =>
+  items.map((item) => ({ price: item.price, count: count(item), rounds: item.kind === 'ammo' }));
+
+/** STVIEW, Storage table: how many of an Item its Price is for: one, and of an AmmoType the rounds of a pack. */
+const packOf = (view: EquipmentView, kind: GroupKind): number => (kind === 'ammo' ? view.ammoPackRounds : 1);
 
 /**
  * A Sale value, whole as it is and otherwise with two decimals, e.g. "0.50", its whole part grouped under GUI, Digit
@@ -73,19 +83,12 @@ function valueText(exact: number): string {
   return `${exact < 0 ? '-' : ''}${groupDigits(Number(whole))}.${fraction}`;
 }
 
-/** The Sale value of one, with two decimals when it is not whole, e.g. "0.50"; GUI, Decimal quantities shown. */
-function unitText(view: EquipmentView, price: number, count = 1): string {
-  return valueText((price * count * view.salePriceFraction.numerator) / view.salePriceFraction.denominator);
-}
-
-function sumText(
+/** GUI, Decimal quantities shown: the Sale value of so many, with two decimals when it is not whole, e.g. "0.50". */
+const worthText = (
   view: EquipmentView,
   items: readonly EquipmentItemView[],
   count: (item: EquipmentItemView) => number,
-) {
-  const priced = items.reduce((sum, item) => sum + item.price * count(item), 0);
-  return valueText((priced * view.salePriceFraction.numerator) / view.salePriceFraction.denominator);
-}
+): string => valueText(exactSaleValue(tradeEntries(items, count), view));
 
 /** STVIEW, Storage header: what a value is, the share of the price `sale_price_fraction` gives, e.g. "half the price". */
 function valueNote(view: EquipmentView): string {
@@ -98,8 +101,9 @@ function valueNote(view: EquipmentView): string {
 }
 
 /**
- * STVIEW, Storage table, Stats: a Weapon's damage and AmmoType, an Armor's armor, an AmmoType's rounds against need.
- * The number sits right-aligned in a fixed width, so the icons and names after it line up from row to row.
+ * STVIEW, Storage table, Stats: a Weapon's damage and AmmoType, an Armor's armor, an Explosive's damage and effects, and
+ * an AmmoType's rounds against need. The number sits right-aligned in a fixed width, so the icons and names after it line
+ * up from row to row.
  */
 function Stats(props: { item: EquipmentItemView; ammoName: (id: string) => string }) {
   const { item } = props;
@@ -117,6 +121,18 @@ function Stats(props: { item: EquipmentItemView; ammoName: (id: string) => strin
       <span>
         <span className="figure stat-figure">{item.stat === null ? null : groupDigits(item.stat)}</span>
         <ArmorIcon />
+      </span>
+    );
+  }
+  if (item.kind === 'explosive') {
+    const damage = item.stat ?? 0;
+    return (
+      <span>
+        <span style={damage === 0 ? { visibility: 'hidden' } : undefined}>
+          <span className="figure stat-figure">{groupDigits(damage)}</span>
+          <SwordIcon />
+        </span>{' '}
+        <span className="muted">{item.effects === null ? '' : explosiveEffects(item.effects)}</span>
       </span>
     );
   }
@@ -142,12 +158,9 @@ function chosenLines(
 ): string[] {
   return items
     .filter((item) => count(item) > 0)
-    .map((item) => {
-      const n = count(item);
-      const plural =
-        item.kind !== 'ammo' && n !== 1 && !item.name.endsWith('s') ? `${item.name}s` : item.name;
-      return `${groupDigits(n)} ${plural}`;
-    });
+    .map((item) =>
+      item.kind === 'ammo' ? `${groupDigits(count(item))} ${item.name}` : countedItem(count(item), item.name),
+    );
 }
 
 /** STVIEW, Trading, item 1: the label, then each chosen entry on a line of its own. */
@@ -168,7 +181,8 @@ function Chosen(props: { label: string; lines: readonly string[] }) {
  * STVIEW, Trade count: one control for both directions of one Item, a count below 0 selling and above 0 buying,
  * between a left and a right arrow; the column header names the directions, "Sell" over the left and "Buy" over the
  * right. The count shows its sign and its direction's colour, "−5" in Positive and "+10" in Accent text, with "Sell 5"
- * or "Buy 10" as its tooltip. "all" before the left arrow sets the count to the sale limit.
+ * or "Buy 10" as its tooltip. "all" before the left arrow sets the count to the sale limit. The arrows step by what the
+ * Price is for, i.e. by a pack of rounds for an AmmoType.
  */
 function TradeControl(props: {
   name: string;
@@ -176,10 +190,15 @@ function TradeControl(props: {
   /** How many can be sold at most, i.e. the count can go down to minus this. */
   saleLimit: number;
   canBuy: boolean;
+  /** How many a press of an arrow adds or takes away without Shift or Ctrl. */
+  step: number;
   testId: string;
   onChange: (count: number) => void;
 }) {
-  const { count, saleLimit, canBuy } = props;
+  const { count, saleLimit, canBuy, step } = props;
+  const steps = (change: string) =>
+    `${change} · Shift: ${groupDigits(10 * step)} · Ctrl: ${groupDigits(100 * step)}`;
+  const by = step === 1 ? 'one' : groupDigits(step);
   const most = canBuy ? Number.MAX_SAFE_INTEGER : 0;
   const clamp = (value: number) => Math.max(-saleLimit, Math.min(most, Number.isFinite(value) ? value : 0));
   const [draft, setDraft] = useState<string | null>(null);
@@ -194,7 +213,7 @@ function TradeControl(props: {
     }
   };
   const move = (direction: 1 | -1, event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
-    props.onChange(clamp(count + direction * stepOf(event)));
+    props.onChange(clamp(count + direction * step * stepOf(event)));
   };
   const keepShift = (event: { shiftKey: boolean; preventDefault: () => void }) => {
     if (event.shiftKey) {
@@ -218,8 +237,8 @@ function TradeControl(props: {
         type="button"
         className="btn trade-step"
         disabled={count <= -saleLimit}
-        title={count > 0 ? 'Buy one fewer · Shift: 10 · Ctrl: 100' : 'Sell one more · Shift: 10 · Ctrl: 100'}
-        aria-label={count > 0 ? `Buy one fewer ${props.name}` : `Sell one more ${props.name}`}
+        title={steps(count > 0 ? `Buy ${by} fewer` : `Sell ${by} more`)}
+        aria-label={count > 0 ? `Buy ${by} fewer ${props.name}` : `Sell ${by} more ${props.name}`}
         onMouseDown={keepShift}
         onClick={(event) => move(-1, event)}
       >
@@ -256,14 +275,8 @@ function TradeControl(props: {
         type="button"
         className="btn trade-step"
         disabled={count >= most}
-        title={
-          count < 0
-            ? 'Sell one fewer · Shift: 10 · Ctrl: 100'
-            : canBuy
-              ? 'Buy one more · Shift: 10 · Ctrl: 100'
-              : 'Not unlocked'
-        }
-        aria-label={count < 0 ? `Sell one fewer ${props.name}` : `Buy one more ${props.name}`}
+        title={count < 0 ? steps(`Sell ${by} fewer`) : canBuy ? steps(`Buy ${by} more`) : 'Not unlocked'}
+        aria-label={count < 0 ? `Sell ${by} fewer ${props.name}` : `Buy ${by} more ${props.name}`}
         onMouseDown={keepShift}
         onClick={(event) => move(1, event)}
       >
@@ -298,11 +311,8 @@ export function StorageView(props: {
   const buyCount = (item: EquipmentItemView) => (item.unlocked ? Math.max(0, tradeOf(item)) : 0);
   const selling = shown.filter((item) => sellCount(item) > 0);
   const buying = shown.filter((item) => buyCount(item) > 0);
-  const earns = saleValueOf(
-    view,
-    selling.reduce((sum, item) => sum + item.price * sellCount(item), 0),
-  );
-  const cost = buying.reduce((sum, item) => sum + item.price * buyCount(item), 0);
+  const earns = saleValue(tradeEntries(selling, sellCount), view);
+  const cost = purchaseCost(tradeEntries(buying, buyCount), view);
   const money = props.state.agency.money;
   const missing = cost - money - earns;
   const stripped = takeEquipped ? strippedAgents(props.state, selling, sellCount) : null;
@@ -355,8 +365,8 @@ export function StorageView(props: {
           {/* STVIEW, Totals: what all the gear is worth, at the end of the header. */}
           <span data-testid="storage-totals">
             {' '}
-            · Owned worth {sumText(view, view.items, (item) => item.owned)} · Available worth{' '}
-            {sumText(view, view.items, (item) => item.available)}
+            · Owned worth {worthText(view, view.items, (item) => item.owned)} · Available worth{' '}
+            {worthText(view, view.items, (item) => item.available)}
           </span>
         </>
       }
@@ -399,6 +409,9 @@ export function StorageView(props: {
             const all = view.items.filter((item) => item.kind === group.kind);
             const sum = (f: (item: EquipmentItemView) => number) =>
               all.reduce((total, item) => total + f(item), 0);
+            const pack = packOf(view, group.kind);
+            // STVIEW, Storage table: the row of a group whose Price is for more than one says for how many.
+            const per = pack === 1 ? null : `per ${groupDigits(pack)}`;
             return (
               <tbody key={group.kind} data-testid={`storage-group-${group.kind}`}>
                 <tr {...folds.row(group.kind, group.name)}>
@@ -410,8 +423,8 @@ export function StorageView(props: {
                     {group.kind === 'ammo' ? '–' : groupDigits(sum((item) => item.equipped))}
                   </td>
                   <td className="num">{groupDigits(sum((item) => item.available))}</td>
-                  <td />
-                  <td />
+                  <td className="num muted">{per}</td>
+                  <td className="num muted">{per}</td>
                   <td />
                 </tr>
                 {folds.isFolded(group.kind) ? null : items.length === 0 ? (
@@ -431,13 +444,14 @@ export function StorageView(props: {
                       <td className="num">{item.kind === 'ammo' ? '–' : groupDigits(item.equipped)}</td>
                       <td className="num">{groupDigits(item.available)}</td>
                       <td className="num">{item.unlocked ? groupDigits(item.price) : ''}</td>
-                      <td className="num">{unitText(view, item.price)}</td>
+                      <td className="num">{worthText(view, [item], () => pack)}</td>
                       <td>
                         <TradeControl
                           name={item.name}
                           count={tradeOf(item)}
                           saleLimit={limit(item)}
                           canBuy={item.unlocked}
+                          step={pack}
                           testId={`trade-${item.id}`}
                           onChange={(value) => setTrades({ ...trades, [item.id]: value })}
                         />
@@ -522,8 +536,8 @@ export function StorageView(props: {
 }
 
 /**
- * STVIEW, Trading, item 3: how many Agents a sale takes an Item off, and one line per such Item in the order EQUIP,
- * Selling Items, takes them: the lowest Average level first, and among equal the higher Instance ID number.
+ * STVIEW, Trading, item 3: how many Agents a sale takes an Item off, and one line for each such Agent and Item in the
+ * order EQUIP, Selling Items, takes them: the lowest Average level first, and among equal the higher Instance ID number.
  */
 function strippedAgents(
   state: CurrentLiveWorldStateView,
@@ -535,19 +549,28 @@ function strippedAgents(
   const number = (id: string) => Number(id.slice(id.lastIndexOf('-') + 1));
   const lines: string[] = [];
   for (const item of chosen) {
-    const rest = count(item) - item.available;
-    if (rest <= 0 || item.kind === 'ammo') {
+    const { id, kind, name } = item;
+    if (kind === 'ammo') {
       continue;
     }
-    const wearers = state.agents
+    let rest = count(item) - item.available;
+    const holders = state.agents
       .filter((agent) => agent.agentStatus !== 'Killed' && agent.agentStatus !== 'Dismissed')
-      .filter((agent) => agent.weapon === item.id || agent.armor === item.id)
-      .sort((x, y) => x.averageLevel - y.averageLevel || number(y.id) - number(x.id))
-      .slice(0, rest);
-    const fallbackName = item.kind === 'weapon' ? view.fallbackWeaponName : view.fallbackArmorName;
-    for (const agent of wearers) {
+      .filter((agent) => countOn(agent, { id, kind }) > 0)
+      .sort((x, y) => x.averageLevel - y.averageLevel || number(y.id) - number(x.id));
+    for (const agent of holders) {
+      // Each gives all they have before the next gives any.
+      const gives = Math.min(rest, countOn(agent, { id, kind }));
+      if (gives <= 0) {
+        break;
+      }
+      rest -= gives;
       agents.add(agent.id);
-      lines.push(`${agent.name} loses ${item.name} → ${fallbackName}`);
+      lines.push(
+        kind === 'explosive'
+          ? `${agent.name} loses ${countedItem(gives, name)}`
+          : `${agent.name} loses ${name} → ${kind === 'weapon' ? view.fallbackWeaponName : view.fallbackArmorName}`,
+      );
     }
   }
   return { agents: agents.size, lines };

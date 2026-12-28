@@ -1199,6 +1199,7 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
         [
           'aimHalfTime',
           'bestSpread',
+          'blowDamage',
           'kick',
           'lower',
           'magazine',

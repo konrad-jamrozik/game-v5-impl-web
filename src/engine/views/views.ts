@@ -4,7 +4,7 @@
  * consistency. No view reads a hidden value.
  */
 import { deepFreeze, detach, must } from '../../kernel/index.ts';
-import type { EnemyArchetypeGdr, GdrCatalog } from '../../gdr/index.ts';
+import type { EnemyArchetypeGdr, ExplosiveGdr, GdrCatalog } from '../../gdr/index.ts';
 import { GAME_BUILD } from '../game-build.ts';
 import { checkGameAction } from '../actions/actions.ts';
 import {
@@ -74,6 +74,8 @@ import {
   ammoNeeds,
   equipmentGdr,
   equippedCounts,
+  magazineOf,
+  roundsTakenAlong,
   storageCount,
   unlockedEquipment,
   wearing,
@@ -100,6 +102,7 @@ import type {
   CompendiumArticleView,
   DeploymentPreview,
   EnemyView,
+  ExplosiveEffectsView,
   FactionView,
   GameDataView,
   CombatSimulatorContent,
@@ -183,9 +186,10 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
       name,
       price,
       stat,
+      effects: null,
       ammoType,
-      weightHundredths:
-        kind === 'weapon' ? weaponWeightOf(id, gdrs) : kind === 'armor' ? armorWeightOf(id, gdrs) : 0,
+      magazine: kind === 'weapon' ? magazineOf(id, gdrs) : 0,
+      weightHundredths: kind === 'ammo' ? 0 : weightOf(kind, id, gdrs),
       owned: available + used,
       equipped: used,
       available,
@@ -206,6 +210,12 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
       items.push(row(armor.id, 'armor', armor.name, armor.price, armor.armor, null));
     }
   }
+  for (const explosive of gdrs.explosives) {
+    const { id, name, price, damage } = explosive;
+    if (price !== null) {
+      items.push({ ...row(id, 'explosive', name, price, damage, null), effects: effectsOf(explosive) });
+    }
+  }
   for (const ammo of gdrs.ammoTypes.values()) {
     items.push(row(ammo.id, 'ammo', ammo.name, ammo.price, null, null));
   }
@@ -215,17 +225,27 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
       numerator: Number(gdrs.equipment.salePriceFraction.n),
       denominator: Number(gdrs.equipment.salePriceFraction.d),
     },
-    ammoShortRoundsPerAgent: gdrs.equipment.ammoShortRoundsPerAgent,
+    ammoPackRounds: gdrs.equipment.ammoPackRounds,
+    magazinesCarried: gdrs.equipment.magazinesCarried,
+    explosivesPerAgent: gdrs.equipment.explosivesPerAgent,
+    ammoShortMagazinesPerAgent: gdrs.equipment.ammoShortMagazinesPerAgent,
     fallbackWeapon: gdrs.combatParameters.fallbackWeapon,
     fallbackArmor: gdrs.equipment.fallbackArmor,
     fallbackWeaponName: gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.name ?? '',
     fallbackArmorName: gdrs.armors.get(gdrs.equipment.fallbackArmor)?.name ?? '',
     fallbackWeaponDamage: gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.damage ?? 0,
     fallbackArmorValue: gdrs.armors.get(gdrs.equipment.fallbackArmor)?.armor ?? 0,
-    fallbackWeaponWeightHundredths: weaponWeightOf(gdrs.combatParameters.fallbackWeapon, gdrs),
-    fallbackArmorWeightHundredths: armorWeightOf(gdrs.equipment.fallbackArmor, gdrs),
+    fallbackWeaponWeightHundredths: weightOf('weapon', gdrs.combatParameters.fallbackWeapon, gdrs),
+    fallbackArmorWeightHundredths: weightOf('armor', gdrs.equipment.fallbackArmor, gdrs),
   };
 }
+
+/** TCOMBAT, Explosives: what the Blast of an Explosive does beside its damage. */
+const effectsOf = ({ stun, blastRadius, burnRadius }: ExplosiveGdr): ExplosiveEffectsView => ({
+  stun: stun ?? 0,
+  blastRadiusHundredths: blastRadius,
+  burnRadiusHundredths: burnRadius,
+});
 
 /** The damage of a Weapon and the points of an Armor, with their names. */
 function equippedOf(
@@ -244,13 +264,17 @@ function equippedOf(
   };
 }
 
-/** TSTRAIN, Load: the weight of a Weapon, in hundredths of a kilogram; one that works in no fight weighs nothing. */
-const weaponWeightOf = (weapon: string, gdrs: GdrCatalog): number =>
-  gdrs.weaponHandlings.find((handling) => handling.weapon === weapon)?.weight ?? 0;
-
-/** TSTRAIN, Load: the weight of an Armor, in hundredths of a kilogram. */
-const armorWeightOf = (armor: string, gdrs: GdrCatalog): number =>
-  gdrs.tacticalStrainParameters.armorWeight * must(gdrs.armors.get(armor), `Armor ${armor}`).armor;
+/** TSTRAIN, Load: the weight of one Weapon, Armor, or Explosive, in hundredths of a kilogram. */
+function weightOf(kind: 'weapon' | 'armor' | 'explosive', id: string, gdrs: GdrCatalog): number {
+  switch (kind) {
+    case 'weapon':
+      return gdrs.weaponHandlings.find((handling) => handling.weapon === id)?.weight ?? 0;
+    case 'armor':
+      return gdrs.tacticalStrainParameters.armorWeight * must(gdrs.armors.get(id), `Armor ${id}`).armor;
+    case 'explosive':
+      return gdrs.explosives.find((explosive) => explosive.id === id)?.weight ?? 0;
+  }
+}
 
 /** TSTRAIN, Load: what an Agent carries, and their Carrying capacity. */
 function loadOf(
@@ -258,7 +282,13 @@ function loadOf(
   gdrs: GdrCatalog,
 ): Pick<AgentView, 'loadHundredths' | 'carryingCapacityHundredths'> {
   return {
-    loadHundredths: weaponWeightOf(agent.weapon, gdrs) + armorWeightOf(agent.armor, gdrs),
+    loadHundredths:
+      weightOf('weapon', agent.weapon, gdrs) +
+      weightOf('armor', agent.armor, gdrs) +
+      Object.entries(agent.explosives).reduce(
+        (sum, [id, count]) => sum + count * weightOf('explosive', id, gdrs),
+        0,
+      ),
     carryingCapacityHundredths: carryingCapacityOf(
       gdrs.tacticalStrainParameters,
       attributesOf(agent, gdrs).strength,
@@ -295,6 +325,7 @@ function agentView(
     exhaustion: exhaustionOf(s),
     exactExhaustionHundredths: s.exactExhaustionHundredths,
     ...equippedOf(s, gdrs),
+    explosives: { ...s.explosives },
     ...loadOf(s, gdrs),
     assignment: s.assignment === null ? null : { ...s.assignment },
     canTakeOrders: canTakeOrders(s),
@@ -1023,7 +1054,7 @@ export function estimateTeamProgressGain(
   );
 }
 
-/** The Combat ratings a deployment would start with, and whether `deployAgents` would be accepted. */
+/** The Combat ratings and the rounds a deployment would start with, and whether `deployAgents` would be accepted. */
 export function previewDeployment(
   state: CampaignState,
   gdrs: GdrCatalog,
@@ -1032,16 +1063,20 @@ export function previewDeployment(
 ): DeploymentPreview {
   const world = state.world.current;
   const ids = Array.isArray(agentIds) ? agentIds.filter((id): id is string => typeof id === 'string') : [];
-  const team = [...new Set(ids)].flatMap((id) => {
-    const agent = world.agents[id];
-    return agent === undefined ? [] : [agent.state];
-  });
+  const team = [...new Set(ids)].flatMap((id) => world.agents[id] ?? []);
+  const deployed = Object.values(world.agents).filter(
+    ({ id, state: { assignment } }) => assignment?.kind === 'Deployed' && !ids.includes(id),
+  );
+  const rounds = roundsTakenAlong([...deployed, ...team], world, gdrs);
   const site = typeof missionSite === 'string' ? world.missionSites[missionSite] : undefined;
   const rejection =
     site === undefined ? null : tryAction(world, gdrs, 'deployAgents', { missionSite: site.id, agents: ids });
   return {
     // COMBAT, Combat rating: an Agents' side, with its Team Combat rating adjustment.
-    teamCombatRating: agentsCombatRating(team, gdrs),
+    teamCombatRating: agentsCombatRating(
+      team.map((agent) => agent.state),
+      gdrs,
+    ),
     enemiesCombatRating:
       site === undefined
         ? null
@@ -1049,6 +1084,7 @@ export function previewDeployment(
             site.state.enemies.map((id) => must(world.enemies[id], `Enemy ${id}`).state),
             gdrs,
           ),
+    rounds: Object.fromEntries([...rounds].filter(([id]) => ids.includes(id))),
     accepted: site !== undefined && rejection === null,
     reason: rejection?.reason ?? (site === undefined ? 'no_mission_site' : null),
     message: rejection?.message ?? (site === undefined ? 'No Mission site is selected.' : null),
@@ -1057,8 +1093,9 @@ export function previewDeployment(
 
 /**
  * AVIEW, Equip grid: the Combat rating each of these Serving Agents would have with the Weapon or Armor `equipment` in
- * place of what they wear of that kind, by Agent; an Agent who already wears it keeps their own. It is the Combat rating
- * that their Agent view would report after `equipAgent`, because Storage changes no Combat rating.
+ * place of what they wear of that kind, by Agent; an Agent who already wears it keeps their own, and so does everybody
+ * with an Explosive, which the Combat rating does not read. It is the Combat rating that their Agent view would report
+ * after `equipAgent`, because Storage changes no Combat rating.
  */
 export function previewEquipment(
   state: CampaignState,
@@ -1069,7 +1106,7 @@ export function previewEquipment(
   const world = state.world.current;
   const gdr = typeof equipment === 'string' ? equipmentGdr(gdrs, equipment) : undefined;
   if (gdr === undefined) {
-    return reject('unknown_equipment', `${String(equipment)} identifies no Weapon or Armor.`);
+    return reject('unknown_equipment', `${String(equipment)} identifies no Weapon, Armor, or Explosive.`);
   }
   const ids = Array.isArray(agentIds) ? agentIds.filter((id): id is string => typeof id === 'string') : [];
   const notServing = ids.filter((id) => {
@@ -1083,10 +1120,10 @@ export function previewEquipment(
     );
   }
   return Object.fromEntries(
-    ids.map((id) => [
-      id,
-      agentsCombatRating([wearing(must(world.agents[id], `Agent ${id}`).state, gdr)], gdrs),
-    ]),
+    ids.map((id) => {
+      const { state: agent } = must(world.agents[id], `Agent ${id}`);
+      return [id, agentsCombatRating([gdr.type === 'Explosive' ? agent : wearing(agent, gdr)], gdrs)];
+    }),
   );
 }
 
@@ -1179,6 +1216,7 @@ function subjectOrders(gdrs: GdrCatalog): ReadonlyMap<string, ReadonlyMap<string
     ['EnemyArchetype', places(enemies.map((enemy) => enemy.id))],
     ['Weapon', places([...gdrs.weapons.keys()])],
     ['Armor', places([...gdrs.armors.keys()])],
+    ['Explosive', places(gdrs.explosives.map((explosive) => explosive.id))],
     ['AmmoType', places([...gdrs.ammoTypes.keys()])],
     ['Upgrade', places(gdrs.upgrades.map((upgrade) => upgrade.id))],
     ['FactionArchetype', places(gdrs.factionArchetypes.map((faction) => faction.id))],
@@ -1383,7 +1421,14 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         name: ammo.name,
         price: ammo.price,
       })),
-      explosives: gdrs.explosives.map(({ id, name }) => ({ id, name })),
+      explosives: gdrs.explosives.map((explosive) => ({
+        id: explosive.id,
+        name: explosive.name,
+        damage: explosive.damage,
+        ...effectsOf(explosive),
+        weightHundredths: explosive.weight,
+        price: explosive.price,
+      })),
       enemyArchetypes: [...gdrs.enemyArchetypes.values()].map((enemy) => ({
         id: enemy.id,
         name: enemy.name,

@@ -197,7 +197,7 @@ describe('GUI: Turn summary', () => {
       kind: 'Initiative',
       result: 'Won',
       consequence: NONE,
-      equipment: { lost: {}, returned: {}, spoils: {} },
+      equipment: { used: {}, lost: {}, returned: {}, spoils: {} },
       discoveredLeads: [],
       contractingCapRise: 0,
       ...overrides,
@@ -296,11 +296,17 @@ describe('GUI: Turn summary', () => {
         { id: 'rifle', name: 'Rifle', price: 300 },
       ],
       armors: [{ id: 'vest', name: 'Vest', price: 200 }],
-      ammoTypes: [{ id: 'rifle_ammo', name: 'Rifle ammo', price: 1 }],
-      salePriceFraction: { numerator: 1, denominator: 2 },
+      explosives: [{ id: 'grenade', name: 'Grenade', price: 9 }],
+      ammoTypes: [{ id: 'rifle_ammo', name: 'Rifle ammo', price: 10 }],
+      terms: { salePriceFraction: { numerator: 1, denominator: 2 }, ammoPackRounds: 10 },
     };
     const mission = result({
-      equipment: { lost: { vest: 1 }, returned: { pistol: 1 }, spoils: { rifle_ammo: 11, rifle: 2 } },
+      equipment: {
+        used: { rifle_ammo: 25, grenade: 2 },
+        lost: { vest: 1, grenade: 1 },
+        returned: { pistol: 1 },
+        spoils: { rifle_ammo: 11, rifle: 2 },
+      },
     });
     const { recovered, spent } = missionEquipment(mission, catalog);
     expect(recovered.entries.map((entry) => [entry.name, entry.count])).toEqual([
@@ -308,11 +314,15 @@ describe('GUI: Turn summary', () => {
       ['Rifle', 2],
       ['Rifle ammo', 11],
     ]);
-    // EQUIP, Sale value: round down(0.5 × (100 + 600 + 11)), rounded once.
+    // EQUIP, Selling Items: round down(0.5 × (100 + 600 + 11)), rounded once.
     expect(recovered.value).toBe(355);
     expect(equipmentText(recovered)).toBe('3 Items, 11 rounds · worth 355');
-    expect(spent.entries.map((entry) => [entry.name, entry.count])).toEqual([['Vest', 1]]);
-    expect(spent.value).toBe(100);
+    expect(spent.entries.map((entry) => [entry.name, entry.count])).toEqual([
+      ['Vest', 1],
+      ['Grenade', 3],
+      ['Rifle ammo', 25],
+    ]);
+    expect(spent.value).toBe(126);
   });
 
   let state = withAgents(newCampaign(), 4);

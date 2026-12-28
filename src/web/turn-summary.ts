@@ -14,6 +14,7 @@ import type {
   TurnReport,
 } from '../engine/index.ts';
 import {
+  equipmentCatalog,
   equipmentText,
   joinedLines,
   missionConsequenceLines,
@@ -59,6 +60,7 @@ export interface SummaryMission {
 export interface SummaryGameData {
   readonly weapons: EquipmentCatalog['weapons'];
   readonly armors: EquipmentCatalog['armors'];
+  readonly explosives: EquipmentCatalog['explosives'];
   readonly ammoTypes: EquipmentCatalog['ammoTypes'];
   readonly missionSiteArchetypes: readonly { readonly id: string; readonly firstWinPhrase: string | null }[];
 }
@@ -220,15 +222,7 @@ export function turnSummary(
 
   const firstWinPhrase = (archetype: string) =>
     gameData?.missionSiteArchetypes.find((item) => item.id === archetype)?.firstWinPhrase ?? null;
-  const catalog: EquipmentCatalog | null =
-    gameData === null
-      ? null
-      : {
-          weapons: gameData.weapons,
-          armors: gameData.armors,
-          ammoTypes: gameData.ammoTypes,
-          salePriceFraction: state.agency.equipment.salePriceFraction,
-        };
+  const catalog = equipmentCatalog(gameData, state.agency.equipment);
 
   const summaryMissions = report.missions.map((mission): SummaryMission => {
     const combat = report.tacticalCombats.find((item) => item.mission === mission.mission);

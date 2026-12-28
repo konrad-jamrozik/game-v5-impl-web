@@ -42,7 +42,10 @@ export interface WeaponHandling {
   readonly tracking: number;
   /** The distance, in Tiles, within which the Tactical AI brings the Weapon to bear. No rule of a shot reads it. */
   readonly range: number;
-  /** The Shot types the Weapon offers, in the order of `SHOT_TYPES`. */
+  /**
+   * The Shot types the Weapon offers, in the order of `SHOT_TYPES`; none for a Weapon with which nobody shoots, e.g. a
+   * Knife.
+   */
   readonly shotTypes: readonly ShotType[];
   /**
    * TCOMBAT, Shot cost: in a Turn-based Tactical combat, how much time each of the `shotTypes` takes, in their order,
@@ -50,7 +53,7 @@ export interface WeaponHandling {
    * there the time of a shot is that of its Aim, its Fires, and its Recover.
    */
   readonly shotCosts?: readonly number[];
-  /** TCOMBAT, Magazine: how many Fires a full Magazine of the Weapon holds. */
+  /** TCOMBAT, Magazine: how many Fires a full Magazine of the Weapon holds; 0 for one with which nobody shoots. */
   readonly magazine: number;
   /** How long a Refill lasts, and how many Fires it adds to the Magazine; null for one that fills all of it. */
   readonly refillTime: number;
@@ -61,11 +64,13 @@ export interface WeaponHandling {
   readonly pellets: number | null;
   /** The least Spread of each of those shots, in hundredths of a degree; null exactly when `pellets` is. */
   readonly pelletSpread: number | null;
+  /** TCOMBAT, Strikes: the weapon damage of a Blow with the Weapon; null for that of a Blow with any other. */
+  readonly blowDamage: number | null;
 }
 
 /** A WeaponHandling GDR as a Tactical combat holds it, with its Shot costs where the Tactical combat is Turn-based. */
 export function weaponHandlingOf(gdr: WeaponHandlingGdr, turnBased = false): WeaponHandling {
-  const costs = turnBased ? gdr.shotCosts : null;
+  const costs = turnBased && gdr.shotTypes.length > 0 ? gdr.shotCosts : null;
   return {
     weapon: gdr.weapon,
     raise: gdr.raise,
@@ -91,6 +96,7 @@ export function weaponHandlingOf(gdr: WeaponHandlingGdr, turnBased = false): Wea
     weight: gdr.weight,
     pellets: gdr.pellets,
     pelletSpread: gdr.pelletSpread,
+    blowDamage: gdr.blowDamage,
   };
 }
 
@@ -215,22 +221,65 @@ export function carryTime(
   return Math.max(TICK, -floorDiv(-Math.abs(way) * whole, 100));
 }
 
-/** TCOMBAT, Magazine: what a Magazine holds after one more Refill. */
-export const refilledOnce = ({ magazine, refillFires }: WeaponHandling, held: number): number =>
-  refillFires === null ? magazine : Math.min(magazine, held + refillFires);
+/**
+ * TCOMBAT, Spare rounds: the rounds that somebody has beside those in their Magazine; null for one who never runs out of
+ * them.
+ */
+export type SpareRounds = number | null;
+
+/** The most rounds that a Combatant is told to have. */
+export const ROUNDS_MAX = 1_000_000;
+
+/** What of a Combatant tells what they have to shoot with. */
+export interface Loaded {
+  readonly handling: Pick<WeaponHandling, 'shotTypes' | 'magazine'>;
+  readonly magazine: number;
+  readonly spareRounds: SpareRounds;
+}
+
+/** TCOMBAT, Magazine: the most that a Magazine which holds some Fires comes to hold with the Spare rounds there are. */
+export const fullest = (
+  { magazine }: Pick<WeaponHandling, 'magazine'>,
+  held: number,
+  spare: SpareRounds,
+): number => (spare === null ? magazine : Math.min(magazine, held + spare));
+
+/** TCOMBAT, Magazine: whether somebody has room in their Magazine and rounds to put into it. */
+export const mayReload = ({ handling, magazine, spareRounds }: Loaded): boolean =>
+  fullest(handling, magazine, spareRounds) > magazine;
 
 /**
- * TCOMBAT, Magazine: how long it takes from now on to fill a Magazine that holds some Fires, where `refilled` Ticks of
- * the next Refill are made already; 0 for a full one.
+ * TCOMBAT, Spare rounds: whether somebody has something to shoot with: a Weapon that offers a Shot type, and a round for
+ * it, be it in their Magazine or not.
+ */
+export const mayShoot = ({ handling, magazine, spareRounds }: Loaded): boolean =>
+  handling.shotTypes.length > 0 && (magazine > 0 || spareRounds !== 0);
+
+/** TCOMBAT, Magazine: what a Magazine holds after one more Refill, with the Spare rounds there are. */
+export const refilledOnce = (handling: WeaponHandling, held: number, spare: SpareRounds): number => {
+  const { magazine, refillFires } = handling;
+  const most = refillFires === null ? magazine : held + refillFires;
+  return Math.min(most, fullest(handling, held, spare));
+};
+
+/**
+ * TCOMBAT, Magazine: how long it takes from now on until a Magazine that holds some Fires holds as many as it can with
+ * the Spare rounds there are, where `refilled` Ticks of the next Refill are made already; 0 for one that does.
  */
 export function reloadTime(
-  { magazine, refillTime, refillFires }: WeaponHandling,
+  handling: WeaponHandling,
   held: number,
   refilled: number,
+  spare: SpareRounds,
 ): number {
-  const lacks = magazine - held;
+  const { refillTime, refillFires } = handling;
+  const lacks = fullest(handling, held, spare) - held;
   return lacks <= 0 ? 0 : (refillFires === null ? 1 : Math.ceil(lacks / refillFires)) * refillTime - refilled;
 }
+
+/** TCOMBAT, Strikes: the weapon damage that a Blow with a Weapon counts as when it hits. */
+export const blowDamageOf = (rules: { readonly blowDamage: number }, handling: WeaponHandling): number =>
+  handling.blowDamage ?? rules.blowDamage;
 
 /** TCOMBAT, Shot types, Time of the Aim: the `aim` of the Shot type × the `aimHalfTime` of the Weapon handling. */
 export function aimTime(rules: ShotRules, handling: WeaponHandling, shotType: ShotType): number {

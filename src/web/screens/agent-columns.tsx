@@ -16,6 +16,7 @@ import {
   type CurrentRetiredWorldStateView,
 } from '../../engine/index.ts';
 import { LOAD_NOTE, loadText, missionsOf, missionsText, overloaded } from '../agent-figures.ts';
+import { explosivesCarried } from '../explosives.ts';
 import { AssignmentCell } from '../assignment-cell.tsx';
 import { assignmentText } from '../assignment.ts';
 import { AttributeIcon } from '../attribute-icon.tsx';
@@ -27,12 +28,16 @@ import { RankText } from '../rank-insignia.tsx';
 import { rankOf, type RankThreshold } from '../rank.ts';
 import type { AgentColumn } from './AgentTable.tsx';
 import { EquipmentPicker } from './EquipmentPicker.tsx';
+import { ExplosivesPicker } from './ExplosivesPicker.tsx';
 import type { ReportTarget } from './TurnReportView.tsx';
 
 /** AVIEW, Tables of Agents: the name of an Agent, of which 25 characters show, opens their Agent details. */
 const NAME_WIDTH = 206;
 /** One of the twelve Attributes: "13.0", and its abbreviation with the sort arrow. */
 const LEVEL_WIDTH = 45;
+
+/** VIS, Tables: a column at another width than usual, in a table that has many beside it. */
+export const atWidth = (width: number, column: AgentColumn): AgentColumn => ({ ...column, width });
 
 /**
  * The name of an Agent, which opens their Agent details; with `symbol`, after the icon of their Standout Attribute,
@@ -166,7 +171,7 @@ export const loadColumn: AgentColumn = {
   key: 'load',
   label: 'Load, kg',
   tooltip: LOAD_NOTE,
-  width: 84,
+  width: 71,
   numeric: true,
   value: (agent) => agent.loadHundredths,
   cell: (agent) => <Load agent={agent} />,
@@ -179,19 +184,20 @@ export function Load(props: { agent: AgentView }) {
   );
 }
 
-/** AVIEW, Equip table: a column whose cells open it, for the Weapon or for the Armor. */
-export const equipmentColumn = (
-  kind: 'weapon' | 'armor',
-  options: {
-    readonly state: CurrentLiveWorldStateView;
-    readonly locked: string | null;
-    /** MVIEW, Deploy table: the Agents it shows; the Items of all others count as available. */
-    readonly shown?: readonly string[] | undefined;
-  },
-): AgentColumn => ({
+/** What the pickers of a table equip its Agents from. */
+export interface EquipmentSource {
+  readonly state: CurrentLiveWorldStateView;
+  readonly locked: string | null;
+  /** MVIEW, Deploy table: the Agents it shows; the Items of all others count as available. */
+  readonly shown?: readonly string[] | undefined;
+}
+
+/** AVIEW, Equip table: the Weapon or the Armor, whose cells open the Equipment picker. */
+export const equipmentColumn = (kind: 'weapon' | 'armor', options: EquipmentSource): AgentColumn => ({
   key: kind,
   label: kind === 'weapon' ? 'Weapon' : 'Armor',
-  width: kind === 'weapon' ? 200 : 194,
+  // The Augmented laser rifle with the Ammo short icon; the Reinforced ballistic vest.
+  width: kind === 'weapon' ? 180 : 177,
   highestFirst: true,
   value: (agent) => (kind === 'weapon' ? agent.weaponDamage : agent.armorPoints),
   cell: (agent) => (
@@ -202,6 +208,25 @@ export const equipmentColumn = (
       locked={options.locked}
       shown={options.shown}
       testId={`${kind}-${agent.id}`}
+    />
+  ),
+});
+
+/** AVIEW, Equip table: how many of each Explosive an Agent carries, whose cells open the Explosives picker. */
+export const explosivesColumn = (options: EquipmentSource): AgentColumn => ({
+  key: 'explosives',
+  label: 'Explosives',
+  // One each of four kinds, the most that an Agent carries.
+  width: 103,
+  highestFirst: true,
+  value: explosivesCarried,
+  cell: (agent) => (
+    <ExplosivesPicker
+      agent={agent}
+      state={options.state}
+      locked={options.locked}
+      shown={options.shown}
+      testId={`explosives-${agent.id}`}
     />
   ),
 });

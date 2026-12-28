@@ -135,16 +135,24 @@ function optionsOf(
   return [worn, ...stored, ...fallback];
 }
 
-/** AVIEW, Weapon and Armor cells: the name, the number, and its icon, with the Ammo short warning on a Weapon. */
-export function EquipmentText(props: { agent: AgentView; kind: 'weapon' | 'armor' }) {
+const nameWorn = (agent: AgentView, kind: 'weapon' | 'armor') =>
+  kind === 'weapon' ? agent.weaponName : agent.armorName;
+
+/** AVIEW, Weapon and Armor cells: the name and the number, with the Ammo short warning on a Weapon. */
+function EquipmentText(props: {
+  agent: AgentView;
+  kind: 'weapon' | 'armor';
+  /** Whether the icon of the damage or of the armor follows the number, where no header names the kind. */
+  long: boolean;
+}) {
   const { agent, kind } = props;
   return (
     <>
-      {kind === 'weapon' ? agent.weaponName : agent.armorName}{' '}
+      <span className="equipment-name">{nameWorn(agent, kind)}</span>
       <span className="figure">
         {groupDigits(kind === 'weapon' ? agent.weaponDamage : agent.armorPoints)}
       </span>
-      {kind === 'weapon' ? <SwordIcon /> : <ArmorIcon />}
+      {props.long ? kind === 'weapon' ? <SwordIcon /> : <ArmorIcon /> : null}
       {kind === 'weapon' && agent.ammoShort ? <AmmoWarning title="Ammo short" /> : null}
     </>
   );
@@ -166,6 +174,8 @@ export function EquipmentPicker(props: {
   locked: string | null;
   /** MVIEW, Deploy table: the Agents it shows, whose pickers count the Items of the Agents it does not show as available. */
   shown?: readonly string[] | undefined;
+  /** Whether its cell has room for the icon of the damage or of the armor. */
+  long?: boolean;
   testId?: string;
 }) {
   const { open, root, list, placement, toggle, close } = useDropdown();
@@ -184,7 +194,13 @@ export function EquipmentPicker(props: {
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={props.locked !== null}
-        title={props.locked ?? (repeat === null ? undefined : `Right-click: equip ${repeat.name}`)}
+        title={
+          props.locked ??
+          [
+            nameWorn(props.agent, props.kind),
+            ...(repeat === null ? [] : [`Right-click: equip ${repeat.name}`]),
+          ].join('\n')
+        }
         data-testid={props.testId}
         onClick={(event) => {
           event.stopPropagation();
@@ -207,7 +223,7 @@ export function EquipmentPicker(props: {
           actAfterPaint(equipWith(props.agent, props.kind, choice.id, props.state, props.shown));
         }}
       >
-        <EquipmentText agent={props.agent} kind={props.kind} />
+        <EquipmentText agent={props.agent} kind={props.kind} long={props.long === true} />
         <span className="caret" aria-hidden="true">
           ▾
         </span>

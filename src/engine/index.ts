@@ -212,6 +212,8 @@ export {
   aimTime,
   carryOfShot,
   isFromHip,
+  mayReload,
+  mayShoot,
   reloadTime,
   tileDistance,
   type ShotType,
@@ -947,10 +949,15 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
       hireAgents: (count) => act('hireAgents', { count }),
       dismissAgents: (agents) => act('dismissAgents', { agents: [...agents] }),
       purchaseUpgrade: (upgrade) => act('purchaseUpgrade', { upgrade }),
-      equipAgent: (agent, equipment) => act('equipAgent', { agent, equipment }),
+      equipAgent: (agent, equipment, count) =>
+        act('equipAgent', { agent, equipment, ...(count === undefined ? {} : { count }) }),
       equipAgents: (changes) =>
         act('equipAgents', {
-          changes: changes.map((change) => ({ agent: change.agent, equipment: change.equipment })),
+          changes: changes.map(({ agent, equipment, count }) => ({
+            agent,
+            equipment,
+            ...(count === undefined ? {} : { count }),
+          })),
         }),
       buyItems: (items) => act('buyItems', { items: items.map((item) => ({ ...item })) }),
       sellItems: (items, takeEquipped) =>

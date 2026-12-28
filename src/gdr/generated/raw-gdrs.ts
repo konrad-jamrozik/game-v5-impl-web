@@ -23511,6 +23511,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "price": 3
       },
       {
+        "id": "shotgun_shells",
+        "type": "AmmoType",
+        "name": "Shotgun shells",
+        "price": 5
+      },
+      {
         "id": "machine_gun_ammo",
         "type": "AmmoType",
         "name": "Machine gun ammo",
@@ -24240,21 +24246,42 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Submachine gun",
         "base_weapon_damage": 9,
-        "shot": "submachine_gun"
+        "shot": "submachine_gun",
+        "price": 20,
+        "ammo_type": "pistol_ammo",
+        "unlocked_by": [
+          "interrogate_red_dawn_member",
+          "interrogate_exalt_member",
+          "interrogate_black_lotus_member"
+        ]
       },
       {
         "id": "shotgun",
         "type": "Weapon",
         "name": "Shotgun",
         "base_weapon_damage": 18,
-        "shot": "shotgun"
+        "shot": "shotgun",
+        "price": 25,
+        "ammo_type": "shotgun_shells",
+        "unlocked_by": [
+          "interrogate_red_dawn_handler",
+          "interrogate_exalt_handler",
+          "interrogate_black_lotus_handler"
+        ]
       },
       {
         "id": "sniper_rifle",
         "type": "Weapon",
         "name": "Sniper rifle",
         "base_weapon_damage": 26,
-        "shot": "sighted_rifle"
+        "shot": "sighted_rifle",
+        "price": 120,
+        "ammo_type": "rifle_ammo",
+        "unlocked_by": [
+          "interrogate_red_dawn_lieutenant",
+          "interrogate_exalt_lieutenant",
+          "interrogate_black_lotus_lieutenant"
+        ]
       },
       {
         "id": "laser_pistol",
@@ -24524,7 +24551,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Deals the damage of {tactical_combat_parameters.blow_damage} whatever their weapon, and brings {tactical_strain_parameters.blow_stun} points of Stun"
+                "Deals the damage of {knife_handling.blow_damage} with a {knife.name} and of {tactical_combat_parameters.blow_damage} with any other weapon, and brings {tactical_strain_parameters.blow_stun} points of Stun"
               ]
             ]
           },
@@ -25300,6 +25327,26 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "compendium/compendium_articles/c4_charge_article.yaml",
+    "gdrs": [
+      {
+        "id": "c4_charge_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "c4_charge",
+        "terms": [
+          "C4 charge",
+          "C4 charges"
+        ],
+        "body": "A heavy pack of explosive that flies less far than a grenade and lies a while before it bursts. It brings down the walls of a small building and harms everybody in it.",
+        "see_also": [
+          "mechanics_equipment",
+          "attribute_throwing_accuracy"
+        ]
+      }
+    ]
+  },
+  {
     "path": "compendium/compendium_articles/combat_pistol_article.yaml",
     "gdrs": [
       {
@@ -25661,6 +25708,26 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "compendium/compendium_articles/frag_grenade_article.yaml",
+    "gdrs": [
+      {
+        "id": "frag_grenade_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "frag_grenade",
+        "terms": [
+          "Frag grenade",
+          "Frag grenades"
+        ],
+        "body": "A thrown grenade that bursts a moment after it lands. It harms everybody near it, friends included, reaches those who kneel behind a low wall, and breaks what they kneel behind.",
+        "see_also": [
+          "mechanics_equipment",
+          "attribute_throwing_accuracy"
+        ]
+      }
+    ]
+  },
+  {
     "path": "compendium/compendium_articles/guide_agency.yaml",
     "gdrs": [
       {
@@ -25802,6 +25869,26 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "High commanders"
         ],
         "body": "One of the few who answer only to the Cult leader. A High commander is a match for a whole team of new Agents."
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/incendiary_grenade_article.yaml",
+    "gdrs": [
+      {
+        "id": "incendiary_grenade_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "incendiary_grenade",
+        "terms": [
+          "Incendiary grenade",
+          "Incendiary grenades"
+        ],
+        "body": "A thrown grenade that bursts as it lands and sets the ground on fire. The flames burn for a while and harm whoever stands in them, so it drives people out of a corner and closes a way.",
+        "see_also": [
+          "mechanics_equipment",
+          "attribute_throwing_accuracy"
+        ]
       }
     ]
   },
@@ -26064,9 +26151,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Knife",
           "Knives"
         ],
-        "body": "Every Agent carries one, and nobody can take it away. It is no match for a gun, though: whoever has nothing else stays at home until you give them a better weapon.",
+        "body": "Every Agent carries one, and nobody can take it away. It is no match for a gun, though: whoever has nothing else must first reach an Enemy before they can harm them, so give your Agents a better weapon before you deploy them.",
         "see_also": [
-          "mechanics_equipment"
+          "mechanics_equipment",
+          "attribute_melee_skill"
         ]
       }
     ]
@@ -27575,7 +27663,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The same of {tactical_combat_parameters.blow_damage}, whatever the weapon; a blow also stuns"
+                "The same of {knife_handling.blow_damage} with a {knife.name}, and of {tactical_combat_parameters.blow_damage} with any other weapon; a blow also stuns"
               ]
             ]
           },
@@ -27588,6 +27676,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "text",
                 "That of the armor a Combatant wears"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "An Explosive"
+              ],
+              [
+                "text",
+                "Harms everybody near where it bursts, friends included; the farther off somebody is, the less"
               ]
             ]
           },
@@ -27732,9 +27832,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "equipment",
           "ammo",
           "rounds",
+          "Explosive",
+          "Explosives",
           "spoils of war"
         ],
-        "body": "The Agency keeps its weapons, armor, and rounds in Storage. Each Agent wears one weapon and one armor from it, and you can swap them at any time. Better armor weighs more, and so do the bigger weapons, so give them to those who are strong enough. A won Mission brings back the weapons of the Enemies and a few of their rounds; a lost one can cost your Agents their gear.",
+        "body": "The Agency keeps its weapons, armor, Explosives, and rounds in Storage. Each Agent has one weapon and one armor from it and a few Explosives, and you can swap them at any time. Better armor weighs more, and so do the bigger weapons, so give them to those who are strong enough. A won Mission brings back what the Enemies fought with; a lost one can cost your Agents their gear.",
         "formulas": [
           {
             "$entries": [
@@ -27756,7 +27858,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "At the full price, once an interrogation has shown where to get it"
+                "At the full price, for much of it only once an interrogation has shown where to get it"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Price of rounds"
+              ],
+              [
+                "text",
+                "Always for {equipment.ammo_pack_rounds} of them; the cost of a purchase is rounded up"
               ]
             ]
           },
@@ -27768,7 +27882,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "An Agent with no other weapon has their {combat_parameters.fallback_weapon}, with which nobody is deployed, and one with no other armor wears their {equipment.fallback_armor}"
+                "An Agent with no other weapon has their {combat_parameters.fallback_weapon}, and one with no other armor wears their {equipment.fallback_armor}"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Explosives of an Agent"
+              ],
+              [
+                "text",
+                "{equipment.explosives_per_agent} at most, of all kinds together"
               ]
             ]
           },
@@ -27800,11 +27926,47 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Rounds"
+                "Rounds on a Mission"
               ],
               [
                 "text",
-                "No Mission uses any up yet"
+                "Each Agent takes {equipment.magazines_carried} full magazines along, or an even share when Storage holds too few; what they shoot is used up"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Out of rounds"
+              ],
+              [
+                "text",
+                "Whoever has shot their last round can only strike hand to hand and use their Explosives"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Explosives used up"
+              ],
+              [
+                "text",
+                "The survivors take the same again from Storage, as far as it has them"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Too few rounds"
+              ],
+              [
+                "text",
+                "Storage warns you once it holds fewer than {equipment.ammo_short_magazines_per_agent} magazines for each Agent who needs them"
               ]
             ]
           },
@@ -27816,7 +27978,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Every weapon of the Enemies of a won Mission, each with 0 to {equipment.spoils_ammo_max} rounds"
+                "Every weapon of the Enemies of a won Mission, each with 0 to {equipment.spoils_ammo_max} rounds, and the Explosives they had left"
               ]
             ]
           },
@@ -29042,7 +29204,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Agents on Standby or Training who carry any weapon but a {combat_parameters.fallback_weapon}, however tired, unless too worn down to fight"
+                "Agents on Standby or Training, however tired, unless too worn down to fight"
               ]
             ]
           },
@@ -30285,7 +30447,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Pistol ammo"
         ],
-        "body": "Rounds for the basic pistol and the combat pistol.",
+        "body": "Rounds for the basic pistol, the combat pistol, and the submachine gun.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -30445,7 +30607,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Rifle ammo"
         ],
-        "body": "Rounds for the rifle and the augmented rifle.",
+        "body": "Rounds for the rifle, the augmented rifle, and the sniper rifle.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -30465,6 +30627,75 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Rifles"
         ],
         "body": "A reliable long gun for trained fighters."
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/rocket_article.yaml",
+    "gdrs": [
+      {
+        "id": "rocket_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "rocket",
+        "terms": [
+          "Rocket",
+          "Rockets"
+        ],
+        "body": "Launched from the shoulder, it flies fast and straight, far beyond the reach of any throw, and bursts on the first thing in its way. It opens a wall wide enough to walk through, and with its launcher it is heavy to carry.",
+        "see_also": [
+          "mechanics_equipment"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/shotgun_article.yaml",
+    "gdrs": [
+      {
+        "id": "shotgun_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "shotgun",
+        "terms": [
+          "Shotgun",
+          "Shotguns"
+        ],
+        "body": "Every shell scatters eight pellets, and each of them can hit. Up close few weapons do more harm; from far away only a pellet or two finds its target."
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/shotgun_shells_article.yaml",
+    "gdrs": [
+      {
+        "id": "shotgun_shells_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "shotgun_shells",
+        "terms": [
+          "Shotgun shells"
+        ],
+        "body": "Shells full of pellets for the shotgun.",
+        "see_also": [
+          "mechanics_equipment"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/sniper_rifle_article.yaml",
+    "gdrs": [
+      {
+        "id": "sniper_rifle_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "sniper_rifle",
+        "terms": [
+          "Sniper rifle",
+          "Sniper rifles"
+        ],
+        "body": "A long, heavy rifle for one aimed shot from far away. It takes its time between two shots and holds only a few rounds, so whoever carries it wants others in front of them."
       }
     ]
   },
@@ -30497,6 +30728,42 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Standard uniforms"
         ],
         "body": "The uniform the Agency issues to every Agent, with an armor of {subject.base_armor}. An Agent wears it whenever they wear no other armor, and nobody can take it away. In a Combat, a hit wears down armor before it removes any health, and armor is whole again for the next Combat."
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/stun_grenade_article.yaml",
+    "gdrs": [
+      {
+        "id": "stun_grenade_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "stun_grenade",
+        "terms": [
+          "Stun grenade",
+          "Stun grenades"
+        ],
+        "body": "A blinding and deafening grenade that wounds nobody. Whoever is close to it, friend or not, falls unconscious for a while, and the more Health somebody has left, the less it does to them.",
+        "see_also": [
+          "mechanics_equipment",
+          "attribute_throwing_accuracy"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/submachine_gun_article.yaml",
+    "gdrs": [
+      {
+        "id": "submachine_gun_article",
+        "type": "CompendiumArticle",
+        "category": "subject",
+        "subject": "submachine_gun",
+        "terms": [
+          "Submachine gun",
+          "Submachine guns"
+        ],
+        "body": "A light automatic weapon that fires the rounds of a pistol. It is at its best inside a building; from far away most of its shots go wide, and it empties its magazine quickly."
       }
     ]
   },
@@ -30717,15 +30984,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "pistol_ammo",
-              80
+              400
             ]
           ]
         },
+        "ammo_pack_rounds": 10,
+        "magazines_carried": 6,
+        "explosives_per_agent": 4,
         "sale_price_fraction": {
           "$decimal": "0.5"
         },
-        "spoils_ammo_max": 4,
-        "ammo_short_rounds_per_agent": 10
+        "spoils_ammo_max": 30,
+        "ammo_short_magazines_per_agent": 2
       }
     ]
   },
@@ -254390,7 +254660,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "weight": {
           "$decimal": "0.4"
         },
-        "blast": "frag"
+        "blast": "frag",
+        "price": 10
       },
       {
         "id": "incendiary_grenade",
@@ -254415,7 +254686,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "weight": {
           "$decimal": "0.6"
         },
-        "blast": "incendiary"
+        "blast": "incendiary",
+        "price": 20,
+        "unlocked_by": [
+          "interrogate_red_dawn_handler",
+          "interrogate_exalt_handler",
+          "interrogate_black_lotus_handler"
+        ]
       },
       {
         "id": "stun_grenade",
@@ -254435,7 +254712,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "weight": {
           "$decimal": "0.3"
         },
-        "blast": "flash"
+        "blast": "flash",
+        "price": 8
       },
       {
         "id": "rocket",
@@ -254455,7 +254733,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "damage": 60,
         "stun": 25,
         "weight": 6,
-        "blast": "rocket"
+        "blast": "rocket",
+        "price": 120,
+        "unlocked_by": [
+          "interrogate_red_dawn_commander",
+          "interrogate_exalt_commander",
+          "interrogate_black_lotus_commander"
+        ]
       },
       {
         "id": "c4_charge",
@@ -254475,7 +254759,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "damage": 120,
         "stun": 50,
         "weight": 4,
-        "blast": "charge"
+        "blast": "charge",
+        "price": 60,
+        "unlocked_by": [
+          "interrogate_red_dawn_lieutenant",
+          "interrogate_exalt_lieutenant",
+          "interrogate_black_lotus_lieutenant"
+        ]
       }
     ]
   },
@@ -495095,6 +495385,17 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "weight": {
           "$decimal": "5.5"
         }
+      },
+      {
+        "id": "knife_handling",
+        "type": "WeaponHandling",
+        "weapon": "knife",
+        "raise": 20,
+        "lower": 15,
+        "weight": {
+          "$decimal": "0.3"
+        },
+        "blow_damage": 20
       }
     ]
   },
@@ -495390,7 +495691,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "TutorialBubble",
         "anchor": "agents_view.equip",
         "title": "Equip",
-        "text": "Give Agents Weapons and Armor from Storage. A newly hired Agent has only a knife, with which nobody is deployed.",
+        "text": "Give Agents Weapons, Armor, and Explosives from Storage. A newly hired Agent has only a knife.",
         "article": "mechanics_equipment"
       },
       {

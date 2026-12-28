@@ -71,7 +71,7 @@ export const RED_DAWN_ONLY_FILES: readonly RawGdrFile[] = (() => {
         gdr['discovered_when'] = kept.length === 1 ? kept[0] : { $entries: [['all', kept]] };
       }
       // EQUIP, Unlocked Items: an Item keeps only the interrogate Leads of the Faction kept in its `unlocked_by`.
-      if ((gdr['type'] === 'Weapon' || gdr['type'] === 'Armor') && Array.isArray(gdr['unlocked_by'])) {
+      if (Array.isArray(gdr['unlocked_by'])) {
         gdr['unlocked_by'] = (gdr['unlocked_by'] as unknown[]).filter((lead) => !leftOut.has(lead));
       }
     }

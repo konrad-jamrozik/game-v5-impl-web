@@ -10,6 +10,7 @@ import { GAME_BUILD } from '../../game-build.ts';
 import { isRejection, reject, type Rejection } from '../../result.ts';
 import type {
   Agent,
+  CarriedInFight,
   CombatantReport,
   CurrentWorldState,
   Enemy,
@@ -28,6 +29,7 @@ import {
   type SetupSeedBuild,
 } from '../combat-v2/setup-seed.ts';
 import { tacticalContentOf } from '../combat-v2/tactical-combat.ts';
+import { roundsTakenAlong } from '../equipment/equipment.ts';
 import {
   isInputOfSide,
   type TacticalCombatState,
@@ -66,11 +68,19 @@ export interface MissionFight {
   /** Each side in the order in which it fights: that of the numbers of their Instance IDs. */
   readonly team: readonly Agent[];
   readonly enemies: readonly Enemy[];
+  /**
+   * EQUIP, Rounds for a Mission: how many rounds each of the team sets out with, in their order; null for one whose
+   * Weapon uses no AmmoType.
+   */
+  readonly rounds: readonly (number | null)[];
 }
 
-/** MISSION, Mission resolution: that of each Deployed Mission, in the order of the numbers of their Instance IDs. */
-export const missionFights = (world: CurrentWorldState): readonly MissionFight[] =>
-  Object.values(world.missions)
+/**
+ * MISSION, Mission resolution: that of each Deployed Mission, in the order of the numbers of their Instance IDs. What
+ * one of them does to Storage takes no rounds from the next, so all are told at once, before the first is resolved.
+ */
+export function missionFights(world: CurrentWorldState, gdrs: GdrCatalog): readonly MissionFight[] {
+  const fights = Object.values(world.missions)
     .filter((mission) => mission.state.lifecycle === 'Deployed')
     .sort(byInstanceId)
     .map((mission) => {
@@ -82,6 +92,16 @@ export const missionFights = (world: CurrentWorldState): readonly MissionFight[]
         enemies: site.state.enemies.map((id) => must(world.enemies[id], `Enemy ${id}`)).sort(byInstanceId),
       };
     });
+  const rounds = roundsTakenAlong(
+    fights.flatMap(({ team }) => team),
+    world,
+    gdrs,
+  );
+  return fights.map((fight) => ({
+    ...fight,
+    rounds: fight.team.map((agent) => rounds.get(agent.id) ?? null),
+  }));
+}
 
 /**
  * MISSION, Mission resolution: the seed of the Tactical combat of a Mission, derived from the Campaign seed and the
@@ -100,7 +120,7 @@ export function missionCombatSeed(campaignSeed: string, mission: string): string
 const combatantOf = (
   name: string,
   person: Person,
-  carries: Pick<TacticalCombatantSetup, 'terror' | 'explosives'> = {},
+  carries: Pick<TacticalCombatantSetup, 'terror' | 'explosives' | 'rounds'>,
 ): TacticalCombatantSetup => ({
   name,
   attributes: person.attributes,
@@ -130,9 +150,13 @@ export function setupSeedOfMission(world: CurrentWorldState, fight: MissionFight
   return encodeTacticalSetupSeed({
     gameBuild: GAME_BUILD,
     map: combatMap,
-    agents: fight.team.map((agent) =>
-      combatantOf(agentName(agent.constants), personOfAgent(agent.state, gdrs)),
-    ),
+    agents: fight.team.map((agent, place) => {
+      const rounds = fight.rounds[place] ?? null;
+      return combatantOf(agentName(agent.constants), personOfAgent(agent.state, gdrs), {
+        explosives: agent.state.explosives,
+        ...(rounds === null ? {} : { rounds }),
+      });
+    }),
     enemies: fight.enemies.map((enemy) => {
       const archetype = must(gdrs.enemyArchetypes.get(enemy.archetype), `EnemyArchetype ${enemy.archetype}`);
       const place = (places.get(archetype.id) ?? 0) + 1;
@@ -222,6 +246,18 @@ export function tacticalCombatReportOf(
     agents: fight.team.map((agent) => agent.id),
     enemies: fight.enemies.map((enemy) => enemy.id),
   };
+  // EQUIP, Ammo: only the Agents can run out of rounds.
+  const carried: Record<'agents' | 'enemies', readonly CarriedInFight[]> = {
+    agents: fight.team.map(({ state }, place) => ({
+      rounds: fight.rounds[place] ?? null,
+      explosives: state.explosives,
+    })),
+    enemies: fight.enemies.map((enemy) => ({
+      rounds: null,
+      explosives: must(gdrs.enemyArchetypes.get(enemy.archetype), `EnemyArchetype ${enemy.archetype}`)
+        .explosives,
+    })),
+  };
   const armorPoints = (armor: string): number => must(gdrs.armors.get(armor), `Armor ${armor}`).armor;
   const reportOf = (
     side: 'agents' | 'enemies',
@@ -239,6 +275,7 @@ export function tacticalCombatReportOf(
       healthHundredths: person.healthHundredths,
       armorPoints: armorPoints(person.armor),
       exhaustion: exhaustionOf(person),
+      ...must(carried[side][place], 'What a Combatant carries'),
     },
     final: {
       healthHundredths: final.healthHundredths,
@@ -247,6 +284,8 @@ export function tacticalCombatReportOf(
       exactExhaustionHundredths: final.exhaustionHundredths,
       condition: final.condition,
       unconscious: final.unconscious,
+      rounds: final.rounds,
+      explosives: final.explosives,
     },
     killedBy:
       final.killedBy === null ? null : must(ids[final.killedBy.side][final.killedBy.place], 'Combatant'),
@@ -317,6 +356,8 @@ export function resultOfReport({ outcome, time, combatants }: TacticalCombatRepo
     killedBy: combatant.killedBy === null ? null : placeOf(combatant.killedBy),
     damageDealtHundredths: combatant.damageDealtHundredths,
     damageTakenHundredths: combatant.damageTakenHundredths,
+    rounds: combatant.final.rounds,
+    explosives: combatant.final.explosives,
   });
   return { outcome, time, agents: sides.agents.map(resultOf), enemies: sides.enemies.map(resultOf) };
 }

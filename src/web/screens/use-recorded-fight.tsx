@@ -225,6 +225,8 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
         if (!isSelected) {
           isSelected = true;
           now.current.select(selectionIn(by.begun, opened.selected));
+          // Only now, together with the Combat map of the fight: another Combat map is shown in the opening view.
+          setCamera(opened.camera);
         }
         if (by.whole && !isShown) {
           isShown = true;
@@ -249,7 +251,6 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
     closed.current = false;
     const { opened, tools } = now.current;
     if (opened?.kind === 'watch') {
-      setCamera(opened.camera);
       void watchNow.current(opened);
     } else if (opened?.kind === 'again') {
       const made = setUpAgain(tools, opened.recording.setup);

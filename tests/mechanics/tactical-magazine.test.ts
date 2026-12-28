@@ -134,3 +134,33 @@ describe('TCOMBAT: Magazine', () => {
     expect(firesOf(crossed(0))).toHaveLength(0);
   });
 });
+
+describe('TCOMBAT: Spare rounds', () => {
+  /** A1 with so many rounds in all, and E1 beside them, whom they can strike. */
+  const withRounds = (rounds: number, values: Partial<TacticalCombatant> = {}): TacticalCombatState => {
+    const watcher = { tile: at(5, 2), facing: 'east' } as const;
+    return facing(values, {}, watcher, { rounds });
+  };
+
+  it('whoever is told how many rounds they have starts with a Magazine as full as those fill it, and the rest spare', () => {
+    expect(combatant(withRounds(FULL + 4), A1)).toMatchObject({ magazine: FULL, spareRounds: 4 });
+    expect(combatant(withRounds(3), A1)).toMatchObject({ magazine: 3, spareRounds: 0 });
+    expect(combatant(facing({}), A1).spareRounds).toBeNull();
+  });
+
+  it('a Refill takes from them, and fills the Magazine no more than they last', () => {
+    const start = withRounds(FULL + 4, { magazine: 2 });
+    const refilled = after(ordered(start, A1, RELOAD), LONG);
+    expect(combatant(refilled, A1)).toMatchObject({ magazine: 6, spareRounds: 0, order: null });
+    expect(rejected(refilled, { kind: 'order', combatant: A1, order: RELOAD })).toBe('no_rounds_left');
+  });
+
+  it('whoever has shot the last one can shoot at nobody, and can still strike', () => {
+    const spent = after(ordered(withRounds(1), A1, shootAt(E1)), LONG);
+    expect(firesOf(spent)).toHaveLength(1);
+    expect(combatant(spent, A1)).toMatchObject({ magazine: 0, spareRounds: 0, order: null });
+    expect(rejected(spent, { kind: 'order', combatant: A1, order: shootAt(E1) })).toBe('no_rounds_left');
+    const struck = after(ordered(spent, A1, { kind: 'strike', target: E1 }), LONG);
+    expect(struck.log.filter(({ kind }) => kind === 'blow')).toHaveLength(1);
+  });
+});

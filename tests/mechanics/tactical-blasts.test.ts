@@ -1862,7 +1862,18 @@ describe('TCOMBAT: Explosive and the TacticalCombatParameters of Burning Tiles',
     for (const blast of ['frag', 'incendiary', 'rocket', 'charge', 'flash']) {
       expect(explosiveWith({ blast })).not.toThrow();
     }
-    expect(explosiveWith({ price: 1 })).toThrow(/defective/);
+    expect(explosiveWith({ rounds: 1 })).toThrow(/defective/);
+  });
+
+  it('price is a whole number of at least 1, and only an Explosive with a price has Leads that Unlock it', () => {
+    const { leads } = gdrs;
+    const unlocked_by = [leads[0]!.id];
+    expect(explosiveWith({ price: 1, unlocked_by })).not.toThrow();
+    expect(explosiveWith({ price: undefined, unlocked_by: undefined })).not.toThrow();
+    for (const price of [0, -1, decimal('1.5'), undefined]) {
+      expect(explosiveWith({ price, unlocked_by })).toThrow(/defective/);
+    }
+    expect(explosiveWith({ price: 1, unlocked_by: ['nothing_of_that_name'] })).toThrow(/unlocked_by/);
   });
 
   it('burn_interval and door_burn_time are at least 1 Tick and at most 10,000, and burn_damage is a whole number of at least 0', () => {

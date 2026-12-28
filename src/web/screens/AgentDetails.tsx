@@ -20,6 +20,7 @@ import { AttributeIcon } from '../attribute-icon.tsx';
 import { ATTRIBUTE_NOTES, levelText, levelTone } from '../attributes.ts';
 import { Exhaustion, exhaustionLevels, healthColor } from '../condition.tsx';
 import { decimalText, groupDigits, wholeText } from '../format.ts';
+import { itemNamesIn } from '../item-names.ts';
 import { LevelFigure } from '../level-figure.tsx';
 import { usePlaceState } from '../place.tsx';
 import { RankText } from '../rank-insignia.tsx';
@@ -31,6 +32,7 @@ import type { Snapshot } from '../store.ts';
 import { Button, Grid } from '../ui.tsx';
 import { signedText } from '../equip-grid.ts';
 import { EquipmentPicker } from './EquipmentPicker.tsx';
+import { ExplosivesPicker, ExplosivesText } from './ExplosivesPicker.tsx';
 import type { ReportTarget } from './TurnReportView.tsx';
 
 /** AVIEW, Agent details: a bar has a segment for each whole level up to the highest one that has a word of its own. */
@@ -252,6 +254,7 @@ export function AgentDetails(props: {
                 kind="weapon"
                 state={state}
                 locked={locked}
+                long
                 testId="details-weapon"
               />
             )}
@@ -268,7 +271,21 @@ export function AgentDetails(props: {
                 kind="armor"
                 state={state}
                 locked={locked}
+                long
                 testId="details-armor-picker"
+              />
+            )}
+          </Fact>
+          <Fact name="Explosives" testId="details-explosives">
+            {terminated ? (
+              <ExplosivesText agent={agent} nameOf={itemNamesIn(state.agency.equipment)} long />
+            ) : (
+              <ExplosivesPicker
+                agent={agent}
+                state={state}
+                locked={locked}
+                long
+                testId="details-explosives-picker"
               />
             )}
           </Fact>

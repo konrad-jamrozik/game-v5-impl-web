@@ -73,8 +73,10 @@ import {
   aimStart,
   aimTime,
   bestSpread,
+  blowDamageOf,
   isFromHip,
   kicked,
+  mayReload,
   narrowed,
   refilledOnce,
   shotSpread,
@@ -773,7 +775,7 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean, result: Progress)
           c.lean === order.lean &&
           c.carry === 'raised'
         : order.kind === 'reload'
-          ? c.magazine >= c.handling.magazine
+          ? !mayReload(c)
           : order.kind === 'bomb' || order.kind === 'strike'
             ? // Use explosive ends when its Release has taken effect, and Strike after its Blow.
               order.fired
@@ -964,10 +966,13 @@ function progress(
       }
       case 'recover':
         break;
-      case 'refill':
-        c.magazine = refilledOnce(c.handling, c.magazine);
+      case 'refill': {
+        const holds = refilledOnce(c.handling, c.magazine, c.spareRounds);
+        c.spareRounds = c.spareRounds === null ? null : c.spareRounds - (holds - c.magazine);
+        c.magazine = holds;
         c.refilled = 0;
         break;
+      }
       case 'blow':
         exertBlow(sim, unit);
         result.noises.push(blowNoise(sim, unit));
@@ -1115,7 +1120,8 @@ function pressAlong(
 /**
  * TCOMBAT, Strikes: the Blows of a Tick, in the order of their strikers. Each hits with its Strike chance, a random
  * outcome that derives from the seed, and one that hits has the effects of a shot with an effective weapon damage of
- * `blow_damage` and stuns its target. Like the shots of the Tick, they take effect together.
+ * `blow_damage`, that of the Weapon where it has one of its own, and stuns its target. Like the shots of the Tick, they
+ * take effect together.
  */
 function resolveBlows(sim: Sim, blows: readonly BlowOfTick[]): void {
   for (const { striker, target, from, to, chance } of blows) {
@@ -1126,7 +1132,10 @@ function resolveBlows(sim: Sim, blows: readonly BlowOfTick[]): void {
         const hit = resolveHit(
           {
             attacker: striker.c.id,
-            damageBounds: damageBounds(sim.rules.blowDamage, sim.build.combatParameters),
+            damageBounds: damageBounds(
+              blowDamageOf(sim.rules, striker.c.handling),
+              sim.build.combatParameters,
+            ),
             currentArmor: target.c.currentArmor,
             currentHealthHundredths: target.c.healthHundredths,
           },

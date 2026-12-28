@@ -1394,7 +1394,7 @@ th.check.sortable {
   letter-spacing: 0.04em;
 }
 
-/* AVIEW, Equip grid: the Item racks, Weapons then Armors, each a row with its glyph, name, and count. */
+/* AVIEW, Equip grid: the Item racks, Weapons, Armors, then Explosives, each a row with its glyph, name, and count. */
 .item-racks {
   display: flex;
   flex-direction: column;
@@ -1410,8 +1410,15 @@ th.check.sortable {
   scrollbar-gutter: stable;
 }
 
-.item-racks-armor {
+.item-racks-next {
   margin-top: 8px;
+}
+
+.item-rack-letter {
+  fill: var(--background);
+  font: 700 11px var(--font-heading);
+  dominant-baseline: central;
+  text-anchor: middle;
 }
 
 .item-rack {
@@ -5870,9 +5877,15 @@ label:has(> input[type='checkbox']:disabled) {
 .equipment-picker {
   position: relative;
   display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
 }
 
+/* AVIEW, Weapon and Armor cells: a name too long for its column ends in "…", and its number always shows. */
 .equipment-cell {
+  display: flex;
+  align-items: baseline;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -5890,6 +5903,20 @@ label:has(> input[type='checkbox']:disabled) {
   margin-left: 4px;
   color: var(--text-muted);
   font-size: 11px;
+}
+
+.equipment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.equipment-name + .figure {
+  margin-left: 0.4em;
+}
+
+.explosive-kinds {
+  display: inline-flex;
+  gap: 7px;
 }
 
 .equipment-options {
@@ -5930,6 +5957,40 @@ label:has(> input[type='checkbox']:disabled) {
 
 .equipment-options > button.worn {
   box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* AVIEW, Explosives picker: who it is for and what they carry, over a row for each Explosive with its own count. */
+.explosives-options {
+  grid-template-columns: repeat(6, max-content);
+}
+
+.explosives-head,
+.explosives-row {
+  align-items: center;
+  padding: 4px 10px;
+  color: var(--text);
+  font: 13px var(--font-body);
+  grid-column: 1 / -1;
+}
+
+.explosives-head {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.explosives-row {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.explosives-steps {
+  display: inline-grid;
+  align-items: center;
+  grid-template-columns: 26px 26px 26px;
+  text-align: center;
 }
 
 /* AVIEW, Assignment picker: an Assignment and, beside it, "current" or the reason it cannot be chosen; a row that cannot

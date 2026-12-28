@@ -39,7 +39,9 @@ import {
   attributeColumns,
   averageLevelColumn,
   combatRatingColumn,
+  atWidth,
   equipmentColumn,
+  explosivesColumn,
   exhaustionColumn,
   healthColumn,
   loadColumn,
@@ -367,7 +369,7 @@ export function AgentsView(props: {
                   ? 'Storage holds nothing better for the Agents shown that they could carry.'
                   : null)
               }
-              tooltip="Give the Agents shown, from the highest Average level down, the best Weapon and Armor in Storage that they can carry without being slowed down"
+              tooltip="Give the Agents shown, from the highest Average level down, the best Weapon and Armor in Storage that they can carry without being slowed down, and then share out the Explosives"
               onClick={() => {
                 act(() => player.actions.equipAgents(bestKit.changes));
               }}
@@ -413,14 +415,15 @@ export function AgentsView(props: {
             <AgentTable
               agents={agents}
               columns={[
-                nameColumn({ testId: 'equip-details-', onOpen: openDetails, symbol: true }),
-                combatRatingColumn,
-                healthColumn,
+                atWidth(202, nameColumn({ testId: 'equip-details-', onOpen: openDetails, symbol: true })),
+                atWidth(47, combatRatingColumn),
+                atWidth(63, healthColumn),
                 ...attributeColumns('Mental and sensory'),
                 loadColumn,
                 equipmentColumn('weapon', { state, locked }),
                 equipmentColumn('armor', { state, locked }),
-                assignmentColumn({ state, retired, locked, onShow }),
+                explosivesColumn({ state, locked }),
+                atWidth(149, assignmentColumn({ state, retired, locked, onShow })),
               ]}
               tiers={equipTiers}
               onTiers={setEquipTiers}

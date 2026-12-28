@@ -54,7 +54,7 @@ const sites = (state: CampaignState) => Object.values(state.world.current.missio
  * Armor, every Item Unlocked from the start, i.e. with no `unlocked_by`, and the AmmoTypes those Weapons spend.
  */
 const startingEquipment = (catalog: GdrCatalog): string[] => {
-  const items = [...catalog.weapons.values(), ...catalog.armors.values()].filter(
+  const items = [...catalog.weapons.values(), ...catalog.armors.values(), ...catalog.explosives].filter(
     (item) => item.price !== null && item.unlockedBy === null,
   );
   return [

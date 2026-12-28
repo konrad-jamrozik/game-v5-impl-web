@@ -35,10 +35,11 @@ import {
 } from './ground.ts';
 import type { StepTimes, StepType } from './movement.ts';
 import { KNEELING } from './moves.ts';
-import { openRatesOf } from './plan-ground.ts';
+import { openRatesOf, openRatesSeenOf } from './plan-ground.ts';
 import { TICK, TIME_UNIT, carryTime, unsteadinessOf, type ShotRules } from './shots.ts';
 import { PRESSED_MOST, composureFade, isPressed, pressOfHit, pressedShare, stepTimesOf } from './strain.ts';
-import { damageRateOf, plansOf, type ShooterPlans, type ShotPlan } from './tactical-ai.ts';
+import { strikingTiles } from './strikes.ts';
+import { damageRateOf, plansOf, plansSeenOf, type ShooterPlans, type ShotPlan } from './tactical-ai.ts';
 import { inFrontOf, isSpotted, liesLow, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import { isDucking, type FlankSide, type PhaseAction, type TacticalRules } from './tactical-state.ts';
 
@@ -658,8 +659,11 @@ export function turnFoesOf(
     const armed = unit.standIn
       ? (sim.units.find((other) => other.able && other.c.side !== c.side) ?? unit)
       : unit;
-    const plans = plansOf(sim, armed);
-    const least = plans.kneeling.reduce((time, plan) => Math.min(time, plan.time), span);
+    const plans = plansSeenOf(sim, armed);
+    const least = plans.kneeling.reduce(
+      (time, plan) => Math.min(time, plan.time),
+      Math.min(span, plans.strikes?.time ?? span),
+    );
     const steps = stepTimesOf(sim, unit, 'standard');
     const spotted = isSpotted(sim, unit);
     const who = `${plans.who} ${unit.sightRange}`;
@@ -706,7 +710,7 @@ export function turnFoesOf(
       tough: toughnessOf(sim, unit),
       who,
       plans,
-      open: openRatesOf(sim, armed),
+      open: openRatesSeenOf(sim, armed),
       range: unit.sightRange,
       threat,
       fit,
@@ -1317,7 +1321,8 @@ export function drawToPin(
  * for a whole Phase there, i.e. what it deals to the one it deals the most to, past the cover that one has from
  * there, less what those that see the Tile do to it behind the cover it has; and from there how much every Tile draws it
  * on, by ways that keep out of what the opponents see. `together` is how many of its side face them, itself among them.
- * With `about`, the one it is to attack, the others count for less.
+ * With `about`, the one it is to attack, the others count for less. Whoever has nothing to shoot with fights best from
+ * where a Strike reaches one of them.
  */
 export function drawToFight(
   sim: Sim,
@@ -1357,6 +1362,16 @@ export function drawToFight(
         );
         const taken = turn * foe.later * foe.certainty;
         const counts = about === undefined || foe === about ? 1 : TURN_AI.others;
+        if (plans.strikes !== null) {
+          const worth =
+            counts *
+            foe.certainty *
+            worthOf(((open[1] as number) * turn * TURN_AI.deals) / roughly(foe.tough));
+          for (const tile of strikingTiles(ground, foe.at)) {
+            sum[tile] = (sum[tile] as number) + worth;
+            best[tile] = Math.max(best[tile] as number, worth);
+          }
+        }
         for (const tile of seenFrom(ground, seerOn(ground, foe.at, Math.max(foe.range, unit.sightRange)))) {
           const dx = (tile % width) - foe.x;
           const dy = Math.floor(tile / width) - foe.y;
@@ -1365,7 +1380,7 @@ export function drawToFight(
             continue;
           }
           const direction = directionOf(dx, dy);
-          if (square <= unit.sightRange ** 2) {
+          if (plans.strikes === null && square <= unit.sightRange ** 2) {
             const deals =
               (open[Math.min(2047, square)] as number) *
               turn *

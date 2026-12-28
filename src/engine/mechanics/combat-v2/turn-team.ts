@@ -14,7 +14,7 @@ import { LYING_LOW, directionOf, seenShare, shownShare } from './estimate.ts';
 import { hasSight, pathField, postureIndex, waysFrom } from './ground.ts';
 import { KNEELING } from './moves.ts';
 import { openRatesOf } from './plan-ground.ts';
-import { TIME_UNIT } from './shots.ts';
+import { TIME_UNIT, mayShoot } from './shots.ts';
 import { postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { JobKind, TacticalJob, TacticalPlan } from './tactical-state.ts';
 import { phasesApart } from './turn-changes.ts';
@@ -236,15 +236,18 @@ function fightingJobs(
   const was = new Map(plan.jobs.map((job) => [job.combatant, job]));
   // Whoever is hurt far more than the others stays where it is and covers them from there. Where it has nobody in sight it
   // covers nobody, so there it goes on with them.
-  const fitness = new Map(ready.map((unit) => [unit, toughnessOf(picture, unit)]));
+  const shooters = ready.filter(({ c }) => mayShoot(c));
+  const fitness = new Map(shooters.map((unit) => [unit, toughnessOf(picture, unit)]));
   const fittest = Math.max(1, ...fitness.values());
   const healthiest = Math.max(0, ...ready.map(healthOf));
   const isFit = (unit: Unit): boolean =>
     healthOf(unit) >= LEADER.fit * healthiest ||
     !known.some((foe) => hasSight(picture.ground, foe.at, unit.at, unit.sightRange));
-  const free = ready.filter(isFit);
+  const fit = ready.filter(isFit);
   const holding = [...staying, ...ready.filter((unit) => !isFit(unit))];
-  const about = free[0] ?? holding[0];
+  // Whoever has nothing to shoot with neither pins anybody nor goes to where they could shoot at somebody from the side.
+  const free = fit.filter(({ c }) => mayShoot(c));
+  const about = fit[0] ?? holding[0];
   if (about === undefined) {
     return jobs;
   }
@@ -364,6 +367,11 @@ function fightingJobs(
       !foes.some((foe) => hasSight(picture.ground, foe.at, at, sightRange))
     );
   };
+  for (const unit of fit) {
+    if (!free.includes(unit)) {
+      jobs.push(newJob(unit, 'attack', attackedBy(unit, foes, was.get(unit.c.id))?.unit.c.id ?? null));
+    }
+  }
   const pinning = free.filter((unit) => !goes.has(unit));
   const pins = pinsOf(picture, pinning, hard.length > 0 ? hard : foes, target?.foe ?? null, was);
   for (const unit of pinning) {
@@ -421,7 +429,7 @@ function leavingJobs(
     !picture.turnBased && foes.every((foe) => quietFor(picture, foe) >= Math.min(longest, TURN_AI.quiet));
   // In a Simultaneous Tactical combat whoever keeps their head down shoots at nobody, but may go: so the others cover them.
   const covering = leaving
-    .filter((unit) => !isQuiet && !goesOn(unit) && (picture.turnBased || !unit.c.ducking))
+    .filter((unit) => !isQuiet && !goesOn(unit) && (picture.turnBased || !unit.c.ducking) && mayShoot(unit.c))
     .sort((a, b) => (ways.get(a) as number) - (ways.get(b) as number) || b.place - a.place)
     .slice(0, Math.floor(leaving.length / 2))
     .filter((unit) => foes.some((foe) => sees(unit, foe)));

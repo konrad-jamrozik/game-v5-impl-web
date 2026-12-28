@@ -65,12 +65,14 @@ import {
   aimPace,
   aimTime,
   bestSpread,
+  blowDamageOf,
   carryOfShot,
   carryTime,
   fireSpreads,
   floorDiv,
   isFromHip,
   kicked,
+  mayShoot,
   shotSpread,
   shotTime,
   startSpread,
@@ -126,7 +128,21 @@ export interface ShooterPlans extends HandlingPlans {
   readonly damage: number;
   /** What tells how they shoot from how others do: their Weapon, how quickly they handle it, their cone, and damage. */
   readonly who: string;
+  /** What the Blows of somebody do who has nothing to shoot with, and so no plan for a shot; null for any other. */
+  readonly strikes: StrikePlan | null;
 }
+
+/** What one Blow does that hits, in health, with what its Stun counts for, and how long it takes, in Ticks. */
+export interface StrikePlan {
+  readonly damage: number;
+  readonly time: number;
+}
+
+/** TAI, Tactical order of a decision, Strike value: what one Blow of a Combatant does that hits. */
+const strikePlanOf = ({ rules, ai, strain }: Sim, { c }: Unit): StrikePlan => ({
+  damage: blowDamageOf(rules, c.handling) + (ai.stunWeight / 100) * strain.blowStun,
+  time: rules.blowTime,
+});
 
 /**
  * TAI, Damage rate, Hit chance: the Firing cones of the Fires of a Shot type for a shot that starts anew and that nothing
@@ -161,11 +177,31 @@ const plansKept = new WeakMap<
   { readonly rules: ShotRules; readonly byCone: Map<number, HandlingPlans> }
 >();
 
-/** TAI, Damage rate: what the Damage rates of a Combatant as a shooter are formed from, as its values stand. */
-export function plansOf(sim: Sim, unit: Unit): ShooterPlans {
+/** The plans of whoever has no shot to make. */
+const NO_SHOTS: readonly ShotPlan[] = [];
+
+/** TAI, Damage rate: what the Damage rates of a Combatant of the side as a shooter are formed from, as they are now. */
+export const plansOf = (sim: Sim, unit: Unit): ShooterPlans => plansWith(sim, unit, mayShoot(unit.c));
+
+/** The same for an opponent, by their Weapon alone: nobody can tell how many rounds another has left. */
+export const plansSeenOf = (sim: Sim, unit: Unit): ShooterPlans =>
+  plansWith(sim, unit, unit.c.handling.shotTypes.length > 0);
+
+function plansWith(sim: Sim, unit: Unit, shoots: boolean): ShooterPlans {
   const { handling, weaponDamage } = unit.c;
   // Every wound widens a cone by a little, for which what is kept for each need not be formed anew.
   const cone = Math.max(1, Math.round(20 * unit.stats.cone)) / 20;
+  if (!shoots) {
+    const strikes = strikePlanOf(sim, unit);
+    return {
+      cone,
+      damage: 0,
+      who: `strikes ${strikes.damage} ${strikes.time}`,
+      standing: NO_SHOTS,
+      kneeling: NO_SHOTS,
+      strikes,
+    };
+  }
   let kept = plansKept.get(handling);
   if (kept === undefined || kept.rules !== sim.rules) {
     kept = { rules: sim.rules, byCone: new Map() };
@@ -184,6 +220,7 @@ export function plansOf(sim: Sim, unit: Unit): ShooterPlans {
     who: `${handling.weapon} ${unit.stats.quickness} ${cone} ${weaponDamage}`,
     standing: plans.standing,
     kneeling: plans.kneeling,
+    strikes: null,
   };
 }
 
@@ -233,7 +270,8 @@ export const haveHipShot = (plans: readonly ShotPlan[]): boolean => plans.some((
 
 /**
  * TAI, Damage rate, in hundredths, of a Combatant who stands on a Tile with a body against another who stands on another
- * Tile with a body, each body a place in `POSTURES`, by Estimated Hit chances.
+ * Tile with a body, each body a place in `POSTURES`, by Estimated Hit chances. It is that of their Weapon, whether or not
+ * they have a round for it left.
  */
 export function damageRate(
   sim: Sim,
@@ -247,7 +285,7 @@ export function damageRate(
     // A Tile that an opponent is leaving by a Step: no two bodies stand on one Tile, so none shoots at the other.
     return 0;
   }
-  const plans = plansOf(sim, shooter);
+  const plans = plansSeenOf(sim, shooter);
   const { table, length, shown, hipShown } = estimateOf(
     sim.ground,
     from,
@@ -771,21 +809,21 @@ export interface Worth {
  * Strike of the Combatant reaches, the Strike with the greatest Strike value, and that Strike value:
  *
  *     Strike value = Strike chance × (blow_damage + stun_weight × blow_stun) × 10 / blow_time
+ *
+ * where the `blow_damage` is that of their Weapon if it has one of its own.
  */
 export function bestStrikeOf(
   sim: Sim,
   unit: Unit,
   foes: readonly Unit[],
 ): Worth & { readonly foe: Unit | null } {
-  const { rules, ai, strain } = sim;
+  const { damage, time } = strikePlanOf(sim, unit);
   let struck: Unit | null = null;
   let greatest = 0;
   for (const foe of foes) {
     if (strikeReaches(sim, unit, foe.at)) {
       const chance = strikeChance(sim, unit, foe, inFrontOf(sim, foe, unit.c.tile));
-      const value =
-        ((chance / 1000) * (rules.blowDamage + (ai.stunWeight / 100) * strain.blowStun) * TIME_UNIT) /
-        rules.blowTime;
+      const value = ((chance / 1000) * damage * TIME_UNIT) / time;
       if (value > greatest) {
         greatest = value;
         struck = foe;

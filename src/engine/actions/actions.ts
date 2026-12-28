@@ -5,7 +5,7 @@
  */
 import { isDraft, original, produce } from 'immer';
 import { must } from '../../kernel/index.ts';
-import type { GdrCatalog } from '../../gdr/index.ts';
+import type { ExplosiveGdr, GdrCatalog } from '../../gdr/index.ts';
 import {
   agentName,
   agentNameParts,
@@ -14,8 +14,6 @@ import {
   drawAgentName,
   isBaseAssignment,
   isFitForWork,
-  isPersonAbleToFight,
-  personOfAgent,
   recordParticipation,
   terminateAgent,
 } from '../mechanics/agents/agents.ts';
@@ -42,9 +40,10 @@ import {
   buyCost,
   equip,
   equipmentGdr,
+  explosivesCarried,
   fallbacks,
   isItem,
-  priceOf,
+  isTraded,
   returnItemsOf,
   saleValue,
   storageCount,
@@ -54,7 +53,7 @@ import {
   equippedCounts,
   type ItemEntry,
 } from '../mechanics/equipment/equipment.ts';
-import { isWeaponUsable } from '../mechanics/missions/missions.ts';
+import { isCapableForDeployment } from '../mechanics/missions/missions.ts';
 import { seededRandom, type Random } from '../random.ts';
 import { reject, type Rejection } from '../result.ts';
 import type { ActionRecord } from '../rules.ts';
@@ -148,21 +147,14 @@ function requireFitForWork(agents: readonly Agent[], gdrs: GdrCatalog): Rejectio
 
 /**
  * MISSION, Deploying Agents: only an Agent who is Capable for deployment can be deployed, i.e. one who would be Able to
- * fight as soon as their Tactical combat starts and whose Weapon works in one.
+ * fight as soon as their Tactical combat starts.
  */
 function requireCapable(agents: readonly Agent[], gdrs: GdrCatalog): Rejection | null {
-  const unfit = agents.filter((agent) => !isPersonAbleToFight(personOfAgent(agent.state, gdrs), gdrs));
-  if (unfit.length > 0) {
-    return reject(
-      'agents_incapacitated',
-      `These Agents would be Incapacitated as soon as the Tactical combat starts, so they cannot be deployed: ${list(unfit.map((a) => agentName(a.constants)))}.`,
-    );
-  }
-  const unarmed = agents.filter((agent) => !isWeaponUsable(agent.state.weapon, gdrs));
-  return unarmed.length > 0
+  const unfit = agents.filter((agent) => !isCapableForDeployment(agent.state, gdrs));
+  return unfit.length > 0
     ? reject(
-        'agents_weapon_unusable',
-        `These Agents have a Weapon that nobody can fight a Tactical combat with, so they cannot be deployed: ${list(unarmed.map((a) => agentName(a.constants)))}.`,
+        'agents_incapacitated',
+        `These Agents would be Incapacitated as soon as the Tactical combat starts, so they cannot be deployed: ${list(unfit.map((a) => agentName(a.constants)))}.`,
       )
     : null;
 }
@@ -412,7 +404,18 @@ function equipAgent(world: CurrentWorldState, args: Args, gdrs: GdrCatalog): Rej
   const id = args['equipment'];
   const gdr = typeof id === 'string' ? equipmentGdr(gdrs, id) : undefined;
   if (gdr === undefined) {
-    return reject('unknown_equipment', 'That identifier names no Weapon or Armor.');
+    return reject('unknown_equipment', 'That identifier names no Weapon, Armor, or Explosive.');
+  }
+  const { count } = args;
+  if (gdr.type === 'Explosive') {
+    return carryExplosives(world, agent, gdr, count, gdrs);
+  }
+  if (count !== undefined) {
+    return reject(
+      'invalid_count',
+      'A count can be given only of an Explosive: an Agent has one Weapon and one Armor.',
+      'invalid_input',
+    );
   }
   if (agent.state.weapon === gdr.id || agent.state.armor === gdr.id) {
     return reject('already_equipped', `${agentName(agent.constants)} already wears the ${gdr.name}.`);
@@ -422,7 +425,40 @@ function equipAgent(world: CurrentWorldState, args: Args, gdrs: GdrCatalog): Rej
   if (!isFallback && (!isItem(gdr) || storageCount(world, gdr.id) < 1)) {
     return reject('not_in_storage', `Storage holds no ${gdr.name}.`);
   }
-  equip(world, agent.state, gdr, gdrs);
+  equip(world, agent.state, gdr, 1, gdrs);
+  return null;
+}
+
+/** EQUIP, Equipping Agents: `count` is how many of the Explosive the Agent carries afterwards. */
+function carryExplosives(
+  world: CurrentWorldState,
+  agent: Agent,
+  explosive: ExplosiveGdr,
+  count: unknown,
+  gdrs: GdrCatalog,
+): Rejection | null {
+  if (!isWhole(count) || count < 0) {
+    return reject(
+      'invalid_count',
+      'How many of an Explosive an Agent carries must be a whole number of at least 0.',
+      'invalid_input',
+    );
+  }
+  const name = agentName(agent.constants);
+  const had = agent.state.explosives[explosive.id] ?? 0;
+  if (count === had) {
+    return reject('already_equipped', `${name} already carries ${count} of the ${explosive.name}.`);
+  }
+  if (count > had) {
+    const { explosivesPerAgent } = gdrs.equipment;
+    if (explosivesCarried(agent.state) - had + count > explosivesPerAgent) {
+      return reject('too_many_explosives', `An Agent carries at most ${explosivesPerAgent} Explosives.`);
+    }
+    if (!isItem(explosive) || storageCount(world, explosive.id) < count - had) {
+      return reject('not_in_storage', `Storage holds too few of the ${explosive.name}.`);
+    }
+  }
+  equip(world, agent.state, explosive, count, gdrs);
   return null;
 }
 
@@ -436,11 +472,16 @@ function equipAgents(world: CurrentWorldState, args: Args, gdrs: GdrCatalog): Re
     return reject('invalid_changes', 'The changes must be a non-empty list of entries.', 'invalid_input');
   }
   for (const raw of changes as unknown[]) {
-    const entry = raw as { agent?: unknown; equipment?: unknown } | null;
+    const entry = raw as { agent?: unknown; equipment?: unknown; count?: unknown } | null;
     if (typeof entry?.agent !== 'string' || typeof entry.equipment !== 'string') {
-      return reject('invalid_changes', 'Each entry names an Agent and a Weapon or Armor.', 'invalid_input');
+      return reject(
+        'invalid_changes',
+        'Each entry names an Agent and a Weapon, Armor, or Explosive.',
+        'invalid_input',
+      );
     }
-    const rejection = equipAgent(world, { agent: entry.agent, equipment: entry.equipment }, gdrs);
+    const { agent, equipment, count } = entry;
+    const rejection = equipAgent(world, { agent, equipment, count }, gdrs);
     if (rejection !== null) {
       return rejection;
     }
@@ -463,7 +504,7 @@ function resolveEntries(value: unknown, gdrs: GdrCatalog): ItemEntry[] | Rejecti
         'invalid_input',
       );
     }
-    if (priceOf(gdrs, entry.id) === undefined) {
+    if (!isTraded(gdrs, entry.id)) {
       return reject('unknown_item', `${entry.id} is no Item or AmmoType.`);
     }
     if (entries.some((other) => other.id === entry.id)) {

@@ -4,6 +4,7 @@
  */
 import type { ActionRecordItem } from '../engine/index.ts';
 import { groupDigits } from './format.ts';
+import { countedItem } from './item-names.ts';
 
 /** HVIEW, Expenditures: the sum of the money changes below 0, as a positive amount. */
 export function expenditures(actions: readonly ActionRecordItem[]): number {
@@ -18,7 +19,7 @@ export interface ActionNames {
   /** The MissionSiteArchetype `name` of a Mission site. */
   missionSite(id: string): string;
   upgrade(id: string): string;
-  /** The `name` of a Weapon, an Armor, or an AmmoType. */
+  /** The `name` of a Weapon, an Armor, an Explosive, or an AmmoType. */
   item(id: string): string;
   /** GUI, Agent shown by name: the Agent name of an Agent. */
   agent(id: string): string;
@@ -67,13 +68,33 @@ function hiredCount(item: ActionRecordItem): number {
   return item.operation === 'hireAgent' ? 1 : typeof count === 'number' ? count : 0;
 }
 
+/** Whether an item changed how many of an Explosive an Agent carries. */
+const givesExplosive = (item: ActionRecordItem): boolean =>
+  item.operation === 'equipAgent' && typeof arg(item, 'count') === 'number';
+
 /** HVIEW, Player actions list: whether two consecutive items are one line. */
 function sameLine(a: ActionRecordItem, b: ActionRecordItem): boolean {
   const hires = (item: ActionRecordItem) => item.operation === 'hireAgents' || item.operation === 'hireAgent';
   if (hires(a) || hires(b)) {
     return hires(a) && hires(b);
   }
+  if (givesExplosive(a) && givesExplosive(b)) {
+    // Only how many they carry in the end is told.
+    return arg(a, 'agent') === arg(b, 'agent') && arg(a, 'equipment') === arg(b, 'equipment');
+  }
   return a.operation === b.operation && JSON.stringify(a.args) === JSON.stringify(b.args);
+}
+
+/** HVIEW, `equipAgent`: the Weapon or Armor that the Agent put on, or how many of an Explosive they carry since. */
+function equippedText(item: ActionRecordItem, names: ActionNames): string {
+  const agent = names.agent(text(item, 'agent'));
+  const name = names.item(text(item, 'equipment'));
+  const count = arg(item, 'count');
+  return typeof count !== 'number'
+    ? `Equipped ${agent} with ${name}`
+    : count === 0
+      ? `Took every ${name} off ${agent}`
+      : `Equipped ${agent} with ${countedItem(count, name)}`;
 }
 
 function agentCount(item: ActionRecordItem): number {
@@ -102,7 +123,7 @@ function lineText(
     case 'purchaseUpgrade':
       return `Bought ${groupDigits(count)} ${names.upgrade(text(item, 'upgrade'))} ${count === 1 ? 'Upgrade' : 'Upgrades'}`;
     case 'equipAgent':
-      return `Equipped ${names.agent(text(item, 'agent'))} with ${names.item(text(item, 'equipment'))}`;
+      return equippedText(group.at(-1) ?? item, names);
     case 'equipAgents': {
       // HVIEW, `equipAgents`: N is the number of distinct Agents its entries name.
       const changes = arg(item, 'changes');

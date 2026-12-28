@@ -27,6 +27,10 @@ export interface CombatantResult {
   /** The Health that they took from the other side, and the Health that they lost. */
   readonly damageDealtHundredths: number;
   readonly damageTakenHundredths: number;
+  /** The rounds they have left, those in their Magazine among them; null for one who never runs out of them. */
+  readonly rounds: number | null;
+  /** How many of each Explosive they have left, without those of which they have none. */
+  readonly explosives: Readonly<Record<string, number>>;
 }
 
 export interface TacticalCombatResult {
@@ -114,6 +118,8 @@ export function resultOfTacticalCombat(state: TacticalCombatState): TacticalComb
           killedBy: combatant.condition === 'dead' && killer !== null ? (placeOf.get(killer) ?? null) : null,
           damageDealtHundredths: dealt.get(combatant.id) ?? 0,
           damageTakenHundredths: taken.get(combatant.id) ?? 0,
+          rounds: combatant.spareRounds === null ? null : combatant.spareRounds + combatant.magazine,
+          explosives: combatant.explosives,
         };
       });
   return {

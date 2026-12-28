@@ -138,6 +138,17 @@ describe('TCOMBAT: Strikes, a Blow', () => {
     });
   });
 
+  it('one with a Weapon that has a blow_damage of its own does that damage', () => {
+    const armed = {
+      ...STRAINING,
+      handlings: STRAINING.handlings.map((handling) => ({ ...handling, blowDamage: 500 })),
+    };
+    const [striker, target] = [skilled(STRIKER, 10_000), skilled(TURNED_AWAY, 0)];
+    const start = begunByHand(scene(field(), [striker], [target], SEED, armed));
+    const struck = after(ordered(start, A1, strike(E1)), RULES.blowTime);
+    expect(blowsOf(struck)[0]!.harm!.damage).toBeGreaterThanOrEqual(250);
+  });
+
   it('one that misses harms nobody, and the Tactical log holds it', () => {
     const missed = after(ordered(beside(STRIKER, FACING_IT, 'misses'), A1, strike(E1)), RULES.blowTime);
     expect(blowsOf(missed)).toMatchObject([{ strikeChance: 0, harm: null }]);

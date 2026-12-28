@@ -83,6 +83,11 @@ export interface AgentState {
   weapon: string;
   /** A reference to the Armor GDR. */
   armor: string;
+  /**
+   * EQUIP, Equipping Agents: how many of each Explosive they carry, by its identifier, in the order of the GDRs, without
+   * those of which they carry none.
+   */
+  explosives: Readonly<Record<string, number>>;
   /** Present exactly when the Agent is Serving. */
   assignment: Assignment | null;
   participationHistory: Participation[];
@@ -332,6 +337,14 @@ export interface CombatReport {
 
 // ---- Tactical combat of a Mission (MISSION, TCOMBAT) ---------------------------------------------
 
+/** What of the things that a Tactical combat uses up somebody has at a moment of it. */
+export interface CarriedInFight {
+  /** TCOMBAT, Spare rounds: those in their Magazine among them; null for one who never runs out of them. */
+  readonly rounds: number | null;
+  /** How many of each Explosive, by its identifier, without those of which they have none. */
+  readonly explosives: Readonly<Record<string, number>>;
+}
+
 /** MISSION, Tactical combat report: one Combatant of the Tactical combat of a Mission. */
 export interface CombatantReport {
   /** The Instance ID of the Agent or the Enemy. */
@@ -343,12 +356,12 @@ export interface CombatantReport {
   /** References to a Weapon GDR and an Armor GDR. */
   readonly weapon: string;
   readonly armor: string;
-  readonly start: {
+  readonly start: CarriedInFight & {
     readonly healthHundredths: number;
     readonly armorPoints: number;
     readonly exhaustion: number;
   };
-  readonly final: {
+  readonly final: CarriedInFight & {
     readonly healthHundredths: number;
     readonly armorPoints: number;
     /** What the Tactical combat left them with, before the Mission exhaustion of an Agent. */
@@ -463,7 +476,7 @@ export interface MissionResultRecord {
    * any other Mission, and in a record written before Loss scaling.
    */
   readonly lossSeverityTenThousandths?: number;
-  /** EQUIP, Turn report: the Items lost and returned to Storage, and the spoils of war, as counts. */
+  /** EQUIP, Turn report: what was used up, the Items lost and returned to Storage, and the spoils of war, as counts. */
   readonly equipment: MissionEquipmentRecord;
   /**
    * LEAD, Turn report: the Leads discovered in this Advance turn that are credited to this Mission, in the order of
@@ -479,6 +492,8 @@ export interface MissionResultRecord {
 
 /** EQUIP, Turn report: what one resolved Mission did to its team's equipment and to Storage, as counts by identifier. */
 export interface MissionEquipmentRecord {
+  /** The rounds that its team shot, by their AmmoType, and the Explosives that its team used. */
+  readonly used: Readonly<Record<string, number>>;
   readonly lost: Readonly<Record<string, number>>;
   readonly returned: Readonly<Record<string, number>>;
   readonly spoils: Readonly<Record<string, number>>;
@@ -707,7 +722,7 @@ export interface HistoryEntry {
       readonly ratingsEnd: { readonly agents: number; readonly enemies: number };
       /** MISSION, Turn report: the Consequences that applied. */
       readonly consequence: ConsequenceRecord;
-      /** EQUIP, Turn report: the Items lost and returned, and the spoils of war. */
+      /** EQUIP, Turn report: what was used up, the Items lost and returned, and the spoils of war. */
       readonly equipment: MissionEquipmentRecord;
     }[];
     /** INVSTG, Turn report: the same list as the Turn report, unreduced. */

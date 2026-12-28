@@ -14,7 +14,7 @@ import {
   planEquipment,
   requiredRatingSharePct,
 } from '../../src/ai/index.ts';
-import { byDeployedFirst } from '../../src/ai/basic/equipping.ts';
+import { byDeployedFirst, explosivesToBuy, planExplosives } from '../../src/ai/basic/equipping.ts';
 import type {
   AgentView,
   CurrentLiveWorldStateView,
@@ -69,7 +69,6 @@ describe('BASICAI: Equipping', () => {
   it('gives a Weapon only while Storage holds its rounds for every Agent before, and the best first', async () => {
     const { live } = await newCampaign('equipping');
     const equipment = live.agency.equipment;
-    const per = equipment.ammoShortRoundsPerAgent;
     // A Weapon whose Ammo is not Unlocked yet, e.g. one taken as Spoils of war.
     const looted = equipment.items.find(
       (item) => item.kind === 'weapon' && item.ammoType !== null && !item.unlocked,
@@ -78,6 +77,7 @@ describe('BASICAI: Equipping', () => {
       throw new Error('The Game build has no Weapon whose Ammo starts locked.');
     }
     const pistol = live.agents[0]?.weapon;
+    const per = equipment.ammoShortMagazinesPerAgent * looted.magazine;
     // Three of them in Storage and rounds for two and a half.
     const items = equipment.items.map((item) =>
       item.id === looted.id
@@ -117,6 +117,32 @@ describe('BASICAI: Equipping', () => {
     expect([weakest, strongest].sort(byDeployedFirst).map((agent) => agent.id)).toEqual([
       strongest.id,
       weakest.id,
+    ]);
+  });
+
+  it('has everybody carry in turn an Explosive that stuns and one that harms, and buys what is lacking', async () => {
+    const { engine, live } = await newCampaign('explosives');
+    const { explosives } = ok(engine.player.queries.getGameData());
+    const stunner = explosives.reduce((best, one) => (one.stun > best.stun ? one : best));
+    const harmer = explosives.find(
+      ({ id, damage }) =>
+        damage > 0 && live.agency.equipment.items.some((item) => item.id === id && item.unlocked),
+    );
+    if (harmer === undefined) {
+      throw new Error('The Game build has no Explosive that harms and is Unlocked from the start.');
+    }
+    const [first, second] = [...live.agents].sort(byDeployedFirst) as [AgentView, AgentView];
+    // One that harms and three that stun, for two Agents.
+    const items = live.agency.equipment.items.map((item) =>
+      item.id === stunner.id ? { ...item, owned: 3 } : item.id === harmer.id ? { ...item, owned: 1 } : item,
+    );
+    const view: EquipmentView = { ...live.agency.equipment, items };
+    expect([...planExplosives([second, first], view, explosives, 2)]).toEqual([
+      [first.id, { [stunner.id]: 1, [harmer.id]: 1 }],
+      [second.id, { [stunner.id]: 2 }],
+    ]);
+    expect(explosivesToBuy(2, view, explosives, 2).map(({ id, count }) => [id, count])).toEqual([
+      [harmer.id, 1],
     ]);
   });
 });

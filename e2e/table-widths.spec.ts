@@ -273,12 +273,13 @@ const RULES: Record<string, TableRules> = {
   'equip-grid': {
     cuts: ['Agent'],
     widest: {
-      Missions: '123',
+      'Miss.': '123',
       CR: FOUR,
       Health: '123/123',
       'Exh.': '123',
       ...LEVELS,
-      'Load, kg': '123.4/123',
+      'Load, kg': '12.3/123',
+      Explosives: '1F 1I 1R 1C ▾',
       Assignment: 'Recovery · 123 T left ▾',
     },
   },
@@ -398,6 +399,13 @@ test('no table cuts the widest values short, and every table fits its view', asy
   await openView(page, 'missions');
   await expectWhole(page, 'the Missions View');
   await id(page, 'missions-concluded').click();
+  // The latest Mission site may have expired without a Mission; the tables of Combatants need one that had one.
+  for (const site of await view(page, 'missions').locator('.pane-list [data-testid^="site-"]').all()) {
+    await site.click();
+    if ((await id(page, 'concluded-enemies').count()) > 0) {
+      break;
+    }
+  }
   await expectWhole(page, 'the Missions View with a Concluded Mission site');
   await id(page, 'missions-concluded').click();
   await openView(page, 'history');
@@ -419,7 +427,7 @@ test('no table cuts the widest values short, and every table fits its view', asy
   }
   await expectWhole(page, 'the Deploy table with a team picked');
   await sortByEach(page, 'equip-sort-', 'the Deploy table');
-  // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
+  // GUI, Warning before a deployment: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {

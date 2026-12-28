@@ -1,9 +1,10 @@
 /**
- * BASICAI, Equipping: which Weapon and Armor each Serving Agent is to wear. The best gear goes to the strongest Agents,
- * and an Agent gets a Weapon only while Storage has `ammo_short_rounds_per_agent` rounds of its AmmoType for it on top
- * of those of the Agents before it, because a Combat rating reads the Weapon, never the Ammo.
+ * BASICAI, Equipping: which Weapon, which Armor, and which Explosives each Serving Agent is to have on them. The best
+ * gear goes to the strongest Agents, and an Agent gets a Weapon only while Storage has `ammo_short_magazines_per_agent`
+ * Magazines of its rounds for it on top of those of the Agents before it, because a Combat rating reads the Weapon,
+ * never the Ammo.
  */
-import type { AgentView, EquipmentView } from '../../engine/player-api.ts';
+import type { AgentView, EquipmentItemView, EquipmentView, GameDataView } from '../../engine/player-api.ts';
 
 /** How rounds limit the plan: as in Storage, with unlimited rounds of every Unlocked AmmoType, or unlimited. */
 export type AmmoMode = 'storage' | 'buying' | 'unlimited';
@@ -18,9 +19,13 @@ export interface EquipmentPlan {
   readonly kit: ReadonlyMap<string, Kit>;
   /** The Agents the plan gives each Item, by Item ID. */
   readonly wearers: ReadonlyMap<string, number>;
-  /** The Agents the plan gives a Weapon of each AmmoType, by AmmoType ID. */
-  readonly carriers: ReadonlyMap<string, number>;
+  /** BASICAI, Glossary, Ammo need: the rounds of each AmmoType that the Weapons it gives call for, by AmmoType ID. */
+  readonly rounds: ReadonlyMap<string, number>;
 }
+
+/** EQUIP, Ammo short: the rounds that one Agent with a Weapon needs. */
+export const roundsFor = (weapon: EquipmentItemView, equipment: EquipmentView): number =>
+  equipment.ammoShortMagazinesPerAgent * weapon.magazine;
 
 /** The number of an Instance ID, e.g. 12 for `agent-12`. */
 export const instanceNumber = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1));
@@ -41,14 +46,13 @@ export function planEquipment(
   compare: (a: AgentView, b: AgentView) => number = byAgentOrder,
 ): EquipmentPlan {
   const ordered = [...agents].sort(compare);
-  const rounds = new Map<string, number>();
+  const left = new Map<string, number>();
   for (const item of equipment.items) {
     if (item.kind === 'ammo') {
       const unlimited = mode === 'unlimited' || (mode === 'buying' && item.unlocked);
-      rounds.set(item.id, unlimited ? Infinity : item.available);
+      left.set(item.id, unlimited ? Infinity : item.available);
     }
   }
-  const per = equipment.ammoShortRoundsPerAgent;
   const pool = (kind: 'weapon' | 'armor') =>
     equipment.items
       .filter((item) => item.kind === kind && item.owned > 0)
@@ -58,21 +62,22 @@ export function planEquipment(
   const armors = pool('armor');
   const kit = new Map<string, Kit>();
   const wearers = new Map<string, number>();
-  const carriers = new Map<string, number>();
-  const bump = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
+  const rounds = new Map<string, number>();
+  const bump = (map: Map<string, number>, key: string, by = 1) => map.set(key, (map.get(key) ?? 0) + by);
   for (const agent of ordered) {
     let weapon = equipment.fallbackWeapon;
     for (const entry of weapons) {
       const ammoType = entry.item.ammoType;
-      if (entry.left === 0 || (ammoType !== null && (rounds.get(ammoType) ?? 0) < per)) {
+      const needed = roundsFor(entry.item, equipment);
+      if (entry.left === 0 || (ammoType !== null && (left.get(ammoType) ?? 0) < needed)) {
         continue;
       }
       entry.left -= 1;
       weapon = entry.item.id;
       bump(wearers, weapon);
       if (ammoType !== null) {
-        rounds.set(ammoType, (rounds.get(ammoType) ?? 0) - per);
-        bump(carriers, ammoType);
+        bump(left, ammoType, -needed);
+        bump(rounds, ammoType, needed);
       }
       break;
     }
@@ -85,7 +90,81 @@ export function planEquipment(
     }
     kit.set(agent.id, { weapon, armor });
   }
-  return { kit, wearers, carriers };
+  return { kit, wearers, rounds };
+}
+
+type ExplosiveData = GameDataView['explosives'][number];
+
+/** The Explosive of which `worth` is the most, the first of them among equals; none where it is 0 for all. */
+const mostOf = (
+  explosives: readonly ExplosiveData[],
+  worth: (explosive: ExplosiveData) => number,
+): ExplosiveData | undefined =>
+  explosives.filter((explosive) => worth(explosive) > 0).sort((a, b) => worth(b) - worth(a))[0];
+
+/**
+ * BASICAI, Equipping: how many of each Explosive each Agent is to carry, by Agent ID. In the order `compare` gives,
+ * everybody takes in turn the one that stuns most and the one that harms most of those that the Agency has left, until
+ * they carry `each`.
+ */
+export function planExplosives(
+  agents: readonly AgentView[],
+  equipment: EquipmentView,
+  explosives: readonly ExplosiveData[],
+  each: number,
+  compare: (a: AgentView, b: AgentView) => number = byDeployedFirst,
+): ReadonlyMap<string, Readonly<Record<string, number>>> {
+  const left = new Map(
+    equipment.items.filter((item) => item.kind === 'explosive').map((item) => [item.id, item.owned]),
+  );
+  const pick = (stuns: boolean): ExplosiveData | undefined => {
+    const some = explosives.filter(({ id }) => (left.get(id) ?? 0) > 0);
+    const stunner = mostOf(some, ({ stun }) => stun);
+    const harmer = mostOf(some, ({ damage }) => damage);
+    return stuns ? (stunner ?? harmer) : (harmer ?? stunner);
+  };
+  const places = Math.min(each, equipment.explosivesPerAgent);
+  return new Map(
+    [...agents].sort(compare).map((agent) => {
+      const carried: Record<string, number> = {};
+      for (let place = 0; place < places; place += 1) {
+        const explosive = pick(place % 2 === 0);
+        if (explosive !== undefined) {
+          left.set(explosive.id, (left.get(explosive.id) ?? 0) - 1);
+          carried[explosive.id] = (carried[explosive.id] ?? 0) + 1;
+        }
+      }
+      return [agent.id, carried];
+    }),
+  );
+}
+
+/**
+ * BASICAI, Purchases: the Explosives that `agents` Agents lack of `each` for everybody: of the Unlocked ones, in equal
+ * parts the one that stuns most for its price and the one that harms most for its price.
+ */
+export function explosivesToBuy(
+  agents: number,
+  equipment: EquipmentView,
+  explosives: readonly ExplosiveData[],
+  each: number,
+): readonly { readonly id: string; readonly price: number; readonly count: number }[] {
+  const items = new Map(equipment.items.map((item) => [item.id, item]));
+  const offered = explosives.filter(({ id }) => items.get(id)?.unlocked === true);
+  const places = Math.min(each, equipment.explosivesPerAgent);
+  const wanted = new Map<string, number>();
+  for (const [explosive, count] of [
+    [mostOf(offered, ({ stun, price }) => stun / (price ?? Infinity)), Math.ceil(places / 2)],
+    [mostOf(offered, ({ damage, price }) => damage / (price ?? Infinity)), Math.floor(places / 2)],
+  ] as const) {
+    if (explosive !== undefined) {
+      wanted.set(explosive.id, (wanted.get(explosive.id) ?? 0) + agents * count);
+    }
+  }
+  return [...wanted].flatMap(([id, count]) => {
+    const { owned, price } = items.get(id) ?? { owned: 0, price: 0 };
+    return count > owned ? [{ id, price, count: count - owned }] : [];
+  });
 }
 
 /** The `base_weapon_damage` or `base_armor` of an Item, or of the Fallback Weapon or Fallback Armor. */

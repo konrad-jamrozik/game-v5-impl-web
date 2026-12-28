@@ -238,6 +238,7 @@ describe('AGENT: examples', () => {
         exactExhaustionHundredths: 0,
         weapon: newAgent.weapon,
         armor: newAgent.armor,
+        explosives: {},
         assignment: { kind: 'Standby' },
         status: 'AtAssignment',
         participationHistory: [],

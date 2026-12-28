@@ -7,7 +7,7 @@ import { ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { areaOf, pathField, tileAt } from './ground.ts';
 import type { TilePosition } from './map.ts';
-import { aimTime, floorDiv, isFromHip, type ShotType } from './shots.ts';
+import { aimTime, floorDiv, isFromHip, mayShoot, type ShotType } from './shots.ts';
 import { calmDown, moraleDamageOf, stepTimesOf } from './strain.ts';
 import { breakOff, decideBy, giveOrder, stepTypeNow } from './tactical-orders.ts';
 import { bodiesChanged, lineOfFire, pictureOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
@@ -45,10 +45,12 @@ export function checkNerve(sim: Sim, unit: Unit): void {
   const random = seededRandom(seedRng(`${sim.seed}#nerve#${sim.time}#${unit.c.id}`), []);
   let outcome: UnnervedKind | null = null;
   if (random.chance('tstrain.nerve', ratio(above, nerveThreshold))) {
+    // Whoever has nothing to shoot with does one of the others, or freezes where the content has none of them.
+    const shoots = mayShoot(unit.c);
     const kinds: readonly (readonly [UnnervedKind, number])[] = [
-      ['freezing', freezingWeight],
+      ['freezing', shoots || fleeingWeight > 0 ? freezingWeight : 1],
       ['fleeing', fleeingWeight],
-      ['firingWildly', firingWildlyWeight],
+      ['firingWildly', shoots ? firingWildlyWeight : 0],
     ];
     outcome = random.weighted('tstrain.unnerved', kinds) as UnnervedKind;
     unnerve(sim, unit, outcome, sim.time + unnervedTime);
@@ -101,6 +103,9 @@ function wayHome(sim: Sim, unit: Unit): TilePosition | null {
  * where there is none.
  */
 function wildShot(sim: Sim, unit: Unit): { readonly target: Unit; readonly shotType: ShotType } | undefined {
+  if (!mayShoot(unit.c)) {
+    return undefined;
+  }
   const { handling } = unit.c;
   const picture = pictureOf(sim, unit.c.side);
   const far = (other: Unit): number =>

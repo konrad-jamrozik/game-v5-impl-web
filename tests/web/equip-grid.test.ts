@@ -8,6 +8,7 @@ import type { BadgeValue, Valued } from '../../src/web/badge-value.ts';
 import {
   DEPLOYABLE,
   FULL_SHIELD_ARMOR,
+  NO_EXPLOSIVES,
   TEAM,
   armoryOf,
   assignmentColumns,
@@ -23,6 +24,7 @@ import {
   orderShare,
   planBestKit,
   planEquip,
+  planExplosives,
   rackEmpty,
   shieldFill,
   signedText,
@@ -42,22 +44,27 @@ const RIFLE = 'rifle-x';
 const LASER = 'laser-x';
 const UNIFORM = 'uniform-x';
 const VEST = 'vest-x';
+const FRAG = 'frag-x';
+const STUN = 'stun-x';
+const CHARGE = 'charge-x';
 
-/** A made-up Storage: Weapons and Armors with their stats and weights, the fallbacks, and the counts in Storage. */
+/** A made-up Storage: Items with their stats, weights, and prices, the fallbacks, and the counts in Storage. */
 function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
   const item = (
     id: string,
-    kind: 'weapon' | 'armor',
+    kind: 'weapon' | 'armor' | 'explosive',
     stat: number,
     weightHundredths: number,
-    ammoType: string | null = null,
+    { ammoType = null, price = 1 }: { ammoType?: string | null; price?: number } = {},
   ) => ({
     id,
     kind,
     name: id,
-    price: 1,
+    price,
     stat,
+    effects: null,
     ammoType,
+    magazine: 0,
     weightHundredths,
     owned: 0,
     equipped: 0,
@@ -69,13 +76,19 @@ function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
   });
   return {
     items: [
-      item(PISTOL, 'weapon', 10, 100, 'ammo-x'),
+      item(PISTOL, 'weapon', 10, 100, { ammoType: 'ammo-x' }),
       item(RIFLE, 'weapon', 14, 400),
       item(LASER, 'weapon', 28, 600),
       item(VEST, 'armor', 20, 1000),
+      item(FRAG, 'explosive', 40, 40, { price: 10 }),
+      item(STUN, 'explosive', 0, 30, { price: 8 }),
+      item(CHARGE, 'explosive', 120, 400, { price: 60 }),
     ],
     salePriceFraction: { numerator: 1, denominator: 2 },
-    ammoShortRoundsPerAgent: 10,
+    ammoPackRounds: 10,
+    magazinesCarried: 6,
+    explosivesPerAgent: 4,
+    ammoShortMagazinesPerAgent: 2,
     fallbackWeapon: KNIFE,
     fallbackArmor: UNIFORM,
     fallbackWeaponName: 'Knife',
@@ -87,9 +100,19 @@ function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
   };
 }
 
-function wearer(id: string, weapon: string, armor = UNIFORM, inBase = true): Wearer {
-  return { id, weapon, armor, inBase };
+function wearer(
+  id: string,
+  weapon: string,
+  armor = UNIFORM,
+  inBase = true,
+  explosives: Readonly<Record<string, number>> = {},
+): Wearer {
+  return { id, weapon, armor, inBase, explosives };
 }
+
+/** An Agent with a pistol who carries these Explosives. */
+const carrier = (id: string, explosives: Readonly<Record<string, number>>): Wearer =>
+  wearer(id, PISTOL, UNIFORM, true, explosives);
 
 /**
  * EQUIP, Equipping Agents: applies `equipAgents` changes as the rule states, each on what the ones before it left, and
@@ -100,11 +123,26 @@ function applyChanges(armory: Armory, changes: readonly EquipChange[]) {
   const worn = new Map(
     armory.agents.map((agent) => [agent.id, { weapon: agent.weapon, armor: agent.armor }]),
   );
+  const carried = new Map(armory.agents.map((agent) => [agent.id, { ...agent.explosives }]));
   for (const change of changes) {
     const kind = armory.kinds.get(change.equipment);
     const agent = worn.get(change.agent);
-    if (kind === undefined || agent === undefined) {
+    const explosives = carried.get(change.agent);
+    if (kind === undefined || agent === undefined || explosives === undefined) {
       throw new Error(`Unknown entry ${change.agent} ${change.equipment}`);
+    }
+    if (kind === 'explosive') {
+      const had = explosives[change.equipment] ?? 0;
+      const left = (store.get(change.equipment) ?? 0) + had - (change.count ?? had);
+      if (change.count === undefined || change.count === had || left < 0) {
+        throw new Error(`${change.agent} cannot carry ${change.count} ${change.equipment}`);
+      }
+      store.set(change.equipment, left);
+      explosives[change.equipment] = change.count;
+      if (Object.values(explosives).reduce((sum, count) => sum + count, 0) > armory.explosivesPerAgent) {
+        throw new Error(`${change.agent} carries too many Explosives`);
+      }
+      continue;
     }
     const fallback = kind === 'weapon' ? armory.fallbackWeapon : armory.fallbackArmor;
     if (agent[kind] === change.equipment) {
@@ -121,7 +159,7 @@ function applyChanges(armory: Armory, changes: readonly EquipChange[]) {
     }
     agent[kind] = change.equipment;
   }
-  return { store, worn };
+  return { store, worn, carried };
 }
 
 type Ordered = Valued &
@@ -192,6 +230,7 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     expect(calledFor('weapon', weaponGlyph('rifle'))).toBe('shootingAccuracy');
     expect(calledFor('weapon', weaponGlyph('blade'))).toBe('meleeSkill');
     expect(calledFor('armor', weaponGlyph('blade'))).toBe('strength');
+    expect(calledFor('explosive', weaponGlyph('blade'))).toBe('throwingAccuracy');
   });
 
   it('fills the load bar by the weight carried as a share of the Carrying capacity, up to all of it', () => {
@@ -283,15 +322,28 @@ describe('AVIEW, Equip grid: Assignment groups and Item racks', () => {
     expect(racks.weapons.every((rack) => rack.others === null)).toBe(true);
     // A worn Item with none in Storage has none to give; a fallback always has.
     expect(racks.weapons.map(rackEmpty)).toEqual([true, true, false, false]);
+    // Without any Explosive there is nothing to take off either.
+    expect(racks.explosives).toEqual([]);
   });
 
-  it('MVIEW, Deploy grid: counts the Agents outside the team that wear each Item', () => {
+  it('lists the Explosives in the order of the Game build, then the one that takes them off', () => {
+    const racks = itemRacks(equipmentOf({ [STUN]: 1 }), [carrier('agent-1', { [FRAG]: 2 })], null);
+    expect(racks.explosives.map((rack) => rack.id)).toEqual([FRAG, STUN, NO_EXPLOSIVES]);
+    expect(racks.explosives.map(rackEmpty)).toEqual([true, false, false]);
+  });
+
+  it('MVIEW, Deploy grid: counts what the Agents outside the team have of each Item', () => {
     const equipment = equipmentOf({});
-    const agents = [wearer('agent-1', RIFLE), wearer('agent-2', RIFLE), wearer('agent-3', RIFLE)];
+    const agents = [
+      wearer('agent-1', RIFLE, UNIFORM, true, { [FRAG]: 1 }),
+      wearer('agent-2', RIFLE, UNIFORM, true, { [FRAG]: 2 }),
+      wearer('agent-3', RIFLE, UNIFORM, true, { [FRAG]: 3 }),
+    ];
     const racks = itemRacks(equipment, agents, ['agent-1']);
     const rifle = racks.weapons.find((rack) => rack.id === RIFLE);
     expect(rifle).toMatchObject({ store: 0, others: 2 });
     expect(rifle === undefined ? true : rackEmpty(rifle)).toBe(false);
+    expect(racks.explosives[0]).toMatchObject({ id: FRAG, store: 0, others: 5 });
   });
 });
 
@@ -308,7 +360,7 @@ describe('AVIEW, Equip grid: one equipAgents per drop, as far as the count lasts
     const after = applyChanges(armory, plan.changes);
     expect(after.worn.get('agent-1')?.weapon).toBe(RIFLE);
     expect(after.store.get(PISTOL)).toBe(1);
-    expect(equipOutcomeText('Rifle', plan)).toBe('Rifle → 1 Agent · 1 without one');
+    expect(equipOutcomeText('Rifle', plan, 4)).toBe('Rifle → 1 Agent · 1 without one');
   });
 
   it('never runs short of a fallback, and puts back into Storage what was taken off', () => {
@@ -318,7 +370,55 @@ describe('AVIEW, Equip grid: one equipAgents per drop, as far as the count lasts
     const after = applyChanges(armory, plan.changes);
     expect(after.store.get(RIFLE)).toBe(1);
     expect(after.store.get(PISTOL)).toBe(1);
-    expect(equipOutcomeText('Knife', plan)).toBe('Knife → 2 Agents');
+    expect(equipOutcomeText('Knife', plan, 4)).toBe('Knife → 2 Agents');
+  });
+
+  it('gives one more Explosive to each Agent who can carry more', () => {
+    const armory = armoryOf(equipmentOf({ [FRAG]: 1 }), [
+      carrier('agent-1', { [STUN]: 3, [FRAG]: 1 }),
+      carrier('agent-2', { [FRAG]: 1 }),
+      carrier('agent-3', {}),
+    ]);
+    const plan = planEquip(armory, ['agent-1', 'agent-2', 'agent-3'], FRAG);
+    expect(plan).toMatchObject({ equipped: ['agent-2'], without: ['agent-3'], full: ['agent-1'] });
+    expect(applyChanges(armory, plan.changes).carried.get('agent-2')).toEqual({ [FRAG]: 2 });
+    expect(equipOutcomeText('Frag', plan, 4)).toBe('Frag → 1 Agent · 1 without one · 1 carries 4 already');
+  });
+
+  it('No Explosives takes all of them off, and is never short', () => {
+    const armory = armoryOf(equipmentOf({}), [
+      carrier('agent-1', { [STUN]: 1, [FRAG]: 2 }),
+      carrier('agent-2', {}),
+    ]);
+    const plan = planEquip(armory, ['agent-1', 'agent-2'], NO_EXPLOSIVES);
+    expect(plan).toMatchObject({ equipped: ['agent-1'], without: [], full: [] });
+    const { store, carried } = applyChanges(armory, plan.changes);
+    expect([store.get(STUN), store.get(FRAG)]).toEqual([1, 2]);
+    expect(carried.get('agent-1')).toEqual({ [STUN]: 0, [FRAG]: 0 });
+  });
+});
+
+describe('AVIEW, Explosives picker', () => {
+  it('exchanges one kind for another within what an Agent carries at most', () => {
+    const armory = armoryOf(equipmentOf({ [STUN]: 2 }), [carrier('agent-1', { [FRAG]: 4 })]);
+    const { changes, short } = planExplosives(armory, 'agent-1', { [STUN]: 2, [FRAG]: 2 }, []);
+    expect(short).toBe(false);
+    expect(applyChanges(armory, changes).carried.get('agent-1')).toEqual({ [STUN]: 2, [FRAG]: 2 });
+  });
+
+  it('gives what is to be had, off the donors too, and says when that is less', () => {
+    const armory = armoryOf(equipmentOf({ [STUN]: 1 }), [
+      carrier('agent-1', {}),
+      carrier('agent-2', { [STUN]: 1 }),
+    ]);
+    const wanted = { [STUN]: 3 };
+    const { changes, short } = planExplosives(armory, 'agent-1', wanted, ['agent-2']);
+    expect(short).toBe(true);
+    const { carried } = applyChanges(armory, changes);
+    expect([carried.get('agent-1'), carried.get('agent-2')]).toEqual([{ [STUN]: 2 }, { [STUN]: 0 }]);
+    // Whoever has it all already needs no Player action.
+    const again = armoryOf(equipmentOf({}), [carrier('agent-1', wanted)]);
+    expect(planExplosives(again, 'agent-1', wanted, [])).toEqual({ changes: [], short: false });
   });
 });
 
@@ -402,6 +502,23 @@ describe('MVIEW, Deploy grid: Items of the Agents outside the team', () => {
     expect(kitOf(849, PISTOL, 350)).toEqual({ weapon: RIFLE, armor: UNIFORM });
   });
 
+  it('Best kit shares out the Explosives in turn, of the kinds an Agent has fewest of the dearest first', () => {
+    const armory = armoryOf(equipmentOf({ [FRAG]: 3, [STUN]: 2, [CHARGE]: 1 }), [
+      carrier('agent-1', {}),
+      carrier('agent-2', { [STUN]: 3 }),
+      carrier('agent-3', { [STUN]: 1 }),
+    ]);
+    const team = [fitted('agent-1', 500, 100), fitted('agent-2', 300, 190)];
+    const { carried } = applyChanges(armory, planBestKit(armory, team, ['agent-3']).changes);
+    // agent-1 takes the only charge first, and agent-2 has room for a single one more.
+    expect(carried.get('agent-1')).toEqual({ [CHARGE]: 1, [FRAG]: 2, [STUN]: 1 });
+    expect(carried.get('agent-2')).toEqual({ [STUN]: 3, [FRAG]: 1 });
+    // Somebody who can carry little takes only what is light enough.
+    const weak = { ...fitted('agent-1', 500, 100), carryingCapacityHundredths: 175 };
+    const light = applyChanges(armory, planBestKit(armory, [weak], []).changes);
+    expect(light.carried.get('agent-1')).toEqual({ [FRAG]: 1, [STUN]: 1 });
+  });
+
   it('stands the checked Agents in Team, with a Free slot per place left', () => {
     const team = [ordered('agent-3', 10, 0, 0, 0), ordered('agent-1', 900, 0, 0, 0)];
     const rest = [ordered('agent-4', 90, 0, 0, 0), ordered('agent-2', 10, 0, 0, 0)];
@@ -463,5 +580,32 @@ describe('MVIEW, Deploy grid: the engine accepts the plans', () => {
     expect(kit.changes.length).toBeGreaterThan(0);
     ok(await player.actions.equipAgents(kit.changes));
     expect(read().agents.find((agent) => agent.id === donor)?.weapon).toBe(issued);
+  });
+
+  it('gives Explosives and takes them from one Agent for another, each in one equipAgents', async () => {
+    const { engine } = await startEngine();
+    ok(await engine.session.campaign.create({ seed: 'equip-grid-explosives' }));
+    const { player } = engine;
+    const read = () => ok(player.queries.getCurrentLiveWorldState());
+    const armory = () => armoryOf(read().agency.equipment, read().agents);
+    const offered = read().agency.equipment.items.filter(
+      (item) => item.kind === 'explosive' && item.unlocked,
+    );
+    const [some, other] = offered.map((item) => item.id);
+    const [first, second] = read().agents.map((agent) => agent.id);
+    if (some === undefined || other === undefined || first === undefined || second === undefined) {
+      throw new Error('A new Campaign needs two Agents and offers two Explosives.');
+    }
+    ok(await player.actions.buyItems([some, other].map((id) => ({ id, count: 2 }))));
+    const kit = planBestKit(armory(), read().agents.slice(0, 2), []);
+    ok(await player.actions.equipAgents(kit.changes));
+    const carriedBy = (id: string) => read().agents.find((agent) => agent.id === id)?.explosives;
+    expect([carriedBy(first), carriedBy(second)]).toEqual([
+      { [some]: 1, [other]: 1 },
+      { [some]: 1, [other]: 1 },
+    ]);
+    const plan = planExplosives(armory(), first, { [some]: 2 }, [second]);
+    ok(await player.actions.equipAgents(plan.changes));
+    expect([carriedBy(first), carriedBy(second)]).toEqual([{ [some]: 2 }, { [other]: 1 }]);
   });
 });

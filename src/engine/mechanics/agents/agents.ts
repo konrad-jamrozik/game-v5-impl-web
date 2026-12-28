@@ -388,6 +388,7 @@ export function createAgent(input: {
       exactExhaustionHundredths: 0,
       weapon: input.weapon.id,
       armor: input.armor.id,
+      explosives: {},
       assignment: { kind: 'Standby' },
       status: input.initialRoster ? 'AtAssignment' : 'InTransit',
       participationHistory: [],

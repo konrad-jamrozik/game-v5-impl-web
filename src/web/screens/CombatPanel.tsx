@@ -11,6 +11,7 @@ import {
   SIDES,
   SIDE_NAMES,
   TICK,
+  mayShoot,
   type ShotType,
   type Side,
   type Stance,
@@ -1228,7 +1229,8 @@ export function CombatPanel(props: {
                           });
                         }}
                       />
-                      {explosiveTokensLine(state, side) === null ? null : (
+                      {/* The Player of a Mission has no use for them: they tell how the Tactical AI spreads Explosives. */}
+                      {mission !== undefined || explosiveTokensLine(state, side) === null ? null : (
                         <span
                           className="combat-beside-buttons"
                           data-testid={`combat-explosive-tokens-${side}`}
@@ -1339,9 +1341,14 @@ export function CombatPanel(props: {
                               >
                                 {reload?.label}
                               </Button>
-                              <span className="combat-beside-buttons" data-testid="combat-selected-magazine">
-                                {magazineLine(combatant)}
-                              </span>
+                              {magazineLine(combatant) === null ? null : (
+                                <span
+                                  className="combat-beside-buttons"
+                                  data-testid="combat-selected-magazine"
+                                >
+                                  {magazineLine(combatant)}
+                                </span>
+                              )}
                             </div>
                             {/* The Spread of its weapon while that is settled on a target, and its Unsteadiness above 1. */}
                             {steadinessLine(combatant, props.sight.unsteadiness) === null ? null : (
@@ -1481,7 +1488,9 @@ export function CombatPanel(props: {
                               <Button
                                 testId="combat-strike"
                                 sound="select"
-                                className={props.sight.strikeMarked ? 'combat-marked' : ''}
+                                className={
+                                  props.sight.strikeMarked || !mayShoot(combatant) ? 'combat-marked' : ''
+                                }
                                 tooltip={strikeTooltip(state)}
                                 onClick={props.sight.onStrikeMark}
                               >

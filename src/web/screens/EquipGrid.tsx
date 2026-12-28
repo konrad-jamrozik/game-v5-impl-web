@@ -15,6 +15,7 @@ import {
   type Attribute,
   type CurrentLiveWorldStateView,
   type CurrentRetiredWorldStateView,
+  type EquipmentView,
   type GameDataView,
 } from '../../engine/index.ts';
 import { loadText, overloaded, weightText } from '../agent-figures.ts';
@@ -52,10 +53,13 @@ import {
   EQUIP_ORDERS,
   armoryOf,
   calledFor,
+  countOn,
   equipOrderLabel,
   equipOrderTooltip,
   equipOutcomeText,
+  fullText,
   loadPercent,
+  loadWith,
   orderDeployBadges,
   orderEquipBadges,
   orderShare,
@@ -69,8 +73,10 @@ import {
   type EquipPlan,
   type EquipSort,
   type ItemRack,
+  type ItemRacks,
   type WeaponGlyph,
 } from '../equip-grid.ts';
+import { explosiveEffects, explosivesCarried } from '../explosives.ts';
 import { groupDigits } from '../format.ts';
 import { useSessionValue } from '../session-value.ts';
 import { playSound } from '../sound-player.ts';
@@ -177,6 +183,25 @@ export function ShieldShapes(props: { share: number | null; clip: string }) {
   );
 }
 
+/** AVIEW, Equip grid, Explosives: a dot in Accent for each that the Agent carries, in rows of two from the bottom. */
+function ExplosiveDots(props: { count: number }) {
+  return (
+    <g>
+      {Array.from({ length: props.count }, (_, at) => (
+        <circle
+          key={at}
+          cx={18.8 + (at % 2) * 4.1}
+          cy={33 - Math.floor(at / 2) * 4.3}
+          r={1.7}
+          fill="var(--accent)"
+          stroke={OUTLINE}
+          strokeWidth={0.8}
+        />
+      ))}
+    </g>
+  );
+}
+
 /** AVIEW, Equip grid, Ammo short: a corner triangle in Warning at the top right. */
 const AMMO_CORNER = 'M33 2l5 8h-10z';
 
@@ -187,6 +212,8 @@ export interface EquipBadgeLook {
   readonly glyph: WeaponGlyph;
   /** The share of the shield its Armor fills, or null for the Fallback Armor. */
   readonly armor: number | null;
+  /** How many Explosives the Agent carries, each a dot. */
+  readonly explosives: number;
   /** GUI, Attributes, Standout Attribute: drawn as a symbol, or null for an Agent without one. */
   readonly symbol: Attribute | null;
   /** The bar along its bottom edge: AVIEW, Equip grid, the Load; MVIEW, Deploy grid, exhaustion. */
@@ -225,6 +252,7 @@ export function equipBadgeLook(
     tint: tintPercent(badgeValueOf(agent, options.shade), options.range),
     glyph: glyphOf(agent.weapon, options.shots),
     armor: agent.armor === options.fallbackArmor ? null : shieldFill(agent.armorPoints),
+    explosives: explosivesCarried(agent),
     symbol: standoutAttribute(agent),
     bar: options.deploy
       ? { kind: 'exhaustion', exhaustion: agent.exhaustion }
@@ -276,6 +304,7 @@ export function EquipBadge(props: {
         <g transform="translate(0 -3)">
           <ShieldShapes share={look.armor} clip={clip} />
         </g>
+        <ExplosiveDots count={look.explosives} />
         {look.ammoShort ? (
           <path d={AMMO_CORNER} fill="var(--warning)" stroke={OUTLINE} strokeWidth={1} />
         ) : null}
@@ -312,19 +341,51 @@ export function EquipBadge(props: {
   );
 }
 
-/** AVIEW, Equip grid: the glyph of an Item rack, its Weapon's silhouette or its Armor's shield. */
+/**
+ * AVIEW, Equip grid: the glyph of an Item rack: its Weapon's silhouette, its Armor's shield, or a dot with the letter by
+ * which the tables name its Explosive, an empty one for No Explosives.
+ */
 function RackGlyph(props: { rack: ItemRack; shots: WeaponShots }) {
   const clip = useId();
   const { rack } = props;
-  return rack.kind === 'weapon' ? (
-    <svg className="item-rack-glyph" viewBox="0 5 40 20" aria-hidden="true">
-      <WeaponGlyphShapes glyph={glyphOf(rack.id, props.shots)} />
-    </svg>
-  ) : (
-    <svg className="item-rack-glyph" viewBox="0 20 40 20" aria-hidden="true">
-      <ShieldShapes share={rack.fallback ? null : shieldFill(rack.stat)} clip={clip} />
-    </svg>
-  );
+  switch (rack.kind) {
+    case 'weapon':
+      return (
+        <svg className="item-rack-glyph" viewBox="0 5 40 20" aria-hidden="true">
+          <WeaponGlyphShapes glyph={glyphOf(rack.id, props.shots)} />
+        </svg>
+      );
+    case 'armor':
+      return (
+        <svg className="item-rack-glyph" viewBox="0 20 40 20" aria-hidden="true">
+          <ShieldShapes share={rack.fallback ? null : shieldFill(rack.stat)} clip={clip} />
+        </svg>
+      );
+    case 'explosive':
+      return (
+        <svg className="item-rack-glyph" viewBox="0 0 40 20" aria-hidden="true">
+          {rack.fallback ? (
+            <circle
+              cx={20}
+              cy={10}
+              r={7.5}
+              fill="none"
+              stroke={INK}
+              strokeOpacity={0.55}
+              strokeWidth={1.2}
+              strokeDasharray="2 1.5"
+            />
+          ) : (
+            <>
+              <circle cx={20} cy={10} r={8} fill="var(--accent)" stroke={OUTLINE} strokeWidth={1.2} />
+              <text className="item-rack-letter" x={20} y={10}>
+                {rack.name.slice(0, 1).toUpperCase()}
+              </text>
+            </>
+          )}
+        </svg>
+      );
+  }
 }
 
 /** AVIEW, Equip grid: the sort control in the header of one group, as an Assignment group's in the Agent grid. */
@@ -430,12 +491,16 @@ const SHARED_HELP_PARTS: readonly HelpPart[] = [
     text: 'select their Equip badges, then press an Item rack, or drag it onto any selected Equip badge. Each selected Agent gets one, as far as the count lasts, skipping those who already wear it; the line above the grid then says how many got one and how many went without.',
   },
   {
+    heading: 'Explosives',
+    text: 'each press or drag gives one more of the Explosive to every Agent who can still carry more. No Explosives takes all of them off.',
+  },
+  {
     heading: 'While dragging',
-    text: 'the Equip badges are coloured by the Attribute that the Item calls for: Shooting accuracy for a Weapon that shoots, Melee skill for a knife, and Strength for an Armor. Each shows the change of CR the Item would make, and the line above the grid sums it over the Agents the drop would equip.',
+    text: 'the Equip badges are coloured by the Attribute that the Item calls for: Shooting accuracy for a Weapon that shoots, Melee skill for a knife, Strength for an Armor, and Throwing accuracy for an Explosive. Each shows the change of CR that a Weapon or an Armor would make, and the line above the grid sums it over the Agents the drop would equip.',
   },
   {
     heading: 'Pointer on an Item rack',
-    text: 'outlines the Equip badge of every Agent who wears its Item.',
+    text: 'outlines the Equip badge of every Agent who has its Item.',
   },
 ];
 
@@ -466,11 +531,11 @@ export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Team',
-    text: 'drag Equip badges into Team to check their Agents, and back into Deployable to uncheck them. An Item that an Agent outside the team wears counts as available to the team, so each Item rack shows store + others.',
+    text: 'drag Equip badges into Team to check their Agents, and back into Deployable to uncheck them. An Item that an Agent outside the team has counts as available to the team, so each Item rack shows store + others.',
   },
   {
     heading: 'Best kit',
-    text: 'gives each team member, from the highest Average level down, the best Weapon and Armor available to the team that they can carry, where it beats what they wear.',
+    text: 'gives each team member, from the highest Average level down, the best Weapon and Armor available to the team that they can carry, where it beats what they wear. Then the team shares out the Explosives, one to each in turn.',
   },
   { heading: 'Undo Action', text: 'takes back each equipping.' },
 ];
@@ -479,6 +544,7 @@ const SAMPLE_LOOK: EquipBadgeLook = {
   tint: tintPercent(0.5, { lowest: 0, highest: 1 }),
   glyph: UNKNOWN_GLYPH,
   armor: 0.4,
+  explosives: 0,
   symbol: null,
   bar: { kind: 'load', percent: 0, over: false },
   ammoShort: false,
@@ -519,7 +585,11 @@ function EquipBadgeSteps(props: {
  */
 export function equipHelpSymbols(
   gameData: GameDataView | null,
-  { fallbackWeapon, fallbackArmor }: { readonly fallbackWeapon: string; readonly fallbackArmor: string },
+  {
+    fallbackWeapon,
+    fallbackArmor,
+    explosivesPerAgent,
+  }: Pick<EquipmentView, 'fallbackWeapon' | 'fallbackArmor' | 'explosivesPerAgent'>,
   deploy = false,
 ): HelpSymbol[] {
   const levels = exhaustionLevels(gameData);
@@ -549,7 +619,7 @@ export function equipHelpSymbols(
     ),
     line(
       'Weapon',
-      'the silhouette of its kind, i.e. knife, pistol, rifle, or machine gun; a laser Weapon adds a ring at the muzzle, and an augmented one a sight in Accent.',
+      'the silhouette of its kind, i.e. knife, pistol, submachine gun, shotgun, rifle, or machine gun; a laser Weapon adds a ring at the muzzle, and an augmented one a sight in Accent.',
       <EquipBadgeSteps
         levels={levels}
         wide
@@ -564,6 +634,17 @@ export function equipHelpSymbols(
         steps={armors.map((armor) => ({
           label: groupDigits(armor.armor),
           look: { armor: armor.id === fallbackArmor ? null : shieldFill(armor.armor) },
+        }))}
+      />,
+    ),
+    line(
+      'Dots',
+      'the Explosives that the Agent carries, a dot for each.',
+      <EquipBadgeSteps
+        levels={levels}
+        steps={Array.from({ length: explosivesPerAgent }, (_, at) => ({
+          label: groupDigits(at + 1),
+          look: { explosives: at + 1 },
         }))}
       />,
     ),
@@ -631,7 +712,7 @@ export function equipHelpSymbols(
     ),
     line(
       'Change',
-      'while an Item rack is dragged, the change of CR its Item would make.',
+      'while a Weapon or an Armor is dragged, the change of CR it would make.',
       <EquipBadgeSteps
         levels={levels}
         steps={[
@@ -697,7 +778,10 @@ type Drag =
       readonly rack: ItemRack;
       readonly x: number;
       readonly y: number;
-      /** The change of CR the Item would make to each Agent shown, as the engine previews it. */
+      /**
+       * The change of CR the Item would make to each Agent shown, as the engine previews it; empty for an Explosive, which
+       * no Combat rating counts.
+       */
       readonly deltas: Readonly<Record<string, number>>;
       readonly over: string | null;
     }
@@ -739,7 +823,7 @@ export function EquipGrid(props: {
   levels: ExhaustionLevels;
   locked: string | null;
   columns: readonly BadgeColumn[];
-  racks: { readonly weapons: readonly ItemRack[]; readonly armors: readonly ItemRack[] };
+  racks: ItemRacks;
   selected: readonly string[];
   onSelect: (ids: readonly string[]) => void;
   /** The `equipAgents` changes that put the Item on these Agents, as far as the count lasts. */
@@ -815,7 +899,10 @@ export function EquipGrid(props: {
       return;
     }
     const plan = props.plan(agents, rack.id);
-    setMessage({ text: equipOutcomeText(rack.name, plan), bad: plan.without.length > 0 });
+    setMessage({
+      text: equipOutcomeText(rack.name, plan, equipment.explosivesPerAgent),
+      bad: plan.without.length + plan.full.length > 0,
+    });
     if (plan.changes.length > 0) {
       playSound(SOUND.select);
       act(() => player.actions.equipAgents(plan.changes));
@@ -856,11 +943,12 @@ export function EquipGrid(props: {
         return;
       }
       if (started.rack !== null) {
-        // AVIEW, Equip grid: while an Item rack is dragged, each Equip badge shows the change of CR its Item would
+        // AVIEW, Equip grid: while a Weapon or an Armor is dragged, each Equip badge shows the change of CR it would
         // make, as the engine previews it.
-        const preview = player.queries.previewEquipment(started.rack.id, shown);
+        const preview =
+          started.rack.kind === 'explosive' ? null : player.queries.previewEquipment(started.rack.id, shown);
         const deltas: Record<string, number> = {};
-        if (preview.ok) {
+        if (preview?.ok === true) {
           for (const id of shown) {
             const rating = preview.value[id];
             const agent = byId.get(id);
@@ -988,15 +1076,13 @@ export function EquipGrid(props: {
   const wearers =
     hoveredRack === null
       ? null
-      : new Set(
-          state.agents.filter((agent) => agent[hoveredRack.kind] === hoveredRack.id).map((agent) => agent.id),
-        );
+      : new Set(state.agents.filter((agent) => countOn(agent, hoveredRack) > 0).map((agent) => agent.id));
 
   // MVIEW, Deploy grid: the highest value of its order among the Agents it shows, which fills the bar of an Equip badge.
   const highest = deploy ? rangeOf(valuesOf(deploySort.key)).highest : 0;
 
   const badge = (agent: AgentView) => {
-    const wearsDragged = drag?.kind === 'item' && agent[drag.rack.kind] === drag.rack.id;
+    const wearsDragged = drag?.kind === 'item' && countOn(agent, drag.rack) > 0;
     return (
       <EquipBadge
         key={agent.id}
@@ -1155,24 +1241,31 @@ export function EquipGrid(props: {
         <span className="item-rack-name">
           <span className="item-rack-title">
             {rack.name}{' '}
-            <span className="figure secondary">
-              {groupDigits(rack.stat)}
-              {rack.kind === 'weapon' ? <SwordIcon /> : <ArmorIcon />}
-            </span>
-          </span>
-          <small className="muted">
-            {weightText(rack.weightHundredths)} kg
-            {ammo === null ? null : (
-              <span className={ammo.ammoShort ? 'tone-bad' : undefined}>
-                {' '}
-                · {ammo.name} {groupDigits(ammo.available)}
+            {rack.kind === 'explosive' && rack.stat === 0 ? null : (
+              <span className="figure secondary">
+                {groupDigits(rack.stat)}
+                {rack.kind === 'armor' ? <ArmorIcon /> : <SwordIcon />}
               </span>
             )}
-          </small>
+          </span>
+          {rack.kind === 'explosive' && rack.fallback ? null : (
+            <small className="muted">
+              {weightText(rack.weightHundredths)} kg
+              {rack.effects === null ? null : ` · ${explosiveEffects(rack.effects)}`}
+              {ammo === null ? null : (
+                <span className={ammo.ammoShort ? 'tone-bad' : undefined}>
+                  {' '}
+                  · {ammo.name} {groupDigits(ammo.available)}
+                </span>
+              )}
+            </small>
+          )}
         </span>
         <span className="item-rack-count" data-testid={`rack-count-${rack.id}`}>
           {rack.fallback ? (
-            <span className="figure">∞</span>
+            rack.kind === 'explosive' ? null : (
+              <span className="figure">∞</span>
+            )
           ) : rack.others === null ? (
             <span className="figure">{groupDigits(rack.store ?? 0)}</span>
           ) : (
@@ -1203,27 +1296,38 @@ export function EquipGrid(props: {
       const plan = props.plan(targets, rack.id);
       const sum = plan.equipped.reduce((total, id) => total + (drag.deltas[id] ?? 0), 0);
       const one = targets.length === 1 ? byId.get(targets[0] ?? '') : undefined;
-      /** AVIEW, Load: what an Agent would carry with the Item in place of what they wear. */
-      const loaded = (agent: AgentView) => ({
-        ...agent,
-        loadHundredths: agent.loadHundredths - (weights.get(agent[rack.kind]) ?? 0) + rack.weightHundredths,
-      });
+      /** AVIEW, Load: what an Agent would carry after the drop. */
+      const loaded = (agent: AgentView) =>
+        plan.equipped.includes(agent.id)
+          ? { ...agent, loadHundredths: loadWith(agent, rack, weights) }
+          : agent;
       const above = plan.equipped.filter((id) => {
         const agent = byId.get(id);
         return agent !== undefined && overloaded(loaded(agent));
       }).length;
+      const most = equipment.explosivesPerAgent;
       return (
         <>
           <span>
             <strong>{drag.rack.name}</strong> →{' '}
             {one === undefined ? `${groupDigits(targets.length)} Agents` : one.name}
           </span>
-          <span>
-            CR{' '}
-            <span className={`figure ${sum > 0 ? 'tone-good' : sum < 0 ? 'tone-bad' : 'muted'}`}>
-              {signedText(sum)}
+          {rack.kind !== 'explosive' ? (
+            <span>
+              CR{' '}
+              <span className={`figure ${sum > 0 ? 'tone-good' : sum < 0 ? 'tone-bad' : 'muted'}`}>
+                {signedText(sum)}
+              </span>
             </span>
-          </span>
+          ) : one === undefined ? null : (
+            <span>
+              Explosives{' '}
+              <span className={plan.full.length > 0 ? 'figure tone-bad' : 'figure'}>
+                {groupDigits(rack.fallback ? 0 : explosivesCarried(one) + plan.equipped.length)}/
+                {groupDigits(most)}
+              </span>
+            </span>
+          )}
           {one === undefined ? (
             above === 0 ? null : (
               <span className="tone-warning">Load above Carrying capacity: {groupDigits(above)}</span>
@@ -1231,11 +1335,16 @@ export function EquipGrid(props: {
           ) : (
             <span>
               Load, kg{' '}
-              <span className={above > 0 ? 'figure tone-warning' : 'figure'}>{loadText(loaded(one))}</span>
+              <span className={overloaded(loaded(one)) ? 'figure tone-warning' : 'figure'}>
+                {loadText(loaded(one))}
+              </span>
             </span>
           )}
           {plan.without.length === 0 ? null : (
             <span className="tone-bad">{groupDigits(plan.without.length)} without one</span>
+          )}
+          {one !== undefined || plan.full.length === 0 ? null : (
+            <span className="tone-bad">{fullText(plan.full.length, most)}</span>
           )}
         </>
       );
@@ -1269,7 +1378,10 @@ export function EquipGrid(props: {
       return (
         <>
           <strong>{hoveredRack.name}</strong>
-          <span>Worn by {groupDigits(wearers?.size ?? 0)}</span>
+          <span>
+            {hoveredRack.kind !== 'explosive' ? 'Worn by' : hoveredRack.fallback ? 'Agents:' : 'Carried by'}{' '}
+            {groupDigits(wearers?.size ?? 0)}
+          </span>
         </>
       );
     }
@@ -1290,10 +1402,8 @@ export function EquipGrid(props: {
           return;
         }
         const rackId = element.closest<HTMLElement>('[data-rack]')?.dataset['rack'];
-        const rack =
-          rackId === undefined
-            ? null
-            : ([...props.racks.weapons, ...props.racks.armors].find((item) => item.id === rackId) ?? null);
+        const { weapons, armors, explosives } = props.racks;
+        const rack = [...weapons, ...armors, ...explosives].find((item) => item.id === rackId) ?? null;
         const agent = element.closest<HTMLElement>('[data-agent]')?.dataset['agent'] ?? null;
         // No text is selected while a rectangle is drawn, or an Item rack or Equip badges are dragged.
         event.preventDefault();
@@ -1363,8 +1473,12 @@ export function EquipGrid(props: {
         <aside className="item-racks" data-testid="item-racks">
           <div className="agent-grid-column-name">Weapons</div>
           {props.racks.weapons.map(rackRow)}
-          <div className="agent-grid-column-name item-racks-armor">Armors</div>
+          <div className="agent-grid-column-name item-racks-next">Armors</div>
           {props.racks.armors.map(rackRow)}
+          {props.racks.explosives.length === 0 ? null : (
+            <div className="agent-grid-column-name item-racks-next">Explosives</div>
+          )}
+          {props.racks.explosives.map(rackRow)}
         </aside>
       </div>
       {band === null

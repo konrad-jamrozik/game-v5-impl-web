@@ -8,6 +8,7 @@ import type {
   Attribute,
   CurrentLiveWorldStateView,
   EquipmentView,
+  ExplosiveEffectsView,
   GameDataView,
 } from '../engine/index.ts';
 import {
@@ -32,6 +33,7 @@ import {
   type BadgeValue,
   type Valued,
 } from './badge-value.ts';
+import { explosivesCarried } from './explosives.ts';
 import { groupDigits } from './format.ts';
 
 /**
@@ -247,12 +249,28 @@ export function moveToGroup(picked: readonly string[], ids: readonly string[], g
     : picked.filter((id) => !ids.includes(id));
 }
 
+/** What every Agent wears one of. */
+type WornKind = 'weapon' | 'armor';
+/** AVIEW, Equip grid: what an Item rack gives: a Weapon or an Armor in place of the one worn, or one more Explosive. */
+export type ItemKind = WornKind | 'explosive';
+
+/** AVIEW, Equip grid: the Item rack that takes all Explosives off an Agent, by an identifier that no Item can have. */
+export const NO_EXPLOSIVES = 'no-explosives';
+
 /**
  * AVIEW, Equip grid, Tint: the Attribute that an Item calls for, which colours the Equip badges while it is dragged:
- * Shooting accuracy for a Weapon that shoots, Melee skill for a knife, and Strength for an Armor.
+ * Shooting accuracy for a Weapon that shoots, Melee skill for a knife, Strength for an Armor, and Throwing accuracy for
+ * an Explosive.
  */
-export function calledFor(kind: 'weapon' | 'armor', glyph: WeaponGlyph): Attribute {
-  return kind === 'armor' ? 'strength' : glyph.shape === 'knife' ? 'meleeSkill' : 'shootingAccuracy';
+export function calledFor(kind: ItemKind, glyph: WeaponGlyph): Attribute {
+  switch (kind) {
+    case 'weapon':
+      return glyph.shape === 'knife' ? 'meleeSkill' : 'shootingAccuracy';
+    case 'armor':
+      return 'strength';
+    case 'explosive':
+      return 'throwingAccuracy';
+  }
 }
 
 /** AVIEW, Equip grid, Load bar: how far the weight an Agent carries fills it, in percent of their Carrying capacity. */
@@ -280,9 +298,8 @@ export interface WeaponGlyph {
 
 /**
  * AVIEW, Equip grid, Weapon glyph: a Weapon's kind as its `shot` draws it in the Combat replay: a blade is a knife, the
- * pistol shots a pistol, the rifle shots a rifle, and the machine gun shot a machine gun; the energy shots are lasers,
- * and the sighted and focused shots augmented. A `submachine_gun` and a `shotgun` each have a silhouette of their
- * own; no Item of a Campaign has either.
+ * pistol shots a pistol, the rifle shots a rifle, and the machine gun, the submachine gun, and the shotgun each have a
+ * silhouette of their own; the energy shots are lasers, and the sighted and focused shots augmented.
  */
 export function weaponGlyph(shot: GameDataView['weapons'][number]['shot']): WeaponGlyph {
   switch (shot) {
@@ -310,36 +327,47 @@ export function weaponGlyph(shot: GameDataView['weapons'][number]['shot']): Weap
   }
 }
 
-/** One Weapon or Armor change of an `equipAgents` Player action. */
+/** One change of what an Agent has on them, an entry of an `equipAgents` Player action. */
 export interface EquipChange {
   readonly agent: string;
   readonly equipment: string;
+  /** Of an Explosive, how many of it the Agent carries afterwards; a Weapon or an Armor has none. */
+  readonly count?: number;
 }
 
-/** What one Agent wears, and where they are, as the Equip grid reads it. */
-export type Wearer = Pick<AgentView, 'id' | 'weapon' | 'armor' | 'inBase'>;
+/** What an Agent has on them. */
+type Outfit = Pick<AgentView, 'weapon' | 'armor' | 'explosives'>;
 
-/** What a plan of Weapon and Armor changes starts from: Storage, every Serving Agent, and the fallbacks. */
+/** What one Agent has on them, and where they are, as the Equip grid reads it. */
+export type Wearer = Outfit & Pick<AgentView, 'id' | 'inBase'>;
+
+/** What a plan of changes starts from: Storage, every Serving Agent, and what is never short. */
 export interface Armory {
   /** The count in Storage of each Item. */
   readonly store: ReadonlyMap<string, number>;
-  /** The kind of each Item and of the fallbacks. */
-  readonly kinds: ReadonlyMap<string, 'weapon' | 'armor'>;
-  /** The `base_weapon_damage` or `base_armor` of each Item and of the fallbacks. */
+  /** The kind of each Item, of the fallbacks, and of `NO_EXPLOSIVES`. */
+  readonly kinds: ReadonlyMap<string, ItemKind>;
+  /** The `base_weapon_damage`, `base_armor`, or `damage` of each Item and of the fallbacks. */
   readonly stats: ReadonlyMap<string, number>;
   /** The weight of each Item and of the fallbacks, in hundredths of a kilogram. */
   readonly weights: ReadonlyMap<string, number>;
+  /** The `price` of each Item. */
+  readonly prices: ReadonlyMap<string, number>;
   readonly fallbackWeapon: string;
   readonly fallbackArmor: string;
+  /** EQUIP, EquipmentParameters: how many Explosives an Agent carries at most. */
+  readonly explosivesPerAgent: number;
   readonly agents: readonly Wearer[];
 }
 
 /** The Armory of the Agency's Storage and Serving Agents. */
 export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): Armory {
   const store = new Map<string, number>();
-  const kinds = new Map<string, 'weapon' | 'armor'>([
+  const prices = new Map<string, number>();
+  const kinds = new Map<string, ItemKind>([
     [equipment.fallbackWeapon, 'weapon'],
     [equipment.fallbackArmor, 'armor'],
+    [NO_EXPLOSIVES, 'explosive'],
   ]);
   const stats = new Map<string, number>([
     [equipment.fallbackWeapon, equipment.fallbackWeaponDamage],
@@ -355,6 +383,7 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
       kinds.set(item.id, item.kind);
       stats.set(item.id, item.stat ?? 0);
       weights.set(item.id, item.weightHundredths);
+      prices.set(item.id, item.price);
     }
   }
   return {
@@ -362,28 +391,38 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
     kinds,
     stats,
     weights,
+    prices,
     fallbackWeapon: equipment.fallbackWeapon,
     fallbackArmor: equipment.fallbackArmor,
+    explosivesPerAgent: equipment.explosivesPerAgent,
     agents,
   };
 }
 
-/** What a plan does: its changes in order, the Agents that get the Item, and those that go without. */
+/** What a plan does: its changes in order, and what becomes of the Agents that it was made for. */
 export interface EquipPlan {
   readonly changes: readonly EquipChange[];
+  /** The Agents that get the Item. */
   readonly equipped: readonly string[];
+  /** The Agents for whom none is left. */
   readonly without: readonly string[];
+  /** The Agents that already carry as many Explosives as an Agent carries at most. */
+  readonly full: readonly string[];
 }
 
+/** What becomes of an Agent that is to get an Item: they get it, had it already, can carry no more, or none is left. */
+type Outcome = 'got' | 'had' | 'full' | 'short';
+
 /**
- * Weapon and Armor changes followed as `equipAgents` takes its entries, each on what the entries before it left, so
- * that every change it plans is accepted.
+ * Changes of what Agents have on them, followed as `equipAgents` takes its entries, each on what the entries before it
+ * left, so that every change it plans is accepted.
  */
 class Fitting {
   private readonly store: Map<string, number>;
   private readonly worn: Map<string, { weapon: string; armor: string }>;
+  private readonly explosives: Map<string, Record<string, number>>;
   private readonly armory: Armory;
-  readonly changes: EquipChange[] = [];
+  private readonly wornChanges: EquipChange[] = [];
 
   constructor(armory: Armory) {
     this.armory = armory;
@@ -391,28 +430,55 @@ class Fitting {
     this.worn = new Map(
       armory.agents.map((agent) => [agent.id, { weapon: agent.weapon, armor: agent.armor }]),
     );
+    this.explosives = new Map(armory.agents.map((agent) => [agent.id, { ...agent.explosives }]));
   }
 
-  slotOf(item: string): 'weapon' | 'armor' | null {
-    return this.armory.kinds.get(item) ?? null;
+  /**
+   * The entries of one `equipAgents`: the Weapons and Armors in the order they were put on, then one for each Agent and
+   * Explosive of which they carry another number than before, those that put some back first, so that Storage holds what
+   * the others take.
+   */
+  get changes(): readonly EquipChange[] {
+    const carried = this.armory.agents.flatMap((agent) => {
+      const kinds = new Set([
+        ...Object.keys(agent.explosives),
+        ...Object.keys(this.explosives.get(agent.id) ?? {}),
+      ]);
+      return [...kinds].map((equipment) => {
+        const count = this.carries(agent.id, equipment);
+        return {
+          more: count - (agent.explosives[equipment] ?? 0),
+          change: { agent: agent.id, equipment, count },
+        };
+      });
+    });
+    return [
+      ...this.wornChanges,
+      ...carried.filter(({ more }) => more < 0).map(({ change }) => change),
+      ...carried.filter(({ more }) => more > 0).map(({ change }) => change),
+    ];
   }
 
-  wears(agent: string, slot: 'weapon' | 'armor'): string | null {
-    return this.worn.get(agent)?.[slot] ?? null;
+  wears(agent: string, kind: WornKind): string | null {
+    return this.worn.get(agent)?.[kind] ?? null;
   }
 
-  private fallback(slot: 'weapon' | 'armor'): string {
-    return slot === 'weapon' ? this.armory.fallbackWeapon : this.armory.fallbackArmor;
+  carries(agent: string, explosive: string): number {
+    return this.explosives.get(agent)?.[explosive] ?? 0;
   }
 
-  inStore(item: string): number {
+  private fallback(kind: WornKind): string {
+    return kind === 'weapon' ? this.armory.fallbackWeapon : this.armory.fallbackArmor;
+  }
+
+  private inStore(item: string): number {
     return this.store.get(item) ?? 0;
   }
 
-  /** One entry: the Agent puts the Item on, what it took off going into Storage unless it is a fallback. */
-  private change(agent: string, item: string, slot: 'weapon' | 'armor') {
-    const old = this.wears(agent, slot);
-    const fallback = this.fallback(slot);
+  /** One entry: the Agent puts the Item on, what they took off going into Storage unless it is a fallback. */
+  private wear(agent: string, item: string, kind: WornKind) {
+    const old = this.wears(agent, kind);
+    const fallback = this.fallback(kind);
     if (old !== null && old !== fallback) {
       this.store.set(old, this.inStore(old) + 1);
     }
@@ -421,44 +487,85 @@ class Fitting {
     }
     const worn = this.worn.get(agent);
     if (worn !== undefined) {
-      worn[slot] = item;
+      worn[kind] = item;
     }
-    this.changes.push({ agent, equipment: item });
+    this.wornChanges.push({ agent, equipment: item });
+  }
+
+  /** The Agent carries so many of an Explosive, the rest going into Storage or coming out of it. */
+  private carry(agent: string, explosive: string, count: number) {
+    this.store.set(explosive, this.inStore(explosive) + this.carries(agent, explosive) - count);
+    const carried = this.explosives.get(agent);
+    if (carried !== undefined) {
+      carried[explosive] = count;
+    }
   }
 
   /**
-   * Puts the Item on the Agent from Storage, or else, MVIEW, Deploy grid, off the first donor that wears it, which then
-   * wears what the Agent took off, or the fallback when that was one. Null when the Agent already wears it; false when
-   * none is left.
+   * Gives the Agent the Item from Storage, or else, MVIEW, Deploy grid, off the first donor that has it on them. A
+   * Weapon or an Armor takes the place of the one worn, and an Explosive joins those carried.
    */
-  put(agent: string, item: string, donors: readonly string[]): boolean | null {
-    const slot = this.slotOf(item);
-    const old = slot === null ? null : this.wears(agent, slot);
-    if (slot === null || old === null || old === item) {
-      return null;
+  put(agent: string, item: string, donors: readonly string[]): Outcome {
+    const kind = this.armory.kinds.get(item);
+    if (kind === undefined || !this.worn.has(agent)) {
+      return 'had';
     }
-    const fallback = this.fallback(slot);
+    return kind === 'explosive'
+      ? this.putExplosive(agent, item, donors)
+      : this.putWorn(agent, item, kind, donors);
+  }
+
+  /** A donor wears what the Agent took off, or the fallback when that was one. */
+  private putWorn(agent: string, item: string, kind: WornKind, donors: readonly string[]): Outcome {
+    const old = this.wears(agent, kind);
+    if (old === item) {
+      return 'had';
+    }
+    const fallback = this.fallback(kind);
     if (item === fallback || this.inStore(item) > 0) {
-      this.change(agent, item, slot);
-      return true;
+      this.wear(agent, item, kind);
+      return 'got';
     }
-    const donor = donors.find((id) => id !== agent && this.wears(id, slot) === item);
+    const donor = donors.find((id) => id !== agent && this.wears(id, kind) === item);
     if (donor === undefined) {
-      return false;
+      return 'short';
     }
-    this.change(donor, fallback, slot);
-    this.change(agent, item, slot);
-    if (old !== fallback) {
-      this.change(donor, old, slot);
+    this.wear(donor, fallback, kind);
+    this.wear(agent, item, kind);
+    if (old !== null && old !== fallback) {
+      this.wear(donor, old, kind);
     }
-    return true;
+    return 'got';
+  }
+
+  private putExplosive(agent: string, item: string, donors: readonly string[]): Outcome {
+    const carried = Object.entries(this.explosives.get(agent) ?? {}).filter(([, count]) => count > 0);
+    if (item === NO_EXPLOSIVES) {
+      for (const [explosive] of carried) {
+        this.carry(agent, explosive, 0);
+      }
+      return carried.length === 0 ? 'had' : 'got';
+    }
+    if (carried.reduce((sum, [, count]) => sum + count, 0) >= this.armory.explosivesPerAgent) {
+      return 'full';
+    }
+    if (this.inStore(item) < 1) {
+      const donor = donors.find((id) => id !== agent && this.carries(id, item) > 0);
+      if (donor === undefined) {
+        return 'short';
+      }
+      this.carry(donor, item, this.carries(donor, item) - 1);
+    }
+    this.carry(agent, item, this.carries(agent, item) + 1);
+    return 'got';
   }
 }
 
 /**
- * AVIEW, Equip grid: the `equipAgents` changes that put the Item on each of the Agents, in their order, as far as the
- * count lasts, skipping those that already wear it. MVIEW, Deploy grid: `donorsFor` names, for a team member, the
- * Agents whose Items it may take, in the order they give them up; for any other Agent, none, so only Storage counts.
+ * AVIEW, Equip grid: the `equipAgents` changes that give the Item to each of the Agents, in their order, as far as the
+ * count lasts, skipping those that already wear it or can carry no more Explosives. MVIEW, Deploy grid: `donorsFor`
+ * names, for a team member, the Agents whose Items it may take, in the order they give them up; for any other Agent,
+ * none, so only Storage counts.
  */
 export function planEquip(
   armory: Armory,
@@ -467,22 +574,37 @@ export function planEquip(
   donorsFor: (agent: string) => readonly string[] = () => [],
 ): EquipPlan {
   const fitting = new Fitting(armory);
-  const equipped: string[] = [];
-  const without: string[] = [];
-  for (const agent of agents) {
+  const outcomes = agents.map((agent) => ({
+    agent,
     // An Agent being equipped gives nothing up to another in the same drop.
-    const outcome = fitting.put(
+    outcome: fitting.put(
       agent,
       item,
       donorsFor(agent).filter((id) => !agents.includes(id)),
-    );
-    if (outcome === true) {
-      equipped.push(agent);
-    } else if (outcome === false) {
-      without.push(agent);
-    }
-  }
-  return { changes: fitting.changes, equipped, without };
+    ),
+  }));
+  const those = (which: Outcome) =>
+    outcomes.filter(({ outcome }) => outcome === which).map(({ agent }) => agent);
+  return { changes: fitting.changes, equipped: those('got'), without: those('short'), full: those('full') };
+}
+
+/**
+ * AVIEW, Explosives picker: the changes after which the Agent carries so many of each Explosive in place of all that
+ * they carry, as far as the count lasts, and whether some of them were not to be had. MVIEW, Deploy table: what Storage
+ * lacks comes off the `donors`, in their order.
+ */
+export function planExplosives(
+  armory: Armory,
+  agent: string,
+  wanted: Readonly<Record<string, number>>,
+  donors: readonly string[],
+): { readonly changes: readonly EquipChange[]; readonly short: boolean } {
+  const fitting = new Fitting(armory);
+  fitting.put(agent, NO_EXPLOSIVES, []);
+  const outcomes = Object.entries(wanted).flatMap(([explosive, count]) =>
+    Array.from({ length: count }, () => fitting.put(agent, explosive, donors)),
+  );
+  return { changes: fitting.changes, short: outcomes.some((outcome) => outcome !== 'got') };
 }
 
 /**
@@ -516,59 +638,102 @@ export type Fitted = Pick<AgentView, 'id' | 'averageLevel' | 'loadHundredths' | 
 /**
  * AVIEW, Equip table, Best kit: each of the Agents, from the highest Average level down and then by Instance ID, puts on
  * the Weapon of the highest `base_weapon_damage` and then the Armor of the highest `base_armor` that Storage holds or
- * one of the `donors` wears, each only when it beats what they wear and does not bring their Load above their Carrying
- * capacity; one plan for one `equipAgents`.
+ * one of the `donors` wears, each only when it beats what they wear. Then they take one more Explosive each in turn,
+ * until none is left or they carry as many as they may: one of the kinds they have fewest of, the dearest of those
+ * first. Nothing brings a Load above the Carrying capacity. One plan for one `equipAgents`.
  */
 export function planBestKit(armory: Armory, agents: readonly Fitted[], donors: readonly string[]): EquipPlan {
   const fitting = new Fitting(armory);
-  const equipped: string[] = [];
+  const equipped = new Set<string>();
   const members = [...agents].sort((a, b) => b.averageLevel - a.averageLevel || byInstanceId(a.id, b.id));
-  const ids = members.map((member) => member.id);
-  const outside = donors.filter((id) => !ids.includes(id));
+  const outside = donors.filter((id) => !members.some((member) => member.id === id));
   const stat = (item: string | null) => (item === null ? 0 : (armory.stats.get(item) ?? 0));
   const weight = (item: string | null) => (item === null ? 0 : (armory.weights.get(item) ?? 0));
+  const itemsOf = (wanted: ItemKind) =>
+    [...armory.kinds]
+      .filter(([item, kind]) => kind === wanted && item !== NO_EXPLOSIVES)
+      .map(([item]) => item);
+  const loads = new Map(members.map((member) => [member.id, member.loadHundredths]));
+  const loadOf = (member: Fitted) => loads.get(member.id) ?? 0;
   for (const member of members) {
-    let load = member.loadHundredths;
-    for (const slot of ['weapon', 'armor'] as const) {
-      const worn = fitting.wears(member.id, slot);
-      const without = load - weight(worn);
-      const better = [...armory.kinds.entries()]
+    for (const kind of ['weapon', 'armor'] as const) {
+      const worn = fitting.wears(member.id, kind);
+      const without = loadOf(member) - weight(worn);
+      const best = itemsOf(kind)
         .filter(
-          ([item, kind]) =>
-            kind === slot &&
+          (item) =>
             stat(item) > stat(worn) &&
             (without + weight(item) <= member.carryingCapacityHundredths || weight(item) <= weight(worn)),
         )
-        .map(([item]) => item)
-        .sort((a, b) => stat(b) - stat(a));
-      for (const item of better) {
-        if (fitting.put(member.id, item, outside) === true) {
-          load = without + weight(item);
-          if (!equipped.includes(member.id)) {
-            equipped.push(member.id);
-          }
-          break;
-        }
+        .sort((a, b) => stat(b) - stat(a))
+        .find((item) => fitting.put(member.id, item, outside) === 'got');
+      if (best !== undefined) {
+        loads.set(member.id, without + weight(best));
+        equipped.add(member.id);
       }
     }
   }
-  return { changes: fitting.changes, equipped, without: [] };
+  const price = (item: string) => armory.prices.get(item) ?? 0;
+  /** One more Explosive for an Agent, or false when there is none for them. */
+  const oneMore = (member: Fitted): boolean => {
+    const explosive = itemsOf('explosive')
+      .filter((item) => loadOf(member) + weight(item) <= member.carryingCapacityHundredths)
+      .sort((a, b) => fitting.carries(member.id, a) - fitting.carries(member.id, b) || price(b) - price(a))
+      .find((item) => fitting.put(member.id, item, outside) === 'got');
+    if (explosive === undefined) {
+      return false;
+    }
+    loads.set(member.id, loadOf(member) + weight(explosive));
+    equipped.add(member.id);
+    return true;
+  };
+  let taking = members;
+  while (taking.length > 0) {
+    taking = taking.filter(oneMore);
+  }
+  return { changes: fitting.changes, equipped: [...equipped], without: [], full: [] };
 }
 
 /** AVIEW, Equip grid: one Item rack. */
 export interface ItemRack {
   readonly id: string;
-  readonly kind: 'weapon' | 'armor';
+  readonly kind: ItemKind;
   readonly name: string;
   readonly stat: number;
   readonly weightHundredths: number;
-  /** A Weapon's AmmoType; null for an Armor or a Weapon without one. */
+  /** What an Explosive does beside its damage; null for any other Item. */
+  readonly effects: ExplosiveEffectsView | null;
+  /** A Weapon's AmmoType; null for any other Item or a Weapon without one. */
   readonly ammoType: string | null;
-  /** The count in Storage; null for a Fallback Item, which is never short. */
+  /** The count in Storage; null for what is never short, i.e. a fallback or `NO_EXPLOSIVES`. */
   readonly store: number | null;
-  /** MVIEW, Deploy grid: how many Agents outside the team wear it; null in the Equip grid. */
+  /** MVIEW, Deploy grid: how many of it the Agents outside the team have on them; null in the Equip grid. */
   readonly others: number | null;
   readonly fallback: boolean;
+}
+
+/** AVIEW, Equip grid: how many of what an Item rack gives an Agent has; whoever carries no Explosives has `NO_EXPLOSIVES`. */
+export function countOn(agent: Outfit, { id, kind }: Pick<ItemRack, 'id' | 'kind'>): number {
+  if (kind !== 'explosive') {
+    return Number(agent[kind] === id);
+  }
+  return id === NO_EXPLOSIVES ? Number(explosivesCarried(agent) === 0) : (agent.explosives[id] ?? 0);
+}
+
+/** AVIEW, Load: what an Agent would carry, in hundredths of a kilogram, with what an Item rack gives. */
+export function loadWith(
+  agent: Outfit & Pick<AgentView, 'loadHundredths'>,
+  rack: Pick<ItemRack, 'id' | 'kind' | 'weightHundredths'>,
+  weights: ReadonlyMap<string, number>,
+): number {
+  const weight = (item: string) => weights.get(item) ?? 0;
+  const off =
+    rack.kind !== 'explosive'
+      ? weight(agent[rack.kind])
+      : rack.id === NO_EXPLOSIVES
+        ? Object.entries(agent.explosives).reduce((sum, [id, count]) => sum + count * weight(id), 0)
+        : 0;
+  return agent.loadHundredths - off + rack.weightHundredths;
 }
 
 /** AVIEW, Equip grid: whether an Item rack has none to give, so that it is faded. */
@@ -576,57 +741,90 @@ export function rackEmpty(rack: ItemRack): boolean {
   return !rack.fallback && (rack.store ?? 0) + (rack.others ?? 0) === 0;
 }
 
+/** AVIEW, Equip grid: the Item racks by the kind of what they give. */
+export interface ItemRacks {
+  readonly weapons: readonly ItemRack[];
+  readonly armors: readonly ItemRack[];
+  readonly explosives: readonly ItemRack[];
+}
+
+/** AVIEW, Equip grid: the last Item rack of a kind, which is never short. */
+function fallbackRack(kind: ItemKind, equipment: EquipmentView): ItemRack {
+  const rack = { kind, effects: null, ammoType: null, store: null, others: null, fallback: true };
+  switch (kind) {
+    case 'weapon':
+      return {
+        ...rack,
+        id: equipment.fallbackWeapon,
+        name: equipment.fallbackWeaponName,
+        stat: equipment.fallbackWeaponDamage,
+        weightHundredths: equipment.fallbackWeaponWeightHundredths,
+      };
+    case 'armor':
+      return {
+        ...rack,
+        id: equipment.fallbackArmor,
+        name: equipment.fallbackArmorName,
+        stat: equipment.fallbackArmorValue,
+        weightHundredths: equipment.fallbackArmorWeightHundredths,
+      };
+    case 'explosive':
+      return { ...rack, id: NO_EXPLOSIVES, name: 'No Explosives', stat: 0, weightHundredths: 0 };
+  }
+}
+
 /**
  * AVIEW, Equip grid: the Item racks of each kind: every Weapon whose count in Storage is at least 1 or that an Agent
- * wears, from the highest `base_weapon_damage` down, then the Fallback Weapon; the Armors likewise. MVIEW, Deploy grid:
- * with `team`, each counts the Agents outside the team that wear it too.
+ * wears, from the highest `base_weapon_damage` down, then the Fallback Weapon; the Armors likewise; and the Explosives in
+ * the order of the Game build, then the one that takes them off, none while there is no Explosive. MVIEW, Deploy grid:
+ * with `team`, each counts what the Agents outside the team have on them too.
  */
 export function itemRacks(
   equipment: EquipmentView,
   agents: readonly Wearer[],
   team: readonly string[] | null,
-): { readonly weapons: readonly ItemRack[]; readonly armors: readonly ItemRack[] } {
-  const racks = (kind: 'weapon' | 'armor'): ItemRack[] => {
-    const wornBy = (id: string) => agents.filter((agent) => agent[kind] === id);
+): ItemRacks {
+  const outside = team === null ? null : agents.filter((agent) => !team.includes(agent.id));
+  const racks = (kind: ItemKind): ItemRack[] => {
     const items = equipment.items
-      .filter((item) => item.kind === kind && (item.available > 0 || wornBy(item.id).length > 0))
-      .sort((a, b) => (b.stat ?? 0) - (a.stat ?? 0))
+      .filter((item) => item.kind === kind)
       .map((item): ItemRack => ({
         id: item.id,
         kind,
         name: item.name,
         stat: item.stat ?? 0,
         weightHundredths: item.weightHundredths,
+        effects: item.effects,
         ammoType: item.ammoType,
         store: item.available,
-        others: team === null ? null : wornBy(item.id).filter((agent) => !team.includes(agent.id)).length,
+        others:
+          outside === null
+            ? null
+            : outside.reduce((sum, agent) => sum + countOn(agent, { id: item.id, kind }), 0),
         fallback: false,
-      }));
-    const fallback: ItemRack = {
-      id: kind === 'weapon' ? equipment.fallbackWeapon : equipment.fallbackArmor,
-      kind,
-      name: kind === 'weapon' ? equipment.fallbackWeaponName : equipment.fallbackArmorName,
-      stat: kind === 'weapon' ? equipment.fallbackWeaponDamage : equipment.fallbackArmorValue,
-      weightHundredths:
-        kind === 'weapon'
-          ? equipment.fallbackWeaponWeightHundredths
-          : equipment.fallbackArmorWeightHundredths,
-      ammoType: null,
-      store: null,
-      others: null,
-      fallback: true,
-    };
-    return [...items, fallback];
+      }))
+      .filter((rack) => rack.store !== 0 || agents.some((agent) => countOn(agent, rack) > 0));
+    const ordered = kind === 'explosive' ? items : items.sort((a, b) => b.stat - a.stat);
+    return kind === 'explosive' && items.length === 0 ? [] : [...ordered, fallbackRack(kind, equipment)];
   };
-  return { weapons: racks('weapon'), armors: racks('armor') };
+  return { weapons: racks('weapon'), armors: racks('armor'), explosives: racks('explosive') };
 }
 
+/** AVIEW, Equip grid: how many Agents can carry no more Explosives, e.g. "2 carry 4 already". */
+export const fullText = (count: number, explosivesPerAgent: number): string =>
+  `${groupDigits(count)} ${count === 1 ? 'carries' : 'carry'} ${groupDigits(explosivesPerAgent)} already`;
+
 /** AVIEW, Equip grid: the line after a drop, e.g. "Rifle → 3 Agents · 2 without one". */
-export function equipOutcomeText(name: string, plan: EquipPlan): string {
-  const got = plan.equipped.length;
-  const missed = plan.without.length;
-  const head = `${name} → ${got} ${got === 1 ? 'Agent' : 'Agents'}`;
-  return missed === 0 ? head : `${head} · ${missed} without one`;
+export function equipOutcomeText(
+  name: string,
+  { equipped, without, full }: EquipPlan,
+  explosivesPerAgent: number,
+): string {
+  return [
+    `${name} → ${groupDigits(equipped.length)} ${equipped.length === 1 ? 'Agent' : 'Agents'}`,
+    ...(without.length === 0 ? [] : [`${groupDigits(without.length)} without one`]),
+    ...(full.length === 0 ? [] : [fullText(full.length, explosivesPerAgent)]),
+  ].join(' · ');
 }
 
 /** AVIEW, Equip grid: a change of CR with its sign, e.g. "+42", "−18", or "0". */

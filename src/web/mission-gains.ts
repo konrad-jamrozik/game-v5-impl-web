@@ -5,6 +5,7 @@
  */
 import type { ConsequenceRecord, ConsequenceView, MissionSiteView, TurnReport } from '../engine/index.ts';
 import { decimalText, groupDigits } from './format.ts';
+import { saleValue, type TradeTerms } from './trade-values.ts';
 
 type MissionResult = TurnReport['missions'][number];
 
@@ -143,27 +144,33 @@ export function siteConsequenceLines(
   );
 }
 
-/** The Items and AmmoTypes of the Game build in authored order, with their `name` and `price`, and the sale share. */
-/** EQUIP, Sale value: what the lists need from the game data, and the sale price fraction of the Agency. */
+interface Priced {
+  readonly id: string;
+  readonly name: string;
+  readonly price: number | null;
+}
+
+/** The Items and AmmoTypes of the Game build in authored order, with their `name` and `price`. */
+type PricedItems = Readonly<Record<'weapons' | 'armors' | 'explosives' | 'ammoTypes', readonly Priced[]>>;
+
+/** EQUIP, Selling Items: what the lists need to name Items and AmmoTypes and to tell their Sale value. */
+export interface EquipmentCatalog extends PricedItems {
+  readonly terms: TradeTerms;
+}
+
 export function equipmentCatalog(
-  gameData: Pick<EquipmentCatalog, 'weapons' | 'armors' | 'ammoTypes'> | null | undefined,
-  salePriceFraction: EquipmentCatalog['salePriceFraction'],
+  gameData: PricedItems | null | undefined,
+  terms: TradeTerms,
 ): EquipmentCatalog | null {
   return gameData == null
     ? null
     : {
         weapons: gameData.weapons,
         armors: gameData.armors,
+        explosives: gameData.explosives,
         ammoTypes: gameData.ammoTypes,
-        salePriceFraction,
+        terms,
       };
-}
-
-export interface EquipmentCatalog {
-  readonly weapons: readonly { readonly id: string; readonly name: string; readonly price: number | null }[];
-  readonly armors: readonly { readonly id: string; readonly name: string; readonly price: number | null }[];
-  readonly ammoTypes: readonly { readonly id: string; readonly name: string; readonly price: number }[];
-  readonly salePriceFraction: { readonly numerator: number; readonly denominator: number } | null;
 }
 
 export interface EquipmentEntry {
@@ -195,41 +202,36 @@ function add(into: Map<string, number>, counts: Readonly<Record<string, number>>
 }
 
 /**
- * EQUIP, Sale value of a list: round down(sale_price_fraction × Σ price × count), rounded once. Weapons, then Armors,
- * then AmmoTypes, each in authored order; an identifier the catalog lacks follows them, named by itself.
+ * One list, with its Sale value: Weapons, then Armors, Explosives, and AmmoTypes, each in authored order; an identifier
+ * the catalog lacks follows them, named by itself.
  */
 function equipmentList(counts: Map<string, number>, catalog: EquipmentCatalog | null): EquipmentList {
+  const items = [...(catalog?.weapons ?? []), ...(catalog?.armors ?? []), ...(catalog?.explosives ?? [])];
   const known = [
-    ...(catalog?.weapons ?? []).map((item) => ({ ...item, round: false })),
-    ...(catalog?.armors ?? []).map((item) => ({ ...item, round: false })),
+    ...items.map((item) => ({ ...item, round: false })),
     ...(catalog?.ammoTypes ?? []).map((item) => ({ ...item, round: true })),
-  ];
-  const entries: EquipmentEntry[] = [];
-  let priced = 0;
-  for (const item of known) {
-    const count = counts.get(item.id) ?? 0;
-    if (count > 0) {
-      entries.push({ id: item.id, name: item.name, count, round: item.round });
-      priced += (item.price ?? 0) * count;
-    }
-  }
+  ].flatMap(({ id, name, price, round }) => {
+    const count = counts.get(id) ?? 0;
+    return count > 0 ? [{ entry: { id, name, count, round }, price: price ?? 0 }] : [];
+  });
+  const entries: EquipmentEntry[] = known.map(({ entry }) => entry);
   for (const [id, count] of counts) {
-    if (!known.some((item) => item.id === id)) {
+    if (!entries.some((entry) => entry.id === id)) {
       entries.push({ id, name: id, count, round: false });
     }
   }
-  const fraction = catalog?.salePriceFraction;
+  const sold = known.map(({ entry, price }) => ({ price, count: entry.count, rounds: entry.round }));
   return {
     entries,
     items: entries.filter((entry) => !entry.round).reduce((sum, entry) => sum + entry.count, 0),
     rounds: entries.filter((entry) => entry.round).reduce((sum, entry) => sum + entry.count, 0),
-    value: fraction == null ? 0 : Math.floor((priced * fraction.numerator) / fraction.denominator),
+    value: catalog === null ? 0 : saleValue(sold, catalog.terms),
   };
 }
 
 /**
- * TRVIEW, Sections, Equipment: Recovered is the Spoils of war and the Recovered Items; Spent is the Items lost. MVIEW,
- * Concluded Mission site: the same, from the History entry's record of the Mission.
+ * TRVIEW, Sections, Equipment: Recovered is the Spoils of war and the Recovered Items; Spent is the rounds and Explosives
+ * used up and the Items lost. MVIEW, Concluded Mission site: the same, from the History entry's record of the Mission.
  */
 export function missionEquipment(
   mission: { readonly equipment: MissionResult['equipment'] },
@@ -239,6 +241,7 @@ export function missionEquipment(
   add(recovered, mission.equipment.spoils);
   add(recovered, mission.equipment.returned);
   const spent = new Map<string, number>();
+  add(spent, mission.equipment.used);
   add(spent, mission.equipment.lost);
   return { recovered: equipmentList(recovered, catalog), spent: equipmentList(spent, catalog) };
 }

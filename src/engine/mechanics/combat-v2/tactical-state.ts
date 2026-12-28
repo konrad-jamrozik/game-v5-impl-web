@@ -69,10 +69,18 @@ import {
 import { STEP_TYPES, type StepType } from './movement.ts';
 import type { PieceCatalog } from './pieces.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
-import { SHOT_TYPES, TICK, TIME_UNIT, type ShotType, type WeaponHandling } from './shots.ts';
+import {
+  ROUNDS_MAX,
+  SHOT_TYPES,
+  TICK,
+  TIME_UNIT,
+  type ShotType,
+  type SpareRounds,
+  type WeaponHandling,
+} from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 32;
+export const TACTICAL_COMBAT_FORMAT = 33;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -637,6 +645,8 @@ export interface TacticalCombatant {
   readonly settled: { readonly target: string; readonly spread: number } | null;
   /** TCOMBAT, Magazine: how many Fires the Magazine of their weapon still holds. */
   readonly magazine: number;
+  /** TCOMBAT, Spare rounds: the rounds they have beside those; null for one who never runs out of them. */
+  readonly spareRounds: SpareRounds;
   /**
    * TCOMBAT, Magazine: how long they have worked on a Refill that they have not finished, in Ticks, from where the next
    * one goes on; 0 for none.
@@ -1116,6 +1126,11 @@ export interface TacticalCombatantSetup {
    * whole number from 0 to 9 for each, and none of one that is not named.
    */
   readonly explosives?: Readonly<Record<string, number>>;
+  /**
+   * TCOMBAT, Spare rounds: all the rounds they have for their Weapon, those in their Magazine among them; without it they
+   * never run out of them.
+   */
+  readonly rounds?: number;
   /**
    * TCOMBAT, Combatants, Invincible: whether it is invincible, so that nothing changes its current armor and current
    * health; it is not unless this says so.
@@ -1608,8 +1623,10 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     return null;
   }
   const { weapon, raise, lower, recover, startSpread, bestSpread, aimHalfTime, kick, tracking } = value;
-  const { range, shotTypes, shotCosts, weight, pellets, pelletSpread } = value;
+  const { range, shotTypes, shotCosts, weight, pellets, pelletSpread, blowDamage } = value;
   const { magazine, refillTime, refillFires } = value;
+  // A Weapon with which nobody shoots has a Magazine of 0, and any other holds a Fire at the least.
+  const least = Array.isArray(shotTypes) && shotTypes.length === 0 ? 0 : 1;
   if (
     typeof weapon !== 'string' ||
     !isTime(raise, TICK, SPAN_MAX) ||
@@ -1621,12 +1638,12 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     !isWhole(kick, 0, FACTOR_MAX) ||
     !isWhole(tracking, 1, FACTOR_MAX) ||
     !isWhole(range, 1, 100_000) ||
-    !isWhole(magazine, 1, 10_000) ||
+    !isWhole(magazine, least, 10_000 * least) ||
     !isTime(refillTime, TICK, SPAN_MAX) ||
     (refillFires !== null && !isWhole(refillFires, 1, magazine)) ||
     !isWhole(weight, 0, WEIGHT_MAX) ||
+    (blowDamage !== null && !isWhole(blowDamage, 1, 1000)) ||
     !Array.isArray(shotTypes) ||
-    shotTypes.length === 0 ||
     // The Shot types it offers stand in the order of the Shot types, each at most once.
     !(shotTypes as unknown[]).every(
       (shotType, place, all) =>
@@ -1660,6 +1677,7 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     weight,
     pellets: pellets as number | null,
     pelletSpread: pelletSpread as number | null,
+    blowDamage,
   };
 }
 
@@ -2035,7 +2053,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
   const { healthHundredths, exhaustionHundredths, weaponDamage, armor, effectiveArmor } = entry;
   const { currentArmor, fireTeam, invincible, terror, timeLeft, released } = entry;
   const { energyHundredths, composureDamageHundredths, moraleDamageHundredths, stunHundredths } = entry;
-  const { winded, ducking, unconscious, spotted, spottedBefore, magazine, refilled } = entry;
+  const { winded, ducking, unconscious, spotted, spottedBefore, magazine, refilled, spareRounds } = entry;
   const overlookedBy = looksOfValue(entry['overlookedBy']);
   // TCOMBAT, Phases, Shown: of what the rules have made, the later may be shown first, so what is shown of a
   // Combatant may hold together only once all of it is shown. It is read as it is, or the rules would go on from less.
@@ -2087,6 +2105,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     !isWhole(fireTeam, 0, 1_000_000) ||
     handling === null ||
     !isWhole(magazine, 0, handling.magazine) ||
+    (spareRounds !== null && !isWhole(spareRounds, 0, ROUNDS_MAX)) ||
     !isTime(refilled, 0, handling.refillTime - TICK) ||
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
@@ -2163,6 +2182,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     action,
     settled,
     magazine,
+    spareRounds,
     refilled,
     lastStep,
     left,

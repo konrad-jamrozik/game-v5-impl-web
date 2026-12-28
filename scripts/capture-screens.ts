@@ -371,7 +371,7 @@ async function deployAndAdvance(page: Page): Promise<void> {
     'equip-badge-grid',
     page.locator('.whole-screen'),
   );
-  // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent. VIS, Dialogs: React
+  // GUI, Warning before a deployment: the scenario confirms the deployment of a tired Agent. VIS, Dialogs: React
   // renders the confirmation within the click, so it is shown, or not, once the click returns.
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {

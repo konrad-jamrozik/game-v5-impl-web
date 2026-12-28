@@ -17,10 +17,13 @@ import { assignmentText } from '../assignment.ts';
 import { badgeValueName, type BadgeValue } from '../badge-value.ts';
 import { exhaustionTone, type ExhaustionLevels } from '../condition-scale.ts';
 import { Exhaustion, Health } from '../condition.tsx';
+import { explosivesCarried } from '../explosives.ts';
 import { groupDigits } from '../format.ts';
+import { itemNamesIn } from '../item-names.ts';
 import { LevelFigure, LevelLine } from '../level-figure.tsx';
 import { setSetting } from '../store.ts';
 import { Load } from './agent-columns.tsx';
+import { ExplosivesText } from './ExplosivesPicker.tsx';
 
 /** VIS, Agent condition: the colour of an exhaustion value, as the class of its tone names it. */
 const TONE_COLOURS: Readonly<Record<string, string>> = {
@@ -175,6 +178,9 @@ export function AgentLines(props: {
         <span>
           {agent.armorName} <span className="figure">{groupDigits(agent.armorPoints)}</span>
         </span>
+        {explosivesCarried(agent) === 0 ? null : (
+          <ExplosivesText agent={agent} nameOf={itemNamesIn(props.state.agency.equipment)} />
+        )}
         <span>{assignmentText(agent, props.state, props.retired)}</span>
       </span>
       <span className="agent-lines-row">

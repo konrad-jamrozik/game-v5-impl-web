@@ -150,7 +150,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
     checkAction: (state, record) => checkGameAction(state.world.current, record, gdrs),
     checkAdvanceTurn,
     missionCombats: ({ world }) =>
-      missionFights(world.current).map((fight) => ({
+      missionFights(world.current, gdrs).map((fight) => ({
         mission: fight.mission.id,
         setupSeed: setupSeedOfMission(world.current, fight, gdrs),
       })),

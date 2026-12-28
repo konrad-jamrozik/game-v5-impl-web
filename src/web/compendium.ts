@@ -13,6 +13,8 @@ import {
   type GameDataView,
 } from '../engine/index.ts';
 import { capUpgradeIds } from './agency-charts.ts';
+import { weightText } from './agent-figures.ts';
+import { tilesText } from './explosives.ts';
 import { decimalText, groupDigits, wholeText } from './format.ts';
 import { isTutorialArticle, TUTORIALS } from './tutorials.ts';
 
@@ -33,6 +35,7 @@ const SUBJECT_TYPES: Readonly<Record<string, { readonly category: string; readon
   Weapon: { category: 'Weapons', heading: 'Weapon' },
   Armor: { category: 'Armor', heading: 'Armor' },
   AmmoType: { category: 'Weapons', heading: 'Ammo' },
+  Explosive: { category: 'Weapons', heading: 'Explosive' },
   Upgrade: { category: 'Upgrades', heading: 'Upgrade' },
   FactionArchetype: { category: 'Factions', heading: 'Faction' },
   Lead: { category: 'Leads', heading: 'Lead' },
@@ -103,7 +106,7 @@ const CATEGORY_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   [MECHANICS]: MECHANICS_SECTIONS,
   Agents: ['Overview', ...(LISTED_UNDER_SECTIONS['AgentArchetype'] ?? []), 'Agent properties'],
   [COMBAT]: ['Overview', 'Combat mechanics'],
-  Weapons: ['Weapons', 'Ammo'],
+  Weapons: ['Weapons', 'Ammo', 'Explosives'],
   Upgrades: ['Cap upgrades', 'Other upgrades'],
   'Mission sites': ['Initiative', 'Response'],
   Leads: ['One-time', 'Initiative', 'Interrogations'],
@@ -145,7 +148,9 @@ export function sectioning(sources: SectionSources): SectionOf {
           ? 'Weapons'
           : article.subjectType === 'AmmoType'
             ? 'Ammo'
-            : null;
+            : article.subjectType === 'Explosive'
+              ? 'Explosives'
+              : null;
       case 'Upgrades':
         return article.subjectType === 'Upgrade' && caps.has(article.subject ?? '')
           ? 'Cap upgrades'
@@ -518,7 +523,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
       Object.entries(explosives).map(([id, count]) => [
         figure(count),
         { text: ' × ' },
-        { text: gameData.explosives.find((item) => item.id === id)?.name ?? id },
+        reference('Explosive', id, gameData.explosives.find((item) => item.id === id)?.name ?? id),
       ]),
     );
   const rows: [string, readonly SheetPart[]][] = [];
@@ -581,14 +586,48 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
       break;
     }
     case 'AmmoType': {
-      // COMPV, Subject data sheets: what a round costs and which Weapons spend it.
+      // COMPV, Subject data sheets: what its rounds cost and which Weapons spend them.
       const ammo = gameData.ammoTypes.find((item) => item.id === subject);
       if (ammo !== undefined) {
-        rows.push(['Price', [figure(ammo.price)]]);
+        rows.push([
+          'Price',
+          [
+            figure(ammo.price),
+            { text: ' money for ' },
+            figure(state.agency.equipment.ammoPackRounds),
+            { text: ' rounds' },
+          ],
+        ]);
         rows.push([
           'Used by',
           listed('Weapon', (id) =>
             gameData.weapons.some((weapon) => weapon.id === id && weapon.ammoType === subject),
+          ),
+        ]);
+      }
+      break;
+    }
+    case 'Explosive': {
+      const explosive = gameData.explosives.find((item) => item.id === subject);
+      if (explosive !== undefined) {
+        const tiles = (hundredths: number): SheetPart[] => [
+          figure(tilesText(hundredths)),
+          { text: ' Tiles' },
+        ];
+        rows.push(['Damage', [explosive.damage === 0 ? { text: 'None' } : figure(explosive.damage)]]);
+        rows.push(['Stun', [explosive.stun === 0 ? { text: 'None' } : figure(explosive.stun)]]);
+        rows.push(['Radius', tiles(explosive.blastRadiusHundredths)]);
+        if (explosive.burnRadiusHundredths !== null) {
+          rows.push(['Radius of its flames', tiles(explosive.burnRadiusHundredths)]);
+        }
+        rows.push(['Weight', [figure(weightText(explosive.weightHundredths)), { text: ' kg' }]]);
+        if (explosive.price !== null) {
+          rows.push(['Price', [figure(explosive.price), { text: ' money' }]]);
+        }
+        rows.push([
+          'Carried by',
+          listed('EnemyArchetype', (id) =>
+            gameData.enemyArchetypes.some((enemy) => enemy.id === id && (enemy.explosives[subject] ?? 0) > 0),
           ),
         ]);
       }

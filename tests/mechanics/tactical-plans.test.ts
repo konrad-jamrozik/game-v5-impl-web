@@ -204,6 +204,17 @@ describe('TAI: Plans', () => {
     expect(combatant(ticked(start, 1200), A1).tile.x).toBeGreaterThan(12);
   });
 
+  it('those who have no round left go to an opponent together and strike them', () => {
+    // The Enemies' Tactical AI is off, so the only one there stands still and looks away.
+    const start = planned(
+      field(20, 14),
+      [at(3, 5), at(3, 7), at(3, 9)].map((tile) => ({ tile, setup: { rounds: 0 } })),
+      [{ tile: at(10, 5), values: { facing: 'east' } }],
+    );
+    const { log } = after(start, 1500);
+    expect(log.some((entry) => entry.kind === 'blow' && entry.striker.startsWith('agents'))).toBe(true);
+  });
+
   it('a closed Door with a Combatant right before it and an opponent right behind it is opened in the end', () => {
     let map = field(16, 16);
     for (let x = 0; x < map.width; x += 1) {

@@ -40,7 +40,8 @@ const accepted = <T>(value: T | Rejection): T => {
 function incapacitatedAtStart(deployed: CampaignState): boolean {
   const world = deployed.world.current;
   const build = tacticalBuildOf(gdrs);
-  const held = accepted(decodeTacticalSetupSeed(setupSeedOfMission(world, missionFights(world)[0]!, gdrs)));
+  const [fight] = missionFights(world, gdrs);
+  const held = accepted(decodeTacticalSetupSeed(setupSeedOfMission(world, fight!, gdrs)));
   const start = accepted(startTacticalCombat(build.content, accepted(setupOfSetupSeed(build, held))));
   return start.combatants.find((combatant) => combatant.side === 'agents')!.condition === 'incapacitated';
 }

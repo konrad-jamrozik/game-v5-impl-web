@@ -3,7 +3,20 @@
  * and the Tactical AI all ask it here, the first of the Tactical combat and the others of what a side knows of it.
  */
 import { strikeChanceOf } from './attributes.ts';
+import type { Ground } from './ground.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
+
+/** TCOMBAT, Strikes: the Tiles, by their indexes, from which a Strike reaches one on a Tile where nothing burns. */
+export function strikingTiles({ stepTo, stepOpens }: Ground, tile: number): number[] {
+  const tiles: number[] = [];
+  for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
+    const from = stepTo[place] as number;
+    if (from >= 0 && stepOpens[place] === 0) {
+      tiles.push(from);
+    }
+  }
+  return tiles;
+}
 
 /**
  * TCOMBAT, Strikes: whether a Strike of a Combatant reaches one on a Tile, by its index: whether the Tile is one of the

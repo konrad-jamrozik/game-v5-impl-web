@@ -4,7 +4,6 @@ import { advanceTurnOf } from '../../src/engine/game-rules.ts';
 import {
   consequencesOf,
   createEnemy,
-  isDeployableAgent,
   missionExhaustion,
   previousOperation,
   selectResponseArchetype,
@@ -371,23 +370,6 @@ describe('MISSION: examples', () => {
     expectRejected(created.state, 'deployAgents', { missionSite: created.site, agents: ids }, 'team_limit');
     const full = act(created.state, 'deployAgents', { missionSite: created.site, agents: ids.slice(1) });
     expect(mission(full, missionAt(full, created.site)).state.currentTeam).toHaveLength(teamLimit);
-  });
-
-  it('An Agent whose Weapon has no Weapon handling cannot be deployed', () => {
-    const created = addMissionSite(newCampaign(), 'apprehend_member');
-    const [a1, a2] = agentIds(created.state) as [string, string];
-    // TCOMBAT, Weapon handling: nobody can fight a Tactical combat with a knife, the Fallback Weapon.
-    const state = tweak(created.state, (world) => {
-      world.agents[a1]!.state.weapon = gdrs.combatParameters.fallbackWeapon;
-    });
-    expectRejected(
-      state,
-      'deployAgents',
-      { missionSite: created.site, agents: [a1, a2] },
-      'agents_weapon_unusable',
-    );
-    expect([a1, a2].map((id) => isDeployableAgent(agent(state, id).state, gdrs))).toEqual([false, true]);
-    act(state, 'deployAgents', { missionSite: created.site, agents: [a2] });
   });
 
   it('Only an Agent on a Base Assignment can be deployed', () => {

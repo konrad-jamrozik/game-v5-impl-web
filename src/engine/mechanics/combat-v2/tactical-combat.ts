@@ -66,6 +66,7 @@ import { pieceCatalogOfGdrs, type PieceVoxels } from './pieces.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
 import { endSearch } from './search.ts';
 import {
+  ROUNDS_MAX,
   SHOT_TYPE_NAMES,
   TICK,
   aimPace,
@@ -74,6 +75,8 @@ import {
   fireSpreads,
   handledBy,
   isFromHip,
+  mayReload,
+  mayShoot,
   narrowed,
   shotTime,
   tileDistance,
@@ -344,7 +347,10 @@ type Supplied = Pick<
   | 'effectiveArmor'
   | 'explosives'
   | 'invincible'
->;
+> & {
+  /** All the rounds they have, those in their Magazine among them; null for one who never runs out of them. */
+  readonly rounds: number | null;
+};
 
 /**
  * The greatest exhaustion, in hundredths, and the greatest effective weapon damage and effective armor a state holds,
@@ -400,7 +406,7 @@ function suppliedOf(
     if (handling === undefined) {
       return reject(
         'no_weapon_handling',
-        `${where}: their Weapon must be one that has a Weapon handling, because any other makes no shot.`,
+        `${where}: their Weapon must be one that has a Weapon handling, which tells how they fight with it.`,
       );
     }
     const weaponDamage = entry['effectiveWeaponDamage'] ?? content.weapons.get(handling.weapon)?.damage;
@@ -443,6 +449,14 @@ function suppliedOf(
         `${where}: they carry a whole number from 0 to ${EXPLOSIVES_CARRIED_MAX} of each Explosive, each named by its identifier.`,
       );
     }
+    // Spare rounds: whoever is not told how many rounds they have never runs out of them.
+    const rounds = entry['rounds'] ?? null;
+    if (rounds !== null && !isWhole(rounds, 0, ROUNDS_MAX)) {
+      return reject(
+        'value_out_of_range',
+        `${where}: the rounds they have are a whole number from 0 to ${ROUNDS_MAX}.`,
+      );
+    }
     // Combatants, Invincible: only where whoever starts the Tactical combat says so.
     const invincible = entry['invincible'];
     if (invincible !== undefined && typeof invincible !== 'boolean') {
@@ -464,6 +478,7 @@ function suppliedOf(
       weaponDamage,
       effectiveArmor,
       explosives: carried,
+      rounds,
     });
   }
   return combatants;
@@ -559,7 +574,7 @@ function combatantsAtStart(
       otherSum.x * own.length - ownSum.x * other.length,
       otherSum.y * own.length - ownSum.y * other.length,
     );
-    supplied[side].forEach((entry, index) => {
+    supplied[side].forEach(({ rounds, ...entry }, index) => {
       const wideRoom = own.filter((tile) => hasRoom(tile, 2));
       const withRoom = wideRoom.length > 0 ? wideRoom : own.filter((tile) => hasRoom(tile, 1));
       const possible = withRoom.length > 0 ? withRoom : own.filter(free);
@@ -568,6 +583,7 @@ function combatantsAtStart(
         'a Tile of the Starting area',
       );
       taken.push(tile);
+      const magazine = rounds === null ? entry.handling.magazine : Math.min(entry.handling.magazine, rounds);
       combatants.push({
         id: combatantId(side, index),
         side,
@@ -596,7 +612,8 @@ function combatantsAtStart(
         carry: 'lowered',
         action: null,
         settled: null,
-        magazine: entry.handling.magazine,
+        magazine,
+        spareRounds: rounds === null ? null : rounds - magazine,
         refilled: 0,
         lastStep: null,
         left: null,
@@ -968,8 +985,14 @@ function orderAskedOf(sim: Sim, input: Record<string, unknown>): OrderAsked | Re
       return reject('released_already', refusalMessage('releasedAlready', unit, explosive));
     }
   }
+  if ((order.kind === 'shoot' || order.kind === 'reload') && unit.c.handling.shotTypes.length === 0) {
+    return reject('nothing_to_shoot_with', `${unit.c.name} has no Weapon to shoot with.`);
+  }
   if (order.kind === 'reload' && unit.c.magazine >= unit.c.handling.magazine) {
     return reject('magazine_full', `The Magazine of ${unit.c.name} is full.`);
+  }
+  if (order.kind === 'shoot' ? !mayShoot(unit.c) : order.kind === 'reload' && !mayReload(unit.c)) {
+    return reject('no_rounds_left', `${unit.c.name} has no Spare rounds left.`);
   }
   if (order.kind === 'shoot' || order.kind === 'strike') {
     const target = targetOf(sim, unit, order.target);

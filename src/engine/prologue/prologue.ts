@@ -42,7 +42,14 @@ import type { CombatantResult, TacticalCombatResult } from '../mechanics/combat-
 import { TIME_UNIT } from '../mechanics/combat-v2/shots.ts';
 import type { TacticalCondition } from '../mechanics/combat-v2/tactical-state.ts';
 import { agencyCaps } from '../mechanics/economy/economy.ts';
-import { fallbacks, isItem, storageCount, unlockedEquipment } from '../mechanics/equipment/equipment.ts';
+import {
+  buyCost,
+  fallbacks,
+  isItem,
+  magazineOf,
+  storageCount,
+  unlockedEquipment,
+} from '../mechanics/equipment/equipment.ts';
 import { activeInvestigationOf, currentContractingCap, leadAvailability } from '../mechanics/leads/leads.ts';
 import type { MissionFight } from '../mechanics/missions/mission-fight.ts';
 import { isDeployableAgent, missionExhaustion } from '../mechanics/missions/missions.ts';
@@ -136,9 +143,10 @@ interface Arrangement {
 /**
  * MISSION, Mission resolution: the Result of a Tactical combat that ends as it is arranged to. In one that is Won, the
  * Agents take turns in killing every Enemy; in any other, no Enemy is hurt. The first Enemy does all the harm there is.
+ * Nobody uses a round or an Explosive.
  */
 function arrangedResult(
-  { team, enemies }: MissionFight,
+  { team, enemies, rounds }: MissionFight,
   { outcome, fates }: Arrangement,
   gdrs: GdrCatalog,
 ): TacticalCombatResult {
@@ -166,6 +174,8 @@ function arrangedResult(
             .reduce((sum, opponent) => sum + opponent.healthHundredths, 0)
         : 0,
       damageTakenHundredths,
+      rounds: rounds[place] ?? null,
+      explosives: agent.state.explosives,
     };
   });
   const harm = agents.reduce((sum, agent) => sum + agent.damageTakenHundredths, 0);
@@ -173,16 +183,22 @@ function arrangedResult(
     outcome,
     time: TIME_PER_COMBATANT * TIME_UNIT * (team.length + enemies.length),
     agents,
-    enemies: opponents.map((person, place): CombatantResult => ({
-      healthHundredths: won ? 0 : person.healthHundredths,
-      armorPoints: won ? 0 : armorPoints(person.armor),
-      exhaustionHundredths: person.exactExhaustionHundredths + 100 * EXERTION,
-      condition: won ? 'dead' : 'ableToFight',
-      unconscious: false,
-      killedBy: won ? { side: 'agents', place: place % team.length } : null,
-      damageDealtHundredths: place === 0 ? harm : 0,
-      damageTakenHundredths: won ? person.healthHundredths : 0,
-    })),
+    enemies: enemies.map((enemy, place): CombatantResult => {
+      const person = must(opponents[place], 'An Enemy');
+      return {
+        healthHundredths: won ? 0 : person.healthHundredths,
+        armorPoints: won ? 0 : armorPoints(person.armor),
+        exhaustionHundredths: person.exactExhaustionHundredths + 100 * EXERTION,
+        condition: won ? 'dead' : 'ableToFight',
+        unconscious: false,
+        killedBy: won ? { side: 'agents', place: place % team.length } : null,
+        damageDealtHundredths: place === 0 ? harm : 0,
+        damageTakenHundredths: won ? person.healthHundredths : 0,
+        rounds: null,
+        explosives: must(gdrs.enemyArchetypes.get(enemy.archetype), `EnemyArchetype ${enemy.archetype}`)
+          .explosives,
+      };
+    }),
   };
 }
 
@@ -603,8 +619,8 @@ class PrologueTurn {
   }
 
   /**
-   * Gives the issued Weapon to every Agent on Standby who has only the Fallback Weapon, with which nobody goes on a
-   * Mission, and buys what Storage lacks of it as long as there is any money.
+   * Gives the issued Weapon to every Agent on Standby who has only the Fallback Weapon, and buys what Storage lacks of
+   * it as long as there is any money.
    */
   private arm(): void {
     const issued = this.gdrs.agentArchetype.weapon;
@@ -652,13 +668,12 @@ class PrologueTurn {
         this.act('equipAgent', { agent: trainee.id, equipment: item.id });
       }
     }
-    const ammo = issued.ammoType === null ? undefined : this.gdrs.ammoTypes.get(issued.ammoType);
-    if (ammo !== undefined) {
-      const needed =
-        this.gdrs.equipment.ammoShortRoundsPerAgent * servingAgents(this.world).length -
-        storageCount(this.world, ammo.id);
-      if (needed > 0 && this.affords(ammo.price * needed)) {
-        this.act('buyItems', { items: [{ id: ammo.id, count: needed }] });
+    if (issued.ammoType !== null) {
+      const each = this.gdrs.equipment.ammoShortMagazinesPerAgent * magazineOf(issued.id, this.gdrs);
+      const count = each * servingAgents(this.world).length - storageCount(this.world, issued.ammoType);
+      const entry = { id: issued.ammoType, count };
+      if (count > 0 && this.affords(buyCost([entry], this.gdrs))) {
+        this.act('buyItems', { items: [entry] });
       }
     }
   }
