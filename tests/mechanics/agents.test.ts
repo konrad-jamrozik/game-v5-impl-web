@@ -3,18 +3,17 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   agentName,
   agentNameParts,
-  applyMissionGrowth,
   canTakeOrders,
   drawAgentName,
-  clampExhaustion,
-  clampHealth,
-  effectiveSkill,
+  growAgent,
   isAway,
   isInBase,
-  survivalExperience,
   trainingGainProbability,
+  workContribution,
 } from '../../src/engine/mechanics/agents/agents.ts';
-import { ratio } from '../../src/kernel/index.ts';
+import { clampExhaustion, workCapacity } from '../../src/engine/mechanics/agents/exhaustion.ts';
+import { allAt, type Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { ratio, type Rational } from '../../src/kernel/index.ts';
 import { checkInvariants } from '../../src/engine/state/invariants.ts';
 import {
   currentLiveWorldStateView,
@@ -29,50 +28,33 @@ import {
   agentIds,
   agents,
   expectDefective,
-  losing,
   expectRejected,
   gdrs,
+  losing,
   missionAt,
   money,
   newCampaign,
+  retreating,
   setAssignment,
+  setHealthLeft,
   tweak,
   units,
+  useExampleCatalog,
   winning,
   withAgents,
-  setCurrentHealth,
-  valuesOf,
-  currentHealthOf,
-  useExampleCatalog,
 } from '../helpers/game.ts';
 
 // The AgentParameters and the other values of the examples, e.g. `exhaustion_free_points` 30, are Fixture values; see
 // EXAMPLE_VALUES. What a test expects is derived from them by the rule it checks.
 useExampleCatalog({ legacy: true });
 
-/** A Combatant's values in units, e.g. current health 28.67, held in hundredths as an Agent holds them. */
-function values(skill: number, currentHealth: number, baseHealth: number, exhaustion: number) {
-  return {
-    skillHundredths: Math.round(skill * 100),
-    currentHealthHundredths: Math.round(currentHealth * 100),
-    maxHealth: baseHealth,
-    exactExhaustionHundredths: Math.round(exhaustion * 100),
-  };
-}
-
 const p = gdrs.agentParameters;
 const archetype = gdrs.agentArchetype;
 const { economy } = gdrs;
-/** The values of a newly created Agent, from its AgentArchetype and the Weapon and Armor it names. */
-const newAgent = {
-  skill: archetype.skill,
-  currentHealth: archetype.baseHealth,
-  weapon: archetype.weapon,
-  baseWeaponDamage: gdrs.weapons.get(archetype.weapon)!.damage,
-  armor: archetype.armor,
-  baseArmor: gdrs.armors.get(archetype.armor)!.armor,
-};
-const trainingGain = p.trainingSkillGainPerTurnHundredths;
+/** ATTR, Attribute points: how many a Recruit has in each Attribute, for level 3: 100 + 150 + 225. */
+const RECRUIT_POINTS = 475;
+/** The values of a newly created Agent, from the AgentArchetype: their Health is 10 for each level of Toughness. */
+const newAgent = { level: 3, health: 30, weapon: archetype.weapon, armor: archetype.armor };
 
 describe('AGENT: Agent status', () => {
   it('is Recovering exactly when the Assignment is Recovery and the Agent is not In transit', () => {
@@ -81,9 +63,9 @@ describe('AGENT: Agent status', () => {
     const withStatus = (kind: 'Standby' | 'Recovery', status: 'AtAssignment' | 'InTransit' | 'Recovering') =>
       checkInvariants(
         tweak(state, (world) => {
-          // Only an Agent on Recovery may be below its base health.
+          // Of the Serving Agents, only one on Recovery may have lost Health.
           if (kind === 'Recovery') {
-            setCurrentHealth(world.agents[a1]!.state, 2000);
+            setHealthLeft(world.agents[a1]!.state, 20);
           }
           world.agents[a1]!.state.assignment = { kind };
           world.agents[a1]!.state.status = status;
@@ -101,54 +83,138 @@ describe('AGENT: Agent status', () => {
     let state = newCampaign();
     const [a1] = agentIds(state) as [string];
     state = setAssignment(state, [a1], 'Recovery', 'InTransit');
-    state = tweak(state, (world) => setCurrentHealth(world.agents[a1]!.state, 2000));
+    state = tweak(state, (world) => setHealthLeft(world.agents[a1]!.state, 20));
     state = advance(state);
     expect(units(agent(state, a1).state)).toMatchObject({
-      currentHealth: 20,
+      health: 20,
       assignment: { kind: 'Recovery' },
       status: 'Recovering',
     });
   });
 });
 
-describe('AGENT: examples', () => {
-  it('Effective skill computations', () => {
-    // With the Fixture values `exhaustion_free_points` 30 and `skill_penalty_pct_per_exhaustion` 1, and 2 in the last
-    // row.
-    expect([p.exhaustionFreePoints, p.skillPenaltyPctPerExhaustion]).toEqual([30, 1]);
-    const rows: [number, number, number, number, number?][] = [
-      [100, 30, 0, 100],
-      [100, 15, 50, 40],
-      [100, 30, 30, 100],
-      [100, 30, 31, 99],
-      [100, 29, 0, 96],
-      [130, 22, 65, 61],
-      [100, 30, 47, 83],
-      [100, 30, 100, 30],
-      [100, 1, 100, 1],
-      [100, 30, 130, 0],
-      [100, 0, 0, 0],
-      [100, 30, 85, 0, 2],
-    ];
-    for (const [skill, currentHealth, exhaustion, expected, penalty] of rows) {
-      const parameters = penalty === undefined ? p : { ...p, skillPenaltyPctPerExhaustion: penalty };
-      expect(effectiveSkill(values(skill, currentHealth, 30, exhaustion), parameters)).toBe(expected);
+describe('AGENT: Growth', () => {
+  /** An Agent with a Recruit's Attribute points but for those given. */
+  const withPoints = (points: Partial<Record<Attribute, number>>) => ({
+    id: 'agent-1',
+    state: { ...agents(newCampaign())[0]!.state, attributePoints: { ...allAt(RECRUIT_POINTS), ...points } },
+  });
+
+  it('raises all twelve Attributes by the same Attribute points, and names each that comes to another whole level', () => {
+    // Level 4 takes 812.5 Attribute points, level 5 1318.75, and level 6 2078.125.
+    const grown = withPoints({ toughness: 805, stealth: 1318, reflexes: 1320 });
+    const record = growAgent(grown, 10, gdrs);
+    expect(grown.state.attributePoints).toEqual({
+      ...allAt(485),
+      toughness: 815,
+      stealth: 1328,
+      reflexes: 1330,
+    });
+    // Nine at 3.02, i.e. 10 of the 337.5 points from level 3 to level 4, and the others at 4.00, 5.01, and 5.01:
+    // 41.20 / 12 is 3.43. Reflexes were at level 5 before.
+    expect(record).toEqual({
+      agent: 'agent-1',
+      points: 10,
+      averageLevel: 343,
+      reached: { toughness: 4, stealth: 5 },
+    });
+  });
+
+  it('each survivor of a Mission, Won or Lost, gets the points of a Mission, and one who is Killed none', () => {
+    for (const ends of [winning, retreating]) {
+      const created = addMissionSite(newCampaign(), 'apprehend_member');
+      const [a1, a2, a3] = agentIds(created.state) as [string, string, string];
+      let state = act(created.state, 'deployAgents', { missionSite: created.site, agents: [a1, a2, a3] });
+      const mission = missionAt(state, created.site);
+      state = advance(state, ends(created.site, { [a2]: { healthLost: 12 }, [a3]: { condition: 'dead' } }));
+      // 200 points of the 337.5 to level 4 are 0.59 of a level.
+      const growth = { points: 200, averageLevel: 359, reached: {} };
+      expect(turnReportView(state)!.missions[0]!.growth).toEqual([
+        { agent: a1, ...growth },
+        { agent: a2, ...growth },
+      ]);
+      for (const id of [a1, a2]) {
+        expect(agent(state, id).state.attributePoints).toEqual(allAt(RECRUIT_POINTS + 200));
+        expect(agent(state, id).state.participationHistory).toEqual([{ kind: 'Mission', id: mission }]);
+      }
+      expect(agent(state, a3).state).toMatchObject({
+        status: 'Killed',
+        attributePoints: allAt(RECRUIT_POINTS),
+      });
     }
   });
 
-  it('Exhaustion and current health clamps', () => {
-    // Exhaustion has no upper clamp: 99 + 1 + 1 is 101.
+  it('of Toughness raises the most Health, and with it the Health left, and heals nothing', () => {
+    const created = addMissionSite(newCampaign(), 'apprehend_member');
+    const [a1] = agentIds(created.state) as [string];
+    let state = act(created.state, 'deployAgents', { missionSite: created.site, agents: [a1] });
+    state = advance(state, winning(created.site, { [a1]: { healthLost: 12 } }));
+    // At Toughness 3.59 the most Health is 35.9, of which the 12 lost in the Tactical combat are still lost.
+    expect(currentLiveWorldStateView(state, gdrs).agents.find((item) => item.id === a1)).toMatchObject({
+      mostHealthHundredths: 3590,
+      healthLostHundredths: 1200,
+      healthHundredths: 2390,
+      assignment: { kind: 'Recovery' },
+    });
+  });
+});
+
+describe('AGENT: examples', () => {
+  it('Work capacity', () => {
+    // With the Fixture values `exhaustion_free_points` 30 and `exhaustion_penalty_pct` 1, and 2 in the last two rows.
+    expect([p.exhaustionFreePoints, p.exhaustionPenaltyPct]).toEqual([30, 1]);
+    const rows: [exhaustion: number, expected: number, penalty?: number][] = [
+      [0, 100],
+      [30, 100],
+      [31, 99],
+      [47, 83],
+      [65, 65],
+      [100, 30],
+      [101, 29],
+      [130, 0],
+      [131, 0],
+      [50, 60, 2],
+      [85, 0, 2],
+    ];
+    for (const [exhaustion, expected, penalty] of rows) {
+      const parameters = penalty === undefined ? p : { ...p, exhaustionPenaltyPct: penalty };
+      expect(workCapacity(exhaustion, parameters), `${exhaustion}`).toBe(expected);
+    }
+  });
+
+  it('Work contribution', () => {
+    // 30 for a Recruit, and 15 more for each level of the Average level above that of a Recruit, times the Work
+    // capacity; exact, and never rounded.
+    const recruit = agents(newCampaign())[0]!.state;
+    const points = (attributePoints: number, exhaustion: number) => ({
+      attributePoints: allAt(attributePoints),
+      exactExhaustionHundredths: exhaustion * 100,
+    });
+    const rows: [Parameters<typeof workContribution>[0], Rational][] = [
+      [recruit, ratio(30, 1)],
+      // Level 5: 30 + 15 × 2 = 60, and at the Work capacity 80% of exhaustion 50 it is 48.
+      [points(1319, 0), ratio(60, 1)],
+      [points(1319, 50), ratio(48, 1)],
+      // Level 3.02 at the Work capacity 99%: 30.3 × 0.99.
+      [points(485, 31), ratio(29_997, 1000)],
+      // A Toughness of 5 beside eleven Attributes at 3 is an Average level of 3.16: 30 + 15 × 0.16.
+      [{ ...recruit, attributePoints: { ...allAt(RECRUIT_POINTS), toughness: 1319 } }, ratio(324, 10)],
+      [points(1319, 130), ratio(0, 1)],
+    ];
+    for (const [state, expected] of rows) {
+      const contribution = workContribution(state, { perAgent: 30, perLevel: 15 }, gdrs);
+      expect(contribution.eq(expected), contribution.toString()).toBe(true);
+    }
+  });
+
+  it('Exhaustion has no upper bound and is at least 0', () => {
     expect(clampExhaustion(99 + 1 + 1)).toBe(101);
-    expect(effectiveSkill(values(100, 30, 30, 101), p)).toBe(29);
-    // An Agent on Standby with exhaustion 3 that recovers 5 has exhaustion 0, not −2.
-    expect(clampExhaustion(3 - 5)).toBe(0);
+    // An Agent on Standby with exhaustion 3 who recovers 5 has exhaustion 0, not −2.
     let state = newCampaign();
     const [a1] = agentIds(state) as [string];
     state = tweak(state, (world) => (world.agents[a1]!.state.exactExhaustionHundredths = 300));
     state = advance(state);
-    expect(agent(state, a1).state.exactExhaustionHundredths / 100).toBe(0);
-    expect(clampHealth(3 - 10, 30)).toBe(0);
-    expect(clampHealth(35, 30)).toBe(30);
+    expect(agent(state, a1).state.exactExhaustionHundredths).toBe(0);
   });
 
   it('Initial roster', () => {
@@ -167,31 +233,25 @@ describe('AGENT: examples', () => {
       // AGENT, Agent names: every new Agent has an Agent name that some NameList gives.
       expect(agentNameParts(agentName(a.constants), gdrs.nameLists)).not.toBeNull();
       expect(a.state).toEqual({
-        skillHundredths: newAgent.skill * 100,
-        experience: 0,
+        attributePoints: allAt(RECRUIT_POINTS),
         healthLostHundredths: 0,
-        baseHealth: archetype.baseHealth,
         exactExhaustionHundredths: 0,
         weapon: newAgent.weapon,
-        baseWeaponDamage: newAgent.baseWeaponDamage,
         armor: newAgent.armor,
-        baseArmor: newAgent.baseArmor,
         assignment: { kind: 'Standby' },
         status: 'AtAssignment',
         participationHistory: [],
         enemiesKilled: 0,
         turnTerminated: null,
         killedBy: null,
-        finalMaxHealth: null,
-        finalWeaponDamage: null,
-        finalArmor: null,
       });
-      expect(currentHealthOf(a.state)).toBe(archetype.baseHealth * 100);
-      expect(effectiveSkill(valuesOf(a.state), p)).toBe(newAgent.skill);
+      expect(units(a.state)).toMatchObject(newAgent);
       expect(canTakeOrders(a.state)).toBe(true);
     }
     const view = currentLiveWorldStateView(state, gdrs);
-    expect(view.agents.every((a) => a.canTakeOrders && a.effectiveSkill === newAgent.skill)).toBe(true);
+    for (const a of view.agents) {
+      expect(a).toMatchObject({ canTakeOrders: true, workCapacity: 100, averageLevel: 300 });
+    }
   });
 
   it('Transit: ordered to Contracting', () => {
@@ -202,7 +262,7 @@ describe('AGENT: examples', () => {
       assignment: { kind: 'Contracting' },
       status: 'InTransit',
     });
-    // AGENT, Transit rule, No orders in transit: a second order naming a1 is rejected, and so is deploying it.
+    // AGENT, Transit rule, No orders in transit: a second order naming a1 is rejected, and so is deploying them.
     expectRejected(
       state,
       'assignAgents',
@@ -225,7 +285,7 @@ describe('AGENT: examples', () => {
     expect(canTakeOrders(agent(state, a1).state)).toBe(true);
     const second = money(state);
     state = advance(state);
-    // Arrived, a1 earns: with effective skill 100 exactly `contracting_income_per_agent`.
+    // Arrived, a1 earns: a rested Recruit exactly `contracting_income_per_agent`.
     expect(money(state)).toBe(second + 20 + economy.contractingIncomePerAgent - upkeep);
   });
 
@@ -235,16 +295,14 @@ describe('AGENT: examples', () => {
     const a5 = agentIds(state).at(-1)!;
     expect(agent(state, a5).constants.turnHired).toBe(1);
     // EQUIP, Equipment of new and departing Agents: a hired Agent wears the Fallback Weapon.
-    const fallback = gdrs.combatParameters.fallbackWeapon;
     expect(units(agent(state, a5).state)).toMatchObject({
       ...newAgent,
-      weapon: fallback,
-      baseWeaponDamage: gdrs.weapons.get(fallback)!.damage,
+      weapon: gdrs.combatParameters.fallbackWeapon,
       exhaustion: 0,
       assignment: { kind: 'Standby' },
       status: 'InTransit',
     });
-    // AGENT, Transit rule, No orders in transit: the hired Agent cannot be ordered to Training until it arrives.
+    // AGENT, Transit rule, No orders in transit: the hired Agent cannot be ordered to Training until they arrive.
     expectRejected(
       state,
       'assignAgents',
@@ -281,15 +339,13 @@ describe('AGENT: examples', () => {
       { agents: [a1], assignment: 'Standby' },
       'agents_cannot_be_ordered',
     );
-    // Every Enemy attack misses, so both end unharmed.
-    state = advance(state, winning(state, created.site));
+    state = advance(state, winning(created.site));
     expect(state.world.current.missions[mission]!.state.lifecycle).toBe('Won');
     expect(units(agent(state, a1).state)).toMatchObject({
       assignment: { kind: 'Standby' },
       status: 'InTransit',
     });
-    expect(agent(state, a1).state.participationHistory).toEqual([{ kind: 'Mission', id: mission }]);
-    // AGENT, Agents that can take orders: In transit to Standby, it cannot take orders.
+    // AGENT, Agents that can take orders: In transit to Standby, they cannot take orders.
     expect(canTakeOrders(agent(state, a1).state)).toBe(false);
     expectRejected(
       state,
@@ -307,34 +363,31 @@ describe('AGENT: examples', () => {
     const [a1, a2] = agentIds(state) as [string, string];
     // Moving from Standby to Training takes no transit.
     state = act(state, 'assignAgents', { agents: [a1, a2], assignment: 'Training' });
-    expect(units(agent(state, a1).state)).toMatchObject({
-      skill: newAgent.skill,
-      exhaustion: 0,
-      status: 'AtAssignment',
-    });
-    // At exhaustion of at most exhaustion_free_points and full health the Training gain Probability is 1: no injected
-    // outcome is needed.
-    expect(trainingGainProbability(valuesOf(agent(state, a1).state), p).eq(1)).toBe(true);
-    // Base skill, in hundredths, after n Training steps, and the exhaustion each step adds (AGENT, Work exhaustion).
-    const trained = (n: number) => newAgent.skill * 100 + n * trainingGain;
+    expect(units(agent(state, a1).state)).toMatchObject({ level: 3, exhaustion: 0, status: 'AtAssignment' });
+    // At exhaustion of at most exhaustion_free_points the Training gain Probability is 1: no injected outcome is
+    // needed.
+    expect(trainingGainProbability(agent(state, a1).state, p).eq(1)).toBe(true);
+    // Each Training step brings 10 Attribute points to each Attribute, of the 337.5 from level 3 to level 4, and the
+    // exhaustion of a Turn of Training (AGENT, Work exhaustion).
+    const trained = (n: number) => allAt(RECRUIT_POINTS + 10 * n);
     const tired = p.exhaustionPerTrainingTurn;
     state = advance(state);
-    expect([agent(state, a1).state.skillHundredths, agent(state, a2).state.skillHundredths]).toEqual([
-      trained(1),
-      trained(1),
-    ]);
-    expect(agent(state, a1).state.exactExhaustionHundredths).toBe(tired * 100);
+    expect(agent(state, a1).state).toMatchObject({
+      attributePoints: trained(1),
+      exactExhaustionHundredths: tired * 100,
+    });
+    const gain = { points: 10, averageLevel: 302, reached: {}, gained: true, exhaustionAfter: tired };
     expect(state.world.history.turnReport?.training).toEqual([
-      { agent: a1, gained: true, skillAfterHundredths: trained(1), exhaustionAfter: tired },
-      { agent: a2, gained: true, skillAfterHundredths: trained(1), exhaustionAfter: tired },
+      { agent: a1, ...gain },
+      { agent: a2, ...gain },
     ]);
     state = advance(state);
-    expect(agent(state, a1).state).toMatchObject({
-      skillHundredths: trained(2),
+    expect(units(agent(state, a1).state)).toMatchObject({
+      attributePoints: trained(2),
+      level: 3.05,
       exactExhaustionHundredths: 2 * tired * 100,
     });
-    expect(effectiveSkill(valuesOf(agent(state, a1).state), p)).toBe(Math.floor(trained(2) / 100));
-    // Recalled to Standby at once, without transit; it then recovers its exhaustion.
+    // Recalled to Standby at once, without transit; they then recover their exhaustion.
     state = act(state, 'assignAgents', { agents: [a1], assignment: 'Standby' });
     expect(units(agent(state, a1).state)).toMatchObject({
       assignment: { kind: 'Standby' },
@@ -342,13 +395,13 @@ describe('AGENT: examples', () => {
     });
     state = advance(state);
     expect(agent(state, a1).state).toMatchObject({
-      skillHundredths: trained(2),
+      attributePoints: trained(2),
       exactExhaustionHundredths: Math.max(
         0,
         2 * tired * 100 - gdrs.recoveryParameters.exhaustionRecoveryPerTurnHundredths,
       ),
     });
-    expect(agent(state, a2).state.skillHundredths).toBe(trained(3));
+    expect(units(agent(state, a2).state)).toMatchObject({ attributePoints: trained(3), level: 3.08 });
   });
 
   it('Training growth: a tired Agent gains with Probability 80 / 100', () => {
@@ -356,12 +409,13 @@ describe('AGENT: examples', () => {
     const [a2] = agentIds(state) as [string];
     state = setAssignment(state, [a2], 'Training');
     state = tweak(state, (world) => (world.agents[a2]!.state.exactExhaustionHundredths = 5000));
-    expect(trainingGainProbability(valuesOf(agent(state, a2).state), p).eq(ratio(80, 100))).toBe(true);
+    expect(trainingGainProbability(agent(state, a2).state, p).eq(ratio(80, 100))).toBe(true);
     const outcome = `agent.trainingGain.${a2}`;
     const without = advance(state, { [outcome]: [false] });
-    expect(units(agent(without, a2).state)).toMatchObject({ skill: 100, exhaustion: 51 });
+    expect(units(agent(without, a2).state)).toMatchObject({ level: 3, exhaustion: 51 });
+    expect(without.world.history.turnReport?.training).toMatchObject([{ gained: false, points: 0 }]);
     const gains = advance(state, { [outcome]: [true] });
-    expect(units(agent(gains, a2).state)).toMatchObject({ skill: 101, exhaustion: 51 });
+    expect(units(agent(gains, a2).state)).toMatchObject({ level: 3.02, exhaustion: 51 });
   });
 
   it('Turn report: Forced returns are listed in Agent order, whichever step made them', () => {
@@ -414,7 +468,7 @@ describe('AGENT: examples', () => {
     act(state, 'assignAgents', { agents: [a2], assignment: 'Standby' });
 
     state = advance(state, { [`agent.trainingGain.${a2}`]: [true] });
-    // a1 earned with effective skill 62 and then reached 69, below 70: it stays on Contracting.
+    // a1 worked with exhaustion 68 and then reached 69, below 70: they stay on Contracting.
     expect(units(agent(state, a1).state)).toMatchObject({
       exhaustion: 69,
       assignment: { kind: 'Contracting' },
@@ -436,7 +490,7 @@ describe('AGENT: examples', () => {
     });
     expect(agent(state, a2).state.exactExhaustionHundredths / 100).toBe(60);
     expect(agent(state, a3).state.exactExhaustionHundredths / 100).toBe(21);
-    // a1 is In transit, so it cannot be assigned at all, whatever its exhaustion.
+    // a1 is In transit, so they cannot be assigned at all, whatever their exhaustion.
     expect(canTakeOrders(agent(state, a1).state)).toBe(false);
     expectRejected(
       state,
@@ -476,16 +530,13 @@ describe('AGENT: examples', () => {
     state = setAssignment(state, [a5], 'Training');
     state = setAssignment(state, [a2], 'Standby', 'InTransit');
     state = tweak(state, (world) => {
-      setCurrentHealth(world.agents[a3]!.state, 2000);
+      setHealthLeft(world.agents[a3]!.state, 20);
       world.agents[a3]!.state.assignment = { kind: 'Recovery' };
       world.agents[a3]!.state.status = 'Recovering';
       world.agents[a6]!.state.status = 'Killed';
       world.agents[a6]!.state.turnTerminated = 1;
-      world.agents[a6]!.state.finalMaxHealth = world.agents[a6]!.state.baseHealth;
-      world.agents[a6]!.state.finalWeaponDamage = world.agents[a6]!.state.baseWeaponDamage;
-      world.agents[a6]!.state.finalArmor = world.agents[a6]!.state.baseArmor;
       world.agents[a6]!.state.killedBy = { enemy: 'enemy-1', missionSite: 'mission-site-1' };
-      setCurrentHealth(world.agents[a6]!.state, 0);
+      setHealthLeft(world.agents[a6]!.state, 0);
       world.agents[a6]!.state.assignment = null;
     });
     state = act(state, 'startInvestigation', { lead: 'locate_red_dawn_member', agents: [a7, a8] });
@@ -503,7 +554,7 @@ describe('AGENT: examples', () => {
     reject([], 'Standby', 'agents_empty');
     reject([a1, a1], 'Standby', 'agents_duplicate');
     reject([a1], 'Contracting', 'already_assigned');
-    // a1 is on Contracting, an Away Assignment, which it can leave only for Standby. The [a1, a5] call of the
+    // a1 is on Contracting, an Away Assignment, which they can leave only for Standby. The [a1, a5] call of the
     // example also names a5, already on Training, so it is rejected as a whole; the error reports a5's failed
     // precondition first, and a1 alone shows a1's.
     reject([a1, a5], 'Training', 'already_assigned');
@@ -520,7 +571,7 @@ describe('AGENT: examples', () => {
       assignment: { kind: 'Standby' },
       status: 'AtAssignment',
     });
-    // At assignment at once, so it can take orders again in the same Turn.
+    // At assignment at once, so they can take orders again in the same Turn.
     const onward = act(withinBase, 'assignAgents', { agents: [a5], assignment: 'Contracting' });
     expect(units(agent(onward, a5).state)).toMatchObject({
       assignment: { kind: 'Contracting' },
@@ -581,8 +632,9 @@ describe('AGENT: examples', () => {
     const invalid = (change: Parameters<typeof tweak>[1]) =>
       expect(checkInvariants(tweak(state, change), gdrs).length).toBeGreaterThan(0);
     invalid((world) => (world.agents[a1]!.state.status = 'Killed'));
-    invalid((world) => setCurrentHealth(world.agents[a1]!.state, 0));
+    invalid((world) => setHealthLeft(world.agents[a1]!.state, 0));
     invalid((world) => (world.agents[a1]!.state.exactExhaustionHundredths = -100));
+    invalid((world) => (world.agents[a1]!.state.attributePoints = { ...allAt(RECRUIT_POINTS), speed: -1 }));
     invalid((world) => (world.agents[a1]!.state.assignment = null));
     invalid((world) => (world.agents[a1]!.state.assignment = { kind: 'Deployed', mission: 'nowhere' }));
     invalid((world) => (world.agents[a1]!.state.status = 'Recovering'));
@@ -641,170 +693,57 @@ describe('AGENT: examples', () => {
     );
     expectDefective((raw) => (raw.get('name_list_polish')['weight'] = 0));
     expectDefective((raw) => (raw.get('agent_parameters')['female_name_percent'] = 101));
-    expectDefective((raw) => (raw.get('field_agent')['base_health'] = 0));
+    // The level of a Recruit is more than 0, so that they have some Health, and has at most two decimals.
+    expectDefective((raw) => (raw.get('field_agent')['level'] = 0));
+    expectDefective((raw) => (raw.get('field_agent')['level'] = { $decimal: '3.125' }));
     expectDefective((raw) => (raw.get('field_agent')['weapon'] = 'no_such_weapon'));
     expectDefective((raw) => (raw.get('field_agent')['rank'] = 1));
-    // training_skill_gain_per_turn is a Decimal quantity: 0.125 has too many digits; every other value is whole.
-    expectDefective(
-      (raw) => (raw.get('agent_parameters')['training_skill_gain_per_turn'] = { $decimal: '0.125' }),
-    );
+    // Every value of the AgentParameters is a whole number.
+    expectDefective((raw) => (raw.get('agent_parameters')['training_points_per_turn'] = { $decimal: '0.5' }));
     expectDefective((raw) => (raw.get('agent_parameters')['exhaustion_per_attack'] = { $decimal: '0.5' }));
     expectDefective((raw) => delete raw.get('agent_parameters')['exhaustion_work_limit']);
     expectDefective((raw) => (raw.get('agent_parameters')['exhaustion_cap'] = 100));
     expectDefective((raw) => (raw.get('agent_parameters')['exhaustion_work_start_max'] = 70));
     expectDefective((raw) => (raw.get('agent_parameters')['exhaustion_work_limit'] = 120));
-    // experience_per_mission_survived is a list of one or more whole numbers of at least 0.
-    expectDefective((raw) => (raw.get('agent_parameters')['experience_per_mission_survived'] = []));
-    expectDefective((raw) => (raw.get('agent_parameters')['experience_per_mission_survived'] = [30, -1]));
-    expectDefective((raw) => (raw.get('agent_parameters')['experience_per_mission_survived'] = 30));
-    expectDefective(
-      (raw) => (raw.get('agent_parameters')['experience_per_attack_hit'] = { $decimal: '0.5' }),
-    );
-    expectDefective((raw) => delete raw.get('agent_parameters')['experience_per_defense_miss']);
-  });
-
-  it('Mission growth', () => {
-    // a1 has base skill 101.10 from Training and Experience 0, and m1 is its first Mission. Against one soldier, a1
-    // hits three times and misses once, and is hit once and missed once; a2, the soldier's first target, hits once and
-    // is then made dead.
-    let state = newCampaign();
-    const [a1, a2] = agentIds(state) as [string, string];
-    const created = addMissionSite(state, 'foil_sabotage');
-    state = act(created.state, 'deployAgents', { missionSite: created.site, agents: [a1, a2] });
-    const enemies = created.state.world.current.missionSites[created.site]!.state.enemies;
-    const soldier = enemies.find((id) => created.state.world.current.enemies[id]!.archetype === 'soldier')!;
-    state = tweak(state, (world) => {
-      world.agents[a1]!.state.skillHundredths = 10110;
-      world.agents[a2]!.state.skillHundredths = 100_000;
-      setCurrentHealth(world.agents[a2]!.state, 500);
-      // Every other Enemy is dead at Combat start, so it never attacks and is never a target.
-      world.enemies[soldier]!.state.healthLost = world.enemies[soldier]!.state.baseHealth - 20;
-      // Without its armor, each hit of a1 removes current health, as in this example before Enemies wore armor.
-      world.enemies[soldier]!.state.baseArmor = 0;
-      for (const id of enemies.filter((item) => item !== soldier)) {
-        world.enemies[id]!.state.healthLost = world.enemies[id]!.state.baseHealth;
-      }
-    });
-    const m1 = missionAt(state, created.site);
-    state = advance(state, {
-      [`combat.hit.${a1}`]: [true, false, true, true],
-      [`combat.damage.${a1}`]: [5, 5, 5],
-      [`combat.hit.${a2}`]: [true],
-      [`combat.damage.${a2}`]: [5],
-      [`combat.target.${soldier}`]: [a2],
-      [`combat.hit.${soldier}`]: [true, false, true],
-      [`combat.damage.${soldier}`]: [7, 7],
-    });
-    const report = turnReportView(state)!;
-    const combat = report.combatReports[0]!;
-    const gainOf = (id: string) => combat.participants.find((p) => p.id === id)!.combatExperience;
-    expect(combat.outcome).toBe('Won');
-    expect(agent(state, a2).state.status).toBe('Killed');
-    // a1: three hits and a miss for its attacks, a miss and a hit for those it took, e.g. 4 + 2 + 4 + 4 + 2 + 1 = 17
-    // with the values of the example; a2: its hit, and the hit that made it dead, e.g. 4 + 1 = 5.
-    const a1Combat =
-      3 * p.experiencePerAttackHit +
-      p.experiencePerAttackMiss +
-      p.experiencePerDefenseMiss +
-      p.experiencePerDefenseHit;
-    expect(gainOf(a1)).toBe(a1Combat);
-    expect(gainOf(a2)).toBe(p.experiencePerAttackHit + p.experiencePerDefenseHit);
-    expect(gainOf(soldier)).toBeNull();
-    // a1, a survivor, gains its combat skill gain and the survival skill gain of its first Mission; its base skill
-    // gained in Training stays out of its Experience. a2, Killed, gains nothing.
-    const survival = p.experiencePerMissionSurvived[0]!;
-    const a1Gain = a1Combat + survival;
-    expect(agent(state, a1).state).toMatchObject({
-      skillHundredths: 10110 + a1Gain * 100,
-      experience: a1Gain,
-    });
-    expect(agent(state, a2).state).toMatchObject({ skillHundredths: 100_000, experience: 0 });
-    expect(report.missions[0]!.growth).toEqual([
-      {
-        agent: a1,
-        survivalExperience: survival,
-        missionExperience: a1Gain,
-        skillAfterHundredths: 10110 + a1Gain * 100,
-        experienceAfter: a1Gain,
-      },
-    ]);
-    expect(agent(state, a1).state.participationHistory).toEqual([{ kind: 'Mission', id: m1 }]);
-    expect(currentLiveWorldStateView(state, gdrs).agents.find((item) => item.id === a1)!.experience).toBe(
-      a1Gain,
-    );
-    expect(currentRetiredWorldStateView(state, gdrs).agents.find((item) => item.id === a2)!.experience).toBe(
-      0,
-    );
-  });
-
-  it('Mission growth: the survival skill gain by Missions survived', () => {
-    // The example of AGENT, Mission growth, with its list `experience_per_mission_survived` [30, 25, 20, 15] as a
-    // Fixture value: the fourth Mission survived gives 15, and so does the seventh, because the list has four entries.
-    const q = { ...gdrs.agentParameters, experiencePerMissionSurvived: [30, 25, 20, 15] };
-    expect([1, 2, 3, 4, 5, 7].map((n) => survivalExperience(n, q))).toEqual([30, 25, 20, 15, 15, 15]);
-    const agentState = { skillHundredths: 10110, experience: 0 };
-    expect(applyMissionGrowth(agentState, 13, 1, q)).toEqual({
-      survivalExperience: 30,
-      missionExperience: 43,
-    });
-    expect(agentState).toEqual({ skillHundredths: 14410, experience: 43 });
-    expect(applyMissionGrowth(agentState, 0, 7, q)).toEqual({
-      survivalExperience: 15,
-      missionExperience: 15,
-    });
-    expect(agentState).toEqual({ skillHundredths: 15910, experience: 58 });
   });
 
   it('Service record: Enemies killed, Turn terminated, and Killed by', () => {
     let state = newCampaign();
-    const [a1, a2] = agentIds(state) as [string, string];
-    expect(units(agent(state, a1).state)).toMatchObject({
-      enemiesKilled: 0,
-      turnTerminated: null,
-      killedBy: null,
-    });
+    const [a1, a2, a3] = agentIds(state) as [string, string, string];
+    const record = (id: string) => {
+      const { enemiesKilled, turnTerminated, killedBy } = agent(state, id).state;
+      return { enemiesKilled, turnTerminated, killedBy };
+    };
+    expect(record(a1)).toEqual({ enemiesKilled: 0, turnTerminated: null, killedBy: null });
 
-    // A won Combat: every Enemy a1's attacks leave dead raises its Enemies killed by 1.
+    // Each Enemy whom a1 made dead counts, and one who is only Incapacitated does not.
     const won = addMissionSite(state, 'apprehend_member');
+    const wonEnemies = won.state.world.current.missionSites[won.site]!.state.enemies;
     state = act(won.state, 'deployAgents', { missionSite: won.site, agents: [a1] });
-    state = advance(state, winning(state, won.site));
-    const wonLog = turnReportView(state)!.combatReports[0]!.log;
-    const kills = wonLog.filter((attack) => attack.attacker === a1 && attack.defenderDead).length;
-    expect(kills).toBeGreaterThan(0);
-    expect(units(agent(state, a1).state)).toMatchObject({
-      enemiesKilled: kills,
-      turnTerminated: null,
-      killedBy: null,
-    });
+    state = advance(state, winning(won.site, { [wonEnemies[1]!]: { condition: 'incapacitated' } }));
+    expect(wonEnemies).toHaveLength(3);
+    expect(record(a1)).toEqual({ enemiesKilled: 2, turnTerminated: null, killedBy: null });
 
-    // A lost Combat: a2 is Killed, and its Killed by names the attacking Enemy and its Mission site. With base health
-    // and current health 5, the first hit makes it dead rather than Incapacitated.
+    // Killed by names the Enemy who made the Agent dead, or nobody, e.g. for one who burned, and the Mission site.
     const lost = addMissionSite(state, 'apprehend_member');
-    const weak = tweak(lost.state, (world) => {
-      world.agents[a2]!.state.baseHealth = 5;
-      setCurrentHealth(world.agents[a2]!.state, 500);
-    });
-    state = act(weak, 'deployAgents', { missionSite: lost.site, agents: [a2] });
+    const killer = lost.state.world.current.missionSites[lost.site]!.state.enemies[1]!;
+    state = act(lost.state, 'deployAgents', { missionSite: lost.site, agents: [a2, a3] });
     const fightTurn = state.world.current.turn;
-    state = advance(state, losing(state, lost.site));
-    const fatal = turnReportView(state)!.combatReports[0]!.log.find(
-      (attack) => attack.defender === a2 && attack.defenderDead,
-    )!;
-    expect(units(agent(state, a2).state)).toMatchObject({
-      status: 'Killed',
+    state = advance(state, losing(lost.site, { [a2]: { killedBy: killer }, [a3]: { killedBy: null } }));
+    const byEnemy = {
       enemiesKilled: 0,
       turnTerminated: fightTurn,
-      killedBy: { enemy: fatal.attacker, missionSite: lost.site },
-    });
-    // WHIST: the Killed Agent is Retired and getCurrentRetiredWorldState() returns its Service record.
+      killedBy: { enemy: killer, missionSite: lost.site },
+    };
+    expect(agent(state, a2).state.status).toBe('Killed');
+    expect(record(a2)).toEqual(byEnemy);
+    expect(record(a3)).toEqual({ ...byEnemy, killedBy: { enemy: null, missionSite: lost.site } });
+    // WHIST: the Killed Agent is Retired and getCurrentRetiredWorldState() returns their Service record.
     expect(currentLiveWorldStateView(state, gdrs).agents.some((a) => a.id === a2)).toBe(false);
-    expect(currentRetiredWorldStateView(state, gdrs).agents.find((a) => a.id === a2)).toMatchObject({
-      turnTerminated: fightTurn,
-      killedBy: { enemy: fatal.attacker, missionSite: lost.site },
-    });
+    expect(currentRetiredWorldStateView(state, gdrs).agents.find((a) => a.id === a2)).toMatchObject(byEnemy);
   });
 
-  it('Agent statuses: every Serving Agent is In base or Away, whatever its health and exhaustion', () => {
+  it('Agent statuses: every Serving Agent is In base or Away, whatever their Health and exhaustion', () => {
     let state = withAgents(newCampaign(), 7);
     const [a1, a2, a3, a4, a5, a6, a7] = agentIds(state) as [
       string,
@@ -821,7 +760,7 @@ describe('AGENT: examples', () => {
     state = tweak(state, (world) => {
       // a1 on Standby, At assignment, but too exhausted to start work and hurt: still In base.
       world.agents[a1]!.state.exactExhaustionHundredths = 9000;
-      setCurrentHealth(world.agents[a1]!.state, 100);
+      setHealthLeft(world.agents[a1]!.state, 1);
       world.agents[a5]!.state.assignment = { kind: 'Recovery' };
       world.agents[a5]!.state.status = 'Recovering';
       world.agents[a6]!.state.assignment = { kind: 'Deployed', mission: 'mission-1' };

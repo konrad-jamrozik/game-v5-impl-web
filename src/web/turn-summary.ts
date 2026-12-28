@@ -10,6 +10,7 @@ import type {
   InvestigationView,
   LeadView,
   MissionSiteView,
+  TacticalCombatReport,
   TurnReport,
 } from '../engine/index.ts';
 import {
@@ -24,6 +25,7 @@ import {
   type MissionSiteTitle,
 } from './mission-gains.ts';
 import { agentNameOf, agentNames } from './agent-names.ts';
+import { newLevels } from './new-levels.ts';
 
 /** TSUM, Summary events, Mission: one Equipment line, e.g. "Recovered: 3 Items, 11 rounds · worth 165". */
 export interface SummaryEquipmentLine extends GainLine {
@@ -36,7 +38,8 @@ export interface SummaryMission {
   /** GUI, Mission site titles. */
   readonly title: MissionSiteTitle;
   readonly result: 'Won' | 'Lost';
-  readonly combatOutcome: string;
+  /** The report of its Tactical combat, by which that is watched. */
+  readonly tacticalCombat: TacticalCombatReport | null;
   /** Its own Consequences joined on one line, then its rise in the Contracting cap on a line of its own. */
   readonly consequences: readonly GainLine[];
   /** Recovered, then Spent, each left out when empty. */
@@ -46,6 +49,8 @@ export interface SummaryMission {
   readonly killed: readonly string[];
   /** The number of survivors sent to Recovery. */
   readonly wounded: number;
+  /** Who of them reached a new level, e.g. "Level 4: Ana Silva, Ben Kim". */
+  readonly newLevels: readonly string[];
   /** The names of the Leads discovered that the Turn report credits to it. */
   readonly leads: readonly string[];
 }
@@ -158,7 +163,7 @@ export function summaryEvents(model: TurnSummaryModel): SummaryEvent[] {
  */
 function hasNewsBesidesExpiry(report: TurnReport): boolean {
   return (
-    report.combatReports.length > 0 ||
+    report.tacticalCombats.length > 0 ||
     report.investigationsCompleted.length > 0 ||
     report.createdMissionSites.length > 0 ||
     report.discoveredLeads.length > 0 ||
@@ -226,8 +231,8 @@ export function turnSummary(
         };
 
   const summaryMissions = report.missions.map((mission): SummaryMission => {
-    const combat = report.combatReports.find((item) => item.mission === mission.mission);
-    const { recovered, spent } = missionEquipment(mission, combat, catalog);
+    const combat = report.tacticalCombats.find((item) => item.mission === mission.mission);
+    const { recovered, spent } = missionEquipment(mission, catalog);
     return {
       mission: mission.mission,
       missionSite: mission.missionSite,
@@ -238,7 +243,7 @@ export function turnSummary(
         factionName,
       ),
       result: mission.result,
-      combatOutcome: combat?.outcome ?? '',
+      tacticalCombat: combat ?? null,
       consequences: joinedLines(
         missionConsequenceLines(mission, firstWinPhrase(mission.missionSiteArchetype), factionName),
       ),
@@ -254,6 +259,9 @@ export function turnSummary(
       // GUI, Agent shown by name: the Agents killed by their Agent names.
       killed: mission.killed.map((id) => agentNameOf(names, id)),
       wounded: mission.toRecovery.length,
+      newLevels: newLevels({ training: [], missions: [mission] }).map(
+        ({ text, agents }) => `${text}: ${agents.map((id) => agentNameOf(names, id)).join(', ')}`,
+      ),
       leads: mission.discoveredLeads.map((id) => leads.get(id)?.name ?? id),
     };
   });

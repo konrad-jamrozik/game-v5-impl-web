@@ -273,6 +273,8 @@ const partChances = new Float32Array(1001 * PARTS).fill(-1);
  * TAI, Estimated Hit chance: the Hit chance, in thousandths, at a body of which only a share is seen, in hundredths, by
  * the one at the whole of it. A shot goes toward the middle of what is seen: with a wide Spread it hits that in
  * proportion to its share, and with a narrow one, i.e. from close by or well aimed, nearly as surely as the whole body.
+ * The table rounds what it keeps, and the first call for a place gives the rounded number too: otherwise a Tactical
+ * combat would go another way when it is fought again.
  */
 export function chanceAtPart(open: number, share: number): number {
   if (share >= 100 || open <= 0) {
@@ -282,8 +284,8 @@ export function chanceAtPart(open: number, share: number): number {
   let chance = partChances[place] as number;
   if (chance < 0) {
     const misses = 1 - Math.min(999, Math.round(open)) / 1000;
-    chance = 1000 * (1 - pow(misses, pow(Math.max(0, Math.round(share)) / 100, PART)));
-    partChances[place] = chance;
+    partChances[place] = 1000 * (1 - pow(misses, pow(Math.max(0, Math.round(share)) / 100, PART)));
+    chance = partChances[place];
   }
   return chance;
 }

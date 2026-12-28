@@ -1,9 +1,8 @@
 import type { GdrCatalog } from '../../gdr/index.ts';
-import { exhaustionOf } from '../mechanics/agents/agents.ts';
-import { agentCombatantState, combatRating } from '../mechanics/combat/combat.ts';
-import { agencyCaps, agentUpgradeBonus } from '../mechanics/economy/economy.ts';
+import { averageLevelOf, exhaustionOf } from '../mechanics/agents/agents.ts';
+import { agencyCaps } from '../mechanics/economy/economy.ts';
 import { currentContractingCap } from '../mechanics/leads/leads.ts';
-import { isDeployableAgent } from '../mechanics/missions/missions.ts';
+import { agentsCombatRating, isDeployableAgent } from '../mechanics/missions/missions.ts';
 import {
   isServing,
   type Agent,
@@ -15,14 +14,13 @@ import {
 
 /**
  * The reduced form of one World state that a History entry keeps. It also holds the Serving Agents by
- * activity and their base skills, which AGENT, Turn report, requires of the Turn-end state, the Combat ratings of
+ * activity and their Average levels, which WHIST, Turn report and history, requires of the Turn-end state, the Combat ratings of
  * the Serving and the Deployable Agents, which MISSION, Turn report, requires of it, and the Agency caps,
  * which ECON, Turn report, requires of the Turn-start state; every summary holds all of them, so the Turn-start and
  * Turn-end summaries share one shape.
  */
 export function summarize(world: CurrentWorldState, gdrs: GdrCatalog): StateSummary {
   const serving = Object.values(world.agents).filter((agent) => isServing(agent.state));
-  const bonus = agentUpgradeBonus(gdrs.upgrades, world.agency.state.acquisitions);
   const activity: Record<keyof AgentActivityCounts, number> = {
     standby: 0,
     training: 0,
@@ -38,11 +36,9 @@ export function summarize(world: CurrentWorldState, gdrs: GdrCatalog): StateSumm
   const caps = agencyCaps(gdrs.economy, gdrs.upgrades, world.agency.state.acquisitions);
   // MISSION, Turn report: the Combat rating of a group of Agents taken as one side, under COMBAT, Combat rating.
   const rate = (agents: readonly Agent[]): number =>
-    combatRating(
-      agents.map((agent) => agentCombatantState(agent.state, bonus)),
-      gdrs.combatParameters,
-      gdrs.agentParameters,
-      'agents',
+    agentsCombatRating(
+      agents.map((agent) => agent.state),
+      gdrs,
     );
   return {
     money: world.agency.state.money,
@@ -55,14 +51,9 @@ export function summarize(world: CurrentWorldState, gdrs: GdrCatalog): StateSumm
     activeMissionSites: Object.values(world.missionSites).filter((site) => site.state.lifecycle === 'Active')
       .length,
     agentActivity: activity,
-    // AGENT, Turn report: the base skill of each Serving Agent, rounded down.
-    baseSkills: serving.map((agent) => Math.floor(agent.state.skillHundredths / 100)),
+    averageLevels: serving.map((agent) => averageLevelOf(agent.state, gdrs)),
     servingCombatRating: rate(serving),
-    deployableCombatRating: rate(
-      serving.filter((agent) =>
-        isDeployableAgent(agent.state, bonus, gdrs.combatParameters, gdrs.agentParameters),
-      ),
-    ),
+    deployableCombatRating: rate(serving.filter((agent) => isDeployableAgent(agent.state, gdrs))),
     // AGENT, Turn report: the Agents recovering and those whose exhaustion is above each threshold.
     wornAgents: {
       recovering: serving.filter((agent) => agent.state.assignment?.kind === 'Recovery').length,

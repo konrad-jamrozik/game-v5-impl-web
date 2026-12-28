@@ -6,12 +6,18 @@
  * content is on, the snapshot holds the Revealed Compendium instead, so every article counts as Player-visible here,
  * and turning it off removes each article that is not, as No longer Player-visible does.
  */
-import { Fragment, useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import type {
-  ArticleSegmentView,
-  CompendiumArticleView,
-  CurrentLiveWorldStateView,
+import { Fragment, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import {
+  allAt,
+  levelWord,
+  statsOfAttributes,
+  type ArticleSegmentView,
+  type Attribute,
+  type CompendiumArticleView,
+  type CurrentLiveWorldStateView,
 } from '../../engine/index.ts';
+import { AttributeArt } from '../attribute-icon.tsx';
+import { levelTone } from '../attributes.ts';
 import {
   articlesOf,
   categoryButtonTarget,
@@ -37,6 +43,7 @@ import {
 import { usePlaceState } from '../place.tsx';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
+import { statLines } from '../stat-lines.ts';
 import { theEngine, type Snapshot } from '../store.ts';
 import { tutorialArticles } from '../tutorials.ts';
 import { Button, typingIn, withShortcut } from '../ui.tsx';
@@ -194,6 +201,47 @@ function SheetValue(props: { parts: readonly SheetPart[]; onOpen: (article: stri
   );
 }
 
+/** COMPV, Articles about an Attribute: the levels of the table, in hundredths: every one that has a word of its own. */
+const TABLE_LEVELS = Array.from({ length: 14 }, (_, level) => level * 100);
+
+/** COMPV, Articles about an Attribute: the word for each level, and what the Stats of the Attribute come to there. */
+function LevelTable(props: { attribute: Attribute }) {
+  const { attribute } = props;
+  const rows = useMemo(
+    () =>
+      TABLE_LEVELS.map((level) => ({ level, stats: statLines(attribute, statsOfAttributes(allAt(level))) })),
+    [attribute],
+  );
+  return (
+    <table className="level-table" data-testid="article-levels">
+      <thead>
+        <tr>
+          <th colSpan={2}>Attribute level</th>
+          {rows[0]?.stats.map((stat) => (
+            <th key={stat.name}>
+              {stat.name}
+              <span>{stat.unit}</span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ level, stats }) => (
+          <tr key={level}>
+            <td className="figure">{level / 100}</td>
+            <td className={levelTone(level)}>{levelWord(attribute, level)}</td>
+            {stats.map((stat) => (
+              <td key={stat.name} className="figure">
+                {stat.value}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /**
  * COMPV, Article pane: the colour and the drawing, in a 100 × 100 box, of the Article art placeholder of each category,
  * as the page "Compendium Image Slot" shows them; a category not named here, e.g. Other, uses the last entry.
@@ -289,11 +337,12 @@ const ART_PLACEHOLDERS: Record<string, { color: string; glyph: ReactNode }> = {
 };
 
 /**
- * COMPV, Article pane: the Article art of a Subject article. No picture exists yet, so it is the placeholder of the
- * article's category: a wash and a line glyph in the category's colour over a faint grid, with crop marks at the
- * picture's corners, its left part fading into the pane. Decoration only, hidden from assistive technology.
+ * COMPV, Panes: the Article art of an article. No picture exists yet, so it is the placeholder of the article's
+ * category: a wash and a line glyph in the category's colour over a faint grid, with crop marks at the picture's
+ * corners, its left part fading into the pane. An article about an Attribute has the icon of the Attribute in place of
+ * the glyph. Decoration only, hidden from assistive technology.
  */
-function ArticleArt(props: { category: string }) {
+function ArticleArt(props: { category: string; attribute: Attribute | null }) {
   const art = ART_PLACEHOLDERS[props.category] ?? ART_PLACEHOLDERS.Other;
   return (
     <div
@@ -305,7 +354,7 @@ function ArticleArt(props: { category: string }) {
     >
       <div className="article-art-wash" />
       <svg className="article-art-glyph" viewBox="0 0 100 100" fill="none" stroke="currentColor">
-        {art?.glyph}
+        {props.attribute === null ? art?.glyph : <AttributeArt attribute={props.attribute} />}
       </svg>
       <div className="article-art-fade" />
       <span className="article-art-crop article-art-crop-tl" />
@@ -504,7 +553,9 @@ export function CompendiumView(props: {
           data-testid="compendium-article"
           data-article={article?.id}
         >
-          {artCategory === null ? null : <ArticleArt category={artCategory} />}
+          {artCategory === null ? null : (
+            <ArticleArt category={artCategory} attribute={article?.attribute ?? null} />
+          )}
           {article === null ? null : (
             <div className="article-scroll">
               <div className="article-head">
@@ -578,6 +629,12 @@ export function CompendiumView(props: {
                         </div>
                       ))}
                     </dl>
+                  </>
+                )}
+                {article.attribute === null ? null : (
+                  <>
+                    <h4 className="pane-title pane-sub">Attribute levels</h4>
+                    <LevelTable attribute={article.attribute} />
                   </>
                 )}
                 {sheet === null ? null : (

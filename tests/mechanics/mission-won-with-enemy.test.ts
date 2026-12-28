@@ -29,8 +29,8 @@ function worldWith(options: {
         id: `enemy-${index + 1}`,
         archetype: enemy.archetype,
         constants: { missionSite: 'mission-site-1' },
-        // An Enemy killed in the Combat stays in its Mission site's Enemies list.
-        state: { healthLost: enemy.dead ? 30 : 0 },
+        // An Enemy killed in the Tactical combat stays in the Enemies list of their Mission site.
+        state: { healthLostHundredths: enemy.dead ? 3000 : 0 },
       },
     ]),
   );
@@ -68,7 +68,7 @@ function holds(world: ConditionWorld, enemy: string, faction: string): boolean {
 }
 
 describe('MISSION, Mission won with Enemy Condition kind', () => {
-  it('holds after a Won Initiative Mission whose Mission site held the Enemy, even one killed in the Combat', () => {
+  it('holds after a Won Initiative Mission whose Mission site held the Enemy, even one killed in the Tactical combat', () => {
     const world = worldWith({
       kind: 'Initiative',
       faction: 'faction-1',
@@ -110,7 +110,8 @@ describe('LEAD, Initiative operation level of a mission_won_with_enemy Condition
   it('is that of the first Initiative Mission site holding the Enemy: a Response shortcut changes no level', () => {
     const catalog = bootstrapGdrCatalog();
     const levels = initiativeOperationLevels(catalog);
-    // Each officer, the Initiative Mission site of the chain that first holds it, and the Lead its interrogation leads to.
+    // Each officer, the Initiative Mission site of the chain that first holds them, and the Lead their interrogation
+    // leads to.
     const officers = [
       ['handler', 'raid_safehouse', 'outpost'],
       ['lieutenant', 'raid_outpost', 'logistics_hub'],

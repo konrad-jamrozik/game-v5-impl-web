@@ -4,26 +4,29 @@
  * when the result differs from what was saved, so that a change that would mis-load a Campaign save of the current
  * Save format cannot be published without a new Save format. `npm run saves:golden` writes it again.
  *
- * The golden Campaign is played with the Basic Autopilot AI for GOLDEN_TURNS Turns and then for the Player actions
- * of one more Turn without its Advance turn, so that the Campaign save's Timeline holds Player actions to replay.
- * Writing it is not a Campaign test of CTEST: it plays 1 Campaign of GOLDEN_TURNS + 1 Turns and checks nothing of
- * balance.
+ * The golden Campaign is played with the Basic Autopilot AI for GOLDEN_TURNS Turns, on to the end of the next Turn in
+ * which a Mission is resolved and somebody is on Training, so that the Turn report of the Campaign save holds both, and
+ * then for the Player actions of one more Turn without its Advance turn, so that its Timeline holds Player actions to
+ * replay. Writing it is not a Campaign test of CTEST: it plays 1 Campaign of few Turns and checks nothing of balance.
+ * Its Missions end as `decidedAtOnce` has it, so that a change of what happens in a Tactical combat leaves the golden
+ * save as it is.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBasicAutopilotAi } from '../../src/ai/index.ts';
-import { MemoryStorage, createEngine, type Result } from '../../src/engine/index.ts';
+import { MemoryStorage, createEngine, type AutopilotLimit, type Result } from '../../src/engine/index.ts';
 import { createGameRules } from '../../src/engine/game-rules.ts';
 import { SAVE_FORMAT, decodeSave } from '../../src/engine/saves/encoding.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
 import { fromSaved } from '../../src/engine/timeline/campaign-runtime.ts';
 import { bootstrapGdrCatalog } from '../../src/gdr/index.ts';
+import { decidedAtOnce } from '../helpers/fights.ts';
 
 export const GOLDEN_SAVE_PATH = join(import.meta.dirname, 'golden-save.json');
 
 const GOLDEN_SEED = 'golden';
-const GOLDEN_TURNS = 12;
+const GOLDEN_TURNS = 10;
 
 /** What `golden-save.json` holds. */
 export interface GoldenSave {
@@ -57,28 +60,44 @@ export async function playGoldenCampaign(): Promise<string> {
       },
       randomNumbers: (count) => Array.from({ length: count }, (_, i) => 7 + i * 13),
       now: () => Date.parse('2026-12-04T00:00:00Z'),
+      fightTacticalCombats: (setupSeeds) =>
+        Promise.resolve(setupSeeds.map((setupSeed) => decidedAtOnce(setupSeed))),
     },
     { autopilotAis: [createBasicAutopilotAi()] },
   );
   ok(await engine.session.campaign.create({ seed: GOLDEN_SEED }));
-  for (const limit of [{ kind: 'turnAdvancements', count: GOLDEN_TURNS }, { kind: 'turnActions' }] as const) {
+  const play = async (limit: AutopilotLimit): Promise<void> => {
     const { engagementId } = ok(await engine.session.autopilot.engage('basic', limit));
     ok(await engine.session.autopilot.whenDisengaged(engagementId));
+  };
+  const { actions, queries } = engine.player;
+  /** Gives an Assignment to the first Agent who can take it. */
+  const assignOne = async (assignment: 'Training' | 'Contracting' | 'Standby'): Promise<void> => {
+    for (const agent of ok(queries.getCurrentLiveWorldState()).agents) {
+      if ((await actions.assignAgents([agent.id], assignment)).ok) {
+        break;
+      }
+    }
+  };
+  const reportHoldsBoth = (): boolean => {
+    const report = ok(queries.getTurnReport());
+    return report !== null && report.tacticalCombats.length > 0 && report.training.length > 0;
+  };
+  await play({ kind: 'turnAdvancements', count: GOLDEN_TURNS });
+  while (!reportHoldsBoth()) {
+    await play({ kind: 'turnActions' });
+    await assignOne('Training');
+    ok(await actions.advanceTurn());
   }
+  await play({ kind: 'turnActions' });
   // Player actions of several kinds in the Turn the Campaign save stops in, whatever the Autopilot AI did in it, so
   // that loading replays them. One that the World state does not allow is left out.
-  const actions = engine.player.actions;
   await actions.hireAgents(1);
   for (const ammoType of bootstrapGdrCatalog().ammoTypes.keys()) {
     await actions.buyItems([{ id: ammoType, count: 10 }]);
   }
-  const agents = ok(engine.player.queries.getCurrentLiveWorldState()).agents.map((agent) => agent.id);
   for (const assignment of ['Training', 'Contracting', 'Standby'] as const) {
-    for (const agent of agents) {
-      if ((await actions.assignAgents([agent], assignment)).ok) {
-        break;
-      }
-    }
+    await assignOne(assignment);
   }
   const { saveId } = ok(await engine.session.saves.save());
   const save = storage.saves.get(saveId);

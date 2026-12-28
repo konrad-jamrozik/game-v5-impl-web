@@ -1,7 +1,7 @@
 /**
  * Tests of ATTR: the levels of the twelve Attributes, the Attribute points that raise them, their words, and the Stats
- * that come from them, the CombatantArchetype and TacticalCombatTeam GDRs, and of TCOMBAT: the levels of the Combatants
- * of a Tactical combat.
+ * that come from them, the Combatant archetypes, the AttributeParameters and TacticalCombatTeam GDRs, and of TCOMBAT:
+ * the levels of the Combatants of a Tactical combat.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
@@ -172,7 +172,7 @@ describe('TCOMBAT: the levels of a Combatant', () => {
   });
 });
 
-describe('ATTR: CombatantArchetype and TacticalCombatTeam', () => {
+describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTeam', () => {
   type RawFile = { path: string; gdrs: Record<string, unknown>[] };
 
   /** Builds the Game build with some properties of the GDRs that `of` picks set to other values, or removed. */
@@ -217,7 +217,40 @@ describe('ATTR: CombatantArchetype and TacticalCombatTeam', () => {
   const [enemyTeam] = teams.filter((item) => item.side === 'enemies');
   const mapping = (values: Record<string, unknown>) => ({ $entries: Object.entries(values) });
 
-  it('a Combatant archetype has one level from above 0 to 100, a terror from 0 to 100, and equipment of the Game build', () => {
+  it('a level costs at least 1 Attribute point and no less than the level before it, and a Mission brings a whole number', () => {
+    limitsOf(
+      gdrs.attributeParameters.id,
+      [
+        [{ level_cost: 1 }, true],
+        [{ level_cost: 0 }, false],
+        [{ level_cost_growth: 1 }, true],
+        [{ level_cost_growth: { $decimal: '0.99' } }, false],
+        [{ mission_points: 0 }, true],
+        [{ mission_points: { $decimal: '0.5' } }, false],
+      ],
+      /AttributeParameters/,
+    );
+  });
+
+  it('the Combatant archetypes are the AgentArchetype, without a terror or Explosives, and each EnemyArchetype', () => {
+    expect(archetypes.map(({ id, side }) => [id, side])).toEqual([
+      [gdrs.agentArchetype.id, 'agents'],
+      ...[...gdrs.enemyArchetypes.keys()].map((id) => [id, 'enemies']),
+    ]);
+    expect(agent).toMatchObject({ level: gdrs.agentArchetype.level, terror: 0, explosives: {} });
+    limitsOf(
+      agent!.id,
+      [
+        [{ level: 100 }, true],
+        [{ level: 101 }, false],
+        [{ terror: 1 }, false],
+        [{ explosives: mapping({ [gdrs.explosives[0]!.id]: 1 }) }, false],
+      ],
+      /\(AgentArchetype\): |Combatant archetype \w+: /,
+    );
+  });
+
+  it('an EnemyArchetype has one level from above 0 to 100, a terror from 0 to 100, and equipment of the Game build', () => {
     limitsOf(
       enemy!.id,
       [
@@ -235,7 +268,6 @@ describe('ATTR: CombatantArchetype and TacticalCombatTeam', () => {
         [{ terror: undefined }, true],
         [{ name: '' }, false],
         [{ name: otherEnemy!.name }, false],
-        [{ side: 'civilians' }, false],
         [{ weapon: gdrs.combatParameters.fallbackWeapon }, false],
         [{ armor: gdrs.combatParameters.fallbackWeapon }, false],
         [{ explosives: mapping({ [gdrs.explosives[0]!.id]: 9 }) }, true],
@@ -244,7 +276,7 @@ describe('ATTR: CombatantArchetype and TacticalCombatTeam', () => {
         [{ explosives: mapping({ [enemy!.weapon]: 1 }) }, false],
         [{ explosives: undefined }, true],
       ],
-      /CombatantArchetype/,
+      /\(EnemyArchetype\): |Combatant archetype \w+: /,
     );
   });
 
@@ -275,13 +307,10 @@ describe('ATTR: CombatantArchetype and TacticalCombatTeam', () => {
     expect(gdrWith(enemyTeam!.id, survived)).toThrow(/TacticalCombatTeam/);
   });
 
-  it('each side has at least one Combatant archetype and at least one Tactical combat team', () => {
-    const ofAgents = (type: string) => (gdr: Record<string, unknown>) =>
-      gdr['type'] === type && gdr['side'] === 'agents';
-    expect(buildWith(ofAgents('CombatantArchetype'), { side: 'enemies' })).toThrow(
-      /at least one CombatantArchetype with the side agents/,
-    );
-    expect(buildWith(ofAgents('TacticalCombatTeam'), { side: 'enemies' })).toThrow(
+  it('each side has at least one Tactical combat team', () => {
+    const ofAgents = (gdr: Record<string, unknown>) =>
+      gdr['type'] === 'TacticalCombatTeam' && gdr['side'] === 'agents';
+    expect(buildWith(ofAgents, { side: 'enemies' })).toThrow(
       /at least one TacticalCombatTeam with the side agents/,
     );
   });

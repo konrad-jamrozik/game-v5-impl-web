@@ -2,12 +2,10 @@
 import { must, ratio, Rational, roundDown, roundUp } from '../../../kernel/index.ts';
 import type {
   AgentParametersGdr,
-  ArmorGdr,
-  CombatParametersGdr,
   EnemyArchetypeGdr,
   FactionOperationLevelGdr,
+  GdrCatalog,
   MissionSiteArchetypeGdr,
-  WeaponGdr,
 } from '../../../gdr/index.ts';
 import type { Random } from '../../random.ts';
 import {
@@ -18,46 +16,80 @@ import {
   type MissionSite,
   type MissionSiteOrigin,
 } from '../../state/types.ts';
-import { canTakeOrders, isInBase, type AgentUpgradeBonus } from '../agents/agents.ts';
 import {
-  agentCombatantState,
-  combatRating,
-  enemyCombatantState,
-  meetsIncapacitationCondition,
-} from '../combat/combat.ts';
+  canTakeOrders,
+  isInBase,
+  isPersonAbleToFight,
+  personOfAgent,
+  personOfEnemy,
+  type Person,
+  type PersonGdrs,
+} from '../agents/agents.ts';
+import { ratedOf, rateSide, type RatedSide } from '../combat/combat.ts';
 import { conditionHolds, type ConditionWorld } from '../conditions/conditions.ts';
 
-/**
- * MISSION, Glossary, Capable for deployment: the Agent does not meet the incapacitation condition with its current
- * values, so it would not be Incapacitated as soon as it is deployed. REUSE, Rules read by other rules: it calls the
- * one implementation Combat start calls.
- */
-export function isCapableForDeployment(
-  agent: AgentState,
-  bonus: AgentUpgradeBonus,
-  combat: CombatParametersGdr,
-  agentParameters: AgentParametersGdr,
-): boolean {
-  return !meetsIncapacitationCondition(agentCombatantState(agent, bonus), combat, agentParameters);
-}
+/** The GDRs that the Combat rating of some persons taken as one side reads. */
+export type RatingGdrs = PersonGdrs & Pick<GdrCatalog, 'weapons' | 'armors' | 'combatParameters'>;
 
 /**
- * MISSION, Glossary, Deployable Agent: a Serving Agent that is In base, can take orders, and is Capable for
+ * COMBAT, Combat rating: that of some persons taken as one side, Agents or Enemies, as they are now: of those of them
+ * who are Able to fight, with the damage of their Weapon and the points of their Armor.
+ */
+export const personsCombatRating = (persons: readonly Person[], side: RatedSide, gdrs: RatingGdrs): number =>
+  rateSide(
+    persons
+      .filter((person) => isPersonAbleToFight(person, gdrs))
+      .map((person) =>
+        ratedOf(
+          {
+            shootingAccuracy: person.attributes.shootingAccuracy,
+            healthHundredths: person.healthHundredths,
+            mostHealthHundredths: person.mostHealthHundredths,
+            exactExhaustionHundredths: person.exactExhaustionHundredths,
+            weaponDamage: must(gdrs.weapons.get(person.weapon), `Weapon ${person.weapon}`).damage,
+            armor: must(gdrs.armors.get(person.armor), `Armor ${person.armor}`).armor,
+          },
+          gdrs.combatParameters,
+        ),
+      ),
+    gdrs.combatParameters,
+    side,
+  );
+
+/** MISSION, Player-visible information: the Combat rating of some Agents taken as one side. */
+export const agentsCombatRating = (
+  agents: readonly AgentState[],
+  gdrs: RatingGdrs & Pick<GdrCatalog, 'attributeParameters'>,
+): number =>
+  personsCombatRating(
+    agents.map((agent) => personOfAgent(agent, gdrs)),
+    'agents',
+    gdrs,
+  );
+
+/**
+ * TCOMBAT, Weapon handling: whether a Tactical combat can be fought with a Weapon. Nobody is deployed with one for which
+ * there is no Weapon handling yet, e.g. a knife.
+ */
+export const isWeaponUsable = (weapon: string, gdrs: Pick<GdrCatalog, 'weaponHandlings'>): boolean =>
+  gdrs.weaponHandlings.some((handling) => handling.weapon === weapon);
+
+/** The GDRs that tell whether an Agent is Capable for deployment. */
+export type DeploymentGdrs = PersonGdrs & Pick<GdrCatalog, 'weaponHandlings'>;
+
+/**
+ * MISSION, Glossary, Capable for deployment: the Agent would be Able to fight as soon as their Tactical combat starts,
+ * by the rule of the Tactical combat itself (REUSE, Rules read by other rules), and has a Weapon that works in one.
+ */
+export const isCapableForDeployment = (agent: AgentState, gdrs: DeploymentGdrs): boolean =>
+  isPersonAbleToFight(personOfAgent(agent, gdrs), gdrs) && isWeaponUsable(agent.weapon, gdrs);
+
+/**
+ * MISSION, Glossary, Deployable Agent: a Serving Agent who is In base, can take orders, and is Capable for
  * deployment, i.e. one At assignment on a Base Assignment; a Recovering Agent is In base but cannot take orders.
  */
-export function isDeployableAgent(
-  agent: AgentState,
-  bonus: AgentUpgradeBonus,
-  combat: CombatParametersGdr,
-  agentParameters: AgentParametersGdr,
-): boolean {
-  return (
-    isServing(agent) &&
-    isInBase(agent) &&
-    canTakeOrders(agent) &&
-    isCapableForDeployment(agent, bonus, combat, agentParameters)
-  );
-}
+export const isDeployableAgent = (agent: AgentState, gdrs: DeploymentGdrs): boolean =>
+  isServing(agent) && isInBase(agent) && canTakeOrders(agent) && isCapableForDeployment(agent, gdrs);
 
 /**
  * MISSION, Whether a Mission site can exist: a Mission site of the MissionSiteArchetype targeting the Faction can exist
@@ -79,7 +111,8 @@ export function missionSiteCanExist(
 
 /**
  * MISSION, Mission exhaustion: the exhaustion every survivor of a Mission gains,
- * exhaustion_per_mission + round up( exhaustion_per_pct_killed × 100 × K / D ), whatever the Combat outcome.
+ * exhaustion_per_mission + round up( exhaustion_per_pct_killed × 100 × K / D ), whatever the Combat outcome. It comes on
+ * top of what the Tactical combat itself cost them.
  */
 export function missionExhaustion(killed: number, teamSent: number, parameters: AgentParametersGdr): number {
   return (
@@ -88,28 +121,27 @@ export function missionExhaustion(killed: number, teamSent: number, parameters: 
   );
 }
 
-/** One Enemy's values when a Combat ends, as Loss severity reads them. */
+/** One Enemy when the Tactical combat of a Mission ends, as Loss severity reads them. */
 export interface EnemyAtCombatEnd {
-  readonly baseSkill: number;
-  readonly currentHealthHundredths: number;
-  readonly effectiveMaxHealth: number;
+  /** Their level, in hundredths. */
+  readonly level: number;
+  readonly healthHundredths: number;
+  readonly mostHealthHundredths: number;
   readonly ableToFight: boolean;
 }
 
 /**
- * MISSION, Loss severity: the sum of the Health-adjusted base skill (base skill × current health / effective max
- * health) of the Enemies able to fight at Combat end, over the sum of the base skill of all the Enemies. Exhaustion
- * and effective skill do not count. It is 1 when the Enemies have no base skill at all.
+ * MISSION, Loss severity: the sum, over the Enemies Able to fight at the end, of their level times the share of their
+ * Health that is left, over the sum of the levels of all the Enemies. Exhaustion does not count. It is 1 when all the
+ * Enemies are of level 0.
  */
 export function lossSeverity(enemies: readonly EnemyAtCombatEnd[]): Rational {
   let standing = Rational.ZERO;
   let total = Rational.ZERO;
   for (const enemy of enemies) {
-    total = total.add(enemy.baseSkill);
-    if (enemy.ableToFight && enemy.effectiveMaxHealth > 0) {
-      standing = standing.add(
-        ratio(enemy.baseSkill * enemy.currentHealthHundredths, enemy.effectiveMaxHealth * 100),
-      );
+    total = total.add(enemy.level);
+    if (enemy.ableToFight) {
+      standing = standing.add(ratio(enemy.level * enemy.healthHundredths, enemy.mostHealthHundredths));
     }
   }
   return total.gt(0) ? standing.div(total) : Rational.ONE;
@@ -128,30 +160,19 @@ export function scaleLossConsequences(amounts: ConsequenceAmounts, severity: Rat
   };
 }
 
-/** COMBAT, Enemy creation. */
-export function createEnemy(
-  id: string,
-  missionSiteId: string,
-  archetype: EnemyArchetypeGdr,
-  weapon: WeaponGdr,
-  armor: ArmorGdr,
-): Enemy {
-  return {
-    id,
-    archetype: archetype.id,
-    constants: { missionSite: missionSiteId },
-    state: {
-      skill: archetype.skill,
-      healthLost: 0,
-      baseHealth: archetype.baseHealth,
-      exhaustion: 0,
-      weapon: weapon.id,
-      baseWeaponDamage: weapon.damage,
-      armor: armor.id,
-      baseArmor: armor.armor,
-    },
-  };
-}
+/** MISSION, Mission site creation: unhurt and rested, with the level, the Weapon, and the Armor of the EnemyArchetype. */
+export const createEnemy = (id: string, missionSiteId: string, archetype: EnemyArchetypeGdr): Enemy => ({
+  id,
+  archetype: archetype.id,
+  constants: { missionSite: missionSiteId },
+  state: {
+    level: archetype.level,
+    healthLostHundredths: 0,
+    exactExhaustionHundredths: 0,
+    weapon: archetype.weapon,
+    armor: archetype.armor,
+  },
+});
 
 /**
  * MISSION, Mission site creation and Enemy creation: one Active Mission site with its Enemies, created in the
@@ -163,14 +184,10 @@ export function createMissionSite(input: {
   origin: MissionSiteOrigin;
   targetFaction: string;
   turn: number;
-  enemyArchetypes: ReadonlyMap<string, EnemyArchetypeGdr>;
-  weapons: ReadonlyMap<string, WeaponGdr>;
-  armors: ReadonlyMap<string, ArmorGdr>;
-  combat: CombatParametersGdr;
-  agentParameters: AgentParametersGdr;
+  gdrs: EnemyRatingGdrs;
 }): { site: MissionSite; enemies: Enemy[] } {
   const siteId = input.newId('mission-site');
-  const enemies = createArchetypeEnemies(input.archetype, siteId, () => input.newId('enemy'), input);
+  const enemies = createArchetypeEnemies(input.archetype, siteId, () => input.newId('enemy'), input.gdrs);
   return {
     site: {
       id: siteId,
@@ -183,8 +200,7 @@ export function createMissionSite(input: {
         // MISSION, Mission site creation: the Combat rating of its Enemies taken as one side, as created.
         creationCombatRating: enemiesCombatRating(
           enemies.map((enemy) => enemy.state),
-          input.combat,
-          input.agentParameters,
+          input.gdrs,
         ),
       },
       state: {
@@ -197,12 +213,8 @@ export function createMissionSite(input: {
   };
 }
 
-/** The GDRs that creating the Enemies of a MissionSiteArchetype reads. */
-export interface EnemyCreationGdrs {
-  readonly enemyArchetypes: ReadonlyMap<string, EnemyArchetypeGdr>;
-  readonly weapons: ReadonlyMap<string, WeaponGdr>;
-  readonly armors: ReadonlyMap<string, ArmorGdr>;
-}
+/** The GDRs that creating the Enemies of a MissionSiteArchetype and rating them reads. */
+export type EnemyRatingGdrs = RatingGdrs & Pick<GdrCatalog, 'enemyArchetypes'>;
 
 /**
  * MISSION, Mission site creation and Enemy creation: the Enemies of a Mission site of the MissionSiteArchetype, in the
@@ -213,28 +225,25 @@ export function createArchetypeEnemies(
   archetype: MissionSiteArchetypeGdr,
   siteId: string,
   newEnemyId: () => string,
-  gdrs: EnemyCreationGdrs,
+  gdrs: Pick<GdrCatalog, 'enemyArchetypes'>,
 ): Enemy[] {
   const enemies: Enemy[] = [];
   for (const [archetypeId, count] of archetype.enemies) {
     const enemyArchetype = must(gdrs.enemyArchetypes.get(archetypeId), `EnemyArchetype ${archetypeId}`);
-    const weapon = must(gdrs.weapons.get(enemyArchetype.weapon), `Weapon ${enemyArchetype.weapon}`);
-    const armor = must(gdrs.armors.get(enemyArchetype.armor), `Armor ${enemyArchetype.armor}`);
     for (let i = 0; i < count; i += 1) {
-      enemies.push(createEnemy(newEnemyId(), siteId, enemyArchetype, weapon, armor));
+      enemies.push(createEnemy(newEnemyId(), siteId, enemyArchetype));
     }
   }
   return enemies;
 }
 
 /** REUSE, Combat ratings of Enemies: the Combat rating of some Enemies taken as one side, by the one rating of a side. */
-export function enemiesCombatRating(
-  enemies: readonly Enemy['state'][],
-  combat: CombatParametersGdr,
-  agentParameters: AgentParametersGdr,
-): number {
-  return combatRating(enemies.map(enemyCombatantState), combat, agentParameters, 'enemies');
-}
+export const enemiesCombatRating = (enemies: readonly Enemy['state'][], gdrs: RatingGdrs): number =>
+  personsCombatRating(
+    enemies.map((enemy) => personOfEnemy(enemy, gdrs)),
+    'enemies',
+    gdrs,
+  );
 
 /**
  * MISSION, Player-visible information: the Combat rating of a MissionSiteArchetype's Enemies, i.e. the Creation Combat
@@ -242,16 +251,12 @@ export function enemiesCombatRating(
  */
 export function archetypeEnemiesCombatRating(
   archetype: MissionSiteArchetypeGdr,
-  gdrs: EnemyCreationGdrs & {
-    readonly combatParameters: CombatParametersGdr;
-    readonly agentParameters: AgentParametersGdr;
-  },
+  gdrs: EnemyRatingGdrs,
 ): number {
   const enemies = createArchetypeEnemies(archetype, 'rated', () => 'rated', gdrs);
   return enemiesCombatRating(
     enemies.map((enemy) => enemy.state),
-    gdrs.combatParameters,
-    gdrs.agentParameters,
+    gdrs,
   );
 }
 

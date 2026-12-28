@@ -10,6 +10,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { createCli } from '../src/cli/cli.ts';
 import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
+import { openView, showStatusBar } from './open-view.ts';
 
 const SEED = 'equivalence';
 
@@ -152,11 +153,22 @@ async function newCampaign(page: Page, seed: string): Promise<void> {
   await expect(id(page, 'special-event')).toHaveCount(0);
 }
 
-/** Opens the Agents View unless it is open; selecting the button of the open Detail view would close it. */
-async function openAgents(page: Page): Promise<void> {
-  if ((await id(page, 'view-agents').count()) === 0) {
-    await id(page, 'nav-agents').click();
+/** Starts a Campaign with the showcase preset, which plays the Prologue, and closes the Special events over it. */
+async function showcaseCampaign(page: Page, seed: string): Promise<void> {
+  await page.goto('/');
+  await id(page, 'advanced-options').click();
+  await id(page, 'preset-select').selectOption('showcase');
+  await id(page, 'seed-input').fill(seed);
+  await id(page, 'new-campaign').click();
+  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
+  while ((await id(page, 'special-event').count()) > 0) {
+    await id(page, 'special-event-continue').click();
   }
+}
+
+/** Opens the Agents View, which shows the Agent table while the Agents View layout is Table. */
+async function openAgents(page: Page): Promise<void> {
+  await openView(page, 'agents');
   await expect(id(page, 'agents-grid')).toBeVisible();
 }
 
@@ -186,12 +198,13 @@ async function viaWeb(page: Page): Promise<unknown> {
   await openAgents(page);
   await selectOnly(page, ['agent-2', 'agent-3']);
   await id(page, 'order-training').click();
-  await id(page, 'nav-leads').click();
+  await openView(page, 'leads');
   await id(page, 'lead-criminal_organizations').click();
   await id(page, 'team-pick-agent-4').check();
   await id(page, 'investigate-criminal_organizations').click();
   await openAgents(page);
   await id(page, 'hire').click();
+  await showStatusBar(page);
   await id(page, 'advance-turn').click();
   await afterAdvance(page, '2');
   // CSCR, Keyboard shortcuts: the N, H, and U keys press Advance turn, Hire, and Undo.
@@ -200,12 +213,13 @@ async function viaWeb(page: Page): Promise<unknown> {
   await openAgents(page);
   await selectOnly(page, ['agent-5']);
   await id(page, 'order-training').click();
-  // CSCR, Undo and redo: U takes the step the Undo button names when it is pressed, so the Player sees the order
+  // CSCR, Undo and redo: U takes the step the Undo button takes when it is pressed, so the Player sees the order
   // committed, which turns the Turn step into an action step, before pressing it.
-  await expect(id(page, 'undo').locator('.label-swap > span:not(.label-off)')).toHaveText('Undo Action');
+  await expect(id(page, 'agent-agent-5')).toContainText('Training');
   await page.keyboard.press('h');
   await page.keyboard.press('u');
   await expect(id(page, 'redo')).toBeEnabled();
+  await showStatusBar(page);
   await id(page, 'advance-turn').click();
   await afterAdvance(page, '4');
 
@@ -393,14 +407,12 @@ test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, 
 test('a reload continues the Campaign from its Current Autosave, with its Undone actions', async ({
   page,
 }) => {
-  // What the Status bar and the Agents View show of the Current campaign.
+  // What the Agents View and the status bar show of the Current campaign.
   const shown = async (): Promise<string[]> => {
     await openAgents(page);
-    return [
-      await id(page, 'turn').innerText(),
-      await id(page, 'money').innerText(),
-      await id(page, 'agents-grid').locator('tbody').innerText(),
-    ];
+    const agents = await id(page, 'agents-grid').locator('tbody').innerText();
+    await showStatusBar(page);
+    return [agents, await id(page, 'turn').innerText(), await id(page, 'money').innerText()];
   };
   await newCampaign(page, 'reload');
   await id(page, 'advance-turn').click();
@@ -562,23 +574,24 @@ test('VIS, Charts: the Full screen button shows a chart alone over the whole scr
   await expect(id(page, 'panic-chart')).toBeVisible();
 });
 
-test('AVIEW, Equip table and Memorial: each covers the whole screen, and Escape returns to the Agent table', async ({
+test('AVIEW, Equip table and Memorial: the Agents View covers the whole screen, and Escape returns from each to the Agent table', async ({
   page,
 }) => {
   await newCampaign(page, 'equip-and-memorial');
   await openAgents(page);
-  const whole = page.locator('.whole-screen');
+  // CSCR, Hiding the Side panel: the status bar and the Side panel are left out.
+  await expect(id(page, 'turn')).toHaveCount(0);
+  await expect(id(page, 'nav-agents')).toHaveCount(0);
   await id(page, 'filter-inBase').click();
   await id(page, 'open-equip').click();
-  await expect(whole.getByTestId('equip-view')).toBeVisible();
+  await expect(id(page, 'equip-view')).toBeVisible();
   // AVIEW, Row filters: the Equip table shows the Agent table's own row filters and Hide checkboxes.
-  await expect(whole.getByTestId('filter-inBase')).toHaveAttribute('aria-pressed', 'true');
-  await expect(whole.getByTestId('hide-recovering')).toBeVisible();
+  await expect(id(page, 'filter-inBase')).toHaveAttribute('aria-pressed', 'true');
   // AVIEW, Row filters: a Hide checkbox checked in the Equip table is the Agent table's own, and it outlasts the Session.
-  await whole.getByTestId('hide-recovering').check();
-  await whole.getByTestId('hide-recovering').blur();
+  // The keys work at once after the Player pressed a checkbox.
+  await id(page, 'hide-recovering').check();
   await page.keyboard.press('Escape');
-  await expect(whole).toHaveCount(0);
+  await expect(id(page, 'equip-view')).toHaveCount(0);
   await expect(id(page, 'agents-grid')).toBeVisible();
   await expect(id(page, 'hide-recovering')).toBeChecked();
   await expect.poll(() => storedConfiguration(page)).toContain('agentsHideRecovering');
@@ -590,12 +603,41 @@ test('AVIEW, Equip table and Memorial: each covers the whole screen, and Escape 
   await id(page, 'filter-inBase').click();
   // AVIEW, Memorial: its table alone, without the row filters or the buttons of the Agents View.
   await id(page, 'open-memorial').click();
-  await expect(whole.getByTestId('memorial-grid')).toBeVisible();
-  await expect(whole.getByTestId('filter-all')).toHaveCount(0);
-  await expect(whole.getByTestId('hire')).toHaveCount(0);
+  await expect(id(page, 'memorial-grid')).toBeVisible();
+  await expect(id(page, 'filter-all')).toHaveCount(0);
+  await expect(id(page, 'hire')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(whole).toHaveCount(0);
+  await expect(id(page, 'memorial-grid')).toHaveCount(0);
   await expect(id(page, 'filter-inBase')).toHaveAttribute('aria-pressed', 'true');
+  // From the Agent table, Escape closes the Agents View, and the status bar is back.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'turn')).toBeVisible();
+});
+
+test('CSCR, Hiding the Side panel: Undo and Redo stay in the Agents View, and N and V do nothing there', async ({
+  page,
+}) => {
+  await newCampaign(page, 'agents-view-keys');
+  await openAgents(page);
+  const money = id(page, 'agents-money').locator('.figure');
+  const before = await money.innerText();
+  await id(page, 'hire').click();
+  await expect(money).not.toHaveText(before);
+  const after = await money.innerText();
+  await id(page, 'undo').click();
+  await expect(money).toHaveText(before);
+  await id(page, 'redo').click();
+  await expect(money).toHaveText(after);
+  // Had N ended the Turn, U would take back the Turn in place of the hire.
+  await page.keyboard.press('n');
+  await page.keyboard.press('v');
+  await page.keyboard.press('u');
+  await expect(money).toHaveText(before);
+  await page.keyboard.press('r');
+  await expect(money).toHaveText(after);
+  await showStatusBar(page);
+  await expect(id(page, 'turn')).toHaveText('1');
+  await expect(id(page, 'nav-agents')).toBeVisible();
 });
 
 test('AVIEW, Equip table, and STVIEW, Equip button: each opens the other as a Follow, and Back returns', async ({
@@ -632,11 +674,10 @@ test('AVIEW, Buy missing Ammo: the button stands in the Equip title row, disable
   await newCampaign(page, 'buy-missing-ammo');
   await openAgents(page);
   await id(page, 'open-equip').click();
-  const whole = page.locator('.whole-screen');
-  const button = whole.getByTestId('buy-missing-ammo');
+  const button = id(page, 'buy-missing-ammo');
   await expect(button).toHaveText('Buy missing Ammo');
   await expect(button).toBeDisabled();
-  await expect(whole.getByTestId('buy-missing-ammo-summary')).toHaveCount(0);
+  await expect(id(page, 'buy-missing-ammo-summary')).toHaveCount(0);
 });
 
 test('AVIEW, Assignment picker: an Assignment cell assigns its Agent alone, in the Agent table and the Equip table', async ({
@@ -655,10 +696,10 @@ test('AVIEW, Assignment picker: an Assignment cell assigns its Agent alone, in t
   // Which Agents are selected does not change.
   await expect(id(page, 'select-agent-1')).toBeChecked();
   await id(page, 'open-equip').click();
-  const whole = page.locator('.whole-screen');
-  await whole.getByTestId('assignment-picker-agent-3').click();
+  await expect(id(page, 'equip-view')).toBeVisible();
+  await id(page, 'assignment-picker-agent-3').click();
   await id(page, 'assign-agent-3-training').click();
-  await expect(whole.getByTestId('assignment-picker-agent-3')).toContainText('Training');
+  await expect(id(page, 'assignment-picker-agent-3')).toContainText('Training');
 });
 
 test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a rejection shows its reason', async ({
@@ -667,38 +708,29 @@ test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a 
   await newCampaign(page, 'repeat-equip');
   await openAgents(page);
   await id(page, 'open-equip').click();
-  const whole = page.locator('.whole-screen');
   // Before any Weapon was chosen, a right-click says to choose one first.
-  await whole.getByTestId('weapon-agent-2').click({ button: 'right' });
+  await id(page, 'weapon-agent-2').click({ button: 'right' });
   await expect(id(page, 'notice-info')).toContainText('Choose a Weapon in the picker first');
   // Choosing the last row of agent-1's picker, the Fallback Weapon, makes it the Item a right-click repeats.
-  await whole.getByTestId('weapon-agent-1').click();
+  await id(page, 'weapon-agent-1').click();
   const fallback = page.locator('.equipment-options > button').last();
   const name = (await fallback.locator('span').first().innerText()).trim();
   await fallback.click();
-  await expect(whole.getByTestId('weapon-agent-1')).toContainText(name);
-  await expect(whole.getByTestId('weapon-agent-2')).toHaveAttribute('title', `Right-click: equip ${name}`);
-  await whole.getByTestId('weapon-agent-2').click({ button: 'right' });
-  await expect(whole.getByTestId('weapon-agent-2')).toContainText(name);
+  await expect(id(page, 'weapon-agent-1')).toContainText(name);
+  await expect(id(page, 'weapon-agent-2')).toHaveAttribute('title', `Right-click: equip ${name}`);
+  await id(page, 'weapon-agent-2').click({ button: 'right' });
+  await expect(id(page, 'weapon-agent-2')).toContainText(name);
   // agent-2 already wears it, so the engine rejects the repeat, and the GUI shows its reason.
-  await whole.getByTestId('weapon-agent-2').click({ button: 'right' });
+  await id(page, 'weapon-agent-2').click({ button: 'right' });
   await expect(id(page, 'notice-error')).toContainText(`already wears the ${name}`);
 });
 
-test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by an Agent it does not show is available', async ({
+test('MVIEW, Deploy table: it picks the team, nobody with a Knife, and offers an Item that an Agent it does not show wears', async ({
   page,
 }) => {
-  // The showcase preset plays the Prologue, which leaves Active Mission sites and Agents wearing Weapons of several kinds.
-  await page.goto('/');
-  await id(page, 'advanced-options').click();
-  await id(page, 'preset-select').selectOption('showcase');
-  await id(page, 'seed-input').fill('equip-team');
-  await id(page, 'new-campaign').click();
-  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
-  while ((await id(page, 'special-event').count()) > 0) {
-    await id(page, 'special-event-continue').click();
-  }
-  await id(page, 'nav-missions').click();
+  // The Prologue leaves an Active Mission site and Agents wearing Weapons of several kinds.
+  await showcaseCampaign(page, 'equip-team');
+  await openView(page, 'missions');
   // MVIEW, Deployment: the Deploy button opens the Deploy table, whose enabled checkboxes are the Deployable Agents.
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   const deployable: string[] = [];
@@ -708,21 +740,20 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
     }
   }
   await id(page, 'view-back').click();
-  // The team member takes the Fallback Weapon, the row of its picker without a Storage count, in place of a Weapon that
+  // The team member takes the Fallback Weapon, the row of their picker without a Storage count, in place of a Weapon that
   // an Agent Away wears too; Storage then sells every one of that Weapon, so that only other Agents wear it. An Agent
-  // that already wears the Fallback Weapon has no such row.
+  // who already wears the Fallback Weapon has no such row.
   await openAgents(page);
   await id(page, 'open-equip').click();
-  const whole = page.locator('.whole-screen');
-  const weaponCells = whole.locator('[data-testid^="weapon-agent-"]');
-  await whole.getByTestId('filter-away').click();
+  const weaponCells = id(page, 'equip-view').locator('[data-testid^="weapon-agent-"]');
+  await id(page, 'filter-away').click();
   const awayWeapons = await weaponCells.allInnerTexts();
-  await whole.getByTestId('filter-all').click();
+  await id(page, 'filter-all').click();
   let agent = '';
   let name = '';
   let awayWearers = 0;
   for (const candidate of deployable) {
-    await whole.getByTestId(`weapon-${candidate}`).click();
+    await id(page, `weapon-${candidate}`).click();
     const options = page.locator('.equipment-options > button');
     const worn = (await page.locator('.equipment-options > button.worn > span').first().innerText()).trim();
     const fallback = options.filter({ hasNotText: /in store|worn/ });
@@ -733,83 +764,57 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
       name = worn;
       break;
     }
-    await whole.getByTestId(`weapon-${candidate}`).click();
+    await id(page, `weapon-${candidate}`).click();
   }
-  expect(agent, 'a deployable Agent that wears a Weapon an Agent Away wears').not.toBe('');
-  await expect(whole.getByTestId(`weapon-${agent}`)).not.toContainText(name);
-  await page.keyboard.press('Escape');
-  await id(page, 'nav-storage').click();
+  expect(agent, 'a Deployable Agent who wears a Weapon that an Agent Away wears').not.toBe('');
+  await expect(id(page, `weapon-${agent}`)).not.toContainText(name);
+  await openView(page, 'storage');
   await page.getByTitle(`Sell every ${name} that can be sold`).click();
   await id(page, 'trade').click();
-  await page.keyboard.press('Escape');
-  await id(page, 'nav-missions').click();
+  await openView(page, 'missions');
   // MVIEW, Deployment: no table of Agents, but the best team of each of three kinds that the free places hold.
-  await expect(id(page, 'deploy-grid')).toHaveCount(0);
   for (const kind of ['rested', 'work', 'any']) {
     await expect(id(page, `best-team-${kind}-count`)).toHaveText(/^\d+ \/ \d+ Agents$/);
   }
-  // MVIEW: the deployment part stands in the selected Mission site's pane, under its Enemies.
-  const sitePane = page.locator('[data-testid^="site-details-"]');
-  await expect(sitePane.getByTestId('deployment')).toBeVisible();
-  const enemiesBottom = await sitePane
-    .getByTestId('enemies-combat-rating')
-    .evaluate((e) => e.getBoundingClientRect().bottom);
-  const deploymentTop = await sitePane
-    .getByTestId('deployment')
-    .evaluate((e) => e.getBoundingClientRect().top);
-  expect(deploymentTop, 'the deployment part under the Enemies').toBeGreaterThan(enemiesBottom);
-  // MVIEW, Selected Mission site: the Enemies stand at the right of its details; Deployment: the Deploy and Agents
-  // buttons stand at the right of the three best teams.
-  const right = (selector: string) =>
-    sitePane
-      .locator(selector)
-      .first()
-      .evaluate((e) => Math.round(e.getBoundingClientRect().right));
-  const left = (selector: string) =>
-    sitePane
-      .locator(selector)
-      .first()
-      .evaluate((e) => Math.round(e.getBoundingClientRect().left));
-  expect(
-    await left('[data-testid="site-enemies"]'),
-    'the Enemies at the right of the details',
-  ).toBeGreaterThan(await right('.site-facts'));
-  expect(
-    await left('[data-testid^="deploy-mission-site-"]'),
-    'Deploy at the right of the best teams',
-  ).toBeGreaterThan(await right('.best-teams'));
-  // MVIEW: on a wide screen the selected Mission site's pane is no wider than what it shows.
-  const viewport = page.viewportSize();
-  await page.setViewportSize({ width: 2400, height: viewport?.height ?? 950 });
-  const paneRight = await sitePane.evaluate((pane) => pane.getBoundingClientRect().right);
-  const bodyRight = await page
-    .locator('.detail-body')
-    .first()
-    .evaluate((body) => body.getBoundingClientRect().right);
-  expect(bodyRight - paneRight, 'the room the pane leaves to the Background artwork').toBeGreaterThan(300);
-  if (viewport) await page.setViewportSize(viewport);
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
-  // The Deploy table lists every Agent In base; checking one picks it for the team.
+  // The Deploy table lists every Agent In base; checking one picks them for the team.
   const team = id(page, 'team-equip');
   await expect(team.locator('[data-testid^="weapon-agent-"]').nth(1)).toBeVisible();
   await expect(id(page, 'team-deploy')).toBeDisabled();
   // VIS, Alignment, Controls stay still: Buy missing Ammo keeps its place however large the team's figures grow.
   const buyLeft = async () => Math.round((await id(page, 'buy-missing-ammo').boundingBox())?.x ?? -1);
   const emptyTeamLeft = await buyLeft();
-  await id(page, 'equip-select-all').check();
+  await id(page, 'deploy-select-all').check();
   await expect(id(page, 'team-combat-share')).toBeVisible();
   expect(await buyLeft(), 'Buy missing Ammo with every Agent checked').toBe(emptyTeamLeft);
-  await id(page, 'equip-select-all').uncheck();
-  await id(page, `deploy-pick-${agent}`).check();
+  await id(page, 'deploy-select-all').uncheck();
+  // MVIEW, Deploy table: nobody is deployed with the Fallback Weapon alone, and the disabled checkbox says why.
+  const pick = id(page, `deploy-pick-${agent}`);
+  await expect(pick).toBeDisabled();
+  await expect(pick).toHaveAttribute('data-blocked-by', /give them another Weapon first/);
+  // Storage holds none of the Weapon they had, yet the picker offers it, counting only the Agents the Deploy table does
+  // not show, and takes it off one of them: every Agent it shows keeps what they wear.
+  const shownWearers = await team.locator('[data-testid^="weapon-agent-"]').filter({ hasText: name }).count();
+  await team.getByTestId(`weapon-${agent}`).click();
+  const offered = page.locator('.equipment-options > button').filter({ hasText: name });
+  await expect(offered).toContainText(`0 in store · ${awayWearers} on others`);
+  await offered.click();
+  await expect(team.getByTestId(`weapon-${agent}`)).toContainText(name);
+  await expect(team.locator('[data-testid^="weapon-agent-"]').filter({ hasText: name })).toHaveCount(
+    shownWearers + 1,
+  );
+  await expect(id(page, 'notice-error')).toHaveCount(0);
+  // Another Weapon makes them Deployable again.
+  await pick.check();
   await expect(id(page, 'team-combat-rating')).toBeVisible();
-  await expect(id(page, 'transport')).toHaveText(/^Transport \d+ \/ \d+$/);
+  await expect(id(page, 'transport')).toHaveText(/^Transport \d+\/\d+$/);
   await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
   // MVIEW, Deploy table: a click beside Select all sorts by the selection column, the checked Agent first, and leaves
   // Select all as it was.
-  await id(page, 'equip-sort-picked').click({ position: { x: 34, y: 10 } });
-  await expect(id(page, 'equip-sort-picked')).toHaveAttribute('aria-sort', 'descending');
+  await id(page, 'equip-sort-selected').click({ position: { x: 34, y: 10 } });
+  await expect(id(page, 'equip-sort-selected')).toHaveAttribute('aria-sort', 'descending');
   await expect(team.locator('tbody tr').first().getByTestId(`deploy-pick-${agent}`)).toBeChecked();
-  await expect(id(page, 'equip-select-all')).not.toBeChecked();
+  await expect(id(page, 'deploy-select-all')).not.toBeChecked();
   // MVIEW, Deploy table: Hide exhausted hides only Agents above the exhaustion that work may start at.
   await id(page, 'deploy-hide-exhausted').check();
   await expect(id(page, 'deploy-hide-exhausted')).toBeChecked();
@@ -821,18 +826,6 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
   const deployTop = (await id(page, 'team-deploy').boundingBox())?.y ?? -1;
   const backTop = (await id(page, 'view-back').boundingBox())?.y ?? -2;
   expect(Math.round(deployTop), 'the top of the Deploy button').toBe(Math.round(backTop));
-  // Storage holds none of the Weapon, yet the picker offers it, counting only the Agents the Deploy table does not
-  // show, and takes it off one of them: every Agent it shows keeps what it wears.
-  const shownWearers = await team.locator('[data-testid^="weapon-agent-"]').filter({ hasText: name }).count();
-  await team.getByTestId(`weapon-${agent}`).click();
-  const offered = page.locator('.equipment-options > button').filter({ hasText: name });
-  await expect(offered).toContainText(`0 in store · ${awayWearers} on others`);
-  await offered.click();
-  await expect(team.getByTestId(`weapon-${agent}`)).toContainText(name);
-  await expect(team.locator('[data-testid^="weapon-agent-"]').filter({ hasText: name })).toHaveCount(
-    shownWearers + 1,
-  );
-  await expect(id(page, 'notice-error')).toHaveCount(0);
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
     await id(page, 'confirm-ok').click();
@@ -841,20 +834,102 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
   await expect(id(page, `deploy-pick-${agent}`)).toHaveCount(0);
 });
 
+test('MVIEW, Deploy table: the Team limit of the Mission site and the Transport cap bound the team', async ({
+  page,
+}) => {
+  await showcaseCampaign(page, 'team-limit');
+  // The developer tools add more Agents than any Combat map has room for, and a Turn later they are Deployable.
+  await id(page, 'open-settings').click();
+  await id(page, 'open-developer').click();
+  await id(page, 'dev-mode').check();
+  await id(page, 'dev-agents').fill('20');
+  await id(page, 'dev-add-agents').click();
+  await id(page, 'close-developer').click();
+  const turn = Number(await id(page, 'turn').innerText());
+  await id(page, 'advance-turn').click();
+  await afterAdvance(page, String(turn + 1));
+  await openView(page, 'missions');
+  await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  await id(page, 'deploy-select-all').check();
+
+  /** How many places are taken, and how many there are, e.g. 26 and 16 of "Team 26/16". */
+  const places = async (which: 'team-limit' | 'transport') => {
+    const [taken = 0, most = 0] = ((await id(page, which).innerText()).match(/\d+/g) ?? []).map(Number);
+    return { taken, most };
+  };
+  const uncheckDownTo = async (count: number) => {
+    const checked = page.locator('[data-testid^="deploy-pick-"]:checked');
+    for (let left = await checked.count(); left > count; left -= 1) {
+      await checked.last().click();
+      await expect(checked).toHaveCount(left - 1);
+    }
+  };
+  const team = await places('team-limit');
+  const transport = await places('transport');
+  expect(team.taken, 'more Agents checked than the Team limit').toBeGreaterThan(team.most);
+  expect(team.most, 'a Team limit above the Transport cap').toBeGreaterThan(transport.most);
+  const deploy = id(page, 'team-deploy');
+  await expect(deploy).toBeDisabled();
+  await expect(deploy).toHaveAttribute('title', /exceed the Team limit/);
+  await uncheckDownTo(team.most);
+  await expect(deploy).toBeDisabled();
+  await expect(deploy).toHaveAttribute('title', /exceed the Transport cap/);
+  await uncheckDownTo(transport.most);
+  await expect(deploy).toBeEnabled();
+});
+
+/** The Health that each row tells for the end of a fight, whole and in order, e.g. 3 of "54 → 3/54" or "3.4 / 54.6". */
+async function healthLeft(rows: Locator, pattern: RegExp): Promise<number[]> {
+  return (await rows.allInnerTexts())
+    .map((text) => Math.floor(Number(pattern.exec(text)?.[1])))
+    .sort((a, b) => a - b);
+}
+
+test('TRVIEW, Watching the Tactical combat of a Mission: Watch shows the fight of its Tactical combat report in another tab', async ({
+  page,
+}) => {
+  await showcaseCampaign(page, 'watch-mission');
+  await openView(page, 'missions');
+  await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  await id(page, 'deploy-select-all').check();
+  await id(page, 'team-deploy').click();
+  if (await id(page, 'confirm').isVisible()) {
+    await id(page, 'confirm-ok').click();
+  }
+  await expect(id(page, 'team-equip')).toHaveCount(0);
+  const turn = Number(await id(page, 'turn').innerText());
+  await id(page, 'advance-turn').click();
+  // The Tactical combat is fought before the Turn ends, which takes seconds.
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1), { timeout: 60_000 });
+  await id(page, 'turn-summary-report').click();
+  await page.locator('[data-testid^="combat-mission-"]').click();
+  const sides = id(page, 'combatants').locator('tbody');
+  await expect(sides).toHaveCount(2);
+
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), id(page, 'watch-fight').click()]);
+  const slider = id(tab, 'recorded-slider');
+  await expect(slider).toBeEnabled({ timeout: 60_000 });
+  await slider.fill((await slider.getAttribute('max')) ?? '');
+  for (const [place, side] of (['agents', 'enemies'] as const).entries()) {
+    const told = await healthLeft(
+      sides.nth(place).locator('tr[data-testid^="combatant-"] > td:nth-child(3)'),
+      /→\s*(\d+)/,
+    );
+    expect(told.length, `the ${side} in the report`).toBeGreaterThan(0);
+    await expect
+      .poll(() => healthLeft(tab.locator(`[data-testid^="combat-health-${side}-"]`), /^([\d.]+)/), {
+        message: `the Health left of the ${side}`,
+      })
+      .toEqual(told);
+  }
+});
+
 test('VIS, Tables: a table keeps its header row in view while its rows scroll, on its own or with its view', async ({
   page,
 }) => {
-  // The showcase preset plays the Prologue, which leaves a History and Agents enough for long tables.
+  // The Prologue leaves a History and Agents enough for long tables.
   await page.setViewportSize({ width: 1408, height: 784 });
-  await page.goto('/');
-  await id(page, 'advanced-options').click();
-  await id(page, 'preset-select').selectOption('showcase');
-  await id(page, 'seed-input').fill('sticky-headers');
-  await id(page, 'new-campaign').click();
-  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
-  while ((await id(page, 'special-event').count()) > 0) {
-    await id(page, 'special-event-continue').click();
-  }
+  await showcaseCampaign(page, 'sticky-headers');
   const checked: string[] = [];
   for (const viewId of ['history', 'agents', 'storage']) {
     await id(page, `nav-${viewId}`).click();
@@ -896,8 +971,8 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
   // VIS, Tables; MVIEW, Concluded Mission site: a table in a pane that scrolls keeps its header row at the pane's top
   // edge, with nothing of its rows showing above it.
   await id(page, 'nav-missions').click();
-  // MVIEW, Deployment: in the Reference window, the deployment part fits under the Enemies, its Deploy button in view
-  // without scrolling the pane.
+  // MVIEW, Deployment: in the Reference window, the whole deployment part, its Deploy button included, is in view without
+  // scrolling the pane.
   const activePane = page.locator('[data-testid^="site-details-"]');
   await expect(activePane.getByTestId('deployment')).toBeVisible();
   const paneBottom = await activePane.evaluate((pane) => pane.getBoundingClientRect().bottom);
@@ -914,16 +989,28 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
   await expect(page.locator('.screen-limited')).toHaveCount(0);
   await id(page, 'missions-concluded').click();
   const details = page.locator('[data-testid^="site-details-"]');
-  await expect(details.getByTestId('concluded-enemies')).toBeVisible();
-  const headerGap = await details.evaluate((pane) => {
-    const table = pane.querySelector('[data-testid="concluded-enemies"] table.grid');
-    const header = table?.querySelector('thead th');
-    if (table === null || table === undefined || header === null || header === undefined) {
-      return null;
+  await expect(details).toBeVisible();
+  // Only a Mission with many Combatants has a pane that scrolls so far; null for every other Mission site.
+  let headerGap: number | null = null;
+  for (const site of await id(page, 'view-missions').locator('.pane-list [data-testid^="site-"]').all()) {
+    await site.click();
+    headerGap = await details.evaluate((pane) => {
+      const table = pane.querySelector('[data-testid="concluded-enemies"] table.grid');
+      const header = table?.querySelector('thead th');
+      if (table === null || table === undefined || header === null || header === undefined) {
+        return null;
+      }
+      const past = table.getBoundingClientRect().top - pane.getBoundingClientRect().top + 30;
+      if (pane.scrollHeight - pane.clientHeight < past) {
+        return null;
+      }
+      pane.scrollTop = past;
+      return Math.round(header.getBoundingClientRect().top - pane.getBoundingClientRect().top);
+    });
+    if (headerGap !== null) {
+      break;
     }
-    pane.scrollTop += table.getBoundingClientRect().top - pane.getBoundingClientRect().top + 30;
-    return Math.round(header.getBoundingClientRect().top - pane.getBoundingClientRect().top);
-  });
+  }
   expect(headerGap, 'the header row of the Enemies table of a Concluded Mission site').toBe(0);
   // MVIEW, Selected Mission site and Concluded Mission site: the Turn its Mission was deployed, and under the tables
   // the Equipment its Combat spent, as the Turn Report View shows it.
@@ -1047,11 +1134,6 @@ test('LVIEW, Team: an Agent name opens the Agent details, and Escape returns to 
   const agentId = ((await candidate.getAttribute('data-testid')) ?? '').replace('team-candidate-', '');
   await candidate.click();
   await expect(id(page, `agent-details-view-${agentId}`)).toBeVisible();
-  // AVIEW, Agent details: the Rank, by its `name`, stands right under the Instance ID.
-  const labels = id(page, `agent-details-view-${agentId}`).locator('dl.pairs > dt');
-  await expect(labels.nth(0)).toHaveText('ID');
-  await expect(labels.nth(1)).toHaveText('Rank');
-  await expect(id(page, 'details-rank')).not.toBeEmpty();
   await page.keyboard.press('Escape');
   await expect(id(page, 'view-leads')).toBeVisible();
   // Opening the details checked nothing.
@@ -2335,7 +2417,7 @@ test('CSIM2, Setup: what a row and the Combatant archetypes tab set is kept with
   await expect(rows).toHaveCount(count);
   const weapon = id(page, 'combat-setup-agents-1-weapon');
   await weapon.selectOption('shotgun');
-  await id(page, 'combat-setup-agents-1-archetype').selectOption('elite_archetype');
+  await id(page, 'combat-setup-agents-1-archetype').selectOption('elite');
   await expect(weapon).toHaveValue('augmented_rifle');
   // Explosives: a field holds a whole number from 0 to 9: a digit typed after the one it holds takes its place, and a
   // field without a digit holds 0.
@@ -2347,7 +2429,7 @@ test('CSIM2, Setup: what a row and the Combatant archetypes tab set is kept with
   await rocket.fill('9');
   // Combatant archetypes, Edits: a field goes back from a value that is not permitted, and takes one that is.
   await id(page, 'combat-setup-tab-archetypes').click();
-  const level = id(page, 'archetype-elite_archetype-level');
+  const level = id(page, 'archetype-elite-level');
   const given = await level.inputValue();
   await level.fill('-1');
   await level.press('Enter');
@@ -2357,7 +2439,7 @@ test('CSIM2, Setup: what a row and the Combatant archetypes tab set is kept with
   // View options: the screen opens again with both.
   await expect.poll(() => storedConfiguration(page)).toContain('\\"level\\":950');
   await page.reload();
-  await expect(id(page, 'combat-setup-agents-1-archetype')).toHaveValue('elite_archetype');
+  await expect(id(page, 'combat-setup-agents-1-archetype')).toHaveValue('elite');
   await expect(rocket).toHaveValue('9');
   // Place: the Combatant is named after their Combatant archetype, and has the Health of the level in the tab.
   await id(page, 'combat-place').click();
@@ -2800,6 +2882,7 @@ test('TUTOR: a Tutorial bubble opens its note, disappears after its lifetime, an
   await expect(id(page, 'select-all')).toBeChecked();
 
   // Tutorial progress and the Player Turn count are left out of Changed settings.
+  await showStatusBar(page);
   await id(page, 'open-settings').click();
   // GUI, Changed settings: the row opens collapsed, so it is expanded to read its lines.
   await id(page, 'changed-settings-toggle').click();
@@ -2808,7 +2891,6 @@ test('TUTOR: a Tutorial bubble opens its note, disappears after its lifetime, an
   await id(page, 'close-settings').click();
 
   // After one Advance turn the Player requested, the opened bubbles disappear; the others stay.
-  await page.keyboard.press('Escape');
   await id(page, 'advance-turn').click();
   await afterAdvance(page, '2');
   await expect(bubble).toHaveCount(0);
@@ -2864,9 +2946,7 @@ async function dragOnto(page: Page, from: string, onto: string): Promise<void> {
 
 /** Opens the Agents View, which shows the Agent grid while the Agents View layout is Grid. */
 async function openAgentsGrid(page: Page): Promise<void> {
-  if ((await id(page, 'view-agents').count()) === 0) {
-    await id(page, 'nav-agents').click();
-  }
+  await openView(page, 'agents');
   await expect(id(page, 'agent-grid')).toBeVisible();
 }
 
@@ -2958,16 +3038,8 @@ test('AVIEW, Agent grid: the layout switch shows the Agent grid, a drag assigns,
 test('AVIEW, Agent grid: a drop on a Free slot of Deployed opens the Deploy table with the dropped Agent checked', async ({
   page,
 }) => {
-  // The showcase preset plays the Prologue, which leaves Active Mission sites and Agents on Standby.
-  await page.goto('/');
-  await id(page, 'advanced-options').click();
-  await id(page, 'preset-select').selectOption('showcase');
-  await id(page, 'seed-input').fill('grid-deploy');
-  await id(page, 'new-campaign').click();
-  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
-  while ((await id(page, 'special-event').count()) > 0) {
-    await id(page, 'special-event-continue').click();
-  }
+  // The Prologue leaves an Active Mission site and Agents on Standby.
+  await showcaseCampaign(page, 'grid-deploy');
   await openAgents(page);
   await id(page, 'layout-grid').click();
   await expect(id(page, 'no-mission-sites')).toHaveCount(0);
@@ -3015,6 +3087,11 @@ function fallbackWeaponRack(page: Page) {
   return id(page, 'item-racks').locator('[data-rack]').filter({ hasText: '∞' }).first();
 }
 
+/** The Item rack of the weakest Weapon that shoots: the last one with Ammo, because the racks go from the strongest down. */
+function weakestGunRack(page: Page) {
+  return id(page, 'item-racks').locator('[data-rack]').filter({ hasText: 'ammo' }).last();
+}
+
 test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equip badge or pressed equips Agents', async ({
   page,
 }) => {
@@ -3025,22 +3102,23 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await expect(id(page, 'equip-badge-grid')).toBeVisible();
   // AVIEW, Equip grid: the Table and Grid switch, the Storage button, and Buy missing Ammo.
   await expect(id(page, 'layout-table')).toBeVisible();
-  // AVIEW, Equip grid: each Assignment group has its own sort control, by CR by default; pressed again, it reverses.
-  const crSort = id(page, 'equip-sort-standby-combatRating');
-  await expect(crSort).toHaveAttribute('aria-pressed', 'true');
-  await expect(id(page, 'equip-sort-training-combatRating')).toHaveAttribute('aria-pressed', 'true');
-  await crSort.click();
-  await expect(crSort.locator('.sort-arrow')).toHaveText('▲');
+  // AVIEW, Equip grid: each Assignment group has its own sort control, by default by the value under Shade by; pressed
+  // again, it reverses.
+  const valueSort = id(page, 'equip-sort-standby-value');
+  await expect(valueSort).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'equip-sort-training-value')).toHaveAttribute('aria-pressed', 'true');
+  await valueSort.click();
+  await expect(valueSort.locator('.sort-arrow')).toHaveText('▲');
   await id(page, 'equip-sort-training-armor').click();
   await expect(id(page, 'equip-sort-training-armor')).toHaveAttribute('aria-pressed', 'true');
-  await expect(crSort).toHaveAttribute('aria-pressed', 'true');
+  await expect(valueSort).toHaveAttribute('aria-pressed', 'true');
   // AVIEW, Equip grid: the Hold button holds the chosen order, so that equipping moves no Equip badge; the chosen
   // order keeps its arrow.
   const hold = id(page, 'equip-hold-standby');
   await expect(hold).toHaveAttribute('aria-pressed', 'false');
   await hold.click();
   await expect(hold).toHaveAttribute('aria-pressed', 'true');
-  await expect(crSort.locator('.sort-arrow')).toHaveText('▲');
+  await expect(valueSort.locator('.sort-arrow')).toHaveText('▲');
   const standbyOrder = async () =>
     id(page, 'equip-group-standby')
       .locator('[data-agent]')
@@ -3106,10 +3184,6 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await expect(id(page, 'equip-grid-help-note').locator('.equip-badge').first()).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // AVIEW, Equip grid: the line under the title row names both effective skill and base skill.
-  await id(page, `equip-badge-${first}`).hover();
-  await expect(id(page, 'equip-grid-line')).toContainText('Effective skill');
-  await expect(id(page, 'equip-grid-line')).toContainText('Base skill');
   // AVIEW, Selecting and dragging: a Ctrl-click on an Equip badge opens its Agent details, as a Follow, from which
   // Escape returns to the Equip grid.
   await id(page, `equip-badge-${first}`).click({ modifiers: ['Control'] });
@@ -3126,20 +3200,12 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
 test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the team, and Deploy deploys it', async ({
   page,
 }) => {
-  // The showcase preset plays the Prologue, which leaves Active Mission sites and Deployable Agents.
-  await page.goto('/');
-  await id(page, 'advanced-options').click();
-  await id(page, 'preset-select').selectOption('showcase');
-  await id(page, 'seed-input').fill('deploy-grid');
-  await id(page, 'new-campaign').click();
-  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
-  while ((await id(page, 'special-event').count()) > 0) {
-    await id(page, 'special-event-continue').click();
-  }
+  // The Prologue leaves an Active Mission site and Deployable Agents.
+  await showcaseCampaign(page, 'deploy-grid');
   await openAgents(page);
   await id(page, 'layout-grid').click();
   await expect(id(page, 'agent-grid')).toBeVisible();
-  await id(page, 'nav-missions').click();
+  await openView(page, 'missions');
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   await expect(id(page, 'equip-badge-grid')).toBeVisible();
   await expect(id(page, 'equip-group-team').locator('[data-agent]')).toHaveCount(0);
@@ -3156,26 +3222,22 @@ test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the 
   await id(page, 'layout-grid').click();
   await expect(id(page, 'equip-badge-grid')).toBeVisible();
 
-  // MVIEW, Deploy grid: it orders also by effective skill, and the bar along each Equip badge's left edge shows the
-  // chosen order's value, full for the highest.
-  await id(page, 'equip-sort-deployable-effectiveSkill').click();
-  await expect(id(page, 'equip-sort-deployable-effectiveSkill')).toHaveAttribute('aria-pressed', 'true');
-  const top =
+  // MVIEW, Deploy grid, Order by: it can be any Attribute, and the bar along each Equip badge's left edge tells its value,
+  // full for the highest.
+  const firstOfDeployable = async () =>
     (await id(page, 'equip-group-deployable').locator('[data-agent]').first().getAttribute('data-agent')) ??
     '';
+  await id(page, 'order-by').selectOption('perception');
+  const top = await firstOfDeployable();
   await expect(id(page, `equip-share-${top}`)).toHaveAttribute('style', /height: 100%/);
   // VIS, Merit scale: the bar is a gradient of it, or for exhaustion of the Danger scale.
   await expect(id(page, `equip-share-${top}`)).toHaveAttribute('data-scale', 'merit');
-  await expect(id(page, 'equip-sort-deployable-baseSkill')).toBeVisible();
-  await expect(id(page, 'equip-sort-deployable-experience')).toBeVisible();
-  await id(page, 'equip-sort-deployable-exhaustion').click();
+  await id(page, 'order-by').selectOption('exhaustion');
   await expect(id(page, `equip-share-${top}`)).toHaveAttribute('data-scale', 'danger');
-  await id(page, 'equip-sort-deployable-effectiveSkill').click();
+  await id(page, 'order-by').selectOption('combatRating');
 
   // MVIEW, Deploy grid: dragging an Equip badge from Deployable into Team checks its Agent.
-  const agent =
-    (await id(page, 'equip-group-deployable').locator('[data-agent]').first().getAttribute('data-agent')) ??
-    '';
+  const agent = await firstOfDeployable();
   expect(agent).not.toBe('');
   await startDrag(page, id(page, `equip-badge-${agent}`));
   await dragOver(page, id(page, 'equip-group-team'));
@@ -3191,9 +3253,9 @@ test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the 
   await id(page, 'layout-grid').click();
   await expect(id(page, 'equip-group-team').getByTestId(`equip-badge-${agent}`)).toBeVisible();
 
-  // The team member puts on the Fallback Weapon, so a better Weapon is available to the team: Best kit puts it back
-  // on, which raises the team's Combat rating.
-  await startDrag(page, fallbackWeaponRack(page));
+  // The team member takes the weakest Weapon that anybody can be deployed with, so a better one is available to the team:
+  // Best kit gives it back to them, which raises the team's Combat rating.
+  await startDrag(page, weakestGunRack(page));
   await dragOver(page, id(page, `equip-badge-${agent}`));
   await page.mouse.up();
   await expect(id(page, 'equip-grid-line')).toContainText('→ 1 Agent');

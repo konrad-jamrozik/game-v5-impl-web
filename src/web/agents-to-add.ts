@@ -1,6 +1,6 @@
 /**
- * LVIEW, Team: which Agents the Agents to add table lists, and its default order: by effective skill, highest first,
- * and then by Instance ID. Pure presentation; no gameplay rule.
+ * LVIEW, Team: which Agents the Agents to add table lists, and its default order: by Average level, highest first, and
+ * then by Instance ID. Pure presentation; no gameplay rule.
  */
 import type { AgentView } from '../engine/index.ts';
 import { compareValues } from './table-sort.ts';
@@ -11,8 +11,8 @@ export function isInBase(agent: Pick<AgentView, 'assignment'>): boolean {
 }
 
 /** The Agents in the default order of the Agents to add table. */
-export function agentsToAddOrder<A extends Pick<AgentView, 'id' | 'effectiveSkill'>>(
+export function agentsToAddOrder<A extends Pick<AgentView, 'id' | 'averageLevel'>>(
   agents: readonly A[],
 ): A[] {
-  return [...agents].sort((a, b) => b.effectiveSkill - a.effectiveSkill || compareValues(a.id, b.id));
+  return [...agents].sort((a, b) => b.averageLevel - a.averageLevel || compareValues(a.id, b.id));
 }

@@ -1,3 +1,4 @@
+import type { TacticalCombatResult } from './mechanics/combat-v2/combat-result.ts';
 import type { CampaignSetup } from './session/campaign-setup-seed.ts';
 import type { Rejection } from './result.ts';
 
@@ -52,6 +53,19 @@ export interface PresetDescriptor {
   readonly values: Readonly<Record<string, number>>;
 }
 
+/** MISSION, Mission resolution: a Tactical combat that Advance turn needs the Result of. */
+export interface MissionCombat {
+  /** The Instance ID of the Mission. */
+  readonly mission: string;
+  /** TCOMBAT, Tactical setup seed: what it is fought from. */
+  readonly setupSeed: string;
+}
+
+/** The same once it has been fought. */
+export interface FoughtMissionCombat extends MissionCombat {
+  readonly result: TacticalCombatResult;
+}
+
 export interface GameRules<S extends ShellState> {
   /** Identifies the Game build; a Campaign save written by another Game build is rejected. */
   readonly gameBuild: string;
@@ -78,8 +92,14 @@ export interface GameRules<S extends ShellState> {
    * for PAPI, Action preview. Without it, a preview applies the action and keeps nothing.
    */
   checkAction?(state: S, record: ActionRecord): Rejection | null;
-  /** Applies Advance turn atomically. */
-  advanceTurn(state: S): S | Rejection;
+  /** The rejection that `advanceTurn` would give, or null when it would accept the action. */
+  checkAdvanceTurn(state: S): Rejection | null;
+  /** The Tactical combats that Advance turn needs the Results of, one for each Deployed Mission. */
+  missionCombats(state: S): readonly MissionCombat[];
+  /** Fights the Tactical combat of a Tactical setup seed to its end; it reads only the Game build. */
+  fightTacticalCombat(setupSeed: string): TacticalCombatResult;
+  /** Applies Advance turn atomically, with every Tactical combat of `missionCombats` fought. */
+  advanceTurn(state: S, fought: readonly FoughtMissionCombat[]): S | Rejection;
   /** Every violated invariant of a World state; empty when the state is valid. */
   checkInvariants(state: S): string[];
   /** Whether the Campaign has ended, i.e. has a Campaign ending. */

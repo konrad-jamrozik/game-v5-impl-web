@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, expect, type Locator, type Page } from '@playwright/test';
+import { openView } from '../e2e/open-view.ts';
 import config from '../playwright.config.ts';
 
 /**
@@ -35,8 +36,11 @@ const WINDOW = { width: 1408, height: 784 };
 const SEED = 'screens';
 /** The Campaign configuration preset whose Prologue starts the Campaign with something on every screen. */
 const PRESET = 'showcase';
-/** The most Agents the scenario deploys to a Mission site. */
-const TEAM = 3;
+/**
+ * The most Agents the scenario deploys to a Mission site: enough for a Tactical combat in which both sides take harm, and
+ * fewer than are Deployable, so that the Deploy grid shows some outside the team.
+ */
+const TEAM = 5;
 /** The time the fixed clock shows, e.g. in the save times of the Main menu. */
 const CLOCK = new Date('2026-01-15T12:00:00Z');
 
@@ -91,8 +95,16 @@ function stopServer(child: ChildProcess | null): void {
   }
 }
 
-/** Fixes every value of the page that would otherwise differ between runs; runs before the game's own scripts. */
-function fixRandomness(): void {
+/**
+ * Fixes every value of the page that would otherwise differ between runs; runs before the game's own scripts. Only the
+ * dates that the page reads are fixed: the fixed clock of Playwright also asks for sixty frames in a second, faster than
+ * the globe is drawn in software, and the frames that wait then block the browser for minutes.
+ */
+function fixValues(clock: number): void {
+  globalThis.Date = new Proxy(Date, {
+    construct: (dates, args) => Reflect.construct(dates, args.length === 0 ? [clock] : args) as object,
+    get: (dates, key) => (key === 'now' ? () => clock : (Reflect.get(dates, key) as unknown)),
+  });
   let seed = 0x5eed;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -154,11 +166,13 @@ async function settle(page: Page): Promise<void> {
   });
   // Chromium first rasterizes a scaled image at low quality and redraws it at full quality soon after.
   await page.waitForTimeout(500);
-  // The globe, when it is in view, has loaded its maps and drawn them.
+  // The globe, when it is in view, has loaded its maps and stands still: it comes to its devastation within 30 frames that
+  // count for at most 50 ms each.
   if (await page.locator('.globe-hud:not([hidden])').isVisible()) {
     await expect(page.locator('.globe-controls:not([hidden])')).toBeVisible({ timeout: 120_000 });
     await page.evaluate(async () => {
-      for (let frame = 0; frame < 5; frame += 1) {
+      const start = performance.now();
+      for (let frame = 0; frame < 30 || performance.now() - start < 1_500; frame += 1) {
         await new Promise((done) => requestAnimationFrame(done));
       }
     });
@@ -221,17 +235,21 @@ async function shootElement(page: Page, name: string, element: Locator): Promise
 const view = (page: Page, viewId: string) => id(page, `view-${viewId}`);
 
 /**
- * Opens a Detail view from the Side panel unless it is open. CSCR, Hiding the Side panel: the Compendium View and the
- * Storage View leave the Side panel out, so either is closed first.
+ * AVIEW and MVIEW: a picture of the Agents as a table and one as a grid of badges, by the Table and Grid switch that the
+ * Agent table, the Equip table, and the Deploy table share. It leaves the table.
  */
-async function open(page: Page, viewId: string): Promise<void> {
-  if ((await view(page, viewId).count()) === 0) {
-    if ((await view(page, 'compendium').count()) > 0 || (await view(page, 'storage').count()) > 0) {
-      await page.keyboard.press('Escape');
-    }
-    await id(page, `nav-${viewId}`).click();
-  }
-  await expect(view(page, viewId)).toBeVisible();
+async function shootTableAndGrid(
+  page: Page,
+  names: { readonly table: string; readonly grid: string },
+  gridTestId: string,
+  element: Locator,
+): Promise<void> {
+  await shootElement(page, names.table, element);
+  await id(page, 'layout-grid').click();
+  await expect(id(page, gridTestId)).toBeVisible();
+  await shootElement(page, names.grid, element);
+  await id(page, 'layout-table').click();
+  await expect(id(page, gridTestId)).toHaveCount(0);
 }
 
 /** Closes the open Detail view, if any, so that the globe shows. */
@@ -268,7 +286,7 @@ async function selectAgents(page: Page, agents: readonly string[]): Promise<void
 
 /** The Active Mission sites the Missions View lists, by Instance ID. */
 async function activeSites(page: Page): Promise<string[]> {
-  await open(page, 'missions');
+  await openView(page, 'missions');
   const ids = await page
     .locator('[data-testid="view-missions"] .pane-list [data-testid^="site-"]')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-testid')?.slice('site-'.length) ?? ''));
@@ -309,7 +327,10 @@ async function create(page: Page): Promise<void> {
   }
 }
 
-/** Deploys up to TEAM Agents to the first Active Mission site and advances the Turn, which shows the Turn summary. */
+/**
+ * Deploys up to TEAM Agents to the first Active Mission site, with the pictures of the Deploy table and the Deploy grid,
+ * and advances the Turn, which shows the Turn summary.
+ */
 async function deployAndAdvance(page: Page): Promise<void> {
   const [site] = await activeSites(page);
   if (site === undefined) {
@@ -325,6 +346,12 @@ async function deployAndAdvance(page: Page): Promise<void> {
   for (const agent of picks) {
     await id(page, `deploy-pick-${agent}`).check();
   }
+  await shootTableAndGrid(
+    page,
+    { table: 'deploy-table', grid: 'deploy-grid' },
+    'equip-badge-grid',
+    page.locator('.whole-screen'),
+  );
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent. VIS, Dialogs: React
   // renders the confirmation within the click, so it is shown, or not, once the click returns.
   await id(page, 'team-deploy').click();
@@ -341,7 +368,7 @@ async function capture(page: Page): Promise<void> {
   await create(page);
   // A Detail view stays open over the globe until its picture is taken: the globe, drawn in software, would slow every
   // step.
-  await open(page, 'upgrades');
+  await openView(page, 'upgrades');
   // The Autopilot controls, which Autopilot controls shown shows by default, expanded.
   await id(page, 'autopilot-toggle').click();
   await shootElement(page, 'autopilot-footer', page.locator('.side-footer'));
@@ -350,39 +377,60 @@ async function capture(page: Page): Promise<void> {
     throw new Error('The Prologue left no Active Mission site');
   }
   await shootElement(page, 'situation-panel', id(page, 'situation'));
+  // The Missions View is one of the Detail views that leave the status bar and the Side panel in view.
+  await shootWindow(page, 'campaign-screen-view');
+  await shootElement(page, 'missions-view', view(page, 'missions'));
+  await id(page, 'site-combat-map').click();
+  await shootElement(page, 'combat-map', id(page, 'combat-map-dialog'));
+  await id(page, 'close-combat-map').click();
+  await id(page, 'missions-concluded').click();
+  await shootElement(page, 'missions-view-concluded', view(page, 'missions'));
 
-  await open(page, 'agents');
+  await openView(page, 'agents');
   const onStandby = await page
     .locator('[data-testid="agents-grid"] tbody tr')
     .filter({ hasText: 'Standby' })
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-testid')?.slice('agent-'.length) ?? ''));
   await selectAgents(page, onStandby.slice(0, 2));
-  await shootWindow(page, 'campaign-screen-view');
-  await shootElement(page, 'agents-view', view(page, 'agents'));
+  await shootTableAndGrid(
+    page,
+    { table: 'agents-view', grid: 'agents-view-grid' },
+    'agent-grid',
+    view(page, 'agents'),
+  );
+  await id(page, 'open-equip').click();
+  await expect(id(page, 'equip-view')).toBeVisible();
+  await shootTableAndGrid(
+    page,
+    { table: 'equip-table', grid: 'equip-grid' },
+    'equip-badge-grid',
+    view(page, 'agents'),
+  );
+  await page.keyboard.press('Escape');
   await id(page, 'open-memorial').click();
+  await expect(id(page, 'memorial-grid')).toBeVisible();
   await shootElement(page, 'agents-memorial', view(page, 'agents'));
-  // The Killed Agent, whose Participation history holds its Missions.
-  await id(page, 'memorial-grid').locator('[data-testid^="agent-details-"]').first().click();
+  await page.keyboard.press('Escape');
+  // The Agent with the most Missions, whose Participation history holds them.
+  await id(page, 'agents-sort-missions').click();
+  await id(page, 'agents-grid').locator('[data-testid^="agent-details-"]').first().click();
+  await id(page, 'stats-toggle').click();
   await shootElement(page, 'agent-details', view(page, 'agents'));
 
-  await open(page, 'missions');
-  await shootElement(page, 'missions-view', view(page, 'missions'));
-  await id(page, 'missions-concluded').click();
-  await shootElement(page, 'missions-view-concluded', view(page, 'missions'));
-
-  await open(page, 'leads');
+  await openView(page, 'leads');
   await shootElement(page, 'leads-view', view(page, 'leads'));
-  await open(page, 'upgrades');
+  await openView(page, 'upgrades');
   await shootElement(page, 'upgrades-view', view(page, 'upgrades'));
-  await open(page, 'storage');
+  await openView(page, 'storage');
   await shootElement(page, 'storage-view', view(page, 'storage'));
-  await open(page, 'charts');
+  await openView(page, 'charts');
   await shootElement(page, 'charts-view', view(page, 'charts'));
-  await open(page, 'history');
-  // The Player actions of the first Turn of the Prologue.
+  await openView(page, 'history');
+  // The Player actions of the first Turn of the Prologue, under the last row of the table.
   await id(page, 'history-actions-1').click();
+  await view(page, 'history').locator('.history-actions-row').scrollIntoViewIfNeeded();
   await shootElement(page, 'history-view', view(page, 'history'));
-  await open(page, 'compendium');
+  await openView(page, 'compendium');
   // COMPV: the Exhaustion article is listed under the Agents category, with the Agent mechanics.
   await id(page, 'compendium-category-Agents').click();
   await id(page, 'compendium-articles').getByRole('button', { name: 'Exhaustion', exact: true }).click();
@@ -391,12 +439,10 @@ async function capture(page: Page): Promise<void> {
   // The first Enemy the Agency has met, whichever the Prologue revealed.
   await id(page, 'compendium-articles').getByRole('button').first().click();
   await shootElement(page, 'compendium-view-subject', view(page, 'compendium'));
-  // CSCR, Hiding the Side panel: the Compendium View hides the status bar, so it closes before Settings opens.
-  await page.keyboard.press('Escape');
-  await expect(view(page, 'compendium')).toHaveCount(0);
-  // A Detail view covers the globe again at once: over the globe, drawn in software, a frame takes seconds, and a click
-  // on a control of the Settings panel waits in vain for the control to stay still over new frames.
-  await open(page, 'missions');
+  // The status bar, which the Compendium View hides, holds the button of the Settings panel. A Detail view covers the
+  // globe again at once: over the globe, drawn in software, a frame takes seconds, and a click on a control of the
+  // Settings panel waits in vain for the control to stay still over new frames.
+  await openView(page, 'missions');
 
   await id(page, 'open-settings').click();
   await shootElement(page, 'settings-panel', page.getByRole('dialog'));
@@ -409,25 +455,14 @@ async function capture(page: Page): Promise<void> {
   await expect(page.locator('.notice')).toHaveCount(1);
   await page.locator('.notice-close').click();
 
-  // One Turn played by hand, for the Turn summary and the Combat of the Turn report.
+  // One Turn played by hand, for the Turn summary and the Tactical combat of the Turn report.
   await deployAndAdvance(page);
   await shootElement(page, 'turn-summary', id(page, 'turn-summary'));
   await id(page, 'turn-summary-report').click();
   await shootElement(page, 'turn-report-view', view(page, 'report'));
-  await view(page, 'report').locator('[data-testid^="combat-"]').first().click();
-  await id(page, 'combat-log-toggle').click();
-  await expect(id(page, 'combat-log')).toBeVisible();
-  await shootElement(page, 'combat-report', view(page, 'report'));
-  // The Combat replay of the same Combat, at rest half-way through its Combat log. CRPLAY, Slider and Combat log: the
-  // slider plays the attack it picks, so the picture waits until that attack has been played and the Pause button is
-  // disabled again; it does not depend on how long anything took.
-  await id(page, 'visualize-combat').click();
-  await expect(id(page, 'combat-replay')).toBeVisible();
-  const slider = id(page, 'replay-slider');
-  const attacks = Number(await slider.getAttribute('max'));
-  await slider.fill(String(Math.ceil(attacks / 2)));
-  await expect(id(page, 'replay-pause')).toBeDisabled({ timeout: 10_000 });
-  await shootElement(page, 'combat-replay', view(page, 'report'));
+  await view(page, 'report').locator('[data-testid^="combat-mission-"]').first().click();
+  await expect(id(page, 'tactical-combat-report')).toBeVisible();
+  await shootElement(page, 'tactical-combat-report', view(page, 'report'));
 
   // The globe, last: while it is drawn in software, the page barely responds.
   await closeViews(page);
@@ -447,8 +482,10 @@ async function captureMainMenu(page: Page): Promise<void> {
 
 /**
  * The Combat simulator, in a new page opened at the address that shows it at once: its Teams pane with a team against a
- * Mission site with every kind of shot. CSIM, Layout: the Combat replay covers the Teams pane once Fight is pressed, and
- * the Combat replay Screenshot shows it, so this one is taken before Fight.
+ * Mission site with every kind of shot, and then, CSIM, Layout, the Combat replay, which covers the Teams pane once Fight
+ * is pressed, at rest half-way through its Combat log. CRPLAY, Playback: the slider plays the attack it
+ * picks, so the picture waits until that attack has been played and the Pause button is disabled again; it does not
+ * depend on how long anything took.
  */
 async function captureCombatSimulator(page: Page): Promise<void> {
   await page.goto(`${baseURL}/?combat-simulator`);
@@ -456,6 +493,13 @@ async function captureCombatSimulator(page: Page): Promise<void> {
   await id(page, 'sim-team').selectOption('level_4_team');
   await id(page, 'sim-site').selectOption('foil_infrastructure_attack');
   await shootWindow(page, 'combat-simulator');
+  await id(page, 'sim-fight').click();
+  await expect(id(page, 'combat-replay')).toBeVisible();
+  const slider = id(page, 'replay-slider');
+  const attacks = Number(await slider.getAttribute('max'));
+  await slider.fill(String(Math.ceil(attacks / 2)));
+  await expect(id(page, 'replay-pause')).toBeDisabled({ timeout: 10_000 });
+  await shootWindow(page, 'combat-replay');
 }
 
 /**
@@ -505,7 +549,8 @@ function stampCaptureDates(): void {
 mkdirSync(outDir, { recursive: true });
 const child = await startServer();
 // The globe is drawn with WebGL in software, the same on every run; the colour profile is fixed, and the page is
-// rasterized on the CPU by one thread, because parallel rasterization of the scaled artwork varies by a shade.
+// rasterized on the CPU by one thread, each part of it anew and with its images ready, because parallel rasterization,
+// and a part drawn over what it held before, vary by a shade.
 const browser = await chromium.launch({
   args: [
     '--use-angle=swiftshader',
@@ -513,6 +558,8 @@ const browser = await chromium.launch({
     '--force-color-profile=srgb',
     '--disable-gpu-rasterization',
     '--num-raster-threads=1',
+    '--disable-partial-raster',
+    '--disable-checker-imaging',
   ],
 });
 try {
@@ -525,8 +572,7 @@ try {
     timezoneId: 'UTC',
   });
   context.setDefaultTimeout(30_000);
-  await context.addInitScript(fixRandomness);
-  await context.clock.setFixedTime(CLOCK);
+  await context.addInitScript(fixValues, CLOCK.getTime());
   for (const step of [capture, captureMainMenu, captureCombatSimulator, captureShootingSimulator]) {
     const page = await context.newPage();
     try {

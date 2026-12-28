@@ -5,11 +5,15 @@ export interface AgentArchetypeGdr {
   readonly type: 'AgentArchetype';
   readonly id: string;
   readonly name: string;
-  readonly skill: number;
-  readonly baseHealth: number;
+  readonly description: string;
+  /** ATTR: the level of a newly hired Agent in each of the twelve Attributes, in hundredths. */
+  readonly level: number;
   readonly weapon: string;
   /** A reference to the Armor GDR a newly created Agent is equipped with. */
   readonly armor: string;
+  /** COMBAT: what a Combat of the Combat simulator reads in place of the Attributes; nothing else reads them. */
+  readonly skill: number;
+  readonly baseHealth: number;
 }
 
 export interface AgentParametersGdr {
@@ -20,7 +24,8 @@ export interface AgentParametersGdr {
   readonly femaleNamePercent: number;
   readonly exhaustionIncapacitation: number;
   readonly exhaustionFreePoints: number;
-  readonly skillPenaltyPctPerExhaustion: number;
+  /** AGENT, Work capacity: the percent that each point of exhaustion above the free points takes off it. */
+  readonly exhaustionPenaltyPct: number;
   readonly exhaustionPerAttack: number;
   readonly exhaustionPerDefense: number;
   readonly exhaustionPerMission: number;
@@ -30,15 +35,8 @@ export interface AgentParametersGdr {
   readonly exhaustionPerInvestigationTurn: number;
   readonly exhaustionWorkStartMax: number;
   readonly exhaustionWorkLimit: number;
-  /** A Decimal quantity, in hundredths; see NUMBERS, Decimal quantities. */
-  readonly trainingSkillGainPerTurnHundredths: number;
-  /** COMBAT, Combat experience: the amounts per attack, by the Agent's part in it and its hit outcome. */
-  readonly experiencePerAttackHit: number;
-  readonly experiencePerAttackMiss: number;
-  readonly experiencePerDefenseHit: number;
-  readonly experiencePerDefenseMiss: number;
-  /** AGENT, Mission growth: the survival experience of the first, second, and each later Mission survived. */
-  readonly experiencePerMissionSurvived: readonly number[];
+  /** AGENT, Training gain: the Attribute points that a Turn of Training brings to each Attribute. */
+  readonly trainingPointsPerTurn: number;
 }
 
 export interface WeaponGdr {
@@ -114,10 +112,18 @@ export interface EnemyArchetypeGdr {
   readonly name: string;
   /** COMBAT, EnemyArchetype: the short name, one to four lowercase letters, e.g. `init`. */
   readonly abbreviation: string;
-  readonly skill: number;
-  readonly baseHealth: number;
+  readonly description: string;
+  /** ATTR: their level in each of the twelve Attributes, in hundredths. */
+  readonly level: number;
+  /** ATTR: the points of Morale damage that the first sight of such an Enemy does: a whole number from 0 to 100. */
+  readonly terror: number;
   readonly weapon: string;
   readonly armor: string;
+  /** How many of which Explosives they carry, each from 1 to 9, by the identifier of the Explosive. */
+  readonly explosives: Readonly<Record<string, number>>;
+  /** COMBAT: what a Combat of the Combat simulator reads in place of the Attributes; nothing else reads them. */
+  readonly skill: number;
+  readonly baseHealth: number;
 }
 
 /** Each value is a ratio read as the exact decimal number it is written as. */
@@ -131,6 +137,8 @@ export interface CombatParametersGdr {
   /** COMBAT, Target selection: the Selection weight at exactly the preferred hit Probability; a whole number. */
   readonly targetBaseWeight: number;
   readonly targetPreferredHitChance: Rational;
+  /** COMBAT, Combat rating: what each level of Shooting accuracy counts for; a whole number of at least 1. */
+  readonly ratingPointsPerLevel: number;
   /** COMBAT, Combat rating: the effective max health at which the health term of the rating factor is 1. */
   readonly ratingBaseHealth: number;
   /** COMBAT, Combat rating: the effective armor at which the armor term of the rating factor is 1. */
@@ -163,8 +171,9 @@ export interface EconomyParametersGdr {
   readonly id: string;
   readonly hireCost: number;
   readonly upkeepPerAgent: number;
+  /** ECON, Agency income: what an Agent who is no better than a Recruit brings a Turn, and what each level adds. */
   readonly contractingIncomePerAgent: number;
-  readonly contractingSkillScale: number;
+  readonly contractingIncomePerLevel: number;
   readonly baseAgentCap: number;
   readonly baseTransportCap: number;
   readonly baseTrainingCap: number;
@@ -179,8 +188,7 @@ export type UpgradeEffect =
   | 'agent_cap'
   | 'transport_cap'
   | 'training_cap'
-  | 'agent_max_health'
-  | 'training_skill_gain'
+  | 'training_gain'
   | 'exhaustion_recovery'
   | 'health_recovery';
 
@@ -316,6 +324,12 @@ export interface InvestigationArchetypeGdr {
 export interface InvestigationParametersGdr {
   readonly type: 'InvestigationParameters';
   readonly id: string;
+  /**
+   * INVSTG, Investigation progress: the progress points that an Agent who is no better than a Recruit makes in a Turn, and what
+   * each level adds, in hundredths.
+   */
+  readonly progressPerAgentHundredths: number;
+  readonly progressPerLevelHundredths: number;
   /** The exponent e of the team efficiency n^e / n, read exactly as written. */
   readonly teamEfficiencyExponent: Rational;
   readonly requiredProgressMaxPct: number;
@@ -330,6 +344,10 @@ export interface MissionSiteArchetypeGdr {
   /** Only for the `initiative` kind: the words naming its first Won Mission, e.g. "first apprehension". */
   readonly firstWinPhrase: string | null;
   readonly expiresInTurns: number;
+  /** MISSION, MissionSiteArchetype: the CombatMap on which a Mission at the Mission site is fought. */
+  readonly combatMap: string;
+  /** MISSION, Team limit: the most Agents that a Mission at the Mission site can have. */
+  readonly teamLimit: number;
   /** The identifier of an EnemyArchetype and its count, in the authored order. */
   readonly enemies: readonly (readonly [string, number])[];
   /** What a Won Initiative Mission gives, from its `on_win` Effect list; an absent Effect kind means 0, or false. */
@@ -394,6 +412,8 @@ export interface CompendiumArticleGdr {
   readonly listedUnder: string | null;
   /** COMP, CompendiumArticle: the `section` of a Mechanics article, or none. */
   readonly section: string | null;
+  /** COMP, CompendiumArticle: the Attribute that a Mechanics article explains, or none. */
+  readonly attribute: Attribute | null;
   /** COMP, Article visibility: the Condition that must hold for the article to be Player-visible; none sets none. */
   readonly visibleWhen: Condition | null;
 }
@@ -476,15 +496,15 @@ export interface CatalogTutorialBubble extends Omit<TutorialBubbleGdr, 'text'> {
   readonly text: ArticleTemplate;
 }
 
-/** GUI, Ranks: how skilled an Agent is when rested; Display content only. */
+/** GUI, Ranks: how good an Agent is; Display content only. */
 export interface RankGdr {
   readonly type: 'Rank';
   readonly id: string;
   readonly name: string;
   /** The short name a table shows, e.g. "Jr Agent". */
   readonly abbreviation: string;
-  /** The least base skill that earns the Rank, a whole number of at least 0. */
-  readonly minBaseSkill: number;
+  /** The least Average level that earns the Rank, in hundredths. */
+  readonly minLevel: number;
   /** The kind of the Rank insignia, or null for a Rank without one. */
   readonly mark: 'chevron' | 'bar' | 'star' | null;
   /** A whole number from 1 to 3, null exactly when `mark` is. */
@@ -863,7 +883,6 @@ export type AnyGdr =
   | TacticalCombatParametersGdr
   | TacticalAiParametersGdr
   | AttributeParametersGdr
-  | CombatantArchetypeGdr
   | TacticalCombatTeamGdr
   | TacticalDetectionParametersGdr
   | TacticalStrainParametersGdr;
@@ -1142,14 +1161,16 @@ export interface AttributeParametersGdr {
   readonly missionPoints: number;
 }
 
-/** ATTR, CombatantArchetype, `side`: the two sides of a Tactical combat. */
+/** ATTR, TacticalCombatTeam, `side`: the two sides of a Tactical combat. */
 export const COMBATANT_SIDES = ['agents', 'enemies'] as const;
 
 export type CombatantSide = (typeof COMBATANT_SIDES)[number];
 
-/** ATTR, CombatantArchetype: one kind of Combatant of a Tactical combat, with their level and what they carry. */
-export interface CombatantArchetypeGdr {
-  readonly type: 'CombatantArchetype';
+/**
+ * ATTR, Combatant archetype: the AgentArchetype or an EnemyArchetype as a Tactical combat reads it, i.e. one kind of
+ * Combatant with their level and what they carry. An Agent has no Terror, and nobody gives them Explosives.
+ */
+export interface CombatantArchetype {
   readonly id: string;
   readonly name: string;
   readonly description: string;
@@ -1316,6 +1337,8 @@ export interface CatalogCompendiumArticle {
   readonly listedUnder: string | null;
   /** COMP, CompendiumArticle: the `section`, or none. */
   readonly section: string | null;
+  /** COMP, CompendiumArticle: the `attribute`, or none. */
+  readonly attribute: Attribute | null;
   /** COMP, Article visibility: the `visible_when` Condition, or none. */
   readonly visibleWhen: Condition | null;
 }
@@ -1357,7 +1380,7 @@ export interface GdrCatalog {
   readonly specialEvents: readonly SpecialEventGdr[];
   /** TUTOR, TutorialBubble: every TutorialBubble, in Game build order. */
   readonly tutorialBubbles: readonly CatalogTutorialBubble[];
-  /** GUI, Ranks: every Rank, highest `min_base_skill` first. */
+  /** GUI, Ranks: every Rank, highest `min_level` first. */
   readonly ranks: readonly RankGdr[];
   /** AGENT, NameList: every NameList, in Game build order. */
   readonly nameLists: readonly NameListGdr[];
@@ -1378,8 +1401,9 @@ export interface GdrCatalog {
   readonly tacticalCombatParameters: TacticalCombatParametersGdr;
   readonly tacticalAiParameters: TacticalAiParametersGdr;
   readonly attributeParameters: AttributeParametersGdr;
-  /** ATTR, CombatantArchetype and TacticalCombatTeam: each in their authored order. */
-  readonly combatantArchetypes: readonly CombatantArchetypeGdr[];
+  /** ATTR, Combatant archetype: the AgentArchetype, and then each EnemyArchetype in their authored order. */
+  readonly combatantArchetypes: readonly CombatantArchetype[];
+  /** ATTR, TacticalCombatTeam: in their authored order. */
   readonly tacticalCombatTeams: readonly TacticalCombatTeamGdr[];
   readonly tacticalDetectionParameters: TacticalDetectionParametersGdr;
   readonly tacticalStrainParameters: TacticalStrainParametersGdr;

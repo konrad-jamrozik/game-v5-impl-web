@@ -75,7 +75,7 @@ describe('HVIEW: Player actions list', () => {
         item('addMoney', { amount: 500 }, 500),
         item('addMoney', { amount: -15 }, -15),
         item('addAgents', { count: 2 }),
-        item('overrideRandomOutcome', { outcome: 'combat.hit.a1', value: true }),
+        item('overrideRandomOutcome', { outcome: 'agent.trainingGain.a1', value: true }),
       ],
       names,
     ).map((line) => line.text);

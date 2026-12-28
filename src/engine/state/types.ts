@@ -4,6 +4,7 @@
  * number. Every Campaign instance has exactly the four properties Instance ID, Archetype reference, Constants, and
  * State; see CINST, Campaign instance structure.
  */
+import type { Attribute } from '../../gdr/index.ts';
 import type { RngState } from '../../kernel/index.ts';
 import type { RandomOverride } from '../random.ts';
 
@@ -64,50 +65,40 @@ export interface AgentConstants {
   readonly lastName: string;
 }
 
+/** ATTR, Attribute points: how many a person has of each Attribute, from level 0 on, each a whole number. */
+export type AttributePoints = Readonly<Record<Attribute, number>>;
+
 export interface AgentState {
   status: AgentStatus;
-  /** AGENT, Agent properties: base skill, a Decimal quantity held in hundredths; see NUMBERS, Decimal quantities. */
-  skillHundredths: number;
-  /** AGENT, Growth: Experience, the sum of every Mission experience; only Mission growth changes it. */
-  experience: number;
+  /** ATTR, Attribute points: from which their levels follow; growth puts another object in the place of this one. */
+  attributePoints: AttributePoints;
   /**
-   * AGENT, Effective max health and current health: health lost, a Decimal quantity held in hundredths. Current health
-   * is a Derived value, effective max health less health lost.
+   * AGENT, Health: the Health lost, a Decimal quantity held in hundredths. What is left is a Derived value, their most
+   * Health less this, so that whoever grows tougher is better off at once.
    */
   healthLostHundredths: number;
-  /** AGENT, Agent properties: base health; no rule changes it after creation. */
-  baseHealth: number;
   /** AGENT, Exhaustion and Exact exhaustion: the stored Exact exhaustion, held in hundredths. */
   exactExhaustionHundredths: number;
   /** A reference to the Weapon GDR. */
   weapon: string;
-  /** AGENT, Agent properties: base weapon damage; no rule changes it after creation. */
-  baseWeaponDamage: number;
   /** A reference to the Armor GDR. */
   armor: string;
-  /** AGENT, Agent properties: base armor, a whole number of at least 0; no rule changes it after creation. */
-  baseArmor: number;
   /** Present exactly when the Agent is Serving. */
   assignment: Assignment | null;
   participationHistory: Participation[];
-  /** AGENT, Service record: the number of Enemies the Agent's attacks have made dead. */
+  /** AGENT, Service record: the number of Enemies whom the Agent has killed. */
   enemiesKilled: number;
   /** AGENT, Service record: present exactly when the Agent is Terminated. */
   turnTerminated: number | null;
   /** AGENT, Service record: present exactly when the Agent is Killed. */
   killedBy: KilledBy | null;
-  /** AGENT, Service record: the effective max health the Agent had when it became Terminated; present exactly then. */
-  finalMaxHealth: number | null;
-  /**
-   * AGENT, Service record: the effective weapon damage the Agent had when it became Terminated; present exactly then.
-   */
-  finalWeaponDamage: number | null;
-  /** AGENT, Service record: the effective armor the Agent had when it became Terminated; present exactly then. */
-  finalArmor: number | null;
 }
-/** AGENT, Agent properties: the Enemy whose attack made a Killed Agent dead, and that Enemy's Mission site. */
+/**
+ * AGENT, Service record: the Mission site where an Agent was Killed, and the Enemy who killed them; null where nobody of
+ * the Enemies did, e.g. a Blast of their own side.
+ */
 export interface KilledBy {
-  readonly enemy: string;
+  readonly enemy: string | null;
   readonly missionSite: string;
 }
 export type Agent = Instance<AgentConstants, AgentState>;
@@ -212,17 +203,14 @@ export interface EnemyConstants {
 }
 
 export interface EnemyState {
-  skill: number;
-  /** AGENT, Effective max health and current health: an Enemy's current health is its base health less this. */
-  healthLost: number;
-  baseHealth: number;
-  exhaustion: number;
+  /** ATTR: their level in each of the twelve Attributes, in hundredths, which nothing changes. */
+  level: number;
+  /** AGENT, Health, and Exhaustion and Exact exhaustion: held as an Agent's are. */
+  healthLostHundredths: number;
+  exactExhaustionHundredths: number;
+  /** References to a Weapon GDR and an Armor GDR. */
   weapon: string;
-  baseWeaponDamage: number;
-  /** A reference to the Armor GDR. */
   armor: string;
-  /** COMBAT, Enemy properties: base armor, which is also the Enemy's effective armor. */
-  baseArmor: number;
 }
 export type Enemy = Instance<EnemyConstants, EnemyState>;
 
@@ -273,8 +261,6 @@ export interface CombatParticipantReport {
   };
   readonly damageDealtHundredths: number;
   readonly damageTakenHundredths: number;
-  /** COMBAT, Combat experience: an Agent's, a whole number of at least 0; absent for an Enemy, which has none. */
-  readonly combatExperience: number | null;
 }
 
 export interface AttackRecord {
@@ -328,8 +314,8 @@ export interface AttackRecord {
   readonly outOfAmmo: string | null;
 }
 
+/** COMBAT, Combat report: that of a Combat, which only the Combat simulator (CSIM) fights. */
 export interface CombatReport {
-  readonly mission: string;
   readonly outcome: CombatOutcome;
   readonly rounds: number;
   /** The Agents' side in its fixed order. */
@@ -342,13 +328,58 @@ export interface CombatReport {
   readonly log: readonly AttackRecord[];
   /** COMBAT, Combat report, item 8: the rounds at hand at Combat start and left at Combat end, per limited AmmoType. */
   readonly ammo: readonly { readonly ammoType: string; readonly start: number; readonly end: number }[];
+}
+
+// ---- Tactical combat of a Mission (MISSION, TCOMBAT) ---------------------------------------------
+
+/** MISSION, Tactical combat report: one Combatant of the Tactical combat of a Mission. */
+export interface CombatantReport {
+  /** The Instance ID of the Agent or the Enemy. */
+  readonly id: string;
+  readonly side: 'agent' | 'enemy';
+  /** ATTR, Average level, when the Tactical combat started, in hundredths. */
+  readonly averageLevel: number;
+  readonly mostHealthHundredths: number;
+  /** References to a Weapon GDR and an Armor GDR. */
+  readonly weapon: string;
+  readonly armor: string;
+  readonly start: {
+    readonly healthHundredths: number;
+    readonly armorPoints: number;
+    readonly exhaustion: number;
+  };
+  readonly final: {
+    readonly healthHundredths: number;
+    readonly armorPoints: number;
+    /** What the Tactical combat left them with, before the Mission exhaustion of an Agent. */
+    readonly exhaustion: number;
+    readonly condition: CombatantCondition;
+    /** TSTRAIN, Stun: whether it is their Stun that has them Incapacitated. */
+    readonly unconscious: boolean;
+  };
+  /** Of the dead: the Instance ID of who killed them; null for one whom a burn killed, and for whoever is alive. */
+  readonly killedBy: string | null;
+  /** The Health that they took from the other side, and the Health that they lost. */
+  readonly damageDealtHundredths: number;
+  readonly damageTakenHundredths: number;
+}
+
+/** MISSION, Tactical combat report: what the Turn report holds of the Tactical combat of a Mission. */
+export interface TacticalCombatReport {
+  readonly mission: string;
+  readonly outcome: CombatOutcome;
+  /** How long it took, in Ticks. */
+  readonly time: number;
+  /** The Agents and then the Enemies, each side in the order in which it fought. */
+  readonly combatants: readonly CombatantReport[];
+  /** The Combat rating of each side when it started and when it ended. */
+  readonly ratingsStart: { readonly agents: number; readonly enemies: number };
+  readonly ratingsEnd: { readonly agents: number; readonly enemies: number };
   /**
-   * COMBAT, Combat report, item 11: the Combat setup seed, from which a Detached Combat fights the Combat again; absent
-   * for a Combat fought before it existed, and for one fought by a Detached Combat.
+   * TCOMBAT, Tactical setup seed: what it is fought again from; null for one that the Prologue arranged, which nobody
+   * fought.
    */
-  readonly setupSeed?: string;
-  /** Whether a Detached Combat on the Combat setup seed fights it again exactly: false when an override applied. */
-  readonly setupSeedExact?: boolean;
+  readonly setupSeed: string | null;
 }
 
 // ---- Campaign-wide values (ENDING, LEAD, TURN) ---------------------------------------------------
@@ -418,8 +449,8 @@ export interface MissionResultRecord {
   readonly toRecovery: readonly string[];
   /** Survivors sent to Standby. */
   readonly toStandby: readonly string[];
-  /** MISSION, Turn report, and AGENT, Mission growth: what each survivor gained, in the order of the Current team. */
-  readonly growth: readonly MissionGrowthRecord[];
+  /** MISSION, Tactical combat report, and AGENT, Growth: what each survivor gained, in the order of the Team sent. */
+  readonly growth: readonly GrowthRecord[];
   readonly consequence: ConsequenceRecord;
   /**
    * MISSION, Turn report: the Loss severity of a Lost Response Mission, as a whole number of ten-thousandths, rounded down; absent for
@@ -447,14 +478,15 @@ export interface MissionEquipmentRecord {
   readonly spoils: Readonly<Record<string, number>>;
 }
 
-/** AGENT, Mission growth: one survivor's gains from one Mission and its values after them. */
-export interface MissionGrowthRecord {
+/** AGENT, Growth: what a Mission or a Turn of Training brought one Agent. */
+export interface GrowthRecord {
   readonly agent: string;
-  readonly survivalExperience: number;
-  readonly missionExperience: number;
-  /** Base skill after the gain, in hundredths. */
-  readonly skillAfterHundredths: number;
-  readonly experienceAfter: number;
+  /** The Attribute points that each of the twelve Attributes got; 0 where a Turn of Training brought none. */
+  readonly points: number;
+  /** ATTR, Average level after it, in hundredths. */
+  readonly averageLevel: number;
+  /** Each Attribute that came to another whole level by it, with that level. */
+  readonly reached: Readonly<Partial<Record<Attribute, number>>>;
 }
 
 /** INVSTG, Turn report: one Investigation completed in an Advance turn. */
@@ -490,14 +522,11 @@ export interface TurnReport {
     readonly moneyAfter: number;
   };
   readonly upkeep: { readonly servingAgents: number; readonly upkeep: number; readonly moneyAfter: number };
-  readonly training: readonly {
-    readonly agent: string;
-    /** The Training gain outcome: whether the Agent gained base skill. */
+  readonly training: readonly (GrowthRecord & {
+    /** The Training gain outcome: whether the Agent gained Attribute points. */
     readonly gained: boolean;
-    /** Base skill after the step, in hundredths. */
-    readonly skillAfterHundredths: number;
     readonly exhaustionAfter: number;
-  }[];
+  })[];
   /** AGENT, Forced return: the Agents that work sent back to Standby in this Advance turn. */
   readonly forcedReturns: readonly {
     readonly agent: string;
@@ -524,7 +553,8 @@ export interface TurnReport {
    */
   readonly investigationsCompleted: readonly InvestigationCompletedReport[];
   readonly missions: readonly MissionResultRecord[];
-  readonly combatReports: readonly CombatReport[];
+  /** MISSION, Tactical combat report: the Tactical combat of each of `missions`, in their order. */
+  readonly tacticalCombats: readonly TacticalCombatReport[];
   /** LEAD, Turn report: the Leads discovered in this Advance turn, by GDR identifier, in Game build order. */
   readonly discoveredLeads: readonly string[];
   /** EQUIP, Turn report: the Items and AmmoTypes that became Unlocked in this Advance turn. */
@@ -579,10 +609,10 @@ export interface StateSummary {
   readonly servingAgents: number;
   readonly activeInvestigations: number;
   readonly activeMissionSites: number;
-  /** AGENT, Turn report: the Serving Agents by activity; together they are every Serving Agent. */
+  /** WHIST, Turn report and history: the Serving Agents by activity; together they are every Serving Agent. */
   readonly agentActivity: AgentActivityCounts;
-  /** AGENT, Turn report: the base skill of each Serving Agent, rounded down, without its Instance ID. */
-  readonly baseSkills: readonly number[];
+  /** AGENT, Turn report: the Average level of each Serving Agent, in hundredths, without their Instance ID. */
+  readonly averageLevels: readonly number[];
   /** MISSION, Turn report: the Combat rating of every Serving Agent taken as one side. */
   readonly servingCombatRating: number;
   /** MISSION, Turn report: the Combat rating of every Deployable Agent taken as one side. */
@@ -628,15 +658,13 @@ export interface ActionRecordItem {
   readonly moneyChange: number;
 }
 
-/** COMBAT, Combat report: what a History entry keeps of one participant of a Combat. */
-export interface HistoryParticipant {
+/** MISSION, Tactical combat report: what a History entry keeps of one Combatant. */
+export interface HistoryCombatant {
   readonly id: string;
   readonly side: 'agent' | 'enemy';
-  /** Current health in hundredths, as in the Combat report. */
+  readonly averageLevel: number;
   readonly startHealthHundredths: number;
-  readonly startEffectiveSkill: number;
   readonly endHealthHundredths: number;
-  readonly endEffectiveSkill: number;
   readonly condition: CombatantCondition;
 }
 
@@ -660,26 +688,21 @@ export interface HistoryEntry {
       readonly kind: MissionSiteKind;
       readonly result: 'Won' | 'Lost';
       readonly combatOutcome: CombatOutcome;
-      readonly combatRounds: number;
+      /** How long the Tactical combat took, in Ticks. */
+      readonly combatTime: number;
       readonly killed: readonly string[];
-      /** Agents that survived with current health below effective max health. */
+      /** The Agents who survived with Health lost, and those who survived without. */
       readonly wounded: readonly string[];
-      /** Agents that survived with current health equal to effective max health. */
       readonly unharmed: readonly string[];
-      /**
-       * COMBAT, Combat report: each participant, Agents' side then Enemies' side in their fixed orders, with its
-       * current health and effective skill at Combat start and at Combat end and its final condition.
-       */
-      readonly participants: readonly HistoryParticipant[];
-      /** COMBAT, Combat report: the Combat rating of each side at Combat start and at Combat end. */
+      /** MISSION, Tactical combat report: each Combatant, in its order. */
+      readonly combatants: readonly HistoryCombatant[];
+      /** The Combat rating of each side when the Tactical combat started and when it ended. */
       readonly ratingsStart: { readonly agents: number; readonly enemies: number };
       readonly ratingsEnd: { readonly agents: number; readonly enemies: number };
       /** MISSION, Turn report: the Consequences that applied. */
       readonly consequence: ConsequenceRecord;
       /** EQUIP, Turn report: the Items lost and returned, and the spoils of war. */
       readonly equipment: MissionEquipmentRecord;
-      /** EQUIP, Turn report: the rounds of each AmmoType the Combat spent, as at hand and left. */
-      readonly ammo: readonly { readonly ammoType: string; readonly start: number; readonly end: number }[];
     }[];
     /** INVSTG, Turn report: the same list as the Turn report, unreduced. */
     readonly investigationsCompleted: readonly InvestigationCompletedRecord[];

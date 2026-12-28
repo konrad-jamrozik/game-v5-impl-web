@@ -523,7 +523,7 @@ export function StorageView(props: {
 
 /**
  * STVIEW, Trading, item 3: how many Agents a sale takes an Item off, and one line per such Item in the order EQUIP,
- * Selling Items, takes them: the lowest effective skill first, and among equal the higher Instance ID number.
+ * Selling Items, takes them: the lowest Average level first, and among equal the higher Instance ID number.
  */
 function strippedAgents(
   state: CurrentLiveWorldStateView,
@@ -542,7 +542,7 @@ function strippedAgents(
     const wearers = state.agents
       .filter((agent) => agent.agentStatus !== 'Killed' && agent.agentStatus !== 'Dismissed')
       .filter((agent) => agent.weapon === item.id || agent.armor === item.id)
-      .sort((x, y) => x.effectiveSkill - y.effectiveSkill || number(y.id) - number(x.id))
+      .sort((x, y) => x.averageLevel - y.averageLevel || number(y.id) - number(x.id))
       .slice(0, rest);
     const fallbackName = item.kind === 'weapon' ? view.fallbackWeaponName : view.fallbackArmorName;
     for (const agent of wearers) {

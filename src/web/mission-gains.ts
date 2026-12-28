@@ -3,13 +3,7 @@
  * show it: the Mission site title, the Consequences lines, and the Recovered and Spent equipment with their
  * Sale values. Pure presentation; no gameplay rule.
  */
-import type {
-  CombatReport,
-  ConsequenceRecord,
-  ConsequenceView,
-  MissionSiteView,
-  TurnReport,
-} from '../engine/index.ts';
+import type { ConsequenceRecord, ConsequenceView, MissionSiteView, TurnReport } from '../engine/index.ts';
 import { decimalText, groupDigits } from './format.ts';
 
 type MissionResult = TurnReport['missions'][number];
@@ -21,7 +15,7 @@ export interface MissionSiteTitle {
 }
 
 /** GUI, Mission site titles: the number that ends an Instance ID, e.g. "3" for mission-site-3. */
-function instanceNumber(id: string): string {
+export function instanceNumber(id: string): string {
   return /(\d+)$/.exec(id)?.[1] ?? id;
 }
 
@@ -234,24 +228,17 @@ function equipmentList(counts: Map<string, number>, catalog: EquipmentCatalog | 
 }
 
 /**
- * TRVIEW, Sections, Equipment: Recovered is the Spoils of war and the Recovered Items; Spent is the rounds its Combat
- * spent and the Items lost. MVIEW, Concluded Mission site: the same, from the History entry's record of the Mission,
- * which holds both.
+ * TRVIEW, Sections, Equipment: Recovered is the Spoils of war and the Recovered Items; Spent is the Items lost. MVIEW,
+ * Concluded Mission site: the same, from the History entry's record of the Mission.
  */
 export function missionEquipment(
   mission: { readonly equipment: MissionResult['equipment'] },
-  combat: { readonly ammo: CombatReport['ammo'] } | undefined,
   catalog: EquipmentCatalog | null,
 ): MissionEquipment {
   const recovered = new Map<string, number>();
   add(recovered, mission.equipment.spoils);
   add(recovered, mission.equipment.returned);
   const spent = new Map<string, number>();
-  for (const item of combat?.ammo ?? []) {
-    if (item.start > item.end) {
-      spent.set(item.ammoType, (spent.get(item.ammoType) ?? 0) + item.start - item.end);
-    }
-  }
   add(spent, mission.equipment.lost);
   return { recovered: equipmentList(recovered, catalog), spent: equipmentList(spent, catalog) };
 }

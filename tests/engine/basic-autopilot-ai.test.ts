@@ -88,7 +88,7 @@ describe('BASICAI: Equipping', () => {
     );
     const view: EquipmentView = { ...equipment, items };
     const ordered = [...live.agents].sort(
-      (a, b) => b.skillHundredths - a.skillHundredths || instance(a.id) - instance(b.id),
+      (a, b) => b.averageLevel - a.averageLevel || instance(a.id) - instance(b.id),
     );
     const weapons = (mode: 'storage' | 'buying' | 'unlimited') => {
       const plan = planEquipment(live.agents, view, mode);
@@ -102,7 +102,7 @@ describe('BASICAI: Equipping', () => {
   it('gives the best gear to the Deployed Agents first, then in Agent order', async () => {
     const { live } = await newCampaign('deployed-first');
     const ordered = [...live.agents].sort(
-      (a, b) => b.skillHundredths - a.skillHundredths || instance(a.id) - instance(b.id),
+      (a, b) => b.averageLevel - a.averageLevel || instance(a.id) - instance(b.id),
     );
     const strongest = ordered[0];
     const weakest = ordered[ordered.length - 1];

@@ -24,19 +24,6 @@ export function agentNames(
   return names;
 }
 
-/** The short name of every Agent of the given lists, for the Combat replay, keyed by its Instance ID. */
-export function agentShortNames(
-  ...lists: readonly (readonly Named[] | null | undefined)[]
-): ReadonlyMap<string, string> {
-  const names = new Map<string, string>();
-  for (const list of lists) {
-    for (const agent of list ?? []) {
-      names.set(agent.id, agentShortName(agent));
-    }
-  }
-  return names;
-}
-
 /**
  * AVIEW, Header: the Dismiss confirmation names an Agent by its Agent name followed by the number of its Instance ID
  * in parentheses, e.g. "Roshan Singh (1)" for agent-1, so that two Agents sharing a name can be told apart.

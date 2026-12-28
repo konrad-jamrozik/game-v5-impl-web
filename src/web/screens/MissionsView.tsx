@@ -2,69 +2,43 @@
  * MVIEW: the Missions View. Two panes read as the Player decides: which Mission site, and then what is there and,
  * under it, who goes.
  */
-import { AGENT_COLUMN_WIDTH } from '../table-widths.ts';
-import { type ReactNode } from 'react';
-import type { AgentView } from '../../engine/index.ts';
-import { hiddenByChecks, hideExhaustedTooltip, type HideChecks } from '../agent-selection.ts';
-import { useHideChecks } from '../hide-checks.ts';
-import { compareValues } from '../table-sort.ts';
+import { useState, type ReactNode } from 'react';
 import type {
+  AgentView,
   ConsequenceView,
   CurrentLiveWorldStateView,
   HistoryEntry,
   MissionSiteView,
 } from '../../engine/index.ts';
+import { agentNameOf, agentNames } from '../agent-names.ts';
+import { combatMapCalled } from '../combat-maps.ts';
+import { CombatRating, TeamCombatRating } from '../combat-rating.tsx';
 import { Consequences } from '../consequences.tsx';
 import { enemyGroups } from '../enemy-groups.ts';
-import { agentNameOf, agentNames } from '../agent-names.ts';
 import { enemyLabels } from '../enemy-labels.ts';
 import { decimalText, groupDigits, wholeText } from '../format.ts';
+import { LevelFigure } from '../level-figure.tsx';
+import { instanceNumber } from '../memorial.ts';
+import { equipmentCatalog, missionEquipment, type EquipmentCatalog } from '../mission-gains.ts';
 import {
   appliedConsequence,
+  combatantRowClass,
   conditionText,
   finalState,
   historyMission,
-  participantRowClass,
   toneClass,
   type HistoryMission,
 } from '../mission-outcome.ts';
-import { act, settingValue, theEngine, type Snapshot } from '../store.ts';
-import { confirmTiredDeployment } from '../tired-deployment.ts';
-import { TutorialBubble } from './TutorialBubble.tsx';
-import { exhaustionLevels } from '../condition.tsx';
-import { playSound } from '../sound-player.ts';
-import { SOUND } from '../sounds.ts';
-import { Button, Grid } from '../ui.tsx';
-import { DetailView } from './DetailView.tsx';
-import { instanceNumber } from '../memorial.ts';
-import type { ReportTarget } from './TurnReportView.tsx';
-import { combatShare } from '../combat-share.ts';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
-import {
-  equipmentCatalog,
-  missionEquipment,
-  missionSiteTitle,
-  missionSiteTitleText,
-  type EquipmentCatalog,
-} from '../mission-gains.ts';
+import { theEngine, type Snapshot } from '../store.ts';
+import { compareValues } from '../table-sort.ts';
+import { AGENT_COLUMN_WIDTH } from '../table-widths.ts';
+import { Button, Grid } from '../ui.tsx';
+import { DeployTable } from './DeployTable.tsx';
+import { DetailView } from './DetailView.tsx';
 import { EquipmentLists } from './EquipmentLists.tsx';
-import { BuyMissingAmmo } from './BuyMissingAmmo.tsx';
-import { WholeScreen } from './ChartFullScreen.tsx';
-import { EquipTable } from './EquipTable.tsx';
-import { LAYOUT_SETTING, layoutOf } from '../agent-grid.ts';
-import {
-  armoryOf,
-  deployColumns,
-  donorOrder,
-  itemRacks,
-  moveToGroup,
-  planBestKit,
-  planEquip,
-  teamFirst,
-  TEAM,
-} from '../equip-grid.ts';
-import { DEPLOY_HELP_PARTS, EquipGrid, EquipViewControls, equipHelpSymbols } from './EquipGrid.tsx';
-import { HelpNote } from './HelpNote.tsx';
+import { CombatMapDialog, MapFromAbove, mapSizeText } from './MapFromAbove.tsx';
+import type { ReportTarget } from './TurnReportView.tsx';
 
 /**
  * MVIEW, Selected Mission site: each change written as what it does, e.g. "+60 money", "Panic −0.50", "Red Dawn
@@ -94,22 +68,6 @@ export function consequenceParts(c: ConsequenceView, factionName: string): strin
 }
 
 type ListItem = { readonly site: MissionSiteView; readonly detail: ReactNode; readonly tone?: string };
-
-/**
- * MVIEW, Combat ratings: the one style the Combat ratings share, so that each stands out from the figures around it:
- * the Label "Combat rating" followed by the value in the Figure style and Accent text; a Concluded Mission site's at
- * Combat start and at Combat end, e.g. "240 → 0".
- */
-function CombatRating(props: { value: number | string; testId: string }) {
-  return (
-    <span className="combat-rating" data-testid={props.testId}>
-      <span className="label">Combat rating</span>
-      <span className="figure tone-accent">
-        {typeof props.value === 'number' ? groupDigits(props.value) : props.value}
-      </span>
-    </span>
-  );
-}
 
 export function MissionsView(props: {
   snapshot: Snapshot;
@@ -312,270 +270,6 @@ export function MissionsView(props: {
   );
 }
 
-/**
- * MVIEW, Deploy table: the Equip table of every Agent In base, with selection checkboxes that pick the team, over the
- * whole screen, titled "Deploy" with the Mission site title on two lines; its title row holds the Hide checkboxes, the
- * Transport places and the team's Combat rating with its share, Buy missing Ammo, and the primary Deploy button, which
- * deploys the team after the warning on deploying tired Agents and returns to the Missions View.
- */
-function DeployTable(props: {
-  site: MissionSiteView;
-  snapshot: Snapshot;
-  state: CurrentLiveWorldStateView;
-  locked: string | null;
-  factionName: (id: string) => string;
-  onShow: (target: ReportTarget) => void;
-  onClose: () => void;
-  onDeployed: () => void;
-}) {
-  const { player } = theEngine();
-  const { site, snapshot, state, locked } = props;
-  const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
-  // MVIEW, Deploy table: the Hide checkboxes keep what the Player last chose, apart from the Agents View's.
-  const [checks, setCheck] = useHideChecks('deploy');
-  const [picked, setPicked] = usePlaceState<readonly string[]>('deployPicked', []);
-  const agents = state.agents.filter((agent) => agent.inBase && !hiddenByChecks(agent, checks, workStartMax));
-  // The team is the checked Agents still shown that can be deployed, in the order they were checked.
-  const team = picked.filter((id) => agents.some((agent) => agent.id === id && deployable(agent)));
-  const preview = team.length === 0 ? null : player.queries.previewDeployment(site.id, team);
-  const rating = preview !== null && preview.ok ? preview.value.teamCombatRating : 0;
-  const share = combatShare(rating, site.enemiesCombatRating);
-  const taken = state.agency.deployedAgents + team.length;
-  const over = taken > state.agency.transportCap;
-  const reason =
-    locked ??
-    (team.length === 0
-      ? 'Check the Agents to deploy first.'
-      : over
-        ? 'The checked Agents would exceed the Transport cap.'
-        : preview === null
-          ? null
-          : !preview.ok
-            ? preview.error.message
-            : preview.value.accepted
-              ? null
-              : (preview.value.message ?? 'The deployment would be refused.'));
-  const title = missionSiteTitle(site.id, site, { name: site.name, kind: site.kind }, props.factionName);
-  // MVIEW, Deploy grid: while the Agents View layout is Grid, the Deploy table stands as the Deploy grid, the Equip grid
-  // of the Agents it can send, in a Team and a Deployable group.
-  const gridShown = layoutOf(settingValue(snapshot.configuration, LAYOUT_SETTING)) === 'Grid';
-  const [gridSelected, setGridSelected] = usePlaceState<readonly string[]>('deploySelected', []);
-  const teamAgents = team.flatMap((id) => agents.filter((agent) => agent.id === id));
-  const others = agents.filter((agent) => deployable(agent) && !team.includes(agent.id));
-  const shownIds = [...team, ...others.map((agent) => agent.id)];
-  const armory = armoryOf(state.agency.equipment, state.agents);
-  // MVIEW, Deploy grid: an Item any Agent outside the team wears is available to the team, taken off those the Deploy
-  // grid does not show first; for an Agent outside the team only Storage counts.
-  const donors = donorOrder(state.agents, team, shownIds);
-  const plan = (ids: readonly string[], item: string) =>
-    planEquip(armory, teamFirst(ids, team), item, (id) => (team.includes(id) ? donors : []));
-  const bestKit = planBestKit(armory, teamAgents, donors);
-  const bestKitReason =
-    locked ??
-    (team.length === 0
-      ? 'Check the Agents to deploy first.'
-      : bestKit.changes.length === 0
-        ? 'No better Weapon or Armor is available to the team.'
-        : null);
-  const hideCheck = (key: keyof HideChecks, label: string) => {
-    // MVIEW, Deploy grid: an Agent on Recovery is never Deployable, so Hide recovering stands checked and disabled,
-    // and the setting keeps what the Player last chose for the Deploy table.
-    const forced = gridShown && key === 'hideRecovering';
-    return (
-      <label
-        className="inline hide-check"
-        title={
-          forced
-            ? 'The Deploy grid shows only Deployable Agents, and an Agent on Recovery never is'
-            : key === 'hideExhausted'
-              ? hideExhaustedTooltip(workStartMax)
-              : undefined
-        }
-      >
-        <input
-          type="checkbox"
-          data-testid={`deploy-hide-${key === 'hideRecovering' ? 'recovering' : 'exhausted'}`}
-          checked={forced || checks[key]}
-          disabled={forced}
-          onChange={() => {
-            playSound(SOUND.select);
-            setCheck(key, !checks[key]);
-          }}
-        />
-        {label}
-      </label>
-    );
-  };
-  return (
-    <WholeScreen active>
-      <DetailView
-        id="missions"
-        title="Deploy"
-        // MVIEW, Deploy table: the Mission site title on two lines, so that the title row keeps room for its controls.
-        aside={
-          <span className="deploy-title" data-testid="deploy-title">
-            <span>{title.name}</span>
-            <span className="secondary">{title.details}</span>
-          </span>
-        }
-        asideText={missionSiteTitleText(title)}
-        lead={
-          <>
-            {/* MVIEW, Deploy grid: the Table and Grid switch of the Agents View, which sets the same setting, in the
-                title row of the Deploy table and of the Deploy grid, so that the Player switches either way. */}
-            <EquipViewControls layout={gridShown ? 'Grid' : 'Table'} />
-            <div className="control-backdrop hide-checks stacked-checks">
-              {hideCheck('hideExhausted', 'Hide exhausted')}
-              {hideCheck('hideRecovering', 'Hide recovering')}
-            </div>
-            {/* MVIEW, Deploy table: the figures take a box as wide as their widest values, which an unseen copy of
-                them holds in the same cells, so that the controls after it stay still however the team grows. */}
-            <div className="control-backdrop deploy-team-figures" data-testid="deploy-team-figures">
-              <span className="figure secondary reserve" aria-hidden="true">
-                Transport {groupDigits(99)} / {groupDigits(99)}
-              </span>
-              <span className="deploy-combat-rating reserve" aria-hidden="true">
-                <CombatRating value={99_999} testId="team-combat-rating-reserve" />
-                <span className="figure combat-share">· {groupDigits(9_999)}%</span>
-              </span>
-              <span className={`figure${over ? ' tone-bad' : ' secondary'}`} data-testid="transport">
-                Transport {groupDigits(taken)} / {groupDigits(state.agency.transportCap)}
-              </span>
-              {/* TUTOR, Tutorial anchors: missions_view.deploy_combat_rating stands beside the Combat rating of the
-                  checked Agents together with its share. */}
-              <span className="deploy-combat-rating">
-                <CombatRating value={rating} testId="team-combat-rating" />
-                {share === null ? null : (
-                  <span className={`figure combat-share ${share.tone}`} data-testid="team-combat-share">
-                    · {groupDigits(share.percent)}%
-                  </span>
-                )}
-                <TutorialBubble anchor="missions_view.deploy_combat_rating" />
-              </span>
-            </div>
-            <BuyMissingAmmo state={state} locked={locked} />
-          </>
-        }
-        escapeTaken={gridShown && gridSelected.length > 0}
-        actions={
-          <>
-            {gridShown ? (
-              // MVIEW, Deploy grid: Best kit, before the Deploy button, in one equipAgents Player action.
-              <Button
-                kind="plain"
-                testId="best-kit"
-                disabledReason={bestKitReason}
-                tooltip="Give each team member, from the highest effective skill down, the best Weapon and Armor available to the team"
-                onClick={() => {
-                  act(() => player.actions.equipAgents(bestKit.changes));
-                }}
-              >
-                Best kit
-              </Button>
-            ) : null}
-            <Button
-              kind="primary"
-              className="team-deploy"
-              testId="team-deploy"
-              disabledReason={reason}
-              onClick={() => {
-                void confirmTiredDeployment(state, team).then((confirmed) => {
-                  if (confirmed) {
-                    act(() => player.actions.deployAgents(site.id, team));
-                    props.onDeployed();
-                  }
-                });
-              }}
-            >
-              Deploy {groupDigits(team.length)}
-            </Button>
-          </>
-        }
-        onClose={props.onClose}
-      >
-        {gridShown ? (
-          <>
-            <div className="equip-view" data-testid="team-equip">
-              <EquipGrid
-                state={state}
-                retired={snapshot.retired}
-                gameData={snapshot.gameData}
-                ranks={snapshot.gameData?.ranks ?? []}
-                levels={exhaustionLevels(snapshot.gameData)}
-                locked={locked}
-                columns={deployColumns(
-                  teamAgents,
-                  others,
-                  state.agency.transportCap - state.agency.deployedAgents - team.length,
-                )}
-                racks={itemRacks(state.agency.equipment, state.agents, team)}
-                selected={gridSelected}
-                onSelect={setGridSelected}
-                plan={plan}
-                deploy
-                onOpenDetails={(id) => {
-                  props.onShow({ kind: 'agent', agent: id });
-                }}
-                moves={{
-                  // MVIEW, Deploy grid: a group accepts dragged Equip badges unless all of them are already in it.
-                  judge: (ids, group) =>
-                    ids.some((id) => team.includes(id) !== (group === TEAM))
-                      ? null
-                      : `Already in ${group === TEAM ? 'Team' : 'Deployable'}.`,
-                  move: (ids, group) => {
-                    setPicked(moveToGroup(team, ids, group));
-                  },
-                  name: (group) => (group === TEAM ? 'Team' : 'Deployable'),
-                }}
-              />
-            </div>
-            <div className="agent-grid-help">
-              <HelpNote
-                title="Deploy grid"
-                parts={DEPLOY_HELP_PARTS}
-                symbolsTitle="Equip badges"
-                symbols={equipHelpSymbols(
-                  exhaustionLevels(snapshot.gameData),
-                  snapshot.gameData?.ranks ?? [],
-                  snapshot.gameData,
-                  state.agency.equipment,
-                )}
-                testId="equip-grid-help"
-              />
-            </div>
-          </>
-        ) : (
-          <div className="equip-view" data-testid="team-equip">
-            <EquipTable
-              agents={agents}
-              state={state}
-              retired={snapshot.retired}
-              ranks={snapshot.gameData?.ranks ?? []}
-              levels={exhaustionLevels(snapshot.gameData)}
-              locked={locked}
-              // MVIEW, Deploy table: only the Items of the Agents it does not show count as available.
-              shown={agents.map((agent) => agent.id)}
-              pick={{
-                selected: team,
-                blockedBy: (agent) =>
-                  deployable(agent)
-                    ? null
-                    : 'Only an Agent At assignment on Standby or in Training that is able to fight can be deployed.',
-                onChange: setPicked,
-              }}
-              initialTiers={[{ key: 'combatRating', desc: true }]}
-              onOpenDetails={(id) => {
-                props.onShow({ kind: 'agent', agent: id });
-              }}
-              onShow={props.onShow}
-            />
-          </div>
-        )}
-      </DetailView>
-    </WholeScreen>
-  );
-}
-
 function SiteDetails(props: {
   site: MissionSiteView;
   snapshot: Snapshot;
@@ -583,7 +277,7 @@ function SiteDetails(props: {
   entries: readonly HistoryEntry[];
   factionName: (id: string) => string;
   onShow: (target: ReportTarget) => void;
-  /** MVIEW, Deployment: the deployment part, under the Enemies. */
+  /** MVIEW, Deployment: the deployment part, under the Consequences. */
   children?: ReactNode;
 }) {
   const { player } = theEngine();
@@ -602,12 +296,14 @@ function SiteDetails(props: {
   const won = consequenceParts(site.rewards, target);
   const lost = consequenceParts(site.penalties, target);
   const applied = reached === null ? null : appliedConsequence(entries, site.id, record);
+  const ahead = site.lifecycle === 'Active' || site.lifecycle === 'Deployed';
   return (
     <div className="pane" data-testid={`site-details-${site.id}`}>
       <h4 className="pane-title" title={`${site.name} ${instanceNumber(site.id)}`}>
         {site.name} <span className="figure muted small">{instanceNumber(site.id)}</span>
       </h4>
-      {/* MVIEW, Selected Mission site: the Enemies stand at the right of its details and Consequences. */}
+      {/* MVIEW, Selected Mission site: its details, its Consequences, and its deployment part stand at the left, and its
+          Enemies over its Combat map at the right. */}
       <div className="site-summary">
         <div className="site-facts">
           <dl className="pairs">
@@ -632,6 +328,10 @@ function SiteDetails(props: {
               <>
                 <dt>Expires in</dt>
                 <dd className="figure">{groupDigits(site.turnsUntilExpiration)} T</dd>
+                <dt title="The most Agents that can be deployed to this Mission site">Team limit</dt>
+                <dd data-testid="site-team-limit">
+                  <span className="figure">{groupDigits(site.teamLimit)}</span> Agents
+                </dd>
               </>
             ) : null}
             {/* MVIEW, Final state: a Concluded Mission site shows its Mission's outcome instead of "Concluded". */}
@@ -659,25 +359,29 @@ function SiteDetails(props: {
               )}
             </div>
           )}
+          {props.children}
         </div>
         {site.lifecycle === 'Concluded' && record !== null ? null : (
-          /* MVIEW, Combat ratings: the Enemies' Combat rating sits on the line of the Enemies heading and ends at the
-           right edge of the Enemies lines. */
-          <div className="enemies-block" data-testid="site-enemies">
-            <div className="sit-group-head pane-sub">
-              <span className="label">Enemies</span>
-              <CombatRating value={site.enemiesCombatRating} testId="enemies-combat-rating" />
+          <div className="site-there">
+            {/* MVIEW, Combat ratings: the Enemies' Combat rating sits on the line of the Enemies heading and ends at the
+                right edge of the Enemies lines. */}
+            <div className="enemies-block" data-testid="site-enemies">
+              <div className="sit-group-head pane-sub">
+                <span className="label">Enemies</span>
+                <CombatRating value={site.enemiesCombatRating} testId="enemies-combat-rating" />
+              </div>
+              <EnemyLines
+                site={site}
+                archetypeOrder={(snapshot.gameData?.enemyArchetypes ?? []).map((archetype) => archetype.id)}
+              />
             </div>
-            <EnemyLines
-              site={site}
-              archetypeOrder={(snapshot.gameData?.enemyArchetypes ?? []).map((archetype) => archetype.id)}
-            />
+            {ahead ? <SiteMap id={site.combatMap} /> : null}
           </div>
         )}
       </div>
       {site.lifecycle === 'Concluded' && record !== null ? (
         <>
-          <Participants
+          <Combatants
             site={site}
             record={record}
             agentNames={agentNames(state.agents, snapshot.retired?.agents)}
@@ -694,7 +398,7 @@ function SiteDetails(props: {
           <div className="label pane-sub">Mission</div>
           <dl className="pairs">
             <dt>Team sent</dt>
-            <dd className="figure">{mission.teamSent.join(' · ')}</dd>
+            <dd>{teamSentText(mission.teamSent, agentNames(state.agents, snapshot.retired?.agents))}</dd>
           </dl>
           {/* MVIEW, Selected Mission site: the Combat rating of a Deployed Mission's Current team. */}
           <div className="combat-rating-row">
@@ -705,7 +409,50 @@ function SiteDetails(props: {
           </div>
         </>
       ) : null}
-      {props.children}
+    </div>
+  );
+}
+
+/** MVIEW, Selected Mission site: the Agents of the Team sent by name. */
+function teamSentText(teamSent: readonly string[], names: ReadonlyMap<string, string>): string {
+  return teamSent.map((id) => agentNameOf(names, id)).join(' · ');
+}
+
+/** MVIEW, Selected Mission site: its Combat map from above; a click shows it as large as the screen lets it be. */
+function SiteMap(props: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const shown = combatMapCalled(props.id);
+  if (shown === null) {
+    return null;
+  }
+  const { map } = shown;
+  return (
+    <div className="site-map">
+      <div className="sit-group-head pane-sub">
+        <span className="label">Combat map</span>
+        <span className="figure secondary">{mapSizeText(map)}</span>
+      </div>
+      <button
+        type="button"
+        className="site-map-picture"
+        title={`${map.name}: show it larger`}
+        data-testid="site-combat-map"
+        data-sound="main"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        <MapFromAbove shown={shown} label={`${map.name} from above`} />
+        <span className="site-map-name">{map.name}</span>
+      </button>
+      {open ? (
+        <CombatMapDialog
+          shown={shown}
+          onClose={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -715,7 +462,7 @@ function SiteDetails(props: {
  * as the Turn Report View shows them; the heading is left out when both lists are.
  */
 function ConcludedEquipment(props: { record: HistoryMission; catalog: EquipmentCatalog | null }) {
-  const lists = missionEquipment(props.record, props.record, props.catalog);
+  const lists = missionEquipment(props.record, props.catalog);
   if (lists.recovered.entries.length + lists.spent.entries.length === 0) {
     return null;
   }
@@ -740,11 +487,11 @@ function appliedNothing(c: HistoryMission['consequence']): boolean {
 }
 
 /**
- * MVIEW, Concluded Mission site: the Enemies and then the Agents of the Team sent, each participant's effective skill
- * and current health at Combat start and at Combat end and its final condition, from the History entry; each side's
- * Combat rating at Combat start and at Combat end on the line of its heading.
+ * MVIEW, Concluded Mission site: the Enemies and then the Agents of the Team sent, the Average level of each, their
+ * Health as the Tactical combat began and ended, and their condition at its end, from the History entry; each side's
+ * Combat rating at the start and at the end on the line of its heading.
  */
-function Participants(props: {
+function Combatants(props: {
   site: MissionSiteView;
   record: HistoryMission;
   /** GUI, Agent shown by name: the Agent name of every Agent, Serving or Terminated. */
@@ -754,7 +501,7 @@ function Participants(props: {
   const { site, record } = props;
   const labels = enemyLabels(site.enemies);
   const side = (which: 'enemy' | 'agent') => {
-    const rows = record.participants.filter((participant) => participant.side === which);
+    const rows = record.combatants.filter((combatant) => combatant.side === which);
     const key = which === 'enemy' ? 'enemies' : 'agents';
     return (
       <div className="enemies-block" data-testid={`concluded-${key}`}>
@@ -765,57 +512,54 @@ function Participants(props: {
             testId={`concluded-${key}-combat-rating`}
           />
         </div>
-        {/* VIS, Tables: Skill holds "1,234 → 1,234" (137 px) and Health "123 → 123"; a column headed Agent holds 30
-            characters. */}
+        {/* VIS, Tables: Level holds "13.0" and Health "130 → 130"; a column headed Agent holds 30 characters. */}
         <Grid
-          widths={[which === 'enemy' ? '160px' : AGENT_COLUMN_WIDTH, '140px', '150px', '136px']}
+          widths={[which === 'enemy' ? '160px' : AGENT_COLUMN_WIDTH, '72px', '130px', '136px']}
           className="compact"
         >
           <thead>
             <tr>
               <th>{which === 'enemy' ? 'Enemy' : 'Agent'}</th>
-              <th className="num" title="Effective skill">
-                Skill
+              <th className="num" title="Average level of the twelve Attributes">
+                Level
               </th>
               <th className="num">Health</th>
               <th>Condition</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((participant) => (
+            {rows.map((combatant) => (
               <tr
-                key={participant.id}
-                className={participantRowClass(participant)}
-                data-testid={`concluded-row-${participant.id}`}
+                key={combatant.id}
+                className={combatantRowClass(combatant)}
+                data-testid={`concluded-row-${combatant.id}`}
               >
                 <td className={which === 'agent' ? 'figure' : ''}>
                   {which === 'enemy' ? (
-                    (labels.get(participant.id) ?? participant.id)
+                    (labels.get(combatant.id) ?? combatant.id)
                   ) : (
                     // MVIEW, Concluded Mission site: an Agent's name opens its details as a Follow; it keeps
                     // its row's colour, and the pointer resting on it underlines it.
                     <button
                       type="button"
                       className="history-link figure"
-                      data-testid={`concluded-agent-${participant.id}`}
+                      data-testid={`concluded-agent-${combatant.id}`}
                       data-sound="main"
                       onClick={() => {
-                        props.onShow({ kind: 'agent', agent: participant.id });
+                        props.onShow({ kind: 'agent', agent: combatant.id });
                       }}
                     >
-                      {agentNameOf(props.agentNames, participant.id)}
+                      {agentNameOf(props.agentNames, combatant.id)}
                     </button>
                   )}
                 </td>
                 <td className="num">
-                  {groupDigits(participant.startEffectiveSkill)} →{' '}
-                  {groupDigits(participant.endEffectiveSkill)}
+                  <LevelFigure level={combatant.averageLevel} />
                 </td>
                 <td className="num">
-                  {wholeText(participant.startHealthHundredths)} →{' '}
-                  {wholeText(participant.endHealthHundredths)}
+                  {wholeText(combatant.startHealthHundredths)} → {wholeText(combatant.endHealthHundredths)}
                 </td>
-                <td>{conditionText(participant)}</td>
+                <td>{conditionText(combatant)}</td>
               </tr>
             ))}
           </tbody>
@@ -841,15 +585,22 @@ function teamCombatRating(player: ReturnType<typeof theEngine>['player'], agents
 }
 
 /**
- * MVIEW, Selected Mission site: the Enemies counted by EnemyArchetype, one line each with the Combat rating of one of
- * them, in ascending order of it; their skill, health, and weapon damage are in the Compendium.
+ * MVIEW, Selected Mission site: the Enemies counted by EnemyArchetype, one line each with the level and the Combat rating
+ * of one of them, in ascending order of the latter; what they wear is in the Compendium.
  */
 function EnemyLines(props: { site: MissionSiteView; archetypeOrder: readonly string[] }) {
   return (
     <div className="enemy-lines" data-testid="enemy-lines">
       {enemyGroups(props.site.enemies, props.archetypeOrder).map((group) => (
         <div key={group.archetype} className="enemy-line" data-testid={`enemy-group-${group.archetype}`}>
-          {group.text}
+          <span>{group.name}</span>
+          <span className="secondary" title="The level of each of their twelve Attributes">
+            Level <LevelFigure level={group.level} />
+          </span>
+          <span className="secondary">
+            CR <span className="figure">{groupDigits(group.combatRating)}</span>
+            {group.count === 1 ? '' : ' each'}
+          </span>
         </div>
       ))}
     </div>
@@ -857,21 +608,8 @@ function EnemyLines(props: { site: MissionSiteView; archetypeOrder: readonly str
 }
 
 /**
- * MISSION, Deploying Agents: a Deployable Agent can take orders, is At assignment on Standby or Training, and would not
- * be Incapacitated in a Combat.
- */
-function deployable(agent: AgentView): boolean {
-  return (
-    agent.canTakeOrders &&
-    agent.agentStatus === 'AtAssignment' &&
-    (agent.assignment?.kind === 'Standby' || agent.assignment?.kind === 'Training') &&
-    agent.ableToFight
-  );
-}
-
-/**
- * MVIEW, Deployment: the best team that the free places of the Transport cap hold, chosen among `agents`: those of the
- * highest Combat rating, and of equal Combat rating by Instance ID.
+ * MVIEW, Deployment: the best team that the free places of the Transport cap and the Team limit hold, chosen among
+ * `agents`: those of the highest Combat rating, and of equal Combat rating by Instance ID.
  */
 function bestTeam(agents: readonly AgentView[], places: number): AgentView[] {
   return [...agents]
@@ -891,7 +629,7 @@ function Deployment(props: {
   const { player } = theEngine();
   const { site, snapshot, state } = props;
   const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
-  const candidates = state.agents.filter(deployable);
+  const candidates = state.agents.filter((agent) => agent.deployable);
   const free = state.agency.transportCap - state.agency.deployedAgents;
   // MVIEW, Deployment: the three best teams, Rested, within the exhaustion that work may start at, and any.
   const lines = [
@@ -903,7 +641,7 @@ function Deployment(props: {
     },
     { key: 'any', label: 'Any exhaustion', from: candidates },
   ].map((line) => {
-    const team = bestTeam(line.from, free);
+    const team = bestTeam(line.from, Math.min(free, site.teamLimit));
     return {
       ...line,
       team,
@@ -927,31 +665,25 @@ function Deployment(props: {
       {/* MVIEW, Deployment: the Deploy and Agents buttons stand at the right of the three lines, not under them. */}
       <div className="deploy-body">
         <div className="best-teams">
-          {lines.map((line) => {
-            const share = combatShare(line.rating, site.enemiesCombatRating);
-            return (
-              <div key={line.key} className="best-team" data-testid={`best-team-${line.key}`}>
-                <span className="best-team-head">
-                  <span className="best-team-label">{line.label}</span>
-                  <span className="figure secondary" data-testid={`best-team-${line.key}-count`}>
-                    {groupDigits(line.team.length)} / {groupDigits(line.from.length)} Agents
-                  </span>
+          {lines.map((line) => (
+            <div key={line.key} className="best-team" data-testid={`best-team-${line.key}`}>
+              <span className="best-team-head">
+                <span className="best-team-label">{line.label}</span>
+                <span className="figure secondary" data-testid={`best-team-${line.key}-count`}>
+                  {groupDigits(line.team.length)} / {groupDigits(line.from.length)} Agents
                 </span>
-                {line.team.length === 0 ? (
-                  <span className="muted">no Agents</span>
-                ) : (
-                  <span className="deploy-combat-rating">
-                    <CombatRating value={line.rating} testId={`best-team-${line.key}-rating`} />
-                    {share === null ? null : (
-                      <span className={`figure combat-share ${share.tone}`}>
-                        · {groupDigits(share.percent)}%
-                      </span>
-                    )}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+              </span>
+              {line.team.length === 0 ? (
+                <span className="muted">no Agents</span>
+              ) : (
+                <TeamCombatRating
+                  value={line.rating}
+                  enemies={site.enemiesCombatRating}
+                  testId={`best-team-${line.key}-rating`}
+                />
+              )}
+            </div>
+          ))}
         </div>
         <div className="deploy-buttons">
           {/* MVIEW, Deployment: the Deploy button opens the Deploy table; the Agents button stands under it. */}

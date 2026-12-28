@@ -7,6 +7,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Consequences, GainLineText, toneClass } from '../consequences.tsx';
 import { groupDigits, progressPoints } from '../format.ts';
 import type { GainLine } from '../mission-gains.ts';
+import { missionResultText } from '../mission-outcome.ts';
 import { completedProgressBar } from '../progress-bar.ts';
 import { SOON_EXPIRING_TURNS } from '../situation.ts';
 import { playSound } from '../sound-player.ts';
@@ -14,6 +15,7 @@ import { SOUND } from '../sounds.ts';
 import { summaryEvents, type SummaryEvent, type TurnSummaryModel } from '../turn-summary.ts';
 import { withShortcut } from '../ui.tsx';
 import { ProgressBar } from './ProgressBar.tsx';
+import { WatchFight } from './WatchFight.tsx';
 
 const plural = (count: number, word: string) => `${groupDigits(count)} ${word}${count === 1 ? '' : 's'}`;
 
@@ -87,7 +89,7 @@ function heading(event: SummaryEvent): { tag: string | null; title: string; meta
     case 'mission': {
       const { mission } = event;
       return {
-        tag: mission.result === 'Won' ? 'Won' : `Lost · ${mission.combatOutcome}`,
+        tag: mission.tacticalCombat === null ? mission.result : missionResultText(mission.tacticalCombat),
         title: mission.title.name,
         meta: [mission.title.details, `${plural(mission.deployed, 'Agent')} deployed`]
           .filter((part) => part !== '')
@@ -157,7 +159,6 @@ function LinkButton(props: { testId: string; onClick: () => void; children: Reac
 }
 
 interface Links {
-  readonly onOpenReplay: (mission: string) => void;
   readonly onOpenSite: (missionSite: string) => void;
   readonly onOpenAgents: () => void;
   readonly onOpenLeads: (lead: string) => void;
@@ -191,6 +192,11 @@ function Details(props: { event: SummaryEvent; links: Links }) {
             {mission.wounded === 0 ? null : (
               <div className="summary-line muted">{groupDigits(mission.wounded)} sent to Recovery</div>
             )}
+            {mission.newLevels.map((line) => (
+              <div key={line} className="summary-line tone-good">
+                {line}
+              </div>
+            ))}
           </Block>
           {mission.leads.length === 0 ? null : (
             <Block title="Leads discovered" testId="summary-mission-leads">
@@ -488,23 +494,15 @@ export function TurnSummary(
               <h3 className="summary-title" data-testid="summary-title">
                 {head.title}
               </h3>
-              {/* TSUM, Summary events, Mission: its Watch Combat replay button stands at the right end of the title
-                  row over the Event art, 46 px tall and Accent-outlined, with a play triangle, so that it is not
-                  missed. */}
-              {event.kind === 'mission' ? (
-                <button
-                  type="button"
-                  className="btn summary-replay"
-                  data-testid={`summary-replay-${event.mission.mission}`}
-                  onClick={() => {
-                    props.onOpenReplay(event.mission.mission);
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M4 2.5v11l9.5-5.5z" fill="currentColor" />
-                  </svg>
-                  Watch Combat replay
-                </button>
+              {/* TSUM, Summary events, Mission: what opens its Tactical combat to be watched stands at the right end of
+                  the title row over the Event art, 46 px tall and Accent-outlined, so that it is not missed. */}
+              {event.kind === 'mission' && event.mission.tacticalCombat !== null ? (
+                <WatchFight
+                  report={event.mission.tacticalCombat}
+                  className="summary-watch"
+                  testId={`summary-watch-${event.mission.mission}`}
+                  text="Watch Tactical combat"
+                />
               ) : null}
             </div>
             {head.meta === '' ? null : <div className="summary-meta">{head.meta}</div>}

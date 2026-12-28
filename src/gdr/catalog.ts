@@ -26,13 +26,16 @@ import {
 } from './types.ts';
 import type {
   ShotType,
+  AgentArchetypeGdr,
   AgentParametersGdr,
   AnyGdr,
   AttributeParametersGdr,
   BackgroundArtworkGdr,
   BiomeGdr,
   CombatMapGdr,
-  CombatantArchetypeGdr,
+  CombatantArchetype,
+  CombatantSide,
+  EnemyArchetypeGdr,
   ExplosiveGdr,
   PieceKindGdr,
   PieceMaterialGdr,
@@ -281,13 +284,9 @@ const combatParameterFields = {
 const combatAgentParameterFields = {
   exhaustion_incapacitation: whole(0),
   exhaustion_free_points: whole(0),
-  skill_penalty_pct_per_exhaustion: whole(0),
+  exhaustion_penalty_pct: whole(0),
   exhaustion_per_attack: whole(0),
   exhaustion_per_defense: whole(0),
-  experience_per_attack_hit: whole(0),
-  experience_per_attack_miss: whole(0),
-  experience_per_defense_hit: whole(0),
-  experience_per_defense_miss: whole(0),
 };
 
 /**
@@ -306,7 +305,7 @@ const stepTypeValues = entries(z.unknown())
   .transform((stepType) => Object.fromEntries(stepType))
   .pipe(z.strictObject({ pace: hundredths(1), unsteadiness: hundredths(100) }));
 
-/** ATTR, CombatantArchetype and TacticalCombatTeam: how many of which Explosives a Combatant carries. */
+/** COMBAT, EnemyArchetype, and ATTR, TacticalCombatTeam: how many of which Explosives a Combatant carries. */
 const explosivesCarried = entries(z.int().min(1).max(9)).transform(
   (pairs) => Object.fromEntries(pairs) as Record<string, number>,
 );
@@ -322,19 +321,24 @@ const schemas = {
       id,
       type: z.literal('AgentArchetype'),
       name,
-      base_skill: whole(0),
-      base_health: whole(1),
+      description: z.string().min(1),
+      // ATTR: a level is read into its whole number of hundredths; a Toughness is more than 0.
+      level: hundredths(1),
       weapon: id,
       armor: id,
+      base_skill: whole(0),
+      base_health: whole(1),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
       name: g.name,
-      skill: g.base_skill,
-      baseHealth: g.base_health,
+      description: g.description,
+      level: g.level,
       weapon: g.weapon,
       armor: g.armor,
+      skill: g.base_skill,
+      baseHealth: g.base_health,
     })),
   AgentParameters: z
     .strictObject({
@@ -351,9 +355,7 @@ const schemas = {
       exhaustion_per_investigation_turn: whole(0),
       exhaustion_work_start_max: whole(0),
       exhaustion_work_limit: whole(0),
-      training_skill_gain_per_turn: hundredths(0),
-      // AGENT, AgentParameters: a list of one or more whole numbers of at least 0.
-      experience_per_mission_survived: z.array(whole(0)).min(1),
+      training_points_per_turn: whole(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -362,7 +364,7 @@ const schemas = {
       femaleNamePercent: g.female_name_percent,
       exhaustionIncapacitation: g.exhaustion_incapacitation,
       exhaustionFreePoints: g.exhaustion_free_points,
-      skillPenaltyPctPerExhaustion: g.skill_penalty_pct_per_exhaustion,
+      exhaustionPenaltyPct: g.exhaustion_penalty_pct,
       exhaustionPerAttack: g.exhaustion_per_attack,
       exhaustionPerDefense: g.exhaustion_per_defense,
       exhaustionPerMission: g.exhaustion_per_mission,
@@ -372,12 +374,7 @@ const schemas = {
       exhaustionPerInvestigationTurn: g.exhaustion_per_investigation_turn,
       exhaustionWorkStartMax: g.exhaustion_work_start_max,
       exhaustionWorkLimit: g.exhaustion_work_limit,
-      trainingSkillGainPerTurnHundredths: g.training_skill_gain_per_turn,
-      experiencePerAttackHit: g.experience_per_attack_hit,
-      experiencePerAttackMiss: g.experience_per_attack_miss,
-      experiencePerDefenseHit: g.experience_per_defense_hit,
-      experiencePerDefenseMiss: g.experience_per_defense_miss,
-      experiencePerMissionSurvived: g.experience_per_mission_survived,
+      trainingPointsPerTurn: g.training_points_per_turn,
     })),
   Weapon: z
     .strictObject({
@@ -453,26 +450,36 @@ const schemas = {
       type: z.literal('EnemyArchetype'),
       name,
       abbreviation: z.string().regex(/^[a-z]{1,4}$/),
-      base_skill: whole(0),
-      base_health: whole(1),
+      description: z.string().min(1),
+      // ATTR: a level is read into its whole number of hundredths; a Toughness is more than 0.
+      level: hundredths(1),
+      terror: z.int().min(0).max(100).optional(),
       weapon: id,
       armor: id,
+      explosives: explosivesCarried.optional(),
+      base_skill: whole(0),
+      base_health: whole(1),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
       name: g.name,
       abbreviation: g.abbreviation,
-      skill: g.base_skill,
-      baseHealth: g.base_health,
+      description: g.description,
+      level: g.level,
+      terror: g.terror ?? 0,
       weapon: g.weapon,
       armor: g.armor,
+      explosives: g.explosives ?? {},
+      skill: g.base_skill,
+      baseHealth: g.base_health,
     })),
   CombatParameters: z
     .strictObject({
       id,
       type: z.literal('CombatParameters'),
       ...combatParameterFields,
+      rating_points_per_level: whole(1),
       fallback_weapon: id,
     })
     .transform((g) => ({
@@ -484,6 +491,7 @@ const schemas = {
       incapacitationSkillFraction: g.incapacitation_skill_fraction,
       targetBaseWeight: g.target_base_weight,
       targetPreferredHitChance: g.target_preferred_hit_chance,
+      ratingPointsPerLevel: g.rating_points_per_level,
       ratingBaseHealth: g.rating_base_health,
       ratingBaseArmor: g.rating_base_armor,
       ratingBaseWeaponDamage: g.rating_base_weapon_damage,
@@ -514,7 +522,7 @@ const schemas = {
       hire_cost: whole(0),
       upkeep_per_agent: whole(0),
       contracting_income_per_agent: whole(0),
-      contracting_skill_scale: whole(100),
+      contracting_income_per_level: whole(0),
       base_agent_cap: whole(0),
       base_transport_cap: whole(0),
       base_training_cap: whole(0),
@@ -527,7 +535,7 @@ const schemas = {
       hireCost: g.hire_cost,
       upkeepPerAgent: g.upkeep_per_agent,
       contractingIncomePerAgent: g.contracting_income_per_agent,
-      contractingSkillScale: g.contracting_skill_scale,
+      contractingIncomePerLevel: g.contracting_income_per_level,
       baseAgentCap: g.base_agent_cap,
       baseTransportCap: g.base_transport_cap,
       baseTrainingCap: g.base_training_cap,
@@ -544,21 +552,16 @@ const schemas = {
         'agent_cap',
         'transport_cap',
         'training_cap',
-        'agent_max_health',
-        'training_skill_gain',
+        'training_gain',
         'exhaustion_recovery',
         'health_recovery',
       ]),
       increment: hundredths(0),
       max_acquisitions: whole(1).optional(),
     })
-    // ECON, Upgrade: only a Rate Upgrade's increment may have decimal places.
+    // ECON, Upgrade: only the increment of a recovery rate may have decimal places.
     .refine(
-      (g) =>
-        g.effect === 'training_skill_gain' ||
-        g.effect === 'exhaustion_recovery' ||
-        g.effect === 'health_recovery' ||
-        g.increment % 100 === 0,
+      (g) => g.effect === 'exhaustion_recovery' || g.effect === 'health_recovery' || g.increment % 100 === 0,
     )
     .transform(({ increment, max_acquisitions, ...g }) => ({
       ...g,
@@ -733,6 +736,8 @@ const schemas = {
     .strictObject({
       id,
       type: z.literal('InvestigationParameters'),
+      progress_per_agent: hundredths(0),
+      progress_per_level: hundredths(0),
       team_efficiency_exponent: decimal,
       required_progress_max_pct: whole(100),
       assessment_threshold_pct: z.int().min(1).max(100),
@@ -740,6 +745,8 @@ const schemas = {
     .transform((g) => ({
       type: g.type,
       id: g.id,
+      progressPerAgentHundredths: g.progress_per_agent,
+      progressPerLevelHundredths: g.progress_per_level,
       teamEfficiencyExponent: g.team_efficiency_exponent,
       requiredProgressMaxPct: g.required_progress_max_pct,
       assessmentThresholdPct: g.assessment_threshold_pct,
@@ -752,6 +759,8 @@ const schemas = {
       kind: z.enum(['initiative', 'response']),
       first_win_phrase: name.optional(),
       expires_in_turns: whole(1),
+      combat_map: id,
+      team_limit: whole(1),
       enemies: entries(whole(1)),
       on_win: effectList.optional(),
       can_exist_when: condition.optional(),
@@ -795,6 +804,8 @@ const schemas = {
         kind: g.kind,
         firstWinPhrase: g.first_win_phrase ?? null,
         expiresInTurns: g.expires_in_turns,
+        combatMap: g.combat_map,
+        teamLimit: g.team_limit,
         enemies: g.enemies,
         onWin: {
           money: onWin.data.money ?? 0,
@@ -1339,32 +1350,7 @@ const schemas = {
       levelCostGrowth: g.level_cost_growth,
       missionPoints: g.mission_points,
     })),
-  // ATTR, CombatantArchetype: the level is read into its whole number of hundredths; a Toughness is more than 0.
-  CombatantArchetype: z
-    .strictObject({
-      id,
-      type: z.literal('CombatantArchetype'),
-      name,
-      description: z.string().min(1),
-      side: z.enum(COMBATANT_SIDES),
-      level: hundredths(1),
-      terror: z.int().min(0).max(100).optional(),
-      weapon: id,
-      armor: id,
-      explosives: explosivesCarried.optional(),
-    })
-    .transform((g) => ({
-      type: g.type,
-      id: g.id,
-      name: g.name,
-      description: g.description,
-      side: g.side,
-      level: g.level,
-      terror: g.terror ?? 0,
-      weapon: g.weapon,
-      armor: g.armor,
-      explosives: g.explosives ?? {},
-    })),
+
   // ATTR, TacticalCombatTeam: who is in it, in the authored order.
   TacticalCombatTeam: z
     .strictObject({
@@ -1641,7 +1627,7 @@ const schemas = {
       type: z.literal('Rank'),
       name,
       abbreviation: name,
-      min_base_skill: whole(0),
+      min_level: hundredths(0),
       mark: z.enum(['chevron', 'bar', 'star']).optional(),
       count: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     })
@@ -1652,7 +1638,7 @@ const schemas = {
       id: g.id,
       name: g.name,
       abbreviation: g.abbreviation,
-      minBaseSkill: g.min_base_skill,
+      minLevel: g.min_level,
       mark: g.mark ?? null,
       count: g.count ?? null,
     })),
@@ -1827,13 +1813,51 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
 /** ATTR, The twelve Attributes: no level that a Game build gives anybody is higher than this, in hundredths. */
 export const LEVEL_MAX = 10_000;
 
+/** ATTR, Combatant archetype: the AgentArchetype, and then each EnemyArchetype, as a Tactical combat reads them. */
+function combatantArchetypesOf(
+  agent: AgentArchetypeGdr | null,
+  enemies: readonly EnemyArchetypeGdr[],
+): CombatantArchetype[] {
+  return [
+    ...(agent === null
+      ? []
+      : [
+          {
+            id: agent.id,
+            name: 'Agent',
+            description: agent.description,
+            side: 'agents',
+            level: agent.level,
+            terror: 0,
+            weapon: agent.weapon,
+            armor: agent.armor,
+            explosives: {},
+          } as const,
+        ]),
+    ...enemies.map(
+      (enemy) =>
+        ({
+          id: enemy.id,
+          name: enemy.name,
+          description: enemy.description,
+          side: 'enemies',
+          level: enemy.level,
+          terror: enemy.terror,
+          weapon: enemy.weapon,
+          armor: enemy.armor,
+          explosives: enemy.explosives,
+        }) as const,
+    ),
+  ];
+}
+
 /**
- * ATTR, CombatantArchetype and TacticalCombatTeam: each side has at least one of each, no two Combatant archetypes and
+ * ATTR, Combatant archetype and TacticalCombatTeam: each side has at least one of each, no two Combatant archetypes and
  * no two teams of one side have the same name, the Weapon of a Combatant is one that a WeaponHandling names, a team is
  * made of Combatant archetypes of its side, and nobody but an Agent has survived Missions.
  */
 function combatantArchetypeProblems(
-  archetypes: readonly CombatantArchetypeGdr[],
+  archetypes: readonly CombatantArchetype[],
   teams: readonly TacticalCombatTeamGdr[],
   read: {
     readonly weaponHandlings: readonly WeaponHandlingGdr[];
@@ -1844,7 +1868,7 @@ function combatantArchetypeProblems(
   const problems: string[] = [];
   for (const side of COMBATANT_SIDES) {
     if (!archetypes.some((archetype) => archetype.side === side)) {
-      problems.push(`The Game build must supply at least one CombatantArchetype with the side ${side}`);
+      problems.push(`The Game build must supply at least one Combatant archetype of the side ${side}`);
     }
     if (!teams.some((team) => team.side === side)) {
       problems.push(`The Game build must supply at least one TacticalCombatTeam with the side ${side}`);
@@ -1870,9 +1894,9 @@ function combatantArchetypeProblems(
     }
   };
   archetypes.forEach((archetype, place) => {
-    const owner = `CombatantArchetype ${archetype.id}`;
+    const owner = `Combatant archetype ${archetype.id}`;
     if (archetypes.slice(0, place).some((other) => other.name === archetype.name)) {
-      problems.push(`${owner}: another CombatantArchetype has the name ${archetype.name}`);
+      problems.push(`${owner}: another Combatant archetype has the name ${archetype.name}`);
     }
     if (archetype.level > LEVEL_MAX) {
       problems.push(`${owner}: level must be at most ${LEVEL_MAX / 100}`);
@@ -1886,7 +1910,7 @@ function combatantArchetypeProblems(
     }
     for (const row of team.combatants) {
       if (archetypes.find((archetype) => archetype.id === row.archetype)?.side !== team.side) {
-        problems.push(`${owner}: ${row.archetype} in combatants is not a CombatantArchetype of its side`);
+        problems.push(`${owner}: ${row.archetype} in combatants is not a Combatant archetype of its side`);
       }
       if (row.missions > 0 && team.side !== 'agents') {
         problems.push(`${owner}: only the Agents of a team have survived Missions`);
@@ -2662,24 +2686,29 @@ export const tacticalStrainParametersGdrFile = (
     TACTICAL_STRAIN_PARAMETERS_PROPERTIES,
   );
 
-/** The GDR file that holds the Combatant archetypes, by its path under `content/`. */
-export const COMBATANT_ARCHETYPES_FILE = 'attributes/combatant_archetypes.yaml';
+/** The GDR files that hold the Combatant archetypes of each side, by their paths under `content/`. */
+export const COMBATANT_ARCHETYPES_FILES: Readonly<Record<CombatantSide, string>> = {
+  agents: 'agents/agent_archetypes.yaml',
+  enemies: 'combat/enemy_archetypes.yaml',
+};
 
 /**
- * CSIM2, Combatant archetypes, Copy as GDR text: the text of the GDR file of the Combatant archetypes of `files`, as
- * authored, with the level and the `terror` of `archetypes` in place of theirs, each found by its identifier. A
- * `terror` of 0 is left out, as a GDR that holds none leaves it out. The text holds no comment of the file.
+ * CSIM2, Setup, Copy as GDR text: the text of the GDR file of the Combatant archetypes of `side`, as
+ * `files` author it, with the level and the `terror` of `archetypes` in place of theirs, each found by its identifier.
+ * A `terror` of 0 is left out, as a GDR that holds none leaves it out. The text holds no comment of the file.
  */
 export function combatantArchetypesGdrFile(
-  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'level' | 'terror'>[],
+  side: CombatantSide,
+  archetypes: readonly Pick<CombatantArchetype, 'id' | 'level' | 'terror'>[],
   files: readonly RawGdrFile[],
 ): { readonly path: string; readonly text: string } {
-  const gdrs = authoredGdrsOf(files, COMBATANT_ARCHETYPES_FILE).map((gdr) => {
+  const path = COMBATANT_ARCHETYPES_FILES[side];
+  const gdrs = authoredGdrsOf(files, path).map((gdr) => {
     const given = archetypes.find((archetype) => archetype.id === gdr['id']);
     if (given === undefined) {
       return gdr;
     }
-    const { weapon, armor, explosives, ...rest } = gdr;
+    const { weapon, armor, explosives, base_skill, base_health, ...rest } = gdr;
     return {
       ...rest,
       level: authoredHundredths(given.level),
@@ -2687,9 +2716,11 @@ export function combatantArchetypesGdrFile(
       weapon,
       armor,
       explosives,
+      base_skill,
+      base_health,
     };
   });
-  return { path: COMBATANT_ARCHETYPES_FILE, text: gdrFileText(gdrs) };
+  return { path, text: gdrFileText(gdrs) };
 }
 
 /** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */
@@ -3049,13 +3080,9 @@ const COMBAT_GDR_VALUE_PROPERTIES: Readonly<Record<string, readonly ['combat' | 
   rating_exhaustion_span: ['combat', 'ratingExhaustionSpan'],
   exhaustion_incapacitation: ['agent', 'exhaustionIncapacitation'],
   exhaustion_free_points: ['agent', 'exhaustionFreePoints'],
-  skill_penalty_pct_per_exhaustion: ['agent', 'skillPenaltyPctPerExhaustion'],
+  exhaustion_penalty_pct: ['agent', 'exhaustionPenaltyPct'],
   exhaustion_per_attack: ['agent', 'exhaustionPerAttack'],
   exhaustion_per_defense: ['agent', 'exhaustionPerDefense'],
-  experience_per_attack_hit: ['agent', 'experiencePerAttackHit'],
-  experience_per_attack_miss: ['agent', 'experiencePerAttackMiss'],
-  experience_per_defense_hit: ['agent', 'experiencePerDefenseHit'],
-  experience_per_defense_miss: ['agent', 'experiencePerDefenseMiss'],
 };
 
 /** COMBAT, Combat inputs and outputs, item 4: the authored names of the GDR values a Combat reads. */
@@ -3230,9 +3257,9 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const biomes = [...all<BiomeGdr>('Biome')].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const weaponHandlings = all<WeaponHandlingGdr>('WeaponHandling');
   const explosives = all<ExplosiveGdr>('Explosive');
-  const combatantArchetypes = all<CombatantArchetypeGdr>('CombatantArchetype');
+  const combatantArchetypes = combatantArchetypesOf(agentArchetype, [...enemyArchetypes.values()]);
   const tacticalCombatTeams = all<TacticalCombatTeamGdr>('TacticalCombatTeam');
-  const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
+  const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minLevel - a.minLevel);
   const nameLists = all<NameListGdr>('NameList');
 
   // AGENT, NameList: a Game build supplies at least one, and every name and Agent name it gives is well formed.
@@ -3243,10 +3270,10 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     problems.push(...nameListProblems(list));
   }
 
-  // GUI, Ranks: no two Ranks share a `min_base_skill` or an `abbreviation`.
+  // GUI, Ranks: no two Ranks share a `min_level` or an `abbreviation`.
   ranks.forEach((rank, index) => {
-    if (ranks[index + 1]?.minBaseSkill === rank.minBaseSkill) {
-      problems.push(`Rank ${rank.id}: another Rank has min_base_skill ${rank.minBaseSkill}`);
+    if (ranks[index + 1]?.minLevel === rank.minLevel) {
+      problems.push(`Rank ${rank.id}: another Rank has min_level ${rank.minLevel / 100}`);
     }
     if (ranks.some((other) => other !== rank && other.abbreviation === rank.abbreviation)) {
       problems.push(`Rank ${rank.id}: another Rank has abbreviation ${rank.abbreviation}`);
@@ -3376,6 +3403,13 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   }
   if (agentParameters) {
     problems.push(...agentParametersProblems(agentParameters));
+    // AGENT, AgentParameters: whoever is too tired to fight is too tired to work.
+    if (
+      tacticalStrainParameters &&
+      agentParameters.exhaustionWorkLimit > tacticalStrainParameters.collapseExhaustion
+    ) {
+      problems.push('AgentParameters: exhaustion_work_limit must be at most collapse_exhaustion');
+    }
   }
 
   // INVSTG, InvestigationParameters: the team efficiency exponent is greater than 0 and at most 1; the code also
@@ -3512,6 +3546,9 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
 
   // MISSION, MissionSiteArchetype.
   for (const site of missionSiteArchetypes) {
+    if (!combatMaps.some((map) => map.id === site.combatMap)) {
+      problems.push(`MissionSiteArchetype ${site.id}: combat_map ${site.combatMap} is not a CombatMap`);
+    }
     const keys = site.enemies.map(([key]) => key);
     if (keys.some((key) => !enemyArchetypes.has(key)) || new Set(keys).size !== keys.length) {
       problems.push(`MissionSiteArchetype ${site.id}: Enemies are valid`);

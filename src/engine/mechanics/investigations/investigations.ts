@@ -2,8 +2,10 @@
  * INVSTG (Investigations): the Required progress range, Progress gain with team efficiency, Assessment, the
  * Completion check, and Progress loss. Investigation progress is counted in hundredths of a progress point.
  */
-import type { InvestigationParametersGdr } from '../../../gdr/index.ts';
-import type { Investigation } from '../../state/types.ts';
+import { roundDown } from '../../../kernel/index.ts';
+import type { GdrCatalog, InvestigationParametersGdr } from '../../../gdr/index.ts';
+import type { AgentState, Investigation } from '../../state/types.ts';
+import { workContribution } from '../agents/agents.ts';
 
 /** Hundredths of a progress point in one progress point. */
 export const HUNDREDTHS_PER_PROGRESS_POINT = 100;
@@ -26,26 +28,47 @@ export function requiredProgressOutcome(lead: string): string {
 }
 
 /**
- * INVSTG, Progress gain: the greatest whole number k such that k^q × n^(q − p) ≤ S^q, where p / q is
- * `team_efficiency_exponent` in lowest terms; 0 when n is 0. It equals round down(S × n^e / n) exactly, in
- * hundredths of a progress point.
+ * INVSTG, Investigation progress: what one working member brings, their Work contribution (AGENT), Round down to hundredths of a
+ * progress point.
+ */
+export const progressOf = (
+  agent: Pick<AgentState, 'attributePoints' | 'exactExhaustionHundredths'>,
+  gdrs: Pick<
+    GdrCatalog,
+    'attributeParameters' | 'agentParameters' | 'agentArchetype' | 'investigationParameters'
+  >,
+): number => {
+  const { progressPerAgentHundredths, progressPerLevelHundredths } = gdrs.investigationParameters;
+  return roundDown(
+    workContribution(
+      agent,
+      { perAgent: progressPerAgentHundredths, perLevel: progressPerLevelHundredths },
+      gdrs,
+    ),
+  );
+};
+
+/**
+ * INVSTG, Investigation progress: the greatest whole number k such that k^q × n^(q − p) ≤ S^q, where S is what the working
+ * members bring together and p / q is `team_efficiency_exponent` in lowest terms; 0 when n is 0. It equals round
+ * down(S × n^e / n) exactly, in hundredths of a progress point.
  */
 export function progressGain(
   workingMembers: number,
-  skillSum: number,
+  brought: number,
   parameters: InvestigationParametersGdr,
 ): number {
-  if (workingMembers === 0 || skillSum === 0) {
+  if (workingMembers === 0 || brought === 0) {
     return 0;
   }
   const p = parameters.teamEfficiencyExponent.n;
   const q = parameters.teamEfficiencyExponent.d;
   const factor = BigInt(workingMembers) ** (q - p);
-  const bound = BigInt(skillSum) ** q;
+  const bound = BigInt(brought) ** q;
   const fits = (k: number): boolean => BigInt(k) ** q * factor <= bound;
   // The gain lies from 0 to S, because n^(q − p) is at least 1.
   let low = 0;
-  let high = skillSum;
+  let high = brought;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
     if (fits(middle)) {
@@ -74,11 +97,15 @@ export function reachesActualRequiredProgress(progress: number, actualRequiredPr
  * INVSTG, Progress loss: round down(progress before × S_after / S_before), with the product formed before the
  * division; unchanged when S_before is 0.
  */
-export function progressAfterLoss(progressBefore: number, skillBefore: number, skillAfter: number): number {
-  if (skillBefore === 0) {
+export function progressAfterLoss(
+  progressBefore: number,
+  broughtBefore: number,
+  broughtAfter: number,
+): number {
+  if (broughtBefore === 0) {
     return progressBefore;
   }
-  return Number((BigInt(progressBefore) * BigInt(skillAfter)) / BigInt(skillBefore));
+  return Number((BigInt(progressBefore) * BigInt(broughtAfter)) / BigInt(broughtBefore));
 }
 
 /** INVSTG, Assessment: a Lead is an Assessed Lead when at least one Investigation of it is Assessed. */

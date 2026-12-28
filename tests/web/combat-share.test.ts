@@ -33,14 +33,14 @@ describe('MVIEW, Deployment: the share of the Enemies Combat rating', () => {
   });
 
   it('takes the colour of its band', () => {
-    expect(combatShare(94, 100)?.tone).toBe('tone-bad');
-    expect(combatShare(95, 100)?.tone).toBe('tone-accent');
-    expect(combatShare(99, 100)?.tone).toBe('tone-accent');
-    expect(combatShare(100, 100)?.tone).toBe('tone-warning');
-    expect(combatShare(104, 100)?.tone).toBe('tone-warning');
-    expect(combatShare(105, 100)?.tone).toBe('tone-good');
-    expect(combatShare(1099, 1000)?.tone).toBe('tone-good');
-    expect(combatShare(110, 100)?.tone).toBe('tone-good-bright');
+    expect(combatShare(149, 100)?.tone).toBe('tone-bad');
+    expect(combatShare(150, 100)?.tone).toBe('tone-accent');
+    expect(combatShare(199, 100)?.tone).toBe('tone-accent');
+    expect(combatShare(200, 100)?.tone).toBe('tone-warning');
+    expect(combatShare(249, 100)?.tone).toBe('tone-warning');
+    expect(combatShare(250, 100)?.tone).toBe('tone-good');
+    expect(combatShare(2999, 1000)?.tone).toBe('tone-good');
+    expect(combatShare(300, 100)?.tone).toBe('tone-good-bright');
   });
 
   it('is 0% in Danger while no Agent is checked', () => {

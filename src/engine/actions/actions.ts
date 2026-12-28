@@ -7,28 +7,20 @@ import { isDraft, original, produce } from 'immer';
 import { must } from '../../kernel/index.ts';
 import type { GdrCatalog } from '../../gdr/index.ts';
 import {
-  agentCombatantValues,
   agentName,
   agentNameParts,
   canTakeOrders,
   createAgent,
   drawAgentName,
-  effectiveSkill,
-  effectiveWeaponDamage,
   isBaseAssignment,
   isFitForWork,
+  isPersonAbleToFight,
+  personOfAgent,
   recordParticipation,
   terminateAgent,
-  type AgentUpgradeBonus,
 } from '../mechanics/agents/agents.ts';
 import {
-  agentCombatantState,
-  damageBounds,
-  meetsIncapacitationCondition,
-} from '../mechanics/combat/combat.ts';
-import {
   agencyCaps,
-  agentUpgradeBonus,
   countDeployed,
   countServing,
   countTraining,
@@ -36,6 +28,7 @@ import {
 } from '../mechanics/economy/economy.ts';
 import {
   progressAfterLoss,
+  progressOf,
   requiredProgressOutcome,
   requiredProgressRange,
 } from '../mechanics/investigations/investigations.ts';
@@ -61,6 +54,7 @@ import {
   equippedCounts,
   type ItemEntry,
 } from '../mechanics/equipment/equipment.ts';
+import { isWeaponUsable } from '../mechanics/missions/missions.ts';
 import { seededRandom, type Random } from '../random.ts';
 import { reject, type Rejection } from '../result.ts';
 import type { ActionRecord } from '../rules.ts';
@@ -153,27 +147,22 @@ function requireFitForWork(agents: readonly Agent[], gdrs: GdrCatalog): Rejectio
 }
 
 /**
- * MISSION, Deploying Agents, precondition 9: an Agent that meets the incapacitation condition with its current values
- * cannot be deployed. REUSE, Rules read by other rules: it calls the one implementation Combat start calls, with the
- * Agent's values as a Combatant's, built as the Advance turn builds them.
+ * MISSION, Deploying Agents: only an Agent who is Capable for deployment can be deployed, i.e. one who would be Able to
+ * fight as soon as their Tactical combat starts and whose Weapon works in one.
  */
-function requireNotIncapacitated(
-  world: CurrentWorldState,
-  agents: readonly Agent[],
-  gdrs: GdrCatalog,
-): Rejection | null {
-  const bonus = bonusOf(world, gdrs);
-  const unfit = agents.filter((agent) =>
-    meetsIncapacitationCondition(
-      agentCombatantState(agent.state, bonus),
-      gdrs.combatParameters,
-      gdrs.agentParameters,
-    ),
-  );
-  return unfit.length > 0
+function requireCapable(agents: readonly Agent[], gdrs: GdrCatalog): Rejection | null {
+  const unfit = agents.filter((agent) => !isPersonAbleToFight(personOfAgent(agent.state, gdrs), gdrs));
+  if (unfit.length > 0) {
+    return reject(
+      'agents_incapacitated',
+      `These Agents would be Incapacitated as soon as the Tactical combat starts, so they cannot be deployed: ${list(unfit.map((a) => agentName(a.constants)))}.`,
+    );
+  }
+  const unarmed = agents.filter((agent) => !isWeaponUsable(agent.state.weapon, gdrs));
+  return unarmed.length > 0
     ? reject(
-        'agents_incapacitated',
-        `These Agents would be Incapacitated at the start of the Combat, so they cannot be deployed: ${list(unfit.map((a) => agentName(a.constants)))}.`,
+        'agents_weapon_unusable',
+        `These Agents have a Weapon that nobody can fight a Tactical combat with, so they cannot be deployed: ${list(unarmed.map((a) => agentName(a.constants)))}.`,
       )
     : null;
 }
@@ -194,7 +183,7 @@ function requireInBase(agents: readonly Agent[]): Rejection | null {
 
 /**
  * The Investigations that members leave in one Player action, each with what INVSTG, Progress loss reads of the
- * World state in which the action is requested: the members At assignment and their effective skill.
+ * World state in which the action is requested: the members At assignment and what each brings.
  */
 type Leaving = Map<string, ReadonlyMap<string, number>>;
 
@@ -214,10 +203,7 @@ function leaveCurrentTeam(world: CurrentWorldState, agent: Agent, left: Leaving,
           investigation.state.currentTeam
             .map((id) => must(world.agents[id], `Agent ${id}`))
             .filter((member) => member.state.status === 'AtAssignment')
-            .map((member) => [
-              member.id,
-              effectiveSkill(agentCombatantValues(member.state, bonusOf(world, gdrs)), gdrs.agentParameters),
-            ]),
+            .map((member) => [member.id, progressOf(member.state, gdrs)]),
         ),
       );
     }
@@ -236,24 +222,23 @@ function settleLeftInvestigations(world: CurrentWorldState, left: Leaving): void
     if (investigation.state.lifecycle !== 'Active') {
       continue;
     }
-    let skillBefore = 0;
-    let skillAfter = 0;
-    for (const [member, skill] of before) {
-      skillBefore += skill;
+    let broughtBefore = 0;
+    let broughtAfter = 0;
+    for (const [member, brings] of before) {
+      broughtBefore += brings;
       if (investigation.state.currentTeam.includes(member)) {
-        skillAfter += skill;
+        broughtAfter += brings;
       }
     }
-    investigation.state.progress = progressAfterLoss(investigation.state.progress, skillBefore, skillAfter);
+    investigation.state.progress = progressAfterLoss(
+      investigation.state.progress,
+      broughtBefore,
+      broughtAfter,
+    );
     if (investigation.state.currentTeam.length === 0) {
       investigation.state.lifecycle = 'Abandoned';
     }
   }
-}
-
-/** ECON, Upgrade bonus: what the Upgrades acquired in this World state add to every Serving Agent's effective values. */
-function bonusOf(world: CurrentWorldState, gdrs: GdrCatalog): AgentUpgradeBonus {
-  return agentUpgradeBonus(gdrs.upgrades, world.agency.state.acquisitions);
 }
 
 function addAgent(world: CurrentWorldState, gdrs: GdrCatalog, hired: boolean): void {
@@ -267,6 +252,7 @@ function addAgent(world: CurrentWorldState, gdrs: GdrCatalog, hired: boolean): v
     turn: world.turn,
     initialRoster: false,
     archetype: gdrs.agentArchetype,
+    attributeParameters: gdrs.attributeParameters,
     weapon: must(gdrs.weapons.get(weapon), 'Weapon of a new Agent'),
     armor: must(gdrs.armors.get(gdrs.agentArchetype.armor), 'Armor of the AgentArchetype'),
     name: drawAgentName({
@@ -405,11 +391,9 @@ function dismissAgents(world: CurrentWorldState, args: Args, gdrs: GdrCatalog): 
       `These Agents are not on Standby: ${list(busy.map((a) => agentName(a.constants)))}.`,
     );
   }
-  const bonus = bonusOf(world, gdrs);
   for (const agent of agents) {
-    // AGENT, Service record: Turn terminated is the Turn in which dismissAgents dismissed it, and the Final max health,
-    // Final weapon damage, and Final armor are its effective values before it.
-    terminateAgent(agent.state, 'Dismissed', world.turn, bonus);
+    // AGENT, Service record: Turn terminated is the Turn in which dismissAgents dismissed them.
+    terminateAgent(agent.state, 'Dismissed', world.turn);
     // EQUIP, Equipment of new and departing Agents: a Dismissed Agent's Items go into Storage.
     returnItemsOf(world, agent.state, gdrs);
   }
@@ -537,7 +521,7 @@ function sellItems(world: CurrentWorldState, args: Args, gdrs: GdrCatalog): Reje
     }
   }
   const value = saleValue(entries, gdrs);
-  takeSold(world, entries, bonusOf(world, gdrs), gdrs);
+  takeSold(world, entries, gdrs);
   world.agency.state.money += value;
   return null;
 }
@@ -563,8 +547,7 @@ function purchaseUpgrade(world: CurrentWorldState, args: Args, gdrs: GdrCatalog)
   }
   world.agency.state.money -= upgrade.price;
   world.agency.state.acquisitions[upgrade.id] = (world.agency.state.acquisitions[upgrade.id] ?? 0) + 1;
-  // No Upgrade changes a stored value beyond the Acquisitions: a Max health Upgrade raises the Derived effective max
-  // health of every Serving Agent; see ECON, Upgrade effects.
+  // No Upgrade changes a stored value beyond the Acquisitions; see ECON, Upgrade effects.
   return null;
 }
 
@@ -705,9 +688,20 @@ function deployAgents(world: CurrentWorldState, args: Args, gdrs: GdrCatalog): R
       `Deploying ${agents.length} more would exceed the Transport cap: ${deployed} of ${cap} places are taken.`,
     );
   }
-  const incapacitated = requireNotIncapacitated(world, agents, gdrs);
-  if (incapacitated) {
-    return incapacitated;
+  // MISSION, Deploying Agents, Team limit: the most Agents that the Combat map of the Mission site has room for.
+  const { teamLimit } = must(
+    gdrs.missionSiteArchetypes.find((archetype) => archetype.id === site.archetype),
+    `MissionSiteArchetype ${site.archetype}`,
+  );
+  if (agents.length > teamLimit) {
+    return reject(
+      'team_limit',
+      `At most ${teamLimit} Agents can be deployed to this Mission site, and ${agents.length} are given.`,
+    );
+  }
+  const incapable = requireCapable(agents, gdrs);
+  if (incapable) {
+    return incapable;
   }
   const id = newInstanceId(world, 'mission');
   const team = agents.map((agent) => agent.id);
@@ -774,13 +768,12 @@ function addAgents(world: CurrentWorldState, args: Args, gdrs: GdrCatalog): Reje
 const OUTCOME_PATTERNS: readonly {
   readonly pattern: RegExp;
   readonly value: 'boolean' | 'whole' | 'text';
-  readonly instance: 'combatant' | 'agent' | 'newAgent' | 'lead' | 'faction';
+  readonly instance: 'agent' | 'newAgent' | 'lead' | 'faction';
 }[] = [
   { pattern: /^agent\.trainingGain\.(.+)$/, value: 'boolean', instance: 'agent' },
   // AGENT, Agent names: the name of an Agent not created yet, by the Instance ID it will take.
   { pattern: /^agent\.name\.(agent-[1-9][0-9]*)$/, value: 'text', instance: 'newAgent' },
-  { pattern: /^combat\.hit\.(.+)$/, value: 'boolean', instance: 'combatant' },
-  { pattern: /^combat\.damage\.(.+)$/, value: 'whole', instance: 'combatant' },
+
   { pattern: /^investigation\.requiredProgress\.(.+)$/, value: 'whole', instance: 'lead' },
   { pattern: /^faction\.(.+)\.levelDuration$/, value: 'whole', instance: 'faction' },
   { pattern: /^faction\.(.+)\.operationInterval$/, value: 'whole', instance: 'faction' },
@@ -802,15 +795,13 @@ function overrideRandomOutcome(world: CurrentWorldState, args: Args, gdrs: GdrCa
     }
     const instanceId = match[1] ?? '';
     const exists =
-      known.instance === 'combatant'
-        ? world.agents[instanceId] !== undefined || world.enemies[instanceId] !== undefined
-        : known.instance === 'agent'
-          ? world.agents[instanceId] !== undefined
-          : known.instance === 'newAgent'
-            ? world.agents[instanceId] === undefined
-            : known.instance === 'lead'
-              ? gdrs.leads.some((lead) => lead.id === instanceId)
-              : world.factions[instanceId] !== undefined;
+      known.instance === 'agent'
+        ? world.agents[instanceId] !== undefined
+        : known.instance === 'newAgent'
+          ? world.agents[instanceId] === undefined
+          : known.instance === 'lead'
+            ? gdrs.leads.some((lead) => lead.id === instanceId)
+            : world.factions[instanceId] !== undefined;
     if (!exists) {
       return reject(
         'unknown_instance',
@@ -825,20 +816,6 @@ function overrideRandomOutcome(world: CurrentWorldState, args: Args, gdrs: GdrCa
           : typeof value === 'string' && value.length > 0;
     if (!valid || (known.instance === 'newAgent' && agentNameParts(String(value), gdrs.nameLists) === null)) {
       return reject('invalid_value', 'That is not a possible value of this random outcome.', 'invalid_input');
-    }
-    // COMBAT, Damage outcome: a supplied damage outcome is one of the whole numbers from lo to hi.
-    const agent = world.agents[instanceId];
-    const enemy = world.enemies[instanceId];
-    const weaponDamage =
-      agent !== undefined ? effectiveWeaponDamage(agent.state) : enemy?.state.baseWeaponDamage;
-    if (outcome.startsWith('combat.damage.') && weaponDamage !== undefined && isWhole(value)) {
-      const bounds = damageBounds(weaponDamage, gdrs.combatParameters);
-      if (value < bounds.lo || value > bounds.hi) {
-        return reject(
-          'damage_out_of_range',
-          `The damage outcome of ${instanceId} must be a whole number from ${bounds.lo} to ${bounds.hi}.`,
-        );
-      }
     }
     world.randomOverrides = world.randomOverrides.filter((item) => item.outcome !== outcome);
     world.randomOverrides.push({ outcome, value: value as number | boolean | string });

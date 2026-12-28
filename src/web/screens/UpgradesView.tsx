@@ -1,6 +1,6 @@
 /** UVIEW: the Upgrades View, one card per Upgrade with what one more purchase changes and whether it is affordable. */
 import type { CurrentLiveWorldStateView, UpgradeView } from '../../engine/index.ts';
-import { decimalText, groupDigits } from '../format.ts';
+import { decimalText, groupDigits, wholeText } from '../format.ts';
 import { act, theEngine, type Snapshot } from '../store.ts';
 import { Button, Tally } from '../ui.tsx';
 import { DetailView } from './DetailView.tsx';
@@ -14,21 +14,22 @@ const CAPS: Record<string, { name: string; value: (state: CurrentLiveWorldStateV
 /** ECON, Rate Upgrades: each rate is a Decimal quantity, in hundredths. */
 const RATES: Record<
   string,
-  { name: string; unit: string; value: (state: CurrentLiveWorldStateView) => number }
+  { name: string; text: (hundredths: number) => string; value: (state: CurrentLiveWorldStateView) => number }
 > = {
-  training_skill_gain: {
-    name: 'Training skill gain',
-    unit: '',
-    value: (state) => state.agency.trainingSkillGainHundredths,
+  // Attribute points are whole numbers.
+  training_gain: {
+    name: 'Training gain',
+    text: wholeText,
+    value: (state) => state.agency.trainingPoints * 100,
   },
   exhaustion_recovery: {
     name: 'Exhaustion recovery',
-    unit: '',
+    text: decimalText,
     value: (state) => state.agency.exhaustionRecoveryHundredths,
   },
   health_recovery: {
     name: 'Health recovery',
-    unit: '%',
+    text: (hundredths) => `${decimalText(hundredths)}%`,
     value: (state) => state.agency.healthRecoveryPctHundredths,
   },
 };
@@ -62,15 +63,14 @@ function change(upgrade: UpgradeView, state: CurrentLiveWorldStateView): Change 
     return {
       kind: 'Rate Upgrade',
       what: rate.name,
-      before: `${decimalText(now)}${rate.unit}`,
-      after: `${decimalText(now + upgrade.incrementHundredths)}${rate.unit}`,
+      before: rate.text(now),
+      after: rate.text(now + upgrade.incrementHundredths),
     };
   }
-  // UVIEW, Upgrade cards: the Increment added to the effective max health of every Serving Agent, e.g. "+1 max
-  // health": "Max health of every Agent" above a bare "+1".
+  // An Upgrade whose effect has no value to show here: its Increment alone.
   return {
-    kind: 'Max health Upgrade',
-    what: 'Max health of every Agent',
+    kind: 'Upgrade',
+    what: upgrade.name,
     before: null,
     after: `+${groupDigits(upgrade.incrementHundredths / 100)}`,
   };

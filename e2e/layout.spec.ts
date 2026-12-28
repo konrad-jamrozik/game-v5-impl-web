@@ -4,6 +4,8 @@
  * and state of one Campaign of the showcase preset, as the capture script does, and looks at the layout of each.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { ATTRIBUTES } from '../src/engine/index.ts';
+import { openView } from './open-view.ts';
 
 /** VIS, Reference window. */
 test.use({ viewport: { width: 1408, height: 784 } });
@@ -81,20 +83,6 @@ async function expectFits(page: Page, screen: string): Promise<void> {
   expect(await page.evaluate(layoutProblems), `the layout of ${screen} in the Reference window`).toEqual([]);
 }
 
-/**
- * Opens a Detail view from the Side panel unless it is open. CSCR, Hiding the Side panel: the Compendium View and the
- * Storage View leave the Side panel out, so either is closed first.
- */
-async function open(page: Page, viewId: string): Promise<void> {
-  if ((await view(page, viewId).count()) === 0) {
-    if ((await view(page, 'compendium').count()) > 0 || (await view(page, 'storage').count()) > 0) {
-      await page.keyboard.press('Escape');
-    }
-    await id(page, `nav-${viewId}`).click();
-  }
-  await expect(view(page, viewId)).toBeVisible();
-}
-
 /** The Agents the open Deploy table lets the Player check, in its order. */
 async function deployable(page: Page): Promise<string[]> {
   const result: string[] = [];
@@ -136,34 +124,59 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   );
   await id(page, 'autopilot-toggle').click();
 
-  await open(page, 'agents');
+  await openView(page, 'agents');
   await expectFits(page, 'the Agents View');
+  // AVIEW, Ordering Agents: with Agents selected, their number and their Combat rating stand in the row of the orders.
+  for (const box of (await page.locator('[data-testid^="select-agent-"]').all()).slice(0, 3)) {
+    await box.check();
+  }
+  await expect(id(page, 'selection-combat-rating')).toBeVisible();
+  await expectFits(page, 'the Agents View with Agents selected');
   await id(page, 'open-memorial').click();
+  await expect(id(page, 'memorial-grid')).toBeVisible();
   await expectFits(page, 'the Memorial');
   await page.keyboard.press('Escape');
   await id(page, 'agents-grid').locator('[data-testid^="agent-details-"]').first().click();
   await expectFits(page, 'the Agent details');
+  await id(page, 'stats-toggle').click();
+  await expectFits(page, 'the Agent details with the Stats');
+  await page.keyboard.press('Escape');
 
-  // AVIEW, Equip table: condensed, it fits the Reference window without scrolling sideways.
-  await open(page, 'storage');
-  await open(page, 'agents');
+  // AVIEW, Equip table, and the two grids that stand in place of the tables while the Agents View layout is Grid.
   await id(page, 'open-equip').click();
-  await expect(id(page, 'equip-view')).toBeVisible();
   await expect(id(page, 'equip-grid').locator('[data-testid^="weapon-"]').first()).toBeVisible();
   await expectFits(page, 'the Equip table');
+  await id(page, 'layout-grid').click();
+  await expect(id(page, 'equip-badge-grid')).toBeVisible();
+  await expectFits(page, 'the Equip grid');
   await page.keyboard.press('Escape');
-  await expect(id(page, 'equip-view')).toHaveCount(0);
-  await expect(id(page, 'view-agents')).toBeVisible();
+  await expect(id(page, 'agent-grid')).toBeVisible();
+  await expectFits(page, 'the Agent grid');
+  await id(page, 'layout-table').click();
+  await expect(id(page, 'agents-grid')).toBeVisible();
 
-  await open(page, 'missions');
+  await openView(page, 'missions');
   await expectFits(page, 'the Missions View');
+  await id(page, 'site-combat-map').click();
+  await expect(id(page, 'combat-map-dialog')).toBeVisible();
+  await expectFits(page, 'the Combat map of a Mission site');
+  await id(page, 'close-combat-map').click();
   await id(page, 'missions-concluded').click();
   await expectFits(page, 'the Missions View with a Concluded Mission site');
   await id(page, 'missions-concluded').click();
 
   for (const viewId of ['leads', 'storage', 'upgrades', 'charts', 'history', 'compendium']) {
-    await open(page, viewId);
+    await openView(page, viewId);
     await expectFits(page, `the Detail view ${viewId}`);
+  }
+  // COMPV: the page of each Attribute tells what it gives at every Attribute level from 0 to 13.
+  await id(page, 'compendium-category-Agents').click();
+  const attributePages = page.locator('[data-testid^="article-attribute_"]');
+  await expect(attributePages).toHaveCount(ATTRIBUTES.length);
+  for (const article of await attributePages.all()) {
+    await article.click();
+    await expect(id(page, 'article-levels').locator('tbody tr')).toHaveCount(14);
+    await expectFits(page, `the Compendium page of ${await article.innerText()}`);
   }
   // COMPV, Panes: Enter shows the first match and leaves the search field; Escape then clears the search text and
   // keeps the Compendium View open, and only an Escape with the field empty closes it.
@@ -183,8 +196,8 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expectFits(page, 'the keyboard shortcuts');
   await id(page, 'close-shortcuts').click();
 
-  // One Turn played by hand, for the Turn summary and the Combat of the Turn report.
-  await open(page, 'missions');
+  // One Turn played by hand, for the Turn summary and the Tactical combat report.
+  await openView(page, 'missions');
   // MVIEW, Deployment: the Deploy button opens the Deploy table, where the team is picked and deployed.
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   await expect(id(page, 'team-equip')).toBeVisible();
@@ -194,6 +207,10 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
     await id(page, `deploy-pick-${agent}`).check();
   }
   await expectFits(page, 'the Deploy table');
+  await id(page, 'layout-grid').click();
+  await expect(id(page, 'equip-badge-grid')).toBeVisible();
+  await expectFits(page, 'the Deploy grid');
+  await id(page, 'layout-table').click();
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
   await id(page, 'team-deploy').click();
@@ -222,25 +239,9 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   }
   await id(page, 'turn-summary-report').click();
   await expectFits(page, 'the Turn Report View');
-  await view(page, 'report').locator('[data-testid^="combat-"]').first().click();
-  await id(page, 'combat-log-toggle').click();
-  await expect(id(page, 'combat-log')).toBeVisible();
-  await expectFits(page, 'the Combat report');
-  await id(page, 'visualize-combat').click();
-  await expect(id(page, 'combat-replay')).toBeVisible();
-  // CRPLAY, Whole screen: the Combat replay covers the status bar and the Side panel.
-  const covered = await page.evaluate(() => {
-    const button = document.querySelector('[data-testid="advance-turn"]')?.getBoundingClientRect();
-    const top =
-      button === undefined
-        ? null
-        : document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
-    return top?.closest('.replay-whole-screen') !== null;
-  });
-  expect(covered, 'the Advance turn button lies under the Combat replay').toBe(true);
-  await expectFits(page, 'the Combat replay');
-  await id(page, 'replay-options').click();
-  await expectFits(page, 'the Combat replay with its options shown');
+  await view(page, 'report').locator('[data-testid^="combat-mission-"]').first().click();
+  await expect(id(page, 'tactical-combat-report')).toBeVisible();
+  await expectFits(page, 'the Tactical combat report');
 });
 
 test('the Main menu and the Combat simulator fit the Reference window', async ({ page }) => {
@@ -374,7 +375,7 @@ test('the Screen limit draws every screen at the size of the Reference window, c
   await id(page, 'special-event-continue').click();
   expect(await boxOf(page, '.campaign'), 'the area of the Campaign screen').toEqual(area);
   for (const viewId of ['agents', 'storage', 'missions', 'history']) {
-    await open(page, viewId);
+    await openView(page, viewId);
     await expectFits(page, `the Detail view ${viewId} under the Screen limit`);
   }
 
@@ -399,120 +400,4 @@ test('the Screen limit draws every screen at the size of the Reference window, c
     width: 1920,
     height: 1080,
   });
-});
-
-/** The horizontal centre of a box, in px. */
-const centreOf = (box: { x: number; width: number } | null): number =>
-  box === null ? NaN : box.x + box.width / 2;
-
-/**
- * Runs in the page: whether every control of the Agents View's column of controls stands right of the Agent table, and
- * the Detail view does not scroll down.
- */
-function controlsBesideTable(): string[] {
-  const problems: string[] = [];
-  const grid = document.querySelector('[data-testid="agents-grid"]')?.getBoundingClientRect();
-  const controls = document.querySelector('.agents-controls');
-  for (const child of Array.from(controls?.querySelectorAll('button, input, .label') ?? [])) {
-    const box = child.getBoundingClientRect();
-    if (grid === undefined || box.left < grid.right) {
-      problems.push(`${child.textContent ?? ''} is not right of the table`);
-    }
-  }
-  const body = document.querySelector('.detail-body');
-  if (body !== null && body.scrollHeight > body.clientHeight) {
-    problems.push('the Detail view scrolls down');
-  }
-  return problems;
-}
-
-test('the tables of Agents stand centred only on a screen wider than the Reference window', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await id(page, 'advanced-options').click();
-  await id(page, 'preset-select').selectOption('showcase');
-  await id(page, 'seed-input').fill('layout');
-  await id(page, 'new-campaign').click();
-  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
-  await id(page, 'special-event-continue').click();
-  await expect(id(page, 'special-event')).toHaveAttribute('data-trigger', 'tutorial_intro');
-  await id(page, 'special-event-continue').click();
-  await open(page, 'agents');
-
-  // AVIEW, Agent table: in the Reference window, with the Side panel shown, the controls stand in one column at the
-  // right of the table while Agents are selected, and nothing scrolls sideways.
-  const boxes = page.locator('[data-testid^="select-"]');
-  for (let index = 0; index < 3; index += 1) {
-    await boxes.nth(index).check();
-  }
-  await expect(id(page, 'selection-combat-rating')).toBeVisible();
-  expect(await page.evaluate(controlsBesideTable), 'the controls in the Reference window').toEqual([]);
-  await expectFits(page, 'the Agents View with Agents selected');
-  // AVIEW, Agent table: on a screen no wider than the Reference window, the table stands at the Detail view's left.
-  expect(
-    ((await boxOf(page, '[data-testid="agents-grid"]'))?.x ?? 0) -
-      ((await boxOf(page, '.detail-body'))?.x ?? 0),
-    'the Agent table in the Reference window',
-  ).toBeLessThan(40);
-
-  // AVIEW, Agent table: in a wide window with the Side panel hidden, the table stands centred together with its
-  // column of controls, whose top is the table's top.
-  await page.setViewportSize({ width: 2400, height: 1000 });
-  await id(page, 'hide-side-panel').click();
-  const grid = await boxOf(page, '[data-testid="agents-grid"]');
-  const controls = await boxOf(page, '.agents-controls');
-  const together = {
-    x: grid?.x ?? 0,
-    width: (controls?.x ?? 0) + (controls?.width ?? 0) - (grid?.x ?? 0),
-  };
-  expect(
-    Math.abs(centreOf(together) - centreOf(await boxOf(page, '.detail-body'))),
-    'the Agent table with its column of controls',
-  ).toBeLessThan(12);
-  expect(controls?.y, 'the top of the column of controls').toBe(grid?.y);
-  expect(await page.evaluate(controlsBesideTable), 'the controls in a wide window').toEqual([]);
-
-  // AVIEW, Equip table, and Memorial: each stands centred in the whole screen it covers, within the room of a
-  // scrollbar.
-  await id(page, 'open-equip').click();
-  await expect(id(page, 'equip-grid')).toBeVisible();
-  expect(
-    Math.abs(
-      centreOf(await boxOf(page, '[data-testid="equip-grid"]')) -
-        centreOf(await boxOf(page, '.equip-scroll')),
-    ),
-    'the Equip table',
-  ).toBeLessThan(12);
-  await page.keyboard.press('Escape');
-  await id(page, 'open-memorial').click();
-  await expect(id(page, 'memorial-grid')).toBeVisible();
-  const memorial = await boxOf(page, '[data-testid="memorial-grid"]');
-  expect(memorial?.width, 'the Memorial at its widest').toBe(1368);
-  expect(
-    Math.abs(centreOf(memorial) - centreOf(await boxOf(page, '.table-scroll'))),
-    'the Memorial',
-  ).toBeLessThan(12);
-
-  // AVIEW, Agent table: under the Screen limit the screen is as wide as the Reference window, so in the same wide
-  // window the tables stand at the left again, and the Memorial's Mission site takes all the width the others leave.
-  await page.keyboard.press('Escape');
-  await id(page, 'open-settings').click();
-  await id(page, 'setting-screenLimit').click();
-  await expect(id(page, 'setting-screenLimit')).toBeChecked();
-  await id(page, 'close-settings').click();
-  const area = await boxOf(page, '.campaign');
-  expect(
-    ((await boxOf(page, '[data-testid="agents-grid"]'))?.x ?? 0) - (area?.x ?? 0),
-    'the Agent table under the Screen limit',
-  ).toBeLessThan(40);
-  await id(page, 'open-memorial').click();
-  await expect(id(page, 'memorial-grid')).toBeVisible();
-  // It fills its frame, less the room of the scrollbar, which the frame keeps whether or not it scrolls.
-  const frameWidth = await page.locator('.whole-screen .table-scroll').evaluate((frame) => frame.clientWidth);
-  expect(
-    (await boxOf(page, '[data-testid="memorial-grid"]'))?.width,
-    'the Memorial under the Screen limit',
-  ).toBeCloseTo(frameWidth, 0);
-  expect(frameWidth, 'the frame of the Memorial under the Screen limit').toBeGreaterThan(1340);
 });

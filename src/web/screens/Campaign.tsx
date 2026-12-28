@@ -29,7 +29,7 @@ import {
 } from '../globe-devastation.ts';
 import { setSidePanelHidden, useSidePanelHidden } from '../side-panel.ts';
 import { useCtrlHeld } from '../key-held.ts';
-import { STEP_LABELS, stepButtonKind, undoRedoStep, type UndoRedoForm } from '../undo-redo.ts';
+import { undoRedoStep } from '../undo-redo.ts';
 import { activeInvestigationRows, leadsToInvestigate, lostMissionSites } from '../situation.ts';
 import { act, leaveCampaign, resetSetting, run, setSetting, theEngine, type Snapshot } from '../store.ts';
 import {
@@ -63,6 +63,7 @@ import { GlobeDevastationControls } from './GlobeDevastationControls.tsx';
 import { HistoryView } from './HistoryView.tsx';
 import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { LeadsView } from './LeadsView.tsx';
+import { MissionFights } from './MissionFights.tsx';
 import { MissionsView } from './MissionsView.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
 import { SituationPanel, type SituationTarget } from './SituationPanel.tsx';
@@ -70,6 +71,7 @@ import { TurnReportView, type ReportTarget } from './TurnReportView.tsx';
 import { SpecialEvent } from './SpecialEvent.tsx';
 import { TutorialBubble, TutorialLinks } from './TutorialBubble.tsx';
 import { TurnSummary } from './TurnSummary.tsx';
+import { UndoRedoButtons, type UndoRedo } from './UndoRedo.tsx';
 import { UpgradesView } from './UpgradesView.tsx';
 import { StorageView } from './EquipmentViews.tsx';
 
@@ -100,10 +102,10 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   const { session, player } = theEngine();
   const [open, setOpen] = useState<OpenView | null>(null);
   /**
-   * CSCR, Hiding the Side panel: the Compendium View and the Storage View cover the whole screen, status bar and Side
-   * panel included.
+   * CSCR, Hiding the Side panel: the Agents View, the Compendium View, and the Storage View cover the whole screen,
+   * status bar and Side panel included.
    */
-  const wholeScreenOpen = open?.id === 'compendium' || open?.id === 'storage';
+  const wholeScreenOpen = open?.id === 'agents' || open?.id === 'compendium' || open?.id === 'storage';
   // CSCR, View trail: empty whenever the Campaign screen is shown anew, e.g. after a Campaign is loaded.
   const [trail, setTrail] = useState<ViewTrail<TrailId>>([]);
   const live = useRef<Record<string, unknown>>({});
@@ -428,7 +430,9 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
         }
         return;
       }
-      if (typingIn(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
+      // A checkbox takes no typed text, so the keys work at once after the Player pressed one, e.g. T after Select all.
+      const onCheckbox = event.target instanceof HTMLInputElement && event.target.type === 'checkbox';
+      if ((typingIn(event.target) && !onCheckbox) || event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
       const key = event.key.toLowerCase();
@@ -473,14 +477,9 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
         }
         return;
       }
-      // CRPLAY, Whole screen: while the Combat replay covers the screen, the Campaign screen takes no shortcut but
-      // Escape, because the Player would not see what the key did.
-      // AVIEW, Equip table, and VIS, Charts: so too while the Equip table or a chart covers the whole screen.
-      if (
-        key !== 'escape' &&
-        (document.querySelector('[data-testid="combat-replay"]') !== null ||
-          document.querySelector('.whole-screen') !== null)
-      ) {
+      // MVIEW, Deploy table, and VIS, Charts: while either covers the whole screen, the Campaign screen takes no shortcut
+      // but Escape and the key of Select all, because the Player would not see what the key did.
+      if (key !== 'escape' && key !== 'a' && document.querySelector('.whole-screen') !== null) {
         return;
       }
       const numbered = detailViewOfKey(key);
@@ -517,7 +516,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
         }
       } else if (key === 'v') {
         // CSCR, Hiding the Side panel: the V key hides or shows it wherever the Player is on the Campaign screen,
-        // except while the Compendium View, which leaves the Side panel out, is open.
+        // except while a view that covers the whole screen, which leaves the Side panel out, is open.
         if (!wholeScreenOpen) {
           playSound(SOUND.select);
           setSidePanelHidden(!sidePanelHidden);
@@ -533,9 +532,9 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
         }
       } else if (autopilotActive) {
         return;
-      } else if (wholeScreenOpen && (key === 'n' || key === 'u' || key === 'r')) {
-        // CSCR, Hiding the Side panel: the keys of the status bar controls do nothing while the Compendium View hides
-        // the status bar, so that the Campaign never changes behind it.
+      } else if (wholeScreenOpen && (key === 'n' || (open.id !== 'agents' && (key === 'u' || key === 'r')))) {
+        // CSCR, Hiding the Side panel: the keys of the status bar controls do nothing while a view hides the status bar,
+        // so that the Campaign never changes behind it; the Agents View shows Undo and Redo itself.
         return;
       } else if (key === 'n') {
         advance();
@@ -587,6 +586,8 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
     }
   };
 
+  const undoRedo: UndoRedo = { steps, locked, acrossTurns: ctrlHeld, take: takeStep };
+
   const leads = snapshot.retired?.leads ?? [];
   /** CSCR, Detail views: the counts the navigation buttons show. */
   const counts: Partial<Record<DetailViewId, number>> = {
@@ -610,8 +611,8 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
 
   return (
     <TutorialLinks value={tutorialLinks}>
-      {/* CSCR, Hiding the Side panel: while the Compendium View is open, the status bar and the Side panel are left out
-        and the Compendium View covers the whole screen. */}
+      {/* CSCR, Hiding the Side panel: while a view that covers the whole screen is open, the status bar and the Side
+        panel are left out. */}
       <div className={wholeScreenOpen ? 'campaign whole-screen-open' : 'campaign'}>
         {wholeScreenOpen ? null : (
           <header className="statusbar">
@@ -704,41 +705,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
               </div>
             </div>
             <div className="status-actions">
-              {(['undo', 'redo'] as const).map((which) => {
-                const step = steps[which];
-                // CSCR, Undo and redo: with Ctrl held and no Turn step, the disabled button is labelled for a Turn step.
-                const form: UndoRedoForm = step?.form ?? (ctrlHeld ? 'turn' : 'action');
-                return (
-                  <Button
-                    key={which}
-                    kind={stepButtonKind(step)}
-                    className="undo-redo"
-                    shortcut={which === 'undo' ? 'U' : 'R'}
-                    testId={which}
-                    tooltip={step?.tooltip}
-                    disabledReason={
-                      locked ??
-                      (step === null ? (which === 'undo' ? 'Nothing to undo.' : 'Nothing to redo.') : null)
-                    }
-                    onClick={() => {
-                      takeStep(which);
-                    }}
-                  >
-                    {/* CSCR, Undo and redo: the button keeps one width, that of its widest label. */}
-                    <span className="label-swap">
-                      {(['action', 'turn', 'autopilot'] as const).map((item) => (
-                        <span
-                          key={item}
-                          className={item === form ? '' : 'label-off'}
-                          aria-hidden={item === form ? undefined : true}
-                        >
-                          {STEP_LABELS[which][item]}
-                        </span>
-                      ))}
-                    </span>
-                  </Button>
-                );
-              })}
+              <UndoRedoButtons undoRedo={undoRedo} />
               <Button
                 testId="to-menu"
                 disabledReason={locked}
@@ -794,8 +761,8 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
           </div>
         )}
 
-        {/* CSCR, Hiding the Side panel: the Compendium View leaves the Side panel out, with no strip, and takes the whole
-          width; another place brings it back as the Player last left it. */}
+        {/* CSCR, Hiding the Side panel: a view that covers the whole screen leaves the Side panel out, with no strip, and
+          takes the whole width; another place brings it back as the Player last left it. */}
         <div
           className={
             wholeScreenOpen
@@ -820,6 +787,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
                   snapshot={snapshot}
                   state={state}
                   locked={locked}
+                  undoRedo={undoRedo}
                   selected={selected}
                   onSelect={(ids) => {
                     setPicked(new Set(ids));
@@ -991,10 +959,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
               openPlace('report', null, NOTHING_RESTORED);
               dismissSummary();
             }}
-            onOpenReplay={(mission) => {
-              // TSUM, Links: the Turn Report View opens with that Mission's Combat replay one step away.
-              openFromSummary({ combat: mission, logOpen: false, replay: true });
-            }}
+
             onOpenSite={(missionSite) => {
               // TSUM, Links: the Missions View opens with that Mission site selected.
               openFromSummary(NOTHING_RESTORED, 'missions', missionSite);
@@ -1009,6 +974,8 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
             }}
           />
         ) : null}
+
+        {autopilotActive ? null : <MissionFights state={state} />}
 
         {specialEvent !== null ? (
           <SpecialEvent
@@ -1037,6 +1004,7 @@ function OpenDetailView(props: {
   snapshot: Snapshot;
   state: CurrentLiveWorldStateView;
   locked: string | null;
+  undoRedo: UndoRedo;
   selected: readonly string[];
   onSelect: (ids: readonly string[]) => void;
   onShow: (target: ReportTarget) => void;
@@ -1074,6 +1042,7 @@ function OpenDetailView(props: {
           state={state}
           selected={props.selected}
           locked={locked}
+          undoRedo={props.undoRedo}
           initial={open.item}
           onSelect={props.onSelect}
           onShow={props.onShow}

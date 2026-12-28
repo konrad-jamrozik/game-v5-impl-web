@@ -11,17 +11,14 @@ export const SAVE_SIZE_LIMIT_BYTES = 100 * 1024 * 1024;
  * previous one would not give the saved World state, and regenerate the golden save with
  * `npm run saves:golden`; the golden save test fails until both are done.
  */
-export const SAVE_FORMAT = 18;
+export const SAVE_FORMAT = 19;
 
 /**
- * The Save format of a Campaign save whose header records none: such headers were written before headers kept it,
- * by Game builds of Save format 18 or earlier. An earlier one is listed as accepted and fails when loaded.
+ * SAVES, Game build compatibility: whether this Game build rejects a Campaign save, judged from its header alone. One
+ * whose header records no Save format is of an earlier one.
  */
-const UNRECORDED_HEADER_FORMAT = 18;
-
-/** SAVES, Listing Campaign saves: whether this Game build rejects a Campaign save, judged from its header alone. */
 export function rejectsHeader(header: SaveHeader): boolean {
-  return (header.format ?? UNRECORDED_HEADER_FORMAT) !== SAVE_FORMAT;
+  return header.format !== SAVE_FORMAT;
 }
 
 /** Encoded Turn-start states, reused while the same Turn-start state is written again. */
@@ -78,7 +75,6 @@ export function utf8ByteLength(text: string): number {
 
 export interface DecodedSave<S extends ShellState> {
   readonly campaignId: string;
-  /** Empty for a Campaign save written before the Campaign name was kept. */
   readonly campaignName: string;
   readonly saveId: string;
   readonly kind: SaveKind;
@@ -122,9 +118,7 @@ const KINDS: readonly string[] = [
 
 /**
  * Reads the body of a Campaign save, or says why the Game build does not load it: SAVES, Game build compatibility
- * accepts any Game build's Campaign save of this Save format. A Campaign save written before Autopilot memory was
- * removed also holds `memoryBase` and `memoryWrites`, which are ignored, and holds no `configuration`, so its
- * Campaign configuration is that of its saved World state; it loads.
+ * accepts any Game build's Campaign save of this Save format.
  */
 export function decodeSave<S extends ShellState>(
   body: string,
@@ -157,7 +151,7 @@ export function decodeSave<S extends ShellState>(
   } = parsed;
   if (
     typeof campaignId !== 'string' ||
-    !(campaignName === undefined || typeof campaignName === 'string') ||
+    typeof campaignName !== 'string' ||
     typeof saveId !== 'string' ||
     typeof kind !== 'string' ||
     !KINDS.includes(kind) ||
@@ -171,21 +165,18 @@ export function decodeSave<S extends ShellState>(
     position < 0 ||
     position > entries.length ||
     stamps.length !== entries.length + 1 ||
-    !(configuration === undefined || isConfiguration(configuration)) ||
+    !isConfiguration(configuration) ||
     !isCampaignState(turnStart)
   ) {
     return 'corrupt_campaign_save';
   }
   return {
     campaignId,
-    campaignName: campaignName ?? '',
+    campaignName,
     saveId,
     kind: kind as SaveKind,
     writtenAt,
-    saved:
-      configuration === undefined
-        ? { pastStamps, turnStart, entries, stamps, position }
-        : { pastStamps, turnStart, entries, stamps, position, configuration },
+    saved: { pastStamps, turnStart, entries, stamps, position, configuration },
   };
 }
 

@@ -99,9 +99,9 @@ export function dangerScaleColor(severityPct: number, neutral = 'var(--text)'): 
 }
 
 /**
- * VIS, Agent condition, Current health: the Danger scale, with the share of effective max health that current health
- * falls short of as its severity, e.g. 15 of 30 is Accent text. Its neutral end is the row's own text colour: Text, or
- * Text muted in a muted row under AVIEW, Agent table.
+ * VIS, Agent condition, Health: the Danger scale, with the lost share of the Health of an Agent as its severity, e.g.
+ * 15 left of 30 is Accent text. Its neutral end is the row's own text colour: Text, or Text muted in a muted row under
+ * AVIEW, Tables of Agents.
  */
 export function healthColor(current: number, base: number): string {
   const pct = base <= 0 ? 0 : Math.max(0, Math.min(100, (current / base) * 100));

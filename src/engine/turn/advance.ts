@@ -7,35 +7,21 @@
  */
 import { byInstanceId, formatInstanceId, must, roundDown } from '../../kernel/index.ts';
 import type { GdrCatalog } from '../../gdr/index.ts';
-import { GAME_BUILD } from '../game-build.ts';
 import {
   addExhaustion,
-  agentCombatantValues,
-  agentCurrentHealthHundredths,
-  applyMissionGrowth,
   applyWorkExhaustion,
-  effectiveSkill,
   exhaustionOf,
+  growAgent,
+  healthOfAgent,
+  mostHealthOfAgent,
   recordParticipation,
-  setAgentCurrentHealth,
   terminateAgent,
   trainingGainProbability,
-  type CombatantValues,
+  workContribution,
 } from '../mechanics/agents/agents.ts';
-import { agentCombatantState, enemyCombatantState, fightCombat } from '../mechanics/combat/combat.ts';
+import { settleMissionEquipment, unlockedEquipment } from '../mechanics/equipment/equipment.ts';
 import {
-  encodeCombatSetupSeed,
-  missionCombatSeed,
-  setupCombatant,
-} from '../mechanics/combat/combat-setup-seed.ts';
-import {
-  fallbacks,
-  settleMissionEquipment,
-  storageCount,
-  unlockedEquipment,
-} from '../mechanics/equipment/equipment.ts';
-import {
-  agentUpgradeBonus,
+  contractingWork,
   fundingAfter,
   income,
   upgradedRates,
@@ -52,6 +38,7 @@ import {
   assessmentThreshold,
   progressAfterLoss,
   progressGain,
+  progressOf,
   reachesActualRequiredProgress,
 } from '../mechanics/investigations/investigations.ts';
 import {
@@ -74,22 +61,27 @@ import {
   previousOperation,
   selectResponseArchetype,
 } from '../mechanics/missions/missions.ts';
+import {
+  missionFights,
+  tacticalCombatReportOf,
+  type FoughtMission,
+  type MissionFight,
+} from '../mechanics/missions/mission-fight.ts';
 import { recoverAgent } from '../mechanics/recovery/recovery.ts';
 import type { Random } from '../random.ts';
 import { summarize } from '../state/summary.ts';
 import {
   isServing,
-  type AgentState,
   type AgentStatus,
   type Assignment,
   type CampaignState,
-  type CombatReport,
   type ConsequenceRecord,
   type CurrentWorldState,
+  type GrowthRecord,
   type HistoryEntry,
   type InvestigationInterruptedRecord,
-  type MissionGrowthRecord,
   type MissionResultRecord,
+  type TacticalCombatReport,
   type TurnReport,
   type WorldHistory,
 } from '../state/types.ts';
@@ -112,12 +104,14 @@ export function newInstanceId(current: CurrentWorldState, type: string): string 
 }
 
 /**
- * Applies Advance turn to `draft`, which starts as a copy of the Turn-end state `turnEnd`.
+ * Applies Advance turn to `draft`, which starts as a copy of the Turn-end state `turnEnd`. `fought` tells how the
+ * Tactical combat of a Deployed Mission went, which nothing in the steps before the Mission resolution changes.
  */
 export function applyAdvanceTurn(
   draft: MutableCampaignState,
   turnEnd: CampaignState,
   gdrs: GdrCatalog,
+  fought: (fight: MissionFight) => FoughtMission,
   random: Random,
   order: ProcessingOrder = stateOrder,
 ): void {
@@ -132,11 +126,6 @@ export function applyAdvanceTurn(
     gdrs.upgrades,
     before.agency.state.acquisitions,
   );
-  // ECON, Upgrade effects: no Upgrade is purchased in an Advance turn, so the effective
-  // values of every Serving Agent read one Upgrade bonus throughout.
-  const bonus = agentUpgradeBonus(gdrs.upgrades, before.agency.state.acquisitions);
-  const valuesOf = (agent: { readonly state: AgentState }): CombatantValues =>
-    agentCombatantValues(agent.state, bonus);
 
   /**
    * TURN, Transit across the steps: At assignment or Recovering as a Step-start value. The arrivals step comes last
@@ -158,15 +147,14 @@ export function applyAdvanceTurn(
   // AGENT, Forced return: the Agents a step sent back to Standby after their work, in the order of the steps.
   const forcedReturns: { agent: string; from: 'Contracting' | 'Training' | 'Investigation' }[] = [];
 
-  // Step 1: Agency income, from the Step-start effective skills; then each counted Agent's work exhaustion and
+  // Step 1: Agency income, from the Step-start Work contributions; then each counted Agent's work exhaustion and
   // Forced return (TURN, Exceptions to Step-start values).
   const contracting = Object.values(world.agents).filter(
     (agent) => agent.state.assignment?.kind === 'Contracting' && worksNow(agent.id),
   );
   const incomeAmount = income(
     world.agency.state.funding,
-    contracting.map((agent) => effectiveSkill(valuesOf(agent), agentParameters)),
-    gdrs.economy,
+    contracting.map((agent) => workContribution(agent.state, contractingWork(gdrs.economy), gdrs)),
   );
   world.agency.state.money += incomeAmount;
   const incomeReport = {
@@ -192,34 +180,21 @@ export function applyAdvanceTurn(
 
   // Step 3: Training.
   // AGENT, Training growth: the Training gain outcome and any gain, then work exhaustion and the Forced return.
-  const training: {
-    agent: string;
-    gained: boolean;
-    skillAfterHundredths: number;
-    exhaustionAfter: number;
-  }[] = [];
+  const training: TurnReport['training'][number][] = [];
   const trainingReturns: typeof forcedReturns = [];
   for (const agent of order(Object.values(world.agents))) {
     if (agent.state.assignment?.kind === 'Training' && worksNow(agent.id)) {
       const gained = random.chance(
         `agent.trainingGain.${agent.id}`,
-        trainingGainProbability(valuesOf(agent), agentParameters),
+        trainingGainProbability(agent.state, agentParameters),
       );
-      if (gained) {
-        // AGENT, Training growth: no rounding occurs, as the sum of two Decimal quantities is one.
-        agent.state.skillHundredths += rates.trainingSkillGainHundredths;
-      }
+      const growth = growAgent(agent, gained ? rates.trainingPoints : 0, gdrs);
       if (applyWorkExhaustion(agent.state, agentParameters.exhaustionPerTrainingTurn, agentParameters)) {
         // A Forced return from Training, a Base Assignment, is At assignment at once.
         agent.state.assignment = { kind: 'Standby' };
         trainingReturns.push({ agent: agent.id, from: 'Training' });
       }
-      training.push({
-        agent: agent.id,
-        gained,
-        skillAfterHundredths: agent.state.skillHundredths,
-        exhaustionAfter: exhaustionOf(agent.state),
-      });
+      training.push({ ...growth, gained, exhaustionAfter: exhaustionOf(agent.state) });
     }
   }
   sortByAgent(world, training);
@@ -246,16 +221,16 @@ export function applyAdvanceTurn(
       gdrs.leads.find((item) => item.id === investigation.constants.lead),
       `Lead ${investigation.constants.lead}`,
     );
-    // INVSTG, Progress gain: the effective skill of the working members, reduced by team efficiency.
+    // INVSTG, Investigation progress: what the working members bring together, reduced by team efficiency.
     const workingMembers = investigation.state.currentTeam.filter((member) => worksNow(member));
-    const skillOf = new Map(
+    const broughtBy = new Map(
       workingMembers.map((member) => [
         member,
-        effectiveSkill(valuesOf(must(world.agents[member], `Agent ${member}`)), agentParameters),
+        progressOf(must(world.agents[member], `Agent ${member}`).state, gdrs),
       ]),
     );
-    const skillSum = [...skillOf.values()].reduce((sum, skill) => sum + skill, 0);
-    const gain = progressGain(workingMembers.length, skillSum, gdrs.investigationParameters);
+    const brought = [...broughtBy.values()].reduce((sum, brings) => sum + brings, 0);
+    const gain = progressGain(workingMembers.length, brought, gdrs.investigationParameters);
     investigation.state.progress += gain;
     // INVSTG, Assessment.
     let becameAssessed = false;
@@ -302,15 +277,15 @@ export function applyAdvanceTurn(
         returned = true;
       }
     }
-    // INVSTG, Progress loss: once, after every Forced return of this step, in proportion to the effective skill
-    // of the working members that left.
+    // INVSTG, Leaving an Investigation: once, after every Forced return of this step, in proportion to what the working members
+    // who left brought.
     let progressLost = 0;
     if (returned) {
-      const skillAfter = workingMembers
+      const broughtAfter = workingMembers
         .filter((member) => investigation.state.currentTeam.includes(member))
-        .reduce((sum, member) => sum + (skillOf.get(member) ?? 0), 0);
+        .reduce((sum, member) => sum + (broughtBy.get(member) ?? 0), 0);
       const before = investigation.state.progress;
-      investigation.state.progress = progressAfterLoss(before, skillSum, skillAfter);
+      investigation.state.progress = progressAfterLoss(before, brought, broughtAfter);
       progressLost = before - investigation.state.progress;
     }
     // INVSTG, Abandonment: the Forced returns of this step left the Investigation with an empty Current team.
@@ -359,11 +334,7 @@ export function applyAdvanceTurn(
           origin: { kind: 'Investigation', investigation: investigation.id },
           targetFaction: must(faction, `Faction of Lead ${lead.id}`).id,
           turn,
-          enemyArchetypes: gdrs.enemyArchetypes,
-          weapons: gdrs.weapons,
-          armors: gdrs.armors,
-          combat: gdrs.combatParameters,
-          agentParameters: gdrs.agentParameters,
+          gdrs,
         });
         world.missionSites[site.id] = site;
         for (const enemy of enemies) {
@@ -395,7 +366,7 @@ export function applyAdvanceTurn(
 
   // Step 5: Mission resolution, then cancellation, then interruption.
   const missionResults = new Map<string, MissionResultRecord>();
-  const combatReports = new Map<string, CombatReport>();
+  const tacticalCombats = new Map<string, TacticalCombatReport>();
   const missionFunding: number[] = [];
   const fundingAtStep5 = world.agency.state.funding;
   // The Factions already Eliminated when this step begins, including one a Lead's completion made Eliminated in step 4.
@@ -404,109 +375,46 @@ export function applyAdvanceTurn(
       .filter((faction) => faction.state.eliminated)
       .map((faction) => faction.id),
   );
-  // MISSION, Mission resolution: the Deployed Missions are resolved one at a time in the order they were deployed,
-  // i.e. in ascending order of the number of their Instance IDs, because their Combats draw on one Storage of Ammo
-  // (TURN, Exceptions to Step-start values, item 3). `order` therefore does not apply to them.
+  // MISSION, Mission resolution: in ascending order of the number of the Instance IDs of the Missions. The World state
+  // each leaves the next takes no part in its Tactical combat, so `order` does not apply to them.
   void order;
-  for (const mission of Object.values(world.missions).sort(byInstanceId)) {
-    if (mission.state.lifecycle !== 'Deployed') {
-      continue;
-    }
-    const site = must(world.missionSites[mission.constants.missionSite], 'Mission site of a Mission');
+  for (const fight of missionFights(world)) {
+    const { mission, site, team, enemies: siteEnemies } = fight;
     const archetype = must(
       gdrs.missionSiteArchetypes.find((item) => item.id === site.archetype),
       `MissionSiteArchetype ${site.archetype}`,
     );
-    // MISSIONS, Resolving one Mission, step 1: each side in ascending order of the number of its Instance IDs, which
-    // becomes its fixed order in the Combat.
-    const team = mission.state.currentTeam
-      .map((id) => must(world.agents[id], `Agent ${id}`))
-      .sort(byInstanceId);
-    const siteEnemies = site.state.enemies
-      .map((id) => must(world.enemies[id], `Enemy ${id}`))
-      .sort(byInstanceId);
-    // COMBAT, Fighting a Combat: the inputs come from the World state, the Combat is fought by the one shared
-    // implementation, and this step applies its outputs. An Agent fights with its effective max health, current
-    // health, and effective weapon damage; an Enemy in the hundredths form of an Agent.
-    // COMBAT, Combat setup seed, A Mission's Combat: the Combat draws from a Detached seed of its own, derived from the
-    // Campaign seed and the Mission, so that the Combat setup seed fights it again.
-    const combatSeed = missionCombatSeed(world.seed, mission.id);
-    const combatRandom = random.fork?.(combatSeed) ?? random;
-    const overridesBefore = world.randomOverrides.length;
-    const combatAmmo = new Map(
-      [...gdrs.ammoTypes.keys()].map((id) => [id, storageCount(world, id)] as const),
-    );
-    const setupSeed = encodeCombatSetupSeed({
-      gameBuild: GAME_BUILD,
-      seed: combatSeed,
-      ammo: Object.fromEntries(combatAmmo),
-      agents: team.map((agent) =>
-        setupCombatant(agentCombatantState(agent.state, bonus), agent.state.weapon, agent.state.armor),
-      ),
-      enemies: siteEnemies.map((enemy) =>
-        setupCombatant(enemyCombatantState(enemy.state), enemy.state.weapon, enemy.archetype),
-      ),
+    const { result: ended, setupSeed } = fought(fight);
+    const report = tacticalCombatReportOf(fight, ended, setupSeed, gdrs);
+    tacticalCombats.set(mission.id, report);
+    // MISSION, Resolving one Mission: what the Tactical combat left of the Health of everybody, and their exhaustion.
+    siteEnemies.forEach((enemy, place) => {
+      const final = must(ended.enemies[place], 'Enemy');
+      const start = must(report.combatants[team.length + place], 'Enemy');
+      enemy.state.healthLostHundredths = start.mostHealthHundredths - final.healthHundredths;
+      enemy.state.exactExhaustionHundredths = final.exhaustionHundredths;
     });
-    const fought = fightCombat(
-      {
-        agents: team.map((agent) => ({
-          id: agent.id,
-          state: agentCombatantState(agent.state, bonus),
-          ammoType: gdrs.weapons.get(agent.state.weapon)?.ammoType ?? null,
-          weapon: agent.state.weapon,
-        })),
-        enemies: siteEnemies.map((enemy) => ({
-          id: enemy.id,
-          state: enemyCombatantState(enemy.state),
-          weapon: enemy.state.weapon,
-        })),
-        combat: gdrs.combatParameters,
-        agentParameters,
-        // COMBAT, Ammo in a Combat: the rounds in Storage as the Missions resolved before this one left them.
-        ammo: combatAmmo,
-        fallbackWeaponDamage: fallbacks(gdrs).weapon.damage,
-      },
-      combatRandom,
-    );
-    for (const [ammoType, left] of fought.ammoLeft) {
-      world.agency.state.storage[ammoType] = left;
-    }
-    const report: CombatReport = {
-      mission: mission.id,
-      ...fought.report,
-      setupSeed,
-      setupSeedExact: combatRandom !== random && world.randomOverrides.length === overridesBefore,
-    };
-    // An Enemy's whole values are written back; an Agent's current health is written back as the health lost it
-    // leaves, and its Exact exhaustion as it is.
-    siteEnemies.forEach((enemy, index) => {
-      const final = must(fought.enemies[index], 'Enemy');
-      enemy.state.healthLost = enemy.state.baseHealth - final.currentHealthHundredths / 100;
-      enemy.state.exhaustion = final.exactExhaustionHundredths / 100;
+    team.forEach((agent, place) => {
+      const final = must(ended.agents[place], 'Agent');
+      agent.state.healthLostHundredths = mostHealthOfAgent(agent.state, gdrs) - final.healthHundredths;
+      agent.state.exactExhaustionHundredths = final.exhaustionHundredths;
     });
-    team.forEach((agent, index) => {
-      const final = must(fought.agents[index], 'Agent');
-      setAgentCurrentHealth(agent.state, final.currentHealthHundredths, bonus);
-      agent.state.exactExhaustionHundredths = final.exactExhaustionHundredths;
-    });
-    const currentHealthOf = (agent: (typeof team)[number]): number =>
-      agentCurrentHealthHundredths(agent.state, bonus);
-    combatReports.set(mission.id, report);
-    // AGENT, Service record, and COMBAT, Killed and Incapacitated: each attack that leaves its defender dead raises
-    // the attacking Agent's Enemies killed, or records the attacking Enemy and its Mission site as the Killed by of
-    // the dead Agent.
+    // AGENT, Service record: whom each Agent killed, and who killed each Agent, by the Tactical combat report.
     const teamById = new Map(team.map((agent) => [agent.id, agent]));
-    for (const attack of report.log) {
-      if (!attack.defenderDead) {
+    for (const { id, side, killedBy, final } of report.combatants) {
+      if (final.condition !== 'dead') {
         continue;
       }
-      const attackingAgent = teamById.get(attack.attacker);
-      if (attackingAgent !== undefined) {
-        attackingAgent.state.enemiesKilled += 1;
-      }
-      const deadAgent = teamById.get(attack.defender);
-      if (deadAgent !== undefined) {
-        deadAgent.state.killedBy = { enemy: attack.attacker, missionSite: site.id };
+      const killer = killedBy === null ? undefined : teamById.get(killedBy);
+      if (side === 'enemy') {
+        if (killer !== undefined) {
+          killer.state.enemiesKilled += 1;
+        }
+      } else {
+        must(teamById.get(id), `Agent ${id}`).state.killedBy = {
+          enemy: killer === undefined ? killedBy : null,
+          missionSite: site.id,
+        };
       }
     }
     const result = report.outcome === 'Won' ? 'Won' : 'Lost';
@@ -518,14 +426,14 @@ export function applyAdvanceTurn(
     const toRecovery: string[] = [];
     const toStandby: string[] = [];
     // MISSION, Mission exhaustion: every survivor gains the same amount, from K Killed of the D sent.
-    const killedCount = team.filter((agent) => currentHealthOf(agent) === 0).length;
+    const isDead = (agent: (typeof team)[number]): boolean => healthOfAgent(agent.state, gdrs) === 0;
+    const killedCount = team.filter(isDead).length;
     const survivorExhaustion = missionExhaustion(killedCount, team.length, agentParameters);
     for (const agent of team) {
       recordParticipation(agent.state, 'Mission', mission.id);
-      if (currentHealthOf(agent) === 0) {
-        // AGENT, Service record: the Turn that this Advance turn ends, and the Final max health and Final weapon
-        // damage.
-        terminateAgent(agent.state, 'Killed', turn, bonus);
+      if (isDead(agent)) {
+        // AGENT, Service record: the Turn that this Advance turn ends.
+        terminateAgent(agent.state, 'Killed', turn);
         killed.push(agent.id);
       } else {
         if (agent.state.healthLostHundredths > 0) {
@@ -549,52 +457,29 @@ export function applyAdvanceTurn(
       enemyWeapons: siteEnemies.map((enemy) => ({ enemy: enemy.id, weapon: enemy.state.weapon })),
       random,
     });
-    // MISSION, Resolving one Mission, step 7, and AGENT, Mission growth: every survivor, Won or Lost, gains its combat
-    // experience from the Combat report and its survival experience; a Killed Agent's combat experience is lost.
-    const growth: MissionGrowthRecord[] = [];
-    for (const agent of team) {
-      if (agent.state.status === 'Killed') {
-        continue;
-      }
-      const participant = must(
-        report.participants.find((item) => item.id === agent.id),
-        'Combat report participant',
-      );
-      const missionsSurvived = agent.state.participationHistory.filter(
-        (item) => item.kind === 'Mission',
-      ).length;
-      const gained = applyMissionGrowth(
-        agent.state,
-        must(participant.combatExperience, 'combat experience of an Agent'),
-        missionsSurvived,
-        agentParameters,
-      );
-      growth.push({
-        agent: agent.id,
-        ...gained,
-        skillAfterHundredths: agent.state.skillHundredths,
-        experienceAfter: agent.state.experience,
-      });
-    }
+    // MISSION, Resolving one Mission, and AGENT, Mission growth: every survivor, Won or Lost, gains the same.
+    const growth: GrowthRecord[] = team
+      .filter((agent) => agent.state.status !== 'Killed')
+      .map((agent) => growAgent(agent, gdrs.attributeParameters.missionPoints, gdrs));
     mission.state.currentTeam = [];
 
     const operationLevel = originOperationLevel(site.constants.origin, gdrs.factionOperationLevels);
     const fullAmounts = consequencesOf(result, archetype, operationLevel);
     // MISSION, Loss scaling: a Lost Response Mission applies its on_ignored_or_lost scaled by its Loss severity, read
-    // from each Enemy's values and final condition when the Combat ends.
+    // from each Enemy as the Tactical combat left them.
     const severity =
       result === 'Lost' && archetype.kind === 'response'
         ? lossSeverity(
-            siteEnemies.map((enemy) => {
-              const participant = must(
-                report.participants.find((item) => item.id === enemy.id),
-                'Combat report participant',
+            siteEnemies.map((enemy, place) => {
+              const { final, mostHealthHundredths } = must(
+                report.combatants[team.length + place],
+                `Enemy ${enemy.id}`,
               );
               return {
-                baseSkill: enemy.state.skill,
-                currentHealthHundredths: participant.final.currentHealthHundredths,
-                effectiveMaxHealth: enemy.state.baseHealth,
-                ableToFight: participant.final.condition === 'ableToFight',
+                level: enemy.state.level,
+                healthHundredths: final.healthHundredths,
+                mostHealthHundredths,
+                ableToFight: final.condition === 'ableToFight',
               };
             }),
           )
@@ -785,11 +670,7 @@ export function applyAdvanceTurn(
         origin: { kind: 'FactionOperation', initiatingFaction: faction.id, operationLevel: level.id },
         targetFaction: faction.id,
         turn,
-        enemyArchetypes: gdrs.enemyArchetypes,
-        weapons: gdrs.weapons,
-        armors: gdrs.armors,
-        combat: gdrs.combatParameters,
-        agentParameters: gdrs.agentParameters,
+        gdrs,
       });
       world.missionSites[site.id] = site;
       for (const enemy of enemies) {
@@ -833,11 +714,7 @@ export function applyAdvanceTurn(
       },
       targetFaction: faction.id,
       turn,
-      enemyArchetypes: gdrs.enemyArchetypes,
-      weapons: gdrs.weapons,
-      armors: gdrs.armors,
-      combat: gdrs.combatParameters,
-      agentParameters: gdrs.agentParameters,
+      gdrs,
     });
     world.missionSites[site.id] = site;
     for (const enemy of enemies) {
@@ -853,7 +730,7 @@ export function applyAdvanceTurn(
     if ((kind === 'Recovery' || kind === 'Standby') && worksNow(agent.id)) {
       const healthLost = agent.state.healthLostHundredths;
       const exactExhaustion = agent.state.exactExhaustionHundredths;
-      recoverAgent(agent.state, rates, bonus);
+      recoverAgent(agent.state, rates, mostHealthOfAgent(agent.state, gdrs));
       const kindAfter: string | undefined = agent.state.assignment?.kind;
       if (
         agent.state.healthLostHundredths !== healthLost ||
@@ -862,7 +739,7 @@ export function applyAdvanceTurn(
       ) {
         recovery.push({
           agent: agent.id,
-          healthAfterHundredths: agentCurrentHealthHundredths(agent.state, bonus),
+          healthAfterHundredths: healthOfAgent(agent.state, gdrs),
           exactExhaustionAfterHundredths: agent.state.exactExhaustionHundredths,
           exhaustionAfter: exhaustionOf(agent.state),
           recovered: kind === 'Recovery' && kindAfter === 'Standby',
@@ -979,7 +856,9 @@ export function applyAdvanceTurn(
         ),
       };
     }),
-    combatReports: missionReports.map((item) => must(combatReports.get(item.mission), 'Combat report')),
+    tacticalCombats: missionReports.map((item) =>
+      must(tacticalCombats.get(item.mission), 'Tactical combat report'),
+    ),
     discoveredLeads,
     unlockedEquipment: unlockedEquipmentNow,
     investigationsInterrupted,
@@ -1044,12 +923,6 @@ function sortByAgent<T extends { readonly agent: string }>(world: CurrentWorldSt
   return sortByKeyOrder(world.agents, items, (item) => item.agent);
 }
 
-/** COMBAT, Combat report: the Combat rating of each side at the given entry, Combat start being entry 0. */
-function ratingAt(combat: CombatReport, index: number): { agents: number; enemies: number } {
-  const rating = must(combat.ratings[index], 'Combat rating');
-  return { agents: rating.agents, enemies: rating.enemies };
-}
-
 /** The reduced form of a Turn report that its History entry keeps. */
 function reduceReport(
   report: TurnReport,
@@ -1067,7 +940,7 @@ function reduceReport(
       income: report.income.income,
       upkeep: report.upkeep.upkeep,
       missions: report.missions.map((mission, index) => {
-        const combat = must(report.combatReports[index], 'Combat report');
+        const combat = must(report.tacticalCombats[index], 'Tactical combat report');
         return {
           mission: mission.mission,
           missionSite: mission.missionSite,
@@ -1075,24 +948,22 @@ function reduceReport(
           kind: mission.kind,
           result: mission.result,
           combatOutcome: combat.outcome,
-          combatRounds: combat.rounds,
+          combatTime: combat.time,
           killed: mission.killed,
           wounded: mission.toRecovery,
           unharmed: mission.toStandby,
-          participants: combat.participants.map((participant) => ({
-            id: participant.id,
-            side: participant.side,
-            startHealthHundredths: participant.start.currentHealthHundredths,
-            startEffectiveSkill: participant.start.effectiveSkill,
-            endHealthHundredths: participant.final.currentHealthHundredths,
-            endEffectiveSkill: participant.final.effectiveSkill,
-            condition: participant.final.condition,
+          combatants: combat.combatants.map((combatant) => ({
+            id: combatant.id,
+            side: combatant.side,
+            averageLevel: combatant.averageLevel,
+            startHealthHundredths: combatant.start.healthHundredths,
+            endHealthHundredths: combatant.final.healthHundredths,
+            condition: combatant.final.condition,
           })),
-          ratingsStart: ratingAt(combat, 0),
-          ratingsEnd: ratingAt(combat, combat.ratings.length - 1),
+          ratingsStart: { ...combat.ratingsStart },
+          ratingsEnd: { ...combat.ratingsEnd },
           consequence: { ...mission.consequence },
           equipment: mission.equipment,
-          ammo: combat.ammo.map((item) => ({ ...item })),
         };
       }),
       // LEAD, Turn report: the History entry holds no credits.

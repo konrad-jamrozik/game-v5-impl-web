@@ -67,7 +67,10 @@ export interface TacticalRecording {
   readonly mode: CombatMode;
   readonly seed: string;
   readonly sides: Readonly<Record<Side, readonly NamedKind[]>>;
-  /** The time up to which it was fought, in Ticks, how everybody then stood, and its Combat outcome once it had ended. */
+  /**
+   * The time up to which it was fought, in Ticks, how everybody then stood, and its Combat outcome once it had ended. How
+   * everybody stood is empty where nobody told it, i.e. in the Tactical combat of a Mission, which no screen showed.
+   */
   readonly time: number;
   readonly mark: string;
   readonly outcome: CombatOutcome | null;

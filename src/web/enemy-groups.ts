@@ -8,10 +8,12 @@ import { groupDigits } from './format.ts';
 export interface EnemyGroup {
   readonly archetype: string;
   readonly count: number;
-  /** The Combat rating of one Enemy of the group; Enemies of one EnemyArchetype have equal values until a Combat. */
+  /** The level of each of the twelve Attributes of the Enemies of the group. */
+  readonly level: number;
+  /** The Combat rating of one Enemy of the group; Enemies of one EnemyArchetype have equal values until they fight. */
   readonly combatRating: number;
-  /** The line as the Player reads it, e.g. "17 Initiates · 80 CR each" or "1 Commander · 300 CR". */
-  readonly text: string;
+  /** How many there are of whom, as the Player reads it, e.g. "17 Initiates" or "1 Commander". */
+  readonly name: string;
 }
 
 /**
@@ -22,15 +24,16 @@ export function enemyGroups(
   enemies: readonly {
     readonly archetype: string;
     readonly archetypeName: string;
+    readonly level: number;
     readonly combatRating: number;
   }[],
   archetypeOrder: readonly string[],
 ): EnemyGroup[] {
-  const groups = new Map<string, { name: string; count: number; combatRating: number }>();
-  for (const enemy of enemies) {
-    const group = groups.get(enemy.archetype);
+  const groups = new Map<string, { name: string; count: number; level: number; combatRating: number }>();
+  for (const { archetype, archetypeName, level, combatRating } of enemies) {
+    const group = groups.get(archetype);
     if (group === undefined) {
-      groups.set(enemy.archetype, { name: enemy.archetypeName, count: 1, combatRating: enemy.combatRating });
+      groups.set(archetype, { name: archetypeName, count: 1, level, combatRating });
     } else {
       group.count += 1;
     }
@@ -41,13 +44,17 @@ export function enemyGroups(
   };
   return [...groups.entries()]
     .sort(([a, x], [b, y]) => x.combatRating - y.combatRating || rank(a) - rank(b))
-    .map(([archetype, group]) => ({
+    .map(([archetype, { name, count, level, combatRating }]) => ({
       archetype,
-      count: group.count,
-      combatRating: group.combatRating,
-      text:
-        group.count === 1
-          ? `1 ${group.name} · ${groupDigits(group.combatRating)} CR`
-          : `${groupDigits(group.count)} ${group.name}s · ${groupDigits(group.combatRating)} CR each`,
+      count,
+      level,
+      combatRating,
+      name: `${groupDigits(count)} ${name}${count === 1 ? '' : 's'}`,
     }));
+}
+
+/** MVIEW, Deploy table: the Enemies in one line, e.g. "9 Enemies: 4 Initiates, 4 Operatives, 1 Handler". */
+export function enemiesText(groups: readonly EnemyGroup[]): string {
+  const count = groups.reduce((sum, group) => sum + group.count, 0);
+  return `${groupDigits(count)} ${count === 1 ? 'Enemy' : 'Enemies'}: ${groups.map((group) => group.name).join(', ')}`;
 }

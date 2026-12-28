@@ -4,7 +4,7 @@
  * its setup, in Global configuration.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { GAME_BUILD, type CombatSimulatorContent } from '../../engine/index.ts';
+import { GAME_BUILD, type CombatReport, type CombatSimulatorContent } from '../../engine/index.ts';
 import { CopySetupSeedButton } from '../copy-setup-seed.tsx';
 import { groupDigits } from '../format.ts';
 import { buildReplay } from '../combat-replay.ts';
@@ -16,7 +16,6 @@ import {
   replaySourceOf,
   rowsOfSetupSeed,
   setupSeedOf,
-  reportOf,
   seedFrom,
   setupOf,
   storedSetup,
@@ -34,7 +33,7 @@ import { TeamSides } from './TeamSides.tsx';
 /** The Combat last fought, with the rows it was fought on, which the Combat replay keeps drawing while rows are edited. */
 interface Fought {
   readonly number: number;
-  readonly report: ReturnType<typeof reportOf>;
+  readonly report: CombatReport;
   readonly agents: readonly AgentRow[];
   readonly enemies: readonly EnemyRow[];
   readonly seed: string;
@@ -131,7 +130,7 @@ export function CombatSimulator({ onClose }: { onClose: () => void }) {
     setReplayShown(true);
     setFought({
       number: (fought?.number ?? 0) + 1,
-      report: reportOf(result.value.combatReport),
+      report: result.value.combatReport,
       agents,
       enemies,
       seed: withSeed,

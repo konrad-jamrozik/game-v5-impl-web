@@ -1,10 +1,8 @@
-/** Tests, from the former Acceptance examples, of COMBAT. */
+/** Tests, from the former Acceptance examples, of COMBAT: the Combat that the Combat simulator fights. */
 import { describe, expect, it } from 'vite-plus/test';
-import { effectiveSkill } from '../../src/engine/mechanics/agents/agents.ts';
 import {
-  baseCombatRating,
   combatRating,
-  enemyCombatantState,
+  effectiveSkill,
   ratingFactor,
   exhaustionFactor,
   rateSide,
@@ -14,19 +12,15 @@ import {
   hitChance,
   type Combatant,
 } from '../../src/engine/mechanics/combat/combat.ts';
-import { createEnemy } from '../../src/engine/mechanics/missions/missions.ts';
 import { injectedRandom, seededRandom, type Random } from '../../src/engine/random.ts';
 import { ratio, seedRng } from '../../src/kernel/index.ts';
 import type { CombatReport } from '../../src/engine/state/types.ts';
 import {
-  BOOTSTRAP_GDRS,
   catalogWith,
   combatAgent,
   combatEnemyWith,
   expectDefective,
   gdrs,
-  type Injected,
-  units,
   useExampleCatalog,
 } from '../helpers/game.ts';
 
@@ -42,10 +36,10 @@ const initiate = (id: string) => combatEnemyWith(id, INITIATE);
 const soldier = (id: string) => combatEnemyWith(id, SOLDIER);
 const commander = (id: string) => combatEnemyWith(id, COMMANDER);
 
-/**
- * Fights a Combat and, as the Mission resolution step does, applies its final values to the Combatants it was given,
- * so that a test can read them there.
- */
+/** The values that a test injects for the random outcomes of a Combat, by the name of the outcome. */
+type Injected = Parameters<typeof injectedRandom>[0];
+
+/** Fights a Combat and applies its final values to the Combatants it was given, so that a test can read them there. */
 function fight(
   agents: Combatant[],
   enemies: Combatant[],
@@ -64,48 +58,13 @@ function fight(
   [...agents, ...enemies].forEach((combatant, index) =>
     Object.assign(combatant.state, [...outputs.agents, ...outputs.enemies][index]),
   );
-  return { mission: 'm1', ...outputs.report };
+  return outputs.report;
 }
 
 const participant = (report: CombatReport, id: string) => report.participants.find((p) => p.id === id)!;
 const misses = (count: number) => new Array<boolean>(count).fill(false);
 
 describe('COMBAT: examples', () => {
-  it('Enemy creation: each Enemy takes its values from its EnemyArchetype, its Weapon, and its Armor', () => {
-    // Every EnemyArchetype of the Game build, whatever its values.
-    for (const archetype of BOOTSTRAP_GDRS.enemyArchetypes.values()) {
-      const weapon = BOOTSTRAP_GDRS.weapons.get(archetype.weapon)!;
-      const armor = BOOTSTRAP_GDRS.armors.get(archetype.armor)!;
-      const enemy = createEnemy('e', 'site', archetype, weapon, armor);
-      expect(enemy).toEqual({
-        id: 'e',
-        archetype: archetype.id,
-        constants: { missionSite: 'site' },
-        state: {
-          skill: archetype.skill,
-          healthLost: 0,
-          baseHealth: archetype.baseHealth,
-          exhaustion: 0,
-          weapon: weapon.id,
-          baseWeaponDamage: weapon.damage,
-          armor: armor.id,
-          baseArmor: armor.armor,
-        },
-      });
-      // A Combat holds an Enemy's whole values in hundredths, as an Agent holds its own.
-      const state = enemyCombatantState(enemy.state);
-      expect(state).toEqual({
-        skillHundredths: archetype.skill * 100,
-        currentHealthHundredths: archetype.baseHealth * 100,
-        maxHealth: archetype.baseHealth,
-        exactExhaustionHundredths: 0,
-        weaponDamage: weapon.damage,
-        armor: armor.armor,
-      });
-      expect(effectiveSkill(state, BOOTSTRAP_GDRS.agentParameters)).toBe(archetype.skill);
-    }
-  });
-
   it('Damage bounds for each Weapon', () => {
     expect(damageBounds(10, gdrs.combatParameters)).toEqual({ lo: 5, hi: 15 });
     expect(damageBounds(14, gdrs.combatParameters)).toEqual({ lo: 7, hi: 21 });
@@ -475,24 +434,42 @@ describe('COMBAT: examples', () => {
     });
     expect(report.participants.map((p) => p.damageDealtHundredths)).toEqual([2000, 2000, 0, 700]);
     expect(report.participants.map((p) => p.damageTakenHundredths)).toEqual([700, 0, 2000, 2000]);
-    // Combat skill gain: a1 4 + 4 + 2 + 1 = 11 from its two hits, the miss and the hit it took; a2 4 + 2 + 4 + 2 = 12
-    // from its two hits, its miss, and the miss it took. An Enemy has none, and a Combat changes no base skill.
-    expect(report.participants.map((p) => p.combatExperience)).toEqual([11, 12, null, null]);
-    expect(report.participants.map((p) => p.start.skillHundredths)).toEqual([10000, 10000, 4000, 4000]);
   });
 
-  it('Combat skill gain counts every attack, and a Killed Agent keeps its own in the report', () => {
-    // a1 misses twice and is missed once, then is hit and made dead: 2 + 2 + 2 + 1 = 7.
-    const a1 = combatAgent('a1', { currentHealth: 5 });
-    const report = fight([a1], [soldier('e1')], {
-      'combat.hit.a1': [false, false],
-      'combat.hit.e1': [false, true],
-      'combat.damage.e1': [14],
-    });
-    expect(report.outcome).toBe('Wiped');
-    expect(report.log).toHaveLength(4);
-    expect(participant(report, 'a1')).toMatchObject({ combatExperience: 7, final: { condition: 'dead' } });
-    expect(a1.state.skillHundredths).toBe(10000);
+  it('Ammo in a Combat: each attack spends a round, and who has none left attacks with the Fallback Weapon', () => {
+    // Two Agents share the only round at hand of their AmmoType, and a third attacks with a Weapon that needs none.
+    // Their three hits kill the only Enemy, who has as much health as they take.
+    const shooters = ['a1', 'a2'].map((id) => ({ ...combatAgent(id), ammoType: 'pistol_ammo' }));
+    const { report, ammoLeft } = fightCombat(
+      {
+        agents: [...shooters, combatAgent('a3')],
+        enemies: [combatEnemyWith('e1', { ...INITIATE, health: 15 + 7 + 15 })],
+        combat: gdrs.combatParameters,
+        agentParameters: gdrs.agentParameters,
+        ammo: new Map([['pistol_ammo', 1]]),
+        fallbackWeaponDamage: 5,
+      },
+      injectedRandom({
+        'combat.hit.a1': [true],
+        'combat.damage.a1': [15],
+        // The most that a weapon damage of 5 allows; the 10 of their own Weapon would allow 15.
+        'combat.hit.a2': [true],
+        'combat.damage.a2': [7],
+        'combat.hit.a3': [true],
+        'combat.damage.a3': [15],
+      }),
+    );
+    expect(report.log.map((x) => [x.attacker, x.ammoSpent, x.outOfAmmo])).toEqual([
+      ['a1', 'pistol_ammo', null],
+      ['a2', null, 'pistol_ammo'],
+      ['a3', null, null],
+    ]);
+    expect(report.ammo).toEqual([{ ammoType: 'pistol_ammo', start: 1, end: 0 }]);
+    expect(ammoLeft.get('pistol_ammo')).toBe(0);
+    // COMBAT, Combat rating: whoever fights with the Fallback Weapon rates (5 / 10 + 30 / 30) / 2 = 3/4 of the 100
+    // that their own Weapon gave them.
+    expect(report.log[1]!.attackerAfter.combatRating).toBe(75);
+    expect(report.log[2]!.attackerAfter.combatRating).toBe(100);
   });
 
   it('Retreated', () => {
@@ -504,7 +481,7 @@ describe('COMBAT: examples', () => {
     });
     expect(report.outcome).toBe('Retreated');
     expect(report.rounds).toBe(1);
-    expect(units(a1.state)).toMatchObject({ currentHealth: 9, exhaustion: 2 });
+    expect(a1.state).toMatchObject({ currentHealthHundredths: 900, exactExhaustionHundredths: 200 });
     expect(participant(report, 'a1').final).toMatchObject({ effectiveSkill: 30, condition: 'ableToFight' });
     expect(report.log[1]!.hitChance).toBe(590);
   });
@@ -550,7 +527,7 @@ describe('COMBAT: examples', () => {
       effectiveSkill: 30,
       condition: 'incapacitated',
     });
-    expect(units(a1.state)).toMatchObject({ currentHealth: 30, exhaustion: 100 });
+    expect(a1.state).toMatchObject({ currentHealthHundredths: 3000, exactExhaustionHundredths: 10000 });
     expect(Object.keys(a1.state)).not.toContain('incapacitated');
   });
 
@@ -605,7 +582,10 @@ describe('COMBAT: examples', () => {
     const veryTired = combatAgent('a1', { exhaustion: 130 });
     const wipedAgain = fight([veryTired], [initiate('e1')], {});
     expect([wipedAgain.outcome, wipedAgain.rounds]).toEqual(['Wiped', 0]);
-    expect(units(veryTired.state)).toMatchObject({ currentHealth: 30, exhaustion: 130 });
+    expect(veryTired.state).toMatchObject({
+      currentHealthHundredths: 3000,
+      exactExhaustionHundredths: 13000,
+    });
     const continues = fight([combatAgent('a1', { exhaustion: 105 }), combatAgent('a2')], [initiate('e1')], {
       'combat.hit.a2': [true, true],
       'combat.damage.a2': [15, 15],
@@ -707,7 +687,7 @@ describe('COMBAT: examples', () => {
     expect(inputs.agents[0]!.state.armor).toBe(25);
   });
 
-  it('Combat ratings of Mission sites', () => {
+  it('Combat rating of a side', () => {
     // COMBAT, Combat rating, with the values of the example: an initiate rates 40 × (8 / 10 + 20 / 30 + 0 / 20) / 2 =
     // 40 × 11/15, a soldier 120 × (14 / 10 + 30 / 30 + 20 / 20) / 2 = 120 × 17/10 = 204, and a commander 300 × (22 / 10 +
     // 40 / 30 + 50 / 20) / 2 = 300 × 181/60 = 905; a side of n is rated ⌊n ^ 0.2 × their sum⌋.
@@ -811,13 +791,7 @@ describe('COMBAT: examples', () => {
         'agents',
       ),
     ).toBe(818);
-    expect(
-      baseCombatRating(
-        team.map((a) => a.state),
-        combat,
-        gdrs.agentParameters,
-      ),
-    ).toBe(400);
+
     // The three terms add: an Agent at the rating bases has a rating factor of 1, an initiate (8 / 10 + 20 / 30 + 0) / 2,
     // and weapon damage and max health below their bases lower the factor, which stays above 0.
     expect(ratingFactor(combatAgent('a1').state, combat).toString()).toBe('1');
@@ -944,10 +918,8 @@ describe('COMBAT: examples', () => {
       (raw) => (raw.get('combat_parameters')['incapacitation_skill_fraction'] = { $decimal: '0.05' }),
     );
     expect(valid.combatParameters.incapacitationSkillFraction.toString()).toBe('1/20');
-    const noPenalty = catalogWith(
-      (raw) => (raw.get('agent_parameters')['skill_penalty_pct_per_exhaustion'] = 0),
-    );
-    expect(noPenalty.agentParameters.skillPenaltyPctPerExhaustion).toBe(0);
+    const noPenalty = catalogWith((raw) => (raw.get('agent_parameters')['exhaustion_penalty_pct'] = 0));
+    expect(noPenalty.agentParameters.exhaustionPenaltyPct).toBe(0);
     const tired = combatAgent('a1', { exhaustion: 100 });
     const { report } = fightCombat(
       {
@@ -975,7 +947,7 @@ describe('COMBAT: Hit outcome, hit roll', () => {
       },
       random,
     );
-    return { mission: 'm1', ...outputs.report };
+    return outputs.report;
   };
 
   it('is less than the hit chance exactly when the attack hits, and influences nothing in the Combat', () => {

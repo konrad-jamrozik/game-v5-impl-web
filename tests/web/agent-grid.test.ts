@@ -1,10 +1,8 @@
 /** AVIEW, Agent grid: Assignment groups, Agent badges, sorting, selecting, and the Player actions of drops. */
 import { describe, expect, it } from 'vite-plus/test';
-import type { AgentView, PlayerActionRequest } from '../../src/engine/index.ts';
+import { allAt, type AgentView, type PlayerActionRequest } from '../../src/engine/index.ts';
 import {
   DEFAULT_SORT,
-  FULL_TINT_PERCENT,
-  FULL_TINT_SKILL,
   clickSelection,
   dropRequest,
   exhaustionBar,
@@ -13,17 +11,18 @@ import {
   groupOf,
   judgeTarget,
   layoutOf,
+  pressHeldSort,
   pressHold,
-  pressSort,
   recoveryDots,
   rectangleOf,
   sortBadges,
   sortKeys,
   targetKey,
   targetOfKey,
-  tintPercent,
   touches,
+  type BadgeSort,
 } from '../../src/web/agent-grid.ts';
+import type { Valued } from '../../src/web/badge-value.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 const AGENCY = {
@@ -37,14 +36,25 @@ const AGENCY = {
   deployedAgents: 2,
 };
 
-function agent(
+type Badge = Valued & Pick<AgentView, 'id' | 'recoveryTurnsRemaining'>;
+
+const agent = (
   id: string,
-  effectiveSkill: number,
+  averageLevel: number,
   exhaustion: number,
   recoveryTurnsRemaining: number | null = null,
-): Pick<AgentView, 'id' | 'effectiveSkill' | 'exhaustion' | 'recoveryTurnsRemaining'> {
-  return { id, effectiveSkill, exhaustion, recoveryTurnsRemaining };
-}
+): Badge => ({
+  id,
+  averageLevel,
+  attributes: allAt(averageLevel),
+  combatRating: null,
+  exhaustion,
+  recoveryTurnsRemaining,
+});
+
+/** The Agent badges as a sort control orders them, while Shade by names the Average level. */
+const sorted = (agents: readonly Badge[], sort: BadgeSort): string[] =>
+  sortBadges(agents, sort, 'averageLevel').map((badge) => badge.id);
 
 describe('AVIEW: Agent grid, layout', () => {
   it('reads the Agents View layout, Table for any value but Grid', () => {
@@ -80,58 +90,51 @@ describe('AVIEW: Assignment groups', () => {
     expect(groupCap('standby', AGENCY)).toBeNull();
   });
 
-  it('orders by effective skill highest first by default, reverses on a second press, and ties by Instance ID', () => {
-    const agents = [agent('agent-10', 50, 3), agent('agent-2', 80, 9), agent('agent-9', 50, 1)];
-    expect(sortBadges(agents, DEFAULT_SORT).map((a) => a.id)).toEqual(['agent-2', 'agent-9', 'agent-10']);
-    const reversed = pressSort(DEFAULT_SORT, 'skill');
-    expect(reversed).toEqual({ key: 'skill', reversed: true, held: null });
-    expect(sortBadges(agents, reversed).map((a) => a.id)).toEqual(['agent-9', 'agent-10', 'agent-2']);
-    expect(pressSort(reversed, 'skill')).toEqual(DEFAULT_SORT);
-    expect(sortBadges(agents, pressSort(reversed, 'exhaustion')).map((a) => a.id)).toEqual([
-      'agent-9',
-      'agent-10',
-      'agent-2',
-    ]);
+  it('orders by the value that Shade by names, highest first, and ties by Instance ID; a second press reverses it', () => {
+    const agents = [agent('agent-10', 500, 3), agent('agent-2', 800, 9), agent('agent-9', 500, 1)];
+    expect(sorted(agents, DEFAULT_SORT)).toEqual(['agent-2', 'agent-9', 'agent-10']);
+    const reversed = pressHeldSort(DEFAULT_SORT, 'value');
+    expect(reversed).toEqual({ key: 'value', reversed: true, held: null });
+    expect(sorted(agents, reversed)).toEqual(['agent-9', 'agent-10', 'agent-2']);
+    expect(pressHeldSort(reversed, 'value')).toEqual(DEFAULT_SORT);
+    expect(sorted(agents, pressHeldSort(reversed, 'exhaustion'))).toEqual(['agent-9', 'agent-10', 'agent-2']);
+    // Once Shade by names an Attribute, the same order goes by that.
+    const [first, ...others] = agents;
+    const shooter = { ...first!, attributes: { ...first!.attributes, shootingAccuracy: 900 } };
+    expect(
+      sortBadges([shooter, ...others], DEFAULT_SORT, 'shootingAccuracy').map((badge) => badge.id),
+    ).toEqual(['agent-10', 'agent-2', 'agent-9']);
   });
 
   it('holds the chosen order by the Hold button, puts a joining Agent last, and orders again on any press', () => {
-    const agents = [agent('agent-10', 50, 3), agent('agent-2', 80, 9), agent('agent-9', 50, 1)];
-    const reversed = pressSort(DEFAULT_SORT, 'skill');
-    const shown = sortBadges(agents, reversed).map((a) => a.id);
+    const agents = [agent('agent-10', 500, 3), agent('agent-2', 800, 9), agent('agent-9', 500, 1)];
+    const reversed = pressHeldSort(DEFAULT_SORT, 'value');
+    const shown = sorted(agents, reversed);
     const held = pressHold(reversed, shown);
-    expect(held).toEqual({ key: 'skill', reversed: true, held: ['agent-9', 'agent-10', 'agent-2'] });
-    // The Agents change, e.g. agent-2 loses skill and agent-3 joins, yet the held ones stay where they stood.
+    expect(held).toEqual({ key: 'value', reversed: true, held: ['agent-9', 'agent-10', 'agent-2'] });
+    // The Agents change, e.g. agent-9 grows and agent-3 joins, yet the held ones stay where they stood.
     const changed = [
-      agent('agent-10', 50, 3),
-      agent('agent-2', 1, 9),
-      agent('agent-9', 90, 1),
-      agent('agent-3', 70, 0),
+      agent('agent-10', 500, 3),
+      agent('agent-2', 800, 9),
+      agent('agent-9', 900, 1),
+      agent('agent-3', 300, 0),
     ];
-    expect(sortBadges(changed, held).map((a) => a.id)).toEqual(['agent-9', 'agent-10', 'agent-2', 'agent-3']);
+    expect(sorted(changed, held)).toEqual(['agent-9', 'agent-10', 'agent-2', 'agent-3']);
     // Hold again, or the chosen order, orders again in the chosen direction; another order starts unreversed.
     expect(pressHold(held, shown)).toEqual(reversed);
-    expect(pressSort(held, 'skill')).toEqual(reversed);
-    expect(pressSort(held, 'exhaustion')).toEqual({ key: 'exhaustion', reversed: false, held: null });
+    expect(pressHeldSort(held, 'value')).toEqual(reversed);
+    expect(pressHeldSort(held, 'exhaustion')).toEqual({ key: 'exhaustion', reversed: false, held: null });
   });
 
   it('orders by Recovery turns remaining only in Recovery, fewest first', () => {
     expect(sortKeys('recovery')).toContain('recovery');
     expect(sortKeys('standby')).not.toContain('recovery');
-    const agents = [agent('agent-1', 10, 0, 12), agent('agent-2', 10, 0, 3)];
-    expect(sortBadges(agents, { key: 'recovery', reversed: false, held: null }).map((a) => a.id)).toEqual([
-      'agent-2',
-      'agent-1',
-    ]);
+    const agents = [agent('agent-1', 500, 0, 12), agent('agent-2', 500, 0, 3)];
+    expect(sorted(agents, { key: 'recovery', reversed: false, held: null })).toEqual(['agent-2', 'agent-1']);
   });
 });
 
 describe('AVIEW: Agent badges', () => {
-  it('tints from 0% at effective skill 0 up to its full strength, linearly, and no further', () => {
-    expect(tintPercent(0)).toBe(0);
-    expect(tintPercent(FULL_TINT_SKILL / 2)).toBe(FULL_TINT_PERCENT / 2);
-    expect(tintPercent(FULL_TINT_SKILL * 2)).toBe(FULL_TINT_PERCENT);
-  });
-
   it('fills the exhaustion bar up to 100, then grows a second layer that is full at 200', () => {
     expect(exhaustionBar(40)).toEqual({ first: 40, second: 0 });
     expect(exhaustionBar(150)).toEqual({ first: 100, second: 50 });

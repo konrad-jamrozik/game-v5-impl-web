@@ -18,10 +18,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "field_agent",
         "type": "AgentArchetype",
         "name": "Field agent",
-        "base_skill": 100,
-        "base_health": 30,
+        "description": "Somebody the Agency hired, the better the more Missions they have survived.",
+        "level": 3,
         "weapon": "combat_pistol",
-        "armor": "standard_uniform"
+        "armor": "standard_uniform",
+        "base_skill": 100,
+        "base_health": 30
       }
     ]
   },
@@ -35,7 +37,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "female_name_percent": 10,
         "exhaustion_incapacitation": 100,
         "exhaustion_free_points": 30,
-        "skill_penalty_pct_per_exhaustion": 1,
+        "exhaustion_penalty_pct": 1,
         "exhaustion_per_attack": 1,
         "exhaustion_per_defense": 0,
         "exhaustion_per_mission": 15,
@@ -45,17 +47,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "exhaustion_per_investigation_turn": 1,
         "exhaustion_work_start_max": 30,
         "exhaustion_work_limit": 70,
-        "training_skill_gain_per_turn": 1,
-        "experience_per_attack_hit": 4,
-        "experience_per_attack_miss": 2,
-        "experience_per_defense_hit": 1,
-        "experience_per_defense_miss": 2,
-        "experience_per_mission_survived": [
-          30,
-          25,
-          20,
-          15
-        ]
+        "training_points_per_turn": 10
       }
     ]
   },
@@ -22614,191 +22606,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
-    "path": "attributes/combatant_archetypes.yaml",
-    "gdrs": [
-      {
-        "id": "agent_archetype",
-        "type": "CombatantArchetype",
-        "name": "Agent",
-        "description": "Somebody the Agency hired, the better the more Missions they have survived.",
-        "side": "agents",
-        "level": 3,
-        "weapon": "rifle",
-        "armor": "padded_jacket",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "initiate_archetype",
-        "type": "CombatantArchetype",
-        "name": "Initiate",
-        "description": "A believer with a pistol, who has learned little else than to believe.",
-        "side": "enemies",
-        "level": 2,
-        "weapon": "basic_pistol",
-        "armor": "basic_clothing"
-      },
-      {
-        "id": "operative_archetype",
-        "type": "CombatantArchetype",
-        "name": "Operative",
-        "description": "Has done this before, and brings a Submachine gun and a Stun grenade.",
-        "side": "enemies",
-        "level": 3,
-        "weapon": "submachine_gun",
-        "armor": "basic_clothing",
-        "explosives": {
-          "$entries": [
-            [
-              "stun_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "handler_archetype",
-        "type": "CombatantArchetype",
-        "name": "Handler",
-        "description": "Tells the others what to do, and knows how to use a pistol.",
-        "side": "enemies",
-        "level": 4,
-        "weapon": "combat_pistol",
-        "armor": "padded_jacket",
-        "explosives": {
-          "$entries": [
-            [
-              "stun_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "soldier_archetype",
-        "type": "CombatantArchetype",
-        "name": "Soldier",
-        "description": "A trained soldier.",
-        "side": "enemies",
-        "level": 5,
-        "weapon": "rifle",
-        "armor": "padded_jacket",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "lieutenant_archetype",
-        "type": "CombatantArchetype",
-        "name": "Lieutenant",
-        "description": "Leads soldiers, and is better than any of them.",
-        "side": "enemies",
-        "level": 6,
-        "weapon": "augmented_rifle",
-        "armor": "reinforced_ballistic_vest",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "elite_archetype",
-        "type": "CombatantArchetype",
-        "name": "Elite",
-        "description": "One of the best there are, in Tactical armor.",
-        "side": "enemies",
-        "level": 8,
-        "terror": 6,
-        "weapon": "augmented_rifle",
-        "armor": "tactical_armor",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              2
-            ],
-            [
-              "stun_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "commander_archetype",
-        "type": "CombatantArchetype",
-        "name": "Commander",
-        "description": "Leads elites, with a Laser pistol in hand.",
-        "side": "enemies",
-        "level": 9,
-        "terror": 8,
-        "weapon": "laser_pistol",
-        "armor": "battle_suit",
-        "explosives": {
-          "$entries": [
-            [
-              "stun_grenade",
-              1
-            ]
-          ]
-        }
-      },
-      {
-        "id": "high_commander_archetype",
-        "type": "CombatantArchetype",
-        "name": "High commander",
-        "description": "A Commander who has outlived every other.",
-        "side": "enemies",
-        "level": 10,
-        "terror": 12,
-        "weapon": "laser_rifle",
-        "armor": "reinforced_battle_suit",
-        "explosives": {
-          "$entries": [
-            [
-              "frag_grenade",
-              2
-            ]
-          ]
-        }
-      },
-      {
-        "id": "cult_leader_archetype",
-        "type": "CombatantArchetype",
-        "name": "Cult leader",
-        "description": "Thinks that nothing can happen to them, and the sight of them shakes everybody else.",
-        "side": "enemies",
-        "level": 11,
-        "terror": 25,
-        "weapon": "augmented_laser_rifle",
-        "armor": "augmented_battle_suit",
-        "explosives": {
-          "$entries": [
-            [
-              "incendiary_grenade",
-              2
-            ]
-          ]
-        }
-      }
-    ]
-  },
-  {
     "path": "attributes/tactical_combat_teams.yaml",
     "gdrs": [
       {
@@ -22811,7 +22618,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -22820,6 +22627,25 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "missions",
                 5
+              ],
+              [
+                "weapon",
+                "rifle"
+              ],
+              [
+                "armor",
+                "padded_jacket"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      1
+                    ]
+                  ]
+                }
               ]
             ]
           },
@@ -22827,7 +22653,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -22844,12 +22670,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "armor",
                 "ballistic_vest"
-              ],
-              [
-                "explosives",
-                {
-                  "$entries": []
-                }
               ]
             ]
           },
@@ -22857,7 +22677,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -22872,10 +22692,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
                 "sniper_rifle"
               ],
               [
-                "explosives",
-                {
-                  "$entries": []
-                }
+                "armor",
+                "padded_jacket"
               ]
             ]
           },
@@ -22883,7 +22701,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -22896,6 +22714,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "weapon",
                 "submachine_gun"
+              ],
+              [
+                "armor",
+                "padded_jacket"
               ],
               [
                 "explosives",
@@ -22930,15 +22752,26 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
                 8
               ],
               [
-                "armor",
-                "standard_uniform"
+                "weapon",
+                "rifle"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      1
+                    ]
+                  ]
+                }
               ]
             ]
           }
@@ -22954,7 +22787,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23001,7 +22834,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23036,7 +22869,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23053,12 +22886,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "armor",
                 "ballistic_vest"
-              ],
-              [
-                "explosives",
-                {
-                  "$entries": []
-                }
               ]
             ]
           },
@@ -23066,7 +22893,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23079,6 +22906,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "weapon",
                 "submachine_gun"
+              ],
+              [
+                "armor",
+                "padded_jacket"
               ],
               [
                 "explosives",
@@ -23097,7 +22928,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23110,6 +22941,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "weapon",
                 "submachine_gun"
+              ],
+              [
+                "armor",
+                "padded_jacket"
               ],
               [
                 "explosives",
@@ -23144,7 +22979,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23183,7 +23018,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23192,6 +23027,25 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "missions",
                 5
+              ],
+              [
+                "weapon",
+                "rifle"
+              ],
+              [
+                "armor",
+                "padded_jacket"
+              ],
+              [
+                "explosives",
+                {
+                  "$entries": [
+                    [
+                      "frag_grenade",
+                      1
+                    ]
+                  ]
+                }
               ]
             ]
           },
@@ -23199,7 +23053,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23216,12 +23070,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "armor",
                 "ballistic_vest"
-              ],
-              [
-                "explosives",
-                {
-                  "$entries": []
-                }
               ]
             ]
           },
@@ -23229,7 +23077,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23244,10 +23092,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
                 "sniper_rifle"
               ],
               [
-                "explosives",
-                {
-                  "$entries": []
-                }
+                "armor",
+                "padded_jacket"
               ]
             ]
           },
@@ -23255,7 +23101,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23268,6 +23114,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "weapon",
                 "submachine_gun"
+              ],
+              [
+                "armor",
+                "padded_jacket"
               ],
               [
                 "explosives",
@@ -23294,7 +23144,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "agent_archetype"
+                "field_agent"
               ],
               [
                 "count",
@@ -23337,7 +23187,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "soldier_archetype"
+                "soldier"
               ],
               [
                 "count",
@@ -23349,7 +23199,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "lieutenant_archetype"
+                "lieutenant"
               ],
               [
                 "count",
@@ -23369,7 +23219,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "initiate_archetype"
+                "initiate"
               ],
               [
                 "count",
@@ -23381,7 +23231,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "operative_archetype"
+                "operative"
               ],
               [
                 "count",
@@ -23393,7 +23243,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "handler_archetype"
+                "handler"
               ],
               [
                 "count",
@@ -23413,7 +23263,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "elite_archetype"
+                "elite"
               ],
               [
                 "count",
@@ -23425,7 +23275,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "commander_archetype"
+                "commander"
               ],
               [
                 "count",
@@ -23445,7 +23295,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "initiate_archetype"
+                "initiate"
               ],
               [
                 "count",
@@ -23457,7 +23307,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "operative_archetype"
+                "operative"
               ],
               [
                 "count",
@@ -23469,7 +23319,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "handler_archetype"
+                "handler"
               ],
               [
                 "count",
@@ -23481,7 +23331,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "soldier_archetype"
+                "soldier"
               ],
               [
                 "count",
@@ -23493,7 +23343,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "lieutenant_archetype"
+                "lieutenant"
               ],
               [
                 "count",
@@ -23505,7 +23355,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "elite_archetype"
+                "elite"
               ],
               [
                 "count",
@@ -23517,7 +23367,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "commander_archetype"
+                "commander"
               ],
               [
                 "count",
@@ -23529,7 +23379,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "high_commander_archetype"
+                "high_commander"
               ],
               [
                 "count",
@@ -23541,7 +23391,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "cult_leader_archetype"
+                "cult_leader"
               ],
               [
                 "count",
@@ -23561,7 +23411,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "initiate_archetype"
+                "initiate"
               ],
               [
                 "count",
@@ -23573,7 +23423,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "operative_archetype"
+                "operative"
               ],
               [
                 "count",
@@ -23585,7 +23435,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "handler_archetype"
+                "handler"
               ],
               [
                 "count",
@@ -23597,7 +23447,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "soldier_archetype"
+                "soldier"
               ],
               [
                 "count",
@@ -23609,7 +23459,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "lieutenant_archetype"
+                "lieutenant"
               ],
               [
                 "count",
@@ -23621,7 +23471,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "elite_archetype"
+                "elite"
               ],
               [
                 "count",
@@ -23633,7 +23483,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "archetype",
-                "high_commander_archetype"
+                "high_commander"
               ],
               [
                 "count",
@@ -23803,6 +23653,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "target_preferred_hit_chance": {
           "$decimal": "0.8"
         },
+        "rating_points_per_level": 20,
         "rating_base_health": 30,
         "rating_base_armor": 20,
         "rating_base_weapon_damage": 10,
@@ -24137,90 +23988,180 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "EnemyArchetype",
         "name": "Initiate",
         "abbreviation": "init",
-        "base_skill": 40,
-        "base_health": 20,
+        "description": "A believer with a pistol, who has learned little else than to believe.",
+        "level": 2,
         "weapon": "basic_pistol",
-        "armor": "basic_clothing"
+        "armor": "basic_clothing",
+        "base_skill": 40,
+        "base_health": 20
       },
       {
         "id": "operative",
         "type": "EnemyArchetype",
         "name": "Operative",
         "abbreviation": "oper",
+        "description": "Has done this before, and brings a Submachine gun and a Stun grenade.",
+        "level": 3,
+        "weapon": "submachine_gun",
+        "armor": "basic_clothing",
+        "explosives": {
+          "$entries": [
+            [
+              "stun_grenade",
+              1
+            ]
+          ]
+        },
         "base_skill": 60,
-        "base_health": 25,
-        "weapon": "combat_pistol",
-        "armor": "basic_clothing"
+        "base_health": 25
       },
       {
         "id": "handler",
         "type": "EnemyArchetype",
         "name": "Handler",
         "abbreviation": "hndl",
-        "base_skill": 80,
-        "base_health": 25,
+        "description": "Tells the others what to do, and knows how to use a pistol.",
+        "level": 4,
         "weapon": "combat_pistol",
-        "armor": "padded_jacket"
+        "armor": "padded_jacket",
+        "explosives": {
+          "$entries": [
+            [
+              "stun_grenade",
+              1
+            ]
+          ]
+        },
+        "base_skill": 80,
+        "base_health": 25
       },
       {
         "id": "soldier",
         "type": "EnemyArchetype",
         "name": "Soldier",
         "abbreviation": "sold",
-        "base_skill": 120,
-        "base_health": 30,
+        "description": "A trained soldier.",
+        "level": 5,
         "weapon": "rifle",
-        "armor": "ballistic_vest"
+        "armor": "padded_jacket",
+        "explosives": {
+          "$entries": [
+            [
+              "frag_grenade",
+              1
+            ]
+          ]
+        },
+        "base_skill": 120,
+        "base_health": 30
       },
       {
         "id": "lieutenant",
         "type": "EnemyArchetype",
         "name": "Lieutenant",
         "abbreviation": "ltnt",
-        "base_skill": 140,
-        "base_health": 30,
+        "description": "Leads soldiers, and is better than any of them.",
+        "level": 6,
         "weapon": "augmented_rifle",
-        "armor": "reinforced_ballistic_vest"
+        "armor": "reinforced_ballistic_vest",
+        "explosives": {
+          "$entries": [
+            [
+              "frag_grenade",
+              1
+            ]
+          ]
+        },
+        "base_skill": 140,
+        "base_health": 30
       },
       {
         "id": "elite",
         "type": "EnemyArchetype",
         "name": "Elite",
         "abbreviation": "elit",
+        "description": "One of the best there are, in Tactical armor.",
+        "level": 8,
+        "terror": 6,
+        "weapon": "augmented_rifle",
+        "armor": "tactical_armor",
+        "explosives": {
+          "$entries": [
+            [
+              "frag_grenade",
+              2
+            ],
+            [
+              "stun_grenade",
+              1
+            ]
+          ]
+        },
         "base_skill": 250,
-        "base_health": 40,
-        "weapon": "machine_gun",
-        "armor": "tactical_armor"
+        "base_health": 40
       },
       {
         "id": "commander",
         "type": "EnemyArchetype",
         "name": "Commander",
         "abbreviation": "cmdr",
-        "base_skill": 300,
-        "base_health": 40,
+        "description": "Leads elites, with a Laser pistol in hand.",
+        "level": 9,
+        "terror": 8,
         "weapon": "laser_pistol",
-        "armor": "battle_suit"
+        "armor": "battle_suit",
+        "explosives": {
+          "$entries": [
+            [
+              "stun_grenade",
+              1
+            ]
+          ]
+        },
+        "base_skill": 300,
+        "base_health": 40
       },
       {
         "id": "high_commander",
         "type": "EnemyArchetype",
         "name": "High commander",
         "abbreviation": "hcmd",
-        "base_skill": 500,
-        "base_health": 50,
+        "description": "A Commander who has outlived every other.",
+        "level": 10,
+        "terror": 12,
         "weapon": "laser_rifle",
-        "armor": "reinforced_battle_suit"
+        "armor": "reinforced_battle_suit",
+        "explosives": {
+          "$entries": [
+            [
+              "frag_grenade",
+              2
+            ]
+          ]
+        },
+        "base_skill": 500,
+        "base_health": 50
       },
       {
         "id": "cult_leader",
         "type": "EnemyArchetype",
         "name": "Cult leader",
         "abbreviation": "cldr",
-        "base_skill": 800,
-        "base_health": 80,
+        "description": "Thinks that nothing can happen to them, and the sight of them shakes everybody else.",
+        "level": 11,
+        "terror": 25,
         "weapon": "augmented_laser_rifle",
-        "armor": "augmented_battle_suit"
+        "armor": "augmented_battle_suit",
+        "explosives": {
+          "$entries": [
+            [
+              "incendiary_grenade",
+              2
+            ]
+          ]
+        },
+        "base_skill": 800,
+        "base_health": 80
       }
     ]
   },
@@ -24383,6 +24324,832 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Apprehend member"
         ],
         "body": "A cult member has been found, lightly guarded. Bring the member in before the trail goes cold."
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_composure.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_composure",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Composure",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "composure",
+        "terms": [
+          "Composure",
+          "Composure damage",
+          "Ducking threshold"
+        ],
+        "body": "How much fire somebody bears before they keep their head down. Fire that comes close does Composure damage, which spoils their shots and slows their steps until it fades.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Ducking threshold"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.ducking_threshold} points of Composure damage for each Attribute level; whoever has as much is Ducking, and does not shoot"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "A shot of an opponent"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.shot_composure_damage} points where it hits, and less the farther it passes, down to none at {tactical_strain_parameters.composure_damage_radius} Tiles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "An explosion"
+              ],
+              [
+                "text",
+                "Up to {tactical_strain_parameters.blast_composure_damage} points, less the farther off it is"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Fading"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.composure_fade}% of the Ducking threshold in each Time Unit"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Head up again"
+              ],
+              [
+                "text",
+                "Once only {tactical_strain_parameters.ducking_end} × the Ducking threshold is left"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_combat",
+          "attribute_willpower"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_endurance.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_endurance",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Endurance",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "endurance",
+        "terms": [
+          "Endurance",
+          "Energy capacity",
+          "Energy recovery"
+        ],
+        "body": "How long somebody can sprint, and how soon they have their breath back. Sprinting, throwing, and striking take Energy, and it comes back while they do anything else.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Energy capacity"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.energy_capacity} points for each Attribute level"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "What takes Energy"
+              ],
+              [
+                "text",
+                "A Tile at a sprint takes {tactical_strain_parameters.sprint_energy} point, a throw {tactical_strain_parameters.throw_energy}, and a blow {tactical_strain_parameters.blow_energy}"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Energy recovery"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.energy_recovery} points in each Time Unit for each Attribute level, but none during a sprint"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Out of breath"
+              ],
+              [
+                "text",
+                "Whoever has none left cannot sprint until {tactical_strain_parameters.winded_share} × their Energy capacity is back"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_exhaustion",
+          "attribute_speed"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_melee_skill.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_melee_skill",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Melee skill",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "melee_skill",
+        "terms": [
+          "Melee skill",
+          "Strike chance"
+        ],
+        "body": "How well somebody strikes hand to hand, and how well they ward off such a strike. Only the difference between the two counts, so two beginners hit each other as often as two masters do.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Strike chance"
+              ],
+              [
+                "text",
+                "A² ÷ (A² + D²), where A is {tactical_combat_parameters.strike_growth} to the power of their Melee skill, and D is {tactical_combat_parameters.strike_growth} to the power of that of their target"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "A blow that hits"
+              ],
+              [
+                "text",
+                "Deals the damage of {tactical_combat_parameters.blow_damage} whatever their weapon, and brings {tactical_strain_parameters.blow_stun} points of Stun"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Wounds"
+              ],
+              [
+                "text",
+                "Count like missing Attribute levels: {tactical_combat_parameters.wound_levels} for all of their Health, and a part of that for a part of it"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_damage",
+          "mechanics_able_to_fight"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_perception.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_perception",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Perception",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "perception",
+        "terms": [
+          "Perception",
+          "Sight range",
+          "Hiding distance"
+        ],
+        "body": "How far somebody sees and shoots, how soon they notice an opponent, and how much they hear. It counts against the Stealth of whoever might be noticed.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Sight range"
+              ],
+              [
+                "text",
+                "{tactical_combat_parameters.sight_range} Tiles, and {tactical_combat_parameters.sight_range_per_level} more for each Attribute level"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Noticing distance"
+              ],
+              [
+                "text",
+                "{tactical_detection_parameters.standard_noticing_distance} Tiles for an opponent who walks, and {tactical_detection_parameters.noticing_distance_per_level} more for each Attribute level of Perception above their Stealth"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Hiding distance"
+              ],
+              [
+                "text",
+                "{tactical_detection_parameters.hiding_distance} Tiles, and {tactical_detection_parameters.hiding_distance_per_level} more for each Attribute level; only from there on does cover hide an opponent in full"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Hearing"
+              ],
+              [
+                "text",
+                "{tactical_detection_parameters.noise_per_level} Tiles farther for each Attribute level of Perception above the Stealth of whoever is heard"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "attribute_stealth",
+          "mechanics_combat"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_reflexes.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_reflexes",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Reflexes",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "reflexes",
+        "terms": [
+          "Reflexes",
+          "Reaction time",
+          "Handling time"
+        ],
+        "body": "How soon somebody answers what happens, and how fast they swing round, raise their weapon, and aim it. Whoever is quicker shoots first.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Reaction time"
+              ],
+              [
+                "text",
+                "How long it takes them to answer what they see or hear"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Handling time"
+              ],
+              [
+                "text",
+                "How long it takes them to swing round, to raise their weapon, and to aim it; longer with a heavy one"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "From Attribute level {tactical_combat_parameters.exact_level} on"
+              ],
+              [
+                "text",
+                "Both are {tactical_combat_parameters.exact_level} ÷ their Attribute level of what they are at Attribute level {tactical_combat_parameters.exact_level}"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Below it"
+              ],
+              [
+                "text",
+                "Both are longer by {tactical_combat_parameters.low_level_penalty} × what they are at Attribute level {tactical_combat_parameters.exact_level} for each Attribute level they lack"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_combat",
+          "attribute_perception"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_shooting_accuracy.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_shooting_accuracy",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Shooting accuracy",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "shooting_accuracy",
+        "terms": [
+          "Shooting accuracy",
+          "Firing cone"
+        ],
+        "body": "How near to where somebody aims their shots go. Every shot strays somewhere within their Firing cone, and the better they shoot, the narrower it is.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Firing cone from Attribute level {tactical_combat_parameters.exact_level} on"
+              ],
+              [
+                "text",
+                "The Spread of their weapon × {tactical_combat_parameters.exact_level} ÷ their Attribute level"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Firing cone below it"
+              ],
+              [
+                "text",
+                "The Spread of their weapon, and {tactical_combat_parameters.low_level_penalty} × that more for each Attribute level they lack"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Wounds"
+              ],
+              [
+                "text",
+                "Count like missing Attribute levels: {tactical_combat_parameters.wound_levels} for all of their Health, and a part of that for a part of it"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_combat",
+          "mechanics_combat_rating",
+          "attribute_composure"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_speed.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_speed",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Speed",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "speed",
+        "terms": [
+          "Speed",
+          "Standard pace",
+          "Sprint pace"
+        ],
+        "body": "How fast somebody goes, whether they creep, walk, or sprint. Whoever is fast spends less time in the open and is sooner behind the next cover.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Standard pace"
+              ],
+              [
+                "text",
+                "{tactical_combat_parameters.standard_pace} Tiles in each Time Unit, and {tactical_combat_parameters.standard_pace_per_level} more for each Attribute level"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Sprint pace"
+              ],
+              [
+                "text",
+                "Faster than the Standard pace, but it takes Energy, is heard farther off, and spoils the next shot"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Slower"
+              ],
+              [
+                "text",
+                "Goes whoever carries more than their Carrying capacity, and whoever is under fire"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "attribute_endurance",
+          "attribute_strength",
+          "attribute_composure"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_stealth.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_stealth",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Stealth",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "stealth",
+        "terms": [
+          "Stealth",
+          "Noticing distance"
+        ],
+        "body": "How near somebody comes before an opponent notices them, and how little is heard of them. It counts against the Perception of that opponent.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Noticing distance"
+              ],
+              [
+                "text",
+                "{tactical_detection_parameters.standard_noticing_distance} Tiles for whoever walks, {tactical_detection_parameters.cautious_noticing_distance} for whoever creeps or stands still, and {tactical_detection_parameters.sprint_noticing_distance} for whoever sprints"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Noise"
+              ],
+              [
+                "text",
+                "A step is heard {tactical_detection_parameters.standard_noise} Tiles off, a cautious one {tactical_detection_parameters.cautious_noise}, and one at a sprint {tactical_detection_parameters.sprint_noise}"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Better than their Perception"
+              ],
+              [
+                "text",
+                "Each Attribute level of Stealth above it takes {tactical_detection_parameters.noticing_distance_per_level} Tiles off the Noticing distance and {tactical_detection_parameters.noise_per_level} off the Noise, and each below it adds as much"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "A shot"
+              ],
+              [
+                "text",
+                "Is heard {tactical_detection_parameters.fire_noise} Tiles off, whoever fires it"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "attribute_perception",
+          "mechanics_combat"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_strength.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_strength",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Strength",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "strength",
+        "terms": [
+          "Strength",
+          "Carrying capacity",
+          "Throw range"
+        ],
+        "body": "How much somebody carries with ease, and how far they throw. Heavy armor and the bigger weapons are for the strong, because whoever carries too much goes slower.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Carrying capacity"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.carrying_capacity} kg for each Attribute level"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Too heavy a load"
+              ],
+              [
+                "text",
+                "Takes the share off their pace that it lies above their Carrying capacity, e.g. a tenth for a tenth too much"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Throw range"
+              ],
+              [
+                "text",
+                "{tactical_combat_parameters.throw_range} Tiles, and {tactical_combat_parameters.throw_range_per_level} more for each Attribute level"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_equipment",
+          "attribute_throwing_accuracy"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_throwing_accuracy.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_throwing_accuracy",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Throwing accuracy",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "throwing_accuracy",
+        "terms": [
+          "Throwing accuracy",
+          "Throw scatter"
+        ],
+        "body": "How near to where somebody throws an Explosive it comes down. The farther the throw, the farther off it may land.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Throw scatter from Attribute level {tactical_combat_parameters.exact_level} on"
+              ],
+              [
+                "text",
+                "At most {tactical_combat_parameters.throw_scatter} × the distance × {tactical_combat_parameters.exact_level} ÷ their Attribute level"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Throw scatter below it"
+              ],
+              [
+                "text",
+                "At most {tactical_combat_parameters.throw_scatter} × the distance, and {tactical_combat_parameters.low_level_penalty} × that more for each Attribute level they lack"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Wounds"
+              ],
+              [
+                "text",
+                "Count like missing Attribute levels: {tactical_combat_parameters.wound_levels} for all of their Health, and a part of that for a part of it"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_combat",
+          "attribute_strength"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_toughness.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_toughness",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Toughness",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "toughness",
+        "terms": [
+          "Toughness"
+        ],
+        "body": "How much harm somebody takes before they fall. A hit uses up their armor first, so Toughness counts most for whoever wears little of it.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Health"
+              ],
+              [
+                "text",
+                "{tactical_combat_parameters.health_per_level} points for each Attribute level"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Out of the fight"
+              ],
+              [
+                "text",
+                "With no more than {tactical_combat_parameters.incapacitated_health_share} × their Health left"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_health",
+          "mechanics_damage",
+          "mechanics_able_to_fight"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/attribute_willpower.yaml",
+    "gdrs": [
+      {
+        "id": "attribute_willpower",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Willpower",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "attribute": "willpower",
+        "terms": [
+          "Willpower",
+          "Morale damage",
+          "Nerve threshold"
+        ],
+        "body": "How much loss and fear somebody bears before they may lose their nerve. Whoever does freezes, flees, or shoots wildly for a while, and takes no part in what their side does.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Nerve threshold"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.nerve_threshold} points of Morale damage for each Attribute level; the more somebody has above it, the likelier they lose their nerve"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Somebody of their side falls"
+              ],
+              [
+                "text",
+                "Up to {tactical_strain_parameters.fall_morale_damage_most} points, and less in a large team"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "A wound"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.wound_morale_damage} points for all of their Health, and a part of that for a part of it"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "An opponent falls"
+              ],
+              [
+                "text",
+                "Takes up to {tactical_strain_parameters.win_morale_damage_most} points off again"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Exhaustion above {tactical_strain_parameters.exhaustion_free}"
+              ],
+              [
+                "text",
+                "Adds {tactical_strain_parameters.exhaustion_morale_damage} for each point"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_combat",
+          "mechanics_exhaustion",
+          "attribute_composure"
+        ]
       }
     ]
   },
@@ -24918,7 +25685,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "CompendiumArticle",
         "category": "guide",
         "title": "Putting Agents to work",
-        "body": "Every Agent has one Assignment at a time. On Standby they rest and wait for orders, Contracting earns money, Training raises skill, an Investigation follows a Lead, and a Mission fights at a Mission site. Wounded Agents go to Recovery until they have healed. Sending an Agent away from base or calling them back costs a turn in transit, so change Assignments with care, and let Agents rest before their exhaustion builds up.",
+        "body": "Every Agent has one Assignment at a time. On Standby they rest and wait for orders, Contracting earns money, Training raises their Attributes, an Investigation follows a Lead, and a Mission fights at a Mission site. Wounded Agents go to Recovery until they have healed. Sending an Agent away from base or calling them back costs a turn in transit, so change Assignments with care, and let Agents rest before their exhaustion builds up.",
         "see_also": [
           "mechanics_assignments",
           "mechanics_transit",
@@ -24951,7 +25718,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "CompendiumArticle",
         "category": "guide",
         "title": "Fighting Missions",
-        "body": "A Mission site is a place where Enemies wait, and it expires after a few turns. Deploy a team to it and the Combat is fought when the turn advances. A won Mission brings its rewards; a lost or ignored one can raise Panic. Tired Agents fight worse, so check exhaustion before you deploy, and compare your team's Combat rating with the Enemies'. Agents who survive a Mission gain skill, win or lose.",
+        "body": "A Mission site is a place where Enemies wait, and it expires after a few turns. Deploy a team to it, and the Tactical combat is fought when the turn advances. A won Mission brings its rewards; a lost or ignored one can raise Panic. Tired Agents fight worse, so check exhaustion before you deploy, and compare your team's Combat rating with the Enemies'. Agents who survive a Mission get better at everything, win or lose.",
         "see_also": [
           "mechanics_mission_sites",
           "mechanics_missions",
@@ -25297,7 +26064,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Knife",
           "Knives"
         ],
-        "body": "Every Agent carries one, and nobody can take it away. An Agent with no other weapon fights with it, and so does an Agent whose rounds run out in the middle of a Combat.",
+        "body": "Every Agent carries one, and nobody can take it away. It is no match for a gun, though: whoever has nothing else stays at home until you give them a better weapon.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -25331,7 +26098,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Laser pistol battery"
         ],
-        "body": "Power cells for the laser pistol. Each attack an Agent makes with such a weapon spends one.",
+        "body": "Power cells for the laser pistol.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -25365,7 +26132,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Laser rifle battery"
         ],
-        "body": "Power cells for the laser rifle and the augmented laser rifle. Each attack an Agent makes with such a weapon spends one.",
+        "body": "Power cells for the laser rifle and the augmented laser rifle.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -25615,7 +26382,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Machine gun ammo"
         ],
-        "body": "Belts of rounds for the machine gun. Each attack an Agent makes with such a weapon spends one.",
+        "body": "Belts of rounds for the machine gun.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -25651,7 +26418,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "able to fight",
           "unable to fight"
         ],
-        "body": "A Combatant able to fight is alive and not Incapacitated: they still attack on their Combat turn, and they can still be attacked. A side that has no Combatant able to fight has lost the Combat. An Incapacitated Combatant is alive, so an Incapacitated Agent survives the Combat.",
+        "body": "A Combatant able to fight is alive and not Incapacitated. A side that has no Combatant able to fight has lost the Tactical combat. An Incapacitated Combatant is alive, so an Incapacitated Agent comes home.",
         "formulas": [
           {
             "$entries": [
@@ -25661,7 +26428,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Health above 0, and neither of the two conditions below"
+                "Health above 0, and none of the three conditions below"
               ]
             ]
           },
@@ -25669,11 +26436,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Too weakened"
+                "Too wounded"
               ],
               [
                 "text",
-                "Effective skill at or below {combat_parameters.incapacitation_skill_fraction} × skill"
+                "No more than {tactical_combat_parameters.incapacitated_health_share} × their Health left"
               ]
             ]
           },
@@ -25685,7 +26452,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Exhaustion of {agent_parameters.exhaustion_incapacitation} or more"
+                "Exhaustion of {tactical_strain_parameters.collapse_exhaustion} or more"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Unconscious"
+              ],
+              [
+                "text",
+                "Stunned, by a blow or by an Explosive, as much as the Health they have left; they may come to again"
               ]
             ]
           },
@@ -25697,19 +26476,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "For every Combatant when the Combat starts, and for the defender and the attacker after each attack"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Once Incapacitated"
-              ],
-              [
-                "text",
-                "Stays so until the Combat ends, and neither attacks nor is attacked"
+                "At every moment of the Tactical combat"
               ]
             ]
           },
@@ -25736,91 +26503,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
-    "path": "compendium/compendium_articles/mechanics_agent_target_selection.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_agent_target_selection",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Agent target selection",
-        "terms": [
-          "Agent target selection",
-          "selection weight"
-        ],
-        "body": "An Agent picks their target at random, but is drawn to an Enemy they are likely but not certain to hit, and away from an Enemy with so little health and armor left that much of a hit would be wasted on them. So the Agent neither wastes attacks on long shots nor spends them all finishing off the weakest Enemy. Every Enemy able to fight can still be the Agent's target.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Candidates"
-              ],
-              [
-                "text",
-                "Every Enemy able to fight at that moment"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Chance to be picked"
-              ],
-              [
-                "text",
-                "An Enemy's selection weight ÷ the sum of the selection weights of every candidate"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Hit-chance weight"
-              ],
-              [
-                "text",
-                "{combat_parameters.target_base_weight} minus one for each whole hundredth by which the hit chance on the Enemy lies above or below {combat_parameters.target_preferred_hit_chance}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Usefulness"
-              ],
-              [
-                "text",
-                "The share of the Agent's weapon damage that the Enemy's health and armor can still take, at most 1"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Selection weight"
-              ],
-              [
-                "text",
-                "Hit-chance weight × usefulness, rounded up, so at least 1"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_enemy_target_selection",
-          "mechanics_hit_chance",
-          "mechanics_damage",
-          "mechanics_combat_turn"
-        ]
-      }
-    ]
-  },
-  {
     "path": "compendium/compendium_articles/mechanics_agents.yaml",
     "gdrs": [
       {
@@ -25833,7 +26515,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Agent",
           "Agents"
         ],
-        "body": "Agents are the people of your Agency. Each one has skill, health, and exhaustion, carries a weapon, and has one Assignment at a time. You start with a small team and hire more as your money allows.",
+        "body": "Agents are the people of your Agency. Each one has twelve Attributes, Health, and exhaustion, carries a weapon, and has one Assignment at a time. You start with a small team and hire more as your money allows.",
         "formulas": [
           {
             "$entries": [
@@ -25855,7 +26537,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Skill {field_agent.base_skill}, health {field_agent.base_health}, no exhaustion"
+                "An Attribute level of {field_agent.level} in every Attribute, and no exhaustion"
               ]
             ]
           },
@@ -25867,7 +26549,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Starts on Standby, armed with only a {combat_parameters.fallback_weapon}, and arrives next turn"
+                "Starts on Standby, armed with only a {combat_parameters.fallback_weapon}, and arrives next turn; equip them before you deploy them"
               ]
             ]
           },
@@ -25879,13 +26561,14 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The Agent is gone for good, and their skill with them"
+                "The Agent is gone for good, and all they have learned with them"
               ]
             ]
           }
         ],
         "see_also": [
-          "mechanics_skill",
+          "mechanics_attributes",
+          "mechanics_growth",
           "mechanics_health",
           "mechanics_exhaustion",
           "mechanics_assignments",
@@ -25898,90 +26581,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_recovering_agent",
           "mechanics_incapacitated_agent",
           "field_agent_article"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_ammo_in_combat.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_ammo_in_combat",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Ammo in a Combat",
-        "terms": [
-          "run out of ammo",
-          "runs out of ammo"
-        ],
-        "body": "Your Agents fight with the rounds of ammo the Agency has in Storage. An Agent whose rounds run out fights on with their knife until the Combat ends. Enemies never run out.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Each attack of an Agent"
-              ],
-              [
-                "text",
-                "Spends one round of the ammo their weapon uses, hit or miss"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "The last round"
-              ],
-              [
-                "text",
-                "The attack that spends it still hits with the weapon"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Out of ammo"
-              ],
-              [
-                "text",
-                "The Agent's weapon damage becomes that of their knife, in their attacks and in their Combat rating"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "A weapon without ammo"
-              ],
-              [
-                "text",
-                "Spends nothing, e.g. a knife"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Shared"
-              ],
-              [
-                "text",
-                "Every Agent whose weapon uses one ammo draws on the same rounds"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_equipment",
-          "mechanics_damage",
-          "knife_article"
         ]
       }
     ]
@@ -26088,6 +26687,215 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "compendium/compendium_articles/mechanics_attributes.yaml",
+    "gdrs": [
+      {
+        "id": "mechanics_attributes",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Attributes",
+        "listed_under": "AgentArchetype",
+        "section": "Attributes",
+        "terms": [
+          "Attribute",
+          "Attributes",
+          "Attribute level",
+          "Attribute levels",
+          "Average level"
+        ],
+        "body": "Twelve Attributes say what an Agent or an Enemy is good at. Each has an Attribute level: a number from 0 up, and a word for it, e.g. 5.2, which is Average. Most of them count in a Tactical combat alone. How well an Agent works goes by their Average level, i.e. by how good they are on the whole.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Toughness"
+              ],
+              [
+                "text",
+                "How much harm they take before they fall"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Strength"
+              ],
+              [
+                "text",
+                "How much they carry with ease, and how far they throw"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Speed"
+              ],
+              [
+                "text",
+                "How fast they go"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Endurance"
+              ],
+              [
+                "text",
+                "How long they can sprint, and how soon they have their breath back"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Shooting accuracy"
+              ],
+              [
+                "text",
+                "How near to where they aim their shots go"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Throwing accuracy"
+              ],
+              [
+                "text",
+                "How near to where they throw an Explosive it comes down"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Melee skill"
+              ],
+              [
+                "text",
+                "How well they strike hand to hand, and how well they ward off such a strike"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Stealth"
+              ],
+              [
+                "text",
+                "How near they come unnoticed, and how little is heard of them"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Perception"
+              ],
+              [
+                "text",
+                "How far they see, and how soon they notice or hear an opponent"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Composure"
+              ],
+              [
+                "text",
+                "How much fire they bear before they keep their head down"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Willpower"
+              ],
+              [
+                "text",
+                "How much loss and fear they bear before they may lose their nerve"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Reflexes"
+              ],
+              [
+                "text",
+                "How soon they answer what happens, and how fast they bring a weapon to bear"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Average level"
+              ],
+              [
+                "text",
+                "The average of the twelve; Contracting, Investigations, and an Agent's Rank go by it"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "A new Agent"
+              ],
+              [
+                "text",
+                "An Attribute level of {field_agent.level} in every Attribute"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "An Enemy"
+              ],
+              [
+                "text",
+                "Equally good at all twelve, so that one number tells how dangerous they are"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_growth",
+          "mechanics_health",
+          "mechanics_exhaustion",
+          "mechanics_combat"
+        ]
+      }
+    ]
+  },
+  {
     "path": "compendium/compendium_articles/mechanics_away_agent.yaml",
     "gdrs": [
       {
@@ -26143,12 +26951,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "CompendiumArticle",
         "category": "mechanics",
         "listed_under": "combat",
-        "title": "Combat",
+        "title": "Tactical combat",
         "terms": [
-          "Combat",
-          "Combats"
+          "Tactical combat",
+          "Tactical combats"
         ],
-        "body": "A Combat is fought in rounds. In each round every Agent attacks once, then every Enemy still able to fight attacks once, the most skilled of each side first. Enemies attack any Agent able to fight, at random. Agents choose at random too, but favour an Enemy they are likely but not certain to hit, and one with enough health left to take a full hit. The Combat ends the moment one side can no longer fight, or after a round in which your team retreats.",
+        "body": "A Tactical combat decides a Mission. It is fought on the Combat map of the Mission site, where both sides act at the same time: they go from cover to cover, shoot, throw Explosives, and strike hand to hand. Each side knows only of the opponents whom it has seen or heard. Your Agents know their trade and decide for themselves what they do.",
         "formulas": [
           {
             "$entries": [
@@ -26158,7 +26966,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Your deployed team against the Enemies at the Mission site; you give no orders once it starts"
+                "Your deployed team against every Enemy at the Mission site, each side from its own part of the Combat map"
               ]
             ]
           },
@@ -26166,11 +26974,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Each round"
+                "A shot"
               ],
               [
                 "text",
-                "The Agents' phase, then the Enemies' phase; each Combatant able to fight takes one Combat turn and attacks once"
+                "Strays a little, and hits the first thing in its way, e.g. a wall, its target, or somebody behind them"
               ]
             ]
           },
@@ -26178,11 +26986,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Each attack"
+                "Cover"
               ],
               [
                 "text",
-                "+{agent_parameters.exhaustion_per_attack} exhaustion for the attacker and +{agent_parameters.exhaustion_per_defense} for the defender, hit or miss"
+                "Stops the shots that hit it, so whoever kneels behind it is hard to hit, until an opponent comes round it"
               ]
             ]
           },
@@ -26190,20 +26998,66 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "End of the Combat"
+                "Fire that comes close"
               ],
               [
                 "text",
-                "As soon as no Enemy or no Agent is able to fight, or after a round in which the team retreats"
+                "Keeps heads down: whoever is shot at too much stops shooting for a while, whether they are hit or not"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Loss and fear"
+              ],
+              [
+                "text",
+                "May cost a Combatant their nerve, so that they freeze, run, or shoot wildly for a while"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Hearing"
+              ],
+              [
+                "text",
+                "A shot is heard {tactical_detection_parameters.fire_noise} Tiles off, and it tells who fired it"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Tiles and Time Units"
+              ],
+              [
+                "text",
+                "A Tile of the Combat map is a metre wide, and ten Time Units are a second"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "End of the Tactical combat"
+              ],
+              [
+                "text",
+                "As soon as no Enemy or no Agent is able to fight, or once your team has retreated"
               ]
             ]
           }
         ],
         "see_also": [
           "mechanics_combatant",
-          "mechanics_combat_round",
-          "mechanics_hit_chance",
-          "mechanics_agent_target_selection",
+          "mechanics_attributes",
           "mechanics_combat_outcome",
           "mechanics_combat_rating",
           "mechanics_damage",
@@ -26227,7 +27081,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Combat outcomes",
           "Wiped"
         ],
-        "body": "Every Combat ends with one Combat outcome, which decides whether its Mission is won. The Combat stops at once when one side has no Combatant able to fight, even in the middle of a phase, and your team may also withdraw between rounds.",
+        "body": "Every Tactical combat ends with one Combat outcome, which decides whether its Mission is won. It ends the moment one side has no Combatant able to fight, and your team may also retreat.",
         "formulas": [
           {
             "$entries": [
@@ -26261,19 +27115,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Your team withdrew after a round: the Mission is lost, but the survivors come home"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Checked"
-              ],
-              [
-                "text",
-                "Won and Wiped after every attack, in that order; Retreated after the Enemies' phase of each round"
+                "Your team went back to where it came from: the Mission is lost, but the survivors come home"
               ]
             ]
           },
@@ -26293,11 +27135,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Before any attack"
+                "Neither side finds the other"
               ],
               [
                 "text",
-                "A Combat in which no Enemy, or no Agent, is able to fight when it starts ends at once, with 0 rounds"
+                "Retreated, once it has gone on for too long"
               ]
             ]
           }
@@ -26307,93 +27149,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_able_to_fight",
           "mechanics_missions",
           "mechanics_combat_report"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_combat_phase.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_combat_phase",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Combat phase",
-        "terms": [
-          "Combat phase",
-          "Combat phases",
-          "Agents' phase",
-          "Enemies' phase",
-          "phase order"
-        ],
-        "body": "Each Combat round has two phases: the Agents' phase, in which every Agent takes their Combat turn, and then the Enemies' phase, in which every Enemy does. Within a phase the most skilled Combatant goes first, so a strong Agent often strikes before a weaker one is put at risk.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Agents' phase"
-              ],
-              [
-                "text",
-                "Each Agent of your team takes one Combat turn"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Enemies' phase"
-              ],
-              [
-                "text",
-                "Each Enemy takes one Combat turn"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Phase order"
-              ],
-              [
-                "text",
-                "From the highest to the lowest effective skill at the start of the phase"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Ties"
-              ],
-              [
-                "text",
-                "The Combatant listed earlier in their side goes first"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Set for the phase"
-              ],
-              [
-                "text",
-                "The order does not change within a phase, even when a Combatant is hit and loses effective skill"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_combat_round",
-          "mechanics_combat_turn",
-          "mechanics_skill"
         ]
       }
     ]
@@ -26411,8 +27166,20 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Combat rating",
           "Combat ratings"
         ],
-        "body": "A Combat rating measures how strong a side is in a Combat, so that you can weigh your team against the Enemies before you deploy it. Effective skill carries most of it, and a rating factor adjusts it for how hard a Combatant hits, how much harm they can take, and how much their armor absorbs. Your team also weighs it during a Combat, to decide whether to retreat.",
+        "body": "A Combat rating measures how strong a side is in a fight, so that you can weigh your team against the Enemies before you deploy it. Shooting accuracy carries most of it, and a rating factor adjusts it for how hard a Combatant hits, how much harm they can take, and how much their armor absorbs. Your team also weighs it during a Tactical combat, to decide whether to retreat.",
         "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Shooting"
+              ],
+              [
+                "text",
+                "{combat_parameters.rating_points_per_level} × Shooting accuracy × the share of their Health that a Combatant has left, rounded down to hundredths"
+              ]
+            ]
+          },
           {
             "$entries": [
               [
@@ -26421,19 +27188,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Half the sum of weapon damage ÷ {combat_parameters.rating_base_weapon_damage}, max health ÷ {combat_parameters.rating_base_health}, and armor ÷ {combat_parameters.rating_base_armor}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "At the rating bases"
-              ],
-              [
-                "text",
-                "A Combatant with weapon damage {combat_parameters.rating_base_weapon_damage}, max health {combat_parameters.rating_base_health}, and no armor has a rating factor of 1"
+                "Half the sum of weapon damage ÷ {combat_parameters.rating_base_weapon_damage}, Health ÷ {combat_parameters.rating_base_health}, and armor ÷ {combat_parameters.rating_base_armor}"
               ]
             ]
           },
@@ -26445,7 +27200,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "1 up to exhaustion {combat_parameters.rating_exhaustion_free_points}; each point above it takes 1/{combat_parameters.rating_exhaustion_span} of the whole Combat rating, on top of what exhaustion already takes from effective skill"
+                "1 up to exhaustion {combat_parameters.rating_exhaustion_free_points}; each point above it takes 1/{combat_parameters.rating_exhaustion_span} of the whole Combat rating"
               ]
             ]
           },
@@ -26457,7 +27212,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Their effective skill × their rating factor × their exhaustion factor, rounded down"
+                "Their shooting × their rating factor × their exhaustion factor, rounded down"
               ]
             ]
           },
@@ -26469,7 +27224,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The sum of effective skill × rating factor × exhaustion factor over its Combatants able to fight, × its Team Combat rating adjustment, rounded down once"
+                "The sum of shooting × rating factor × exhaustion factor over its Combatants able to fight, × its Team Combat rating adjustment, rounded down once"
               ]
             ]
           },
@@ -26493,7 +27248,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The Enemies' adjustment × (1 − {combat_parameters.rating_agent_skill_gini_penalty} × the Gini coefficient of your Agents' effective skill), so that a team carried by a few skilled Agents counts for less: four Agents of skill 300 lose nothing, while Agents of skill 900, 100, 100, and 100 have a Gini coefficient of 0.5"
+                "The Enemies' adjustment × (1 − {combat_parameters.rating_agent_skill_gini_penalty} × the Gini coefficient of your Agents' shooting), so that a team carried by a few good Agents counts for less"
               ]
             ]
           },
@@ -26508,18 +27263,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
                 "Add nothing to the Combat rating of their side"
               ]
             ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Base Combat rating"
-              ],
-              [
-                "text",
-                "An Agent's effective skill alone, shown beside their Combat rating so that you can see how much their equipment and Upgrades add"
-              ]
-            ]
           }
         ],
         "see_also": [
@@ -26527,7 +27270,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_team_combat_rating_adjustment",
           "mechanics_retreat",
           "mechanics_damage",
-          "mechanics_skill",
+          "mechanics_attributes",
           "mechanics_missions"
         ]
       }
@@ -26541,14 +27284,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "CompendiumArticle",
         "category": "mechanics",
         "listed_under": "combat",
-        "title": "Combat report",
+        "title": "Tactical combat report",
         "terms": [
-          "Combat report",
-          "Combat reports",
-          "Combat log",
-          "Combat replay"
+          "Tactical combat report",
+          "Tactical combat reports"
         ],
-        "body": "Every Combat leaves a Combat report, a full account from which you can follow every attack: who attacked whom, the hit chance and the hit roll, the damage, and who fell. The Turn report holds it, and the Combat replay plays it back as shots between the figures of the Combatants.",
+        "body": "Every Tactical combat leaves a Tactical combat report, which tells how it ended and what became of each Combatant. The Turn report holds it, and from there you can watch the whole Tactical combat again.",
         "formulas": [
           {
             "$entries": [
@@ -26558,7 +27299,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The Combat outcome and the number of rounds"
+                "The Combat outcome, and how long the Tactical combat took"
               ]
             ]
           },
@@ -26570,7 +27311,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Each with their values at the start and at the end, the damage they dealt and took, and, for an Agent, what they learned"
+                "Each with their Health, their armor, and their exhaustion at the start and at the end, the damage they dealt and took, and who killed them"
               ]
             ]
           },
@@ -26582,31 +27323,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Of each side at the start and after every round"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Ammo"
-              ],
-              [
-                "text",
-                "The rounds at hand at the start and left at the end"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Combat log"
-              ],
-              [
-                "text",
-                "Every attack, in order"
+                "Of each side at the start and at the end"
               ]
             ]
           },
@@ -26625,167 +27342,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         ],
         "see_also": [
           "mechanics_combat_outcome",
-          "mechanics_hit_chance",
           "mechanics_combat_rating"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_combat_round.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_combat_round",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Combat round",
-        "terms": [
-          "Combat round",
-          "Combat rounds"
-        ],
-        "body": "A Combat round is one pass of a Combat in which every Combatant able to fight attacks once. Your Agents act first, in the Agents' phase, and the Enemies answer in the Enemies' phase. Rounds follow one another until the Combat ends.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Numbered"
-              ],
-              [
-                "text",
-                "From 1; a Combat that ends as it starts has 0 rounds"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Parts"
-              ],
-              [
-                "text",
-                "The Agents' phase, then the Enemies' phase"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Effects of an attack"
-              ],
-              [
-                "text",
-                "Apply at once, so an Enemy killed in the Agents' phase does not attack in the Enemies' phase of the same round"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "After each round"
-              ],
-              [
-                "text",
-                "Your team weighs whether to retreat"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "How many"
-              ],
-              [
-                "text",
-                "No limit: every attack tires someone, so the Combatants of one side are in the end too worn down to fight"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_combat_phase",
-          "mechanics_combat_turn",
-          "mechanics_retreat",
-          "mechanics_combat"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_combat_turn.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_combat_turn",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Combat turn",
-        "terms": [
-          "Combat turn",
-          "Combat turns"
-        ],
-        "body": "A Combat turn is one Combatant's part in a phase: they pick a target and attack that target once. A Combat turn is not a turn of the Campaign: a whole Combat, with all its rounds, is fought within one turn.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Able to fight"
-              ],
-              [
-                "text",
-                "Selects a target among the Combatants of the other side able to fight, and attacks them once"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Not able to fight"
-              ],
-              [
-                "text",
-                "Does nothing"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "The attack"
-              ],
-              [
-                "text",
-                "Hits with its hit chance; a hit deals damage, and the attack tires both sides, hit or miss"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Ends the Combat"
-              ],
-              [
-                "text",
-                "When the attack leaves one side with no Combatant able to fight; no further Combat turn is taken"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_combat_phase",
-          "mechanics_hit_chance",
-          "mechanics_agent_target_selection",
-          "mechanics_enemy_target_selection",
-          "mechanics_damage"
         ]
       }
     ]
@@ -26803,7 +27360,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Combatant",
           "Combatants"
         ],
-        "body": "A Combatant is anyone who takes part in a Combat: each Agent of your deployed team and each Enemy at the Mission site. Agents and Enemies fight by the same rules, with a few differences: only Agents spend rounds of ammo and choose whom they attack, and only Agents can recover afterwards.",
+        "body": "A Combatant is anyone who takes part in a Tactical combat: each Agent of your deployed team and each Enemy at the Mission site. Agents and Enemies fight by the same rules, and only Agents can recover afterwards.",
         "formulas": [
           {
             "$entries": [
@@ -26813,7 +27370,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Their effective skill, their health, the weapon damage of their weapon, and the armor they wear"
+                "Their twelve Attributes, their weapon, the armor they wear, and the Explosives they carry"
               ]
             ]
           },
@@ -26821,11 +27378,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Effective skill"
+                "Wounds"
               ],
               [
                 "text",
-                "Falls as they lose health and tire, so a worn-down Combatant hits less often and is hit more often"
+                "A Combatant who has lost Health shoots, throws, and strikes worse"
               ]
             ]
           },
@@ -26837,7 +27394,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Starts each Combat whole and absorbs the damage of hits before their health does"
+                "Starts each Tactical combat whole and absorbs the damage of hits before their Health does"
               ]
             ]
           },
@@ -26845,11 +27402,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Leaving the Combat"
+                "Leaving the Tactical combat"
               ],
               [
                 "text",
-                "Killed when their health reaches 0, or Incapacitated while still alive"
+                "Killed when their Health reaches 0, or Incapacitated while still alive"
               ]
             ]
           },
@@ -26861,7 +27418,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Belongs to their Mission site, never runs out of ammo, and never recovers"
+                "Belongs to their Mission site, and never recovers"
               ]
             ]
           }
@@ -26870,7 +27427,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_able_to_fight",
           "mechanics_combat",
           "mechanics_damage",
-          "mechanics_skill",
+          "mechanics_attributes",
           "mechanics_health"
         ]
       }
@@ -26898,7 +27455,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Contracting",
           "Contracting cap"
         ],
-        "body": "Contracting sends an Agent out to work for money. It is your steady income beside funding, and it pays a little more for a skilled Agent and a little less for a tired one. An Agent on Contracting is away from base, so getting them back for a Mission takes a turn. Only as many Agents can contract at once as the Contracting cap allows.",
+        "body": "Contracting sends an Agent out to work for money. It is your steady income beside funding, and it pays more for a better Agent and less for a tired one. An Agent on Contracting is away from base, so getting them back for a Mission takes a turn. Only as many Agents can contract at once as the Contracting cap allows.",
         "formulas": [
           {
             "$entries": [
@@ -26908,7 +27465,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "{economy.contracting_income_per_agent} × (1 + (effective skill − 100) ÷ {economy.contracting_skill_scale})"
+                "({economy.contracting_income_per_agent} + {economy.contracting_income_per_level} × (Average level − {field_agent.level})) × Work capacity"
               ]
             ]
           },
@@ -26996,7 +27553,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "weapon damage",
           "armor"
         ],
-        "body": "A hit deals damage to its target. How much depends on the weapon of the attacker, with some luck either way. The armor of the target absorbs the damage first, and only what armor does not absorb removes health. The weapon and the armor an Agent wears decide both, and an Agent whose rounds run out hits with their knife.",
+        "body": "A shot that hits deals damage to whoever it hits. How much depends on the weapon of the attacker, with some luck either way. The armor of the target absorbs the damage first, and only what armor does not absorb removes Health.",
         "formulas": [
           {
             "$entries": [
@@ -27014,11 +27571,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Weapon damage of an Agent"
+                "Damage of a blow, hand to hand"
               ],
               [
                 "text",
-                "That of the weapon they wear, or of their knife once their rounds run out"
+                "The same of {tactical_combat_parameters.blow_damage}, whatever the weapon; a blow also stuns"
               ]
             ]
           },
@@ -27026,23 +27583,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Armor of an Agent"
+                "Armor"
               ],
               [
                 "text",
-                "That of the armor they wear"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Armor of an Enemy"
-              ],
-              [
-                "text",
-                "That of the armor they wear"
+                "That of the armor a Combatant wears"
               ]
             ]
           },
@@ -27054,7 +27599,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The damage first lowers armor, down to zero; only the rest removes health"
+                "The damage first lowers armor, down to zero; only the rest removes Health"
               ]
             ]
           },
@@ -27066,7 +27611,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Costs no health and no effective skill, and is whole again at the start of the next Combat"
+                "Costs no Health, and is whole again at the start of the next Tactical combat"
               ]
             ]
           },
@@ -27078,7 +27623,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "No damage"
+                "No damage, but it keeps heads down where it passes close"
               ]
             ]
           }
@@ -27131,11 +27676,23 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
+                "What they carry"
+              ],
+              [
+                "text",
+                "Any weapon but a {combat_parameters.fallback_weapon}"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
                 "How worn down they may be"
               ],
               [
                 "text",
-                "Not so worn down that they would be incapacitated the moment the Combat starts"
+                "Not so worn down that they would be incapacitated the moment the Tactical combat starts"
               ]
             ]
           },
@@ -27161,53 +27718,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
-    "path": "compendium/compendium_articles/mechanics_enemy_target_selection.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_enemy_target_selection",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Enemy target selection",
-        "terms": [
-          "Enemy target selection"
-        ],
-        "body": "Enemies have no such judgement as your Agents: an Enemy strikes at whichever Agent is in reach, so the Enemy's attacks spread evenly over your team. A larger team shares the Enemies' attacks among more Agents.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Candidates"
-              ],
-              [
-                "text",
-                "Every Agent of your team able to fight at that moment"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Chance to be picked"
-              ],
-              [
-                "text",
-                "Equal for each candidate"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_agent_target_selection",
-          "mechanics_combat_turn",
-          "mechanics_team_combat_rating_adjustment"
-        ]
-      }
-    ]
-  },
-  {
     "path": "compendium/compendium_articles/mechanics_equipment.yaml",
     "gdrs": [
       {
@@ -27224,7 +27734,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "rounds",
           "spoils of war"
         ],
-        "body": "The Agency keeps its weapons, armor, and rounds in Storage. Each Agent wears one weapon and one armor from it, and you can swap them at any time. Every attack an Agent makes with a gun spends one round from Storage, and every Mission of a turn draws on the same rounds, in the order you deployed them. An Agent whose rounds run out fights on with their knife. A won Mission brings back the weapons of the Enemies and a few of their rounds; a lost one can cost your Agents their gear.",
+        "body": "The Agency keeps its weapons, armor, and rounds in Storage. Each Agent wears one weapon and one armor from it, and you can swap them at any time. Better armor weighs more, and so do the bigger weapons, so give them to those who are strong enough. A won Mission brings back the weapons of the Enemies and a few of their rounds; a lost one can cost your Agents their gear.",
         "formulas": [
           {
             "$entries": [
@@ -27254,23 +27764,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Running out"
-              ],
-              [
-                "text",
-                "An Agent with no round left attacks with their {combat_parameters.fallback_weapon} until the Combat ends"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
                 "No gear"
               ],
               [
                 "text",
-                "An Agent with no other weapon fights with their {combat_parameters.fallback_weapon}, and one with no other armor wears their {equipment.fallback_armor}"
+                "An Agent with no other weapon has their {combat_parameters.fallback_weapon}, with which nobody is deployed, and one with no other armor wears their {equipment.fallback_armor}"
               ]
             ]
           },
@@ -27278,11 +27776,35 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Low on rounds"
+                "What an Agent carries with ease"
               ],
               [
                 "text",
-                "Fewer than {equipment.ammo_short_rounds_per_agent} rounds in Storage for each Agent whose weapon uses them"
+                "{tactical_strain_parameters.carrying_capacity} kg for each Attribute level of Strength; whoever carries more goes slower"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Weight of armor"
+              ],
+              [
+                "text",
+                "{tactical_strain_parameters.armor_weight} kg for each point of armor"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Rounds"
+              ],
+              [
+                "text",
+                "No Mission uses any up yet"
               ]
             ]
           },
@@ -27346,7 +27868,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "exhaustion",
           "exhausted",
-          "tired"
+          "tired",
+          "Work capacity"
         ],
         "body": "Exhaustion measures how tired an Agent is. Work and fighting raise it, and only rest on Standby or Recovery lowers it. A tired Agent works and fights worse, one who is too tired cannot start new work, and one who works on regardless is sent back to rest.",
         "formulas": [
@@ -27390,23 +27913,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Each attack made in a Combat"
+                "In a Tactical combat"
               ],
               [
                 "text",
-                "+{agent_parameters.exhaustion_per_attack}, hit or miss"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Each attack defended against"
-              ],
-              [
-                "text",
-                "+{agent_parameters.exhaustion_per_defense}, hit or miss"
+                "+{tactical_strain_parameters.fight_exhaustion} for each Time Unit, ten of which are a second, and more for whoever sprints, throws, or strikes"
               ]
             ]
           },
@@ -27418,7 +27929,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "+{agent_parameters.exhaustion_per_mission}, and +{agent_parameters.exhaustion_per_pct_killed} for each 1% of the team that was killed, rounded up"
+                "+{agent_parameters.exhaustion_per_mission}, and +{agent_parameters.exhaustion_per_pct_killed} for each 1% of the team that was killed, rounded up, on top of what the Tactical combat cost"
               ]
             ]
           },
@@ -27450,11 +27961,23 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Skill penalty"
+                "Work capacity: the share of their work that an Agent does"
               ],
               [
                 "text",
-                "−{agent_parameters.skill_penalty_pct_per_exhaustion}% of skill for each point above {agent_parameters.exhaustion_free_points}"
+                "100% up to {agent_parameters.exhaustion_free_points} exhaustion, then {agent_parameters.exhaustion_penalty_pct}% less for each point above it, down to 0%"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "In a fight"
+              ],
+              [
+                "text",
+                "Each point above {tactical_strain_parameters.exhaustion_free} has an Agent lose their nerve sooner and get their breath back more slowly"
               ]
             ]
           },
@@ -27490,172 +28013,15 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "{agent_parameters.exhaustion_incapacitation} or more"
+                "{tactical_strain_parameters.collapse_exhaustion} or more"
               ]
             ]
           }
         ],
         "see_also": [
           "mechanics_recovery",
-          "mechanics_skill",
           "mechanics_assignments",
           "exhaustion_recovery_article"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_experience.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_experience",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "title": "Experience",
-        "listed_under": "AgentArchetype",
-        "section": "Agent mechanics",
-        "terms": [
-          "Experience"
-        ],
-        "body": "Agents gain Experience by living through Missions. In a Combat an Agent earns Experience from every attack they make and from every attack made on them, and they earn more for surviving the Mission, most of all the first few times. An Agent killed in the Combat keeps nothing. Every point of Experience an Agent gains raises their skill by one point; see Skill gain.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Each attack made that hits"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_attack_hit}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Each attack made that misses"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_attack_miss}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Each time the Agent is hit"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_defense_hit}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Each time the Agent is missed"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_defense_miss}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "First Mission survived"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_mission_survived.1}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Second Mission survived"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_mission_survived.2}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Third Mission survived"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_mission_survived.3}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Every later Mission survived"
-              ],
-              [
-                "text",
-                "+{agent_parameters.experience_per_mission_survived.4}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Won or lost"
-              ],
-              [
-                "text",
-                "Survivors gain the same either way"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Skill gained"
-              ],
-              [
-                "text",
-                "+1 skill for each point of Experience"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "When it counts"
-              ],
-              [
-                "text",
-                "Experience is added after the Combat, so it helps from the next job on"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_skill_gain",
-          "mechanics_missions",
-          "mechanics_combat"
         ]
       }
     ]
@@ -27876,7 +28242,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Full: no health lost"
+                "None of it lost"
               ]
             ]
           },
@@ -27903,6 +28269,104 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "compendium/compendium_articles/mechanics_growth.yaml",
+    "gdrs": [
+      {
+        "id": "mechanics_growth",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "title": "Growth",
+        "listed_under": "AgentArchetype",
+        "section": "Agent mechanics",
+        "terms": [
+          "Growth",
+          "Attribute points"
+        ],
+        "body": "An Agent gets better in two ways: by the Missions they survive, and by Training. Both bring Attribute points to all twelve Attributes alike, and enough of them raise an Attribute to its next level. Each level costs more than the one before it, so a new Agent gets better soon and a master slowly.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Each Mission survived"
+              ],
+              [
+                "text",
+                "+{attribute_parameters.mission_points} Attribute points to each Attribute, whether the Mission is won or lost"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Each turn of Training"
+              ],
+              [
+                "text",
+                "+{agent_parameters.training_points_per_turn} Attribute points to each Attribute, plus Upgrades"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "The first Attribute level"
+              ],
+              [
+                "text",
+                "Costs {attribute_parameters.level_cost} Attribute points"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Every further Attribute level"
+              ],
+              [
+                "text",
+                "Costs {attribute_parameters.level_cost_growth} times as much as the one before it"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Part of the way"
+              ],
+              [
+                "text",
+                "Counts as well: halfway to the next level, an Attribute is half a level better"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "When it counts"
+              ],
+              [
+                "text",
+                "From the next turn on"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_attributes",
+          "mechanics_training",
+          "mechanics_missions",
+          "training_gain_article"
+        ]
+      }
+    ]
+  },
+  {
     "path": "compendium/compendium_articles/mechanics_health.yaml",
     "gdrs": [
       {
@@ -27913,20 +28377,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "listed_under": "AgentArchetype",
         "section": "Agent mechanics",
         "terms": [
-          "health",
-          "max health"
+          "Health"
         ],
-        "body": "Health is how much harm an Agent or an Enemy can still take. Hits in a Combat remove it once armor stops absorbing them, and an Agent whose health reaches zero is killed for good. An Agent who has lost health also fights worse until they have healed.",
+        "body": "Health is how much harm an Agent or an Enemy takes before they die, and it follows from their Toughness. Hits remove it once armor stops absorbing them, and an Agent who has none left is killed for good. An Agent who has lost some of it fights worse until they have healed.",
         "formulas": [
           {
             "$entries": [
               [
                 "label",
-                "Max health of an Agent"
+                "Health"
               ],
               [
                 "text",
-                "{field_agent.base_health}"
+                "{tactical_combat_parameters.health_per_level} for each Attribute level of Toughness"
               ]
             ]
           },
@@ -27934,7 +28397,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Health at zero"
+                "None left"
               ],
               [
                 "text",
@@ -27946,11 +28409,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Lost health"
+                "Lost Health in a Tactical combat"
               ],
               [
                 "text",
-                "Lowers effective skill in proportion: half the health, half the skill"
+                "Lowers Shooting accuracy, Throwing accuracy, and Melee skill: by {tactical_combat_parameters.wound_levels} Attribute levels for all of it, and by a part of that for a part of it"
               ]
             ]
           },
@@ -27962,7 +28425,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Only on Recovery, where every Agent who survives a Mission below max health is sent"
+                "Only on Recovery, where every Agent who comes back from a Mission with lost Health is sent"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Growth of Toughness"
+              ],
+              [
+                "text",
+                "Raises the Health an Agent has left as well, and heals nothing"
               ]
             ]
           }
@@ -27970,7 +28445,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "see_also": [
           "mechanics_recovery",
           "mechanics_damage",
-          "mechanics_skill",
+          "mechanics_attributes",
           "mechanics_equipment"
         ]
       }
@@ -28068,79 +28543,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
-    "path": "compendium/compendium_articles/mechanics_hit_chance.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_hit_chance",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Hit chance",
-        "terms": [
-          "hit chance",
-          "chance to hit"
-        ],
-        "body": "The hit chance is how likely one attack is to hit. It depends only on how the attacker's effective skill compares with the defender's: equal skill gives an even chance, and twice the skill hits four times in five. No attack is ever certain to hit or to miss.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Chance to hit"
-              ],
-              [
-                "text",
-                "A² ÷ (A² + D²), rounded down to a tenth of a percent and kept from 0.1% to 99.9%, where A is the effective skill of the attacker and D that of the defender"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Read when"
-              ],
-              [
-                "text",
-                "At the moment of the attack, so wounds and exhaustion taken earlier in the Combat count"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Hit roll"
-              ],
-              [
-                "text",
-                "A number from 0 to 999 that the Combat report shows beside each attack; the attack hits when it is below the hit chance in tenths of a percent"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "A hit"
-              ],
-              [
-                "text",
-                "Deals damage"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_damage",
-          "mechanics_skill",
-          "mechanics_agent_target_selection",
-          "mechanics_combat_report"
-        ]
-      }
-    ]
-  },
-  {
     "path": "compendium/compendium_articles/mechanics_in_base_agent.yaml",
     "gdrs": [
       {
@@ -28203,17 +28605,17 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Incapacitated Agents",
           "incapacitated"
         ],
-        "body": "An Incapacitated Agent is alive but too weakened or too worn down to fight on in a Combat. They take no further part in it and are no longer attacked. An Agent who would be incapacitated the moment a Combat starts cannot be deployed.",
+        "body": "An Incapacitated Agent is alive but cannot fight on in a Tactical combat. They take no further part in it, nobody attacks them any more, and they come home with the others, also after a retreat. An Agent who would be incapacitated the moment a Tactical combat starts cannot be deployed.",
         "formulas": [
           {
             "$entries": [
               [
                 "label",
-                "Too weakened"
+                "Too wounded"
               ],
               [
                 "text",
-                "Effective skill at or below {combat_parameters.incapacitation_skill_fraction} × skill"
+                "No more than {tactical_combat_parameters.incapacitated_health_share} × their Health left"
               ]
             ]
           },
@@ -28225,7 +28627,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Exhaustion of {agent_parameters.exhaustion_incapacitation} or more"
+                "Exhaustion of {tactical_strain_parameters.collapse_exhaustion} or more"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Unconscious"
+              ],
+              [
+                "text",
+                "Stunned by a blow or by an Explosive; they may come to again"
               ]
             ]
           },
@@ -28237,7 +28651,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "An Agent whose health reaches 0 is killed, not incapacitated"
+                "An Agent who has no Health left is killed, not incapacitated"
               ]
             ]
           }
@@ -28263,8 +28677,20 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Investigation",
           "Investigations"
         ],
-        "body": "An Investigation is a team of Agents following a Lead. Each turn the team adds progress from its skill, and when the progress reaches a hidden target the Investigation completes and takes effect, e.g. by revealing a Mission site. Pulling Agents out loses progress, and pulling them all out abandons the Investigation.",
+        "body": "An Investigation is a team of Agents following a Lead. Each turn every Agent of the team brings some progress, and when the progress reaches a hidden target the Investigation completes and takes effect, e.g. by revealing a Mission site. Pulling Agents out loses progress, and pulling them all out abandons the Investigation.",
         "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "What one Agent brings each turn"
+              ],
+              [
+                "text",
+                "({investigation_parameters.progress_per_agent} + {investigation_parameters.progress_per_level} × (Average level − {field_agent.level})) × Work capacity, rounded down to hundredths"
+              ]
+            ]
+          },
           {
             "$entries": [
               [
@@ -28273,7 +28699,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "(Effective skill of the whole team ÷ 100) × team efficiency, rounded down to hundredths"
+                "The sum of what every Agent of the team brings, × team efficiency, rounded down to hundredths"
               ]
             ]
           },
@@ -28321,7 +28747,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Progress × (effective skill that stays ÷ effective skill before), rounded down"
+                "Progress × (what those who stay bring ÷ what the whole team brought), rounded down"
               ]
             ]
           },
@@ -28601,9 +29027,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Missions",
           "deploy",
           "deployed",
-          "Transport cap"
+          "Transport cap",
+          "Team limit"
         ],
-        "body": "A Mission is your team's one attempt at a Mission site. You deploy Agents from base, the Combat is fought when the turn advances, and the Mission is won if no Enemy is left able to fight. Win or lose, the survivors come home tired and a little more skilled.",
+        "body": "A Mission is your team's one attempt at a Mission site. You deploy Agents from base, the Tactical combat is fought when the turn advances, and the Mission is won if no Enemy is left able to fight. Win or lose, the survivors come home tired and better at everything they do.",
         "formulas": [
           {
             "$entries": [
@@ -28613,7 +29040,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Agents on Standby or Training, however tired, unless too worn down to fight"
+                "Agents on Standby or Training who carry any weapon but a {combat_parameters.fallback_weapon}, however tired, unless too worn down to fight"
               ]
             ]
           },
@@ -28626,6 +29053,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "text",
                 "{economy.base_transport_cap} Agents deployed at one time, over all Missions, plus Upgrades"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Team limit"
+              ],
+              [
+                "text",
+                "Each Mission site takes only as many Agents as its Combat map has room for"
               ]
             ]
           },
@@ -28657,11 +29096,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Exhaustion of survivors"
+                "What survivors learn"
               ],
               [
                 "text",
-                "+{agent_parameters.exhaustion_per_mission}, and +{agent_parameters.exhaustion_per_pct_killed} for each 1% of the team that was killed, rounded up"
+                "+{attribute_parameters.mission_points} Attribute points to each Attribute"
               ]
             ]
           },
@@ -28669,11 +29108,23 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "After the Combat"
+                "Exhaustion of survivors"
               ],
               [
                 "text",
-                "Survivors below max health go to Recovery, the others to Standby; all are in transit for a turn"
+                "+{agent_parameters.exhaustion_per_mission}, and +{agent_parameters.exhaustion_per_pct_killed} for each 1% of the team that was killed, rounded up, on top of what the Tactical combat cost"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "After the Tactical combat"
+              ],
+              [
+                "text",
+                "Survivors who have lost Health go to Recovery, the others to Standby; all are in transit for a turn"
               ]
             ]
           }
@@ -28682,7 +29133,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_mission_sites",
           "mechanics_combat",
           "mechanics_retreat",
-          "mechanics_experience",
+          "mechanics_growth",
           "transport_cap_article"
         ]
       }
@@ -28870,7 +29321,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Recovering Agent",
           "Recovering Agents"
         ],
-        "body": "A Recovering Agent has come home wounded from a Mission and has arrived on Recovery, where they heal and rest. They are in base, but they cannot be given orders until they are back at max health.",
+        "body": "A Recovering Agent has come home wounded from a Mission and has arrived on Recovery, where they heal and rest. They are in base, but they cannot be given orders until they have all their Health back.",
         "formulas": [
           {
             "$entries": [
@@ -28904,7 +29355,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Back on Standby at once when their health is full"
+                "Back on Standby at once when they have all their Health back"
               ]
             ]
           }
@@ -28932,7 +29383,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "recovering",
           "wounded"
         ],
-        "body": "An Agent who comes back from a Mission with lost health goes to Recovery and stays there until they are back at max health. You cannot send an Agent to Recovery or take them off early. A recovering Agent also rests, so their exhaustion falls.",
+        "body": "An Agent who comes back from a Mission with lost Health goes to Recovery and stays there until they have all of it back. You cannot send an Agent to Recovery or take them off early. A recovering Agent also rests, so their exhaustion falls.",
         "formulas": [
           {
             "$entries": [
@@ -28942,7 +29393,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "{recovery.health_recovery_pct_per_turn}% of max health, plus Upgrades, rounded up to hundredths"
+                "{recovery.health_recovery_pct_per_turn}% of all the Health the Agent can have, plus Upgrades, rounded up to hundredths"
               ]
             ]
           },
@@ -28966,7 +29417,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "A survivor arrives the turn after the Combat and starts to heal the turn after that"
+                "A survivor arrives the turn after the Tactical combat and starts to heal the turn after that"
               ]
             ]
           },
@@ -28974,7 +29425,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "At max health"
+                "Once healed"
               ],
               [
                 "text",
@@ -29018,7 +29469,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Rested Agents",
           "Rested"
         ],
-        "body": "A Rested Agent has no exhaustion left, so more rest cannot make them any fresher. Their health may still be low.",
+        "body": "A Rested Agent has no exhaustion left, so more rest cannot make them any fresher. They may still have lost Health.",
         "formulas": [
           {
             "$entries": [
@@ -29052,7 +29503,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The combat rating the Agent would have if they were Rested and had lost no health"
+                "The combat rating the Agent would have if they were Rested and had lost no Health"
               ]
             ]
           }
@@ -29079,7 +29530,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "retreats",
           "retreated"
         ],
-        "body": "Your team does not fight to the last Agent. After each round of a Combat it weighs how the fight is going, and it retreats when it has lost much of its strength while the Enemies keep enough of theirs. A retreat loses the Mission but saves the survivors.",
+        "body": "Your team does not fight to the last Agent. It weighs at every moment how the fight is going, and it retreats when it has lost much of its Combat rating while the Enemies keep enough of theirs. A retreat loses the Mission but saves the survivors.",
         "formulas": [
           {
             "$entries": [
@@ -29089,7 +29540,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Its Combat rating is below {combat_parameters.retreat_below_agent_rating_fraction} × what it was at the start, and the Combat rating of the Enemies is at least {combat_parameters.retreat_at_enemy_to_agent_rating} × that of the team now"
+                "Its Combat rating is below {combat_parameters.retreat_below_agent_rating_fraction} × what it was at the start, and the Combat rating of the Enemies it knows of is at least {combat_parameters.retreat_at_enemy_to_agent_rating} × that of the team now"
               ]
             ]
           },
@@ -29097,11 +29548,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Checked"
+                "Getting away"
               ],
               [
                 "text",
-                "After each round, once both sides have attacked"
+                "Every Agent able to fight goes back to where the team came from; the Tactical combat ends once all are there"
               ]
             ]
           },
@@ -29139,128 +29590,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
-    "path": "compendium/compendium_articles/mechanics_skill.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_skill",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "title": "Skill",
-        "listed_under": "AgentArchetype",
-        "section": "Agent mechanics",
-        "terms": [
-          "skill",
-          "effective skill"
-        ],
-        "body": "Skill is how good an Agent is at everything they do: earning money, investigating, and fighting. Training and Missions raise it for good, and nothing lowers it. Lost health and exhaustion reduce how much of their skill an Agent can use, until they have healed and rested; what is left is their effective skill.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Effective skill"
-              ],
-              [
-                "text",
-                "Skill × (health ÷ max health) × exhaustion factor, rounded down"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Exhaustion factor"
-              ],
-              [
-                "text",
-                "100% up to {agent_parameters.exhaustion_free_points} exhaustion, then {agent_parameters.skill_penalty_pct_per_exhaustion}% less for each point above it, down to 0%"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Used for"
-              ],
-              [
-                "text",
-                "Contracting income, Investigation progress, and every attack and defense in a Combat"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Enemies"
-              ],
-              [
-                "text",
-                "The same rule applies to every Enemy"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_skill_gain",
-          "mechanics_health",
-          "mechanics_exhaustion"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_skill_gain.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_skill_gain",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "title": "Skill gain",
-        "listed_under": "AgentArchetype",
-        "section": "Agent mechanics",
-        "terms": [
-          "skill gain"
-        ],
-        "body": "An Agent's skill rises in two ways: by Training, and by the Experience they gain from the Missions they survive. Every point of Experience becomes one point of skill.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Each turn of Training"
-              ],
-              [
-                "text",
-                "+{agent_parameters.training_skill_gain_per_turn}, plus Upgrades"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Each point of Experience"
-              ],
-              [
-                "text",
-                "+1"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_skill",
-          "mechanics_training",
-          "mechanics_experience",
-          "training_skill_gain_article"
-        ]
-      }
-    ]
-  },
-  {
     "path": "compendium/compendium_articles/mechanics_team_combat_rating_adjustment.yaml",
     "gdrs": [
       {
@@ -29274,7 +29603,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "team size factor",
           "skill evenness factor"
         ],
-        "body": "A side is worth more than the sum of its Combatants, because more Combatants share the other side's attacks. Your team is also worth less when a few skilled Agents carry it, because every Agent dies to the same harm whatever their skill, so such a team loses most of its strength with its first few dead. The Team Combat rating adjustment multiplies the Combat rating of a side by both.",
+        "body": "A side is worth more than the sum of its Combatants, because more Combatants share the fire of the other side. Your team is also worth less when a few good Agents carry it, because every Agent falls to a few hits whoever they are, so such a team is worth little once the first few of them are dead. The Team Combat rating adjustment multiplies the Combat rating of a side by both.",
         "formulas": [
           {
             "$entries": [
@@ -29296,7 +29625,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "1 − {combat_parameters.rating_agent_skill_gini_penalty} × the Gini coefficient of your Agents' effective skill"
+                "1 − {combat_parameters.rating_agent_skill_gini_penalty} × the Gini coefficient of your Agents' shooting, as the Combat rating counts it"
               ]
             ]
           },
@@ -29308,7 +29637,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "0 when every Agent has the same effective skill, and nearer 1 the more of it a few Agents hold: Agents of skill 900, 100, 100, and 100 have 0.5"
+                "0 when every Agent shoots equally well, and nearer 1 the more of it a few Agents hold: Agents of Shooting accuracy 9, 1, 1, and 1 have 0.5"
               ]
             ]
           },
@@ -29339,8 +29668,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         ],
         "see_also": [
           "mechanics_combat_rating",
-          "mechanics_enemy_target_selection",
-          "mechanics_skill"
+          "mechanics_attributes"
         ]
       }
     ]
@@ -29359,17 +29687,17 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Training",
           "Training cap"
         ],
-        "body": "Training raises an Agent's skill a little every turn. It happens at base, so an Agent on Training can be deployed to a Mission site at once. Only as many Agents can train at one time as the Training cap allows, and a tired Agent may learn nothing in a turn.",
+        "body": "Training raises all of an Agent's Attributes a little every turn. It happens at base, so an Agent on Training can be deployed to a Mission site at once. Only as many Agents can train at one time as the Training cap allows, and a tired Agent may learn nothing in a turn.",
         "formulas": [
           {
             "$entries": [
               [
                 "label",
-                "Skill gained each turn"
+                "Gained each turn"
               ],
               [
                 "text",
-                "+{agent_parameters.training_skill_gain_per_turn}, plus Upgrades"
+                "+{agent_parameters.training_points_per_turn} Attribute points to each Attribute, plus Upgrades"
               ]
             ]
           },
@@ -29377,11 +29705,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Chance to gain it"
+                "Chance to gain them"
               ],
               [
                 "text",
-                "Certain up to {agent_parameters.exhaustion_free_points} exhaustion; above it, {agent_parameters.skill_penalty_pct_per_exhaustion}% less likely for each further point"
+                "Certain up to {agent_parameters.exhaustion_free_points} exhaustion; above it, {agent_parameters.exhaustion_penalty_pct}% less likely for each further point"
               ]
             ]
           },
@@ -29423,10 +29751,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           }
         ],
         "see_also": [
-          "mechanics_skill_gain",
+          "mechanics_growth",
           "mechanics_exhaustion",
           "training_cap_article",
-          "training_skill_gain_article"
+          "training_gain_article"
         ]
       }
     ]
@@ -29527,7 +29855,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "No income, no skill gain, no progress, no healing, and no rest"
+                "No income, no Training, no progress, no healing, and no rest"
               ]
             ]
           }
@@ -29585,7 +29913,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Agents on Training gain skill"
+                "Agents on Training gain Attribute points"
               ]
             ]
           },
@@ -29609,7 +29937,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Every Combat is fought, and the rewards and penalties of each Mission apply"
+                "Every Tactical combat is fought, and the rewards and penalties of each Mission apply"
               ]
             ]
           },
@@ -29706,7 +30034,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Upgrade",
           "Upgrades"
         ],
-        "body": "Upgrades are permanent improvements bought with money. Each purchase adds a fixed amount to one thing: a cap of the Agency or how fast every Agent trains, rests, or heals. An Upgrade can be bought any number of times.",
+        "body": "Upgrades are permanent improvements bought with money. Each purchase adds a fixed amount to one thing: a cap of the Agency or how fast every Agent trains, rests, or heals. You can buy an Upgrade again and again, though a few of them only so many times.",
         "formulas": [
           {
             "$entries": [
@@ -29728,7 +30056,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Every purchase adds the same amount, without limit"
+                "Every purchase adds the same amount"
               ]
             ]
           },
@@ -29773,7 +30101,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "agent_cap_article",
           "transport_cap_article",
           "training_cap_article",
-          "training_skill_gain_article",
+          "training_gain_article",
           "exhaustion_recovery_article",
           "health_recovery_article"
         ]
@@ -29876,7 +30204,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Operative",
           "Operatives"
         ],
-        "body": "A cult member trusted with real work. Operatives shoot straighter than Initiates and stand beside them in most fights."
+        "body": "A cult member trusted with real work, and about as good as an Agent whom you have just hired. Operatives shoot straighter than Initiates and stand beside them in most fights."
       }
     ]
   },
@@ -29919,7 +30247,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Pistol ammo"
         ],
-        "body": "Rounds for the basic pistol and the combat pistol. Each attack an Agent makes with such a weapon spends one.",
+        "body": "Rounds for the basic pistol and the combat pistol.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -30079,7 +30407,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "terms": [
           "Rifle ammo"
         ],
-        "body": "Rounds for the rifle and the augmented rifle. Each attack an Agent makes with such a weapon spends one.",
+        "body": "Rounds for the rifle and the augmented rifle.",
         "see_also": [
           "mechanics_equipment"
         ]
@@ -30114,7 +30442,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Soldier",
           "Soldiers"
         ],
-        "body": "A seasoned fighter, roughly a match for a newly hired Agent. Soldiers guard the places a Faction cannot afford to lose."
+        "body": "A seasoned fighter, and clearly better than an Agent whom you have just hired. Soldiers guard the places a Faction cannot afford to lose."
       }
     ]
   },
@@ -30198,13 +30526,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
-    "path": "compendium/compendium_articles/training_skill_gain_article.yaml",
+    "path": "compendium/compendium_articles/training_gain_article.yaml",
     "gdrs": [
       {
-        "id": "training_skill_gain_article",
+        "id": "training_gain_article",
         "type": "CompendiumArticle",
         "category": "subject",
-        "subject": "training_skill_gain",
+        "subject": "training_gain",
         "body": "Better instructors and simulators make every Agent on Training learn faster."
       }
     ]
@@ -30271,7 +30599,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "hire_cost": 50,
         "upkeep_per_agent": 10,
         "contracting_income_per_agent": 30,
-        "contracting_skill_scale": 200,
+        "contracting_income_per_level": 15,
         "base_agent_cap": 20,
         "base_transport_cap": 8,
         "base_training_cap": 10,
@@ -30312,15 +30640,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "increment": 10
       },
       {
-        "id": "training_skill_gain",
+        "id": "training_gain",
         "type": "Upgrade",
-        "name": "Training skill gain",
+        "name": "Training gain",
         "price": 1000,
-        "effect": "training_skill_gain",
-        "increment": {
-          "$decimal": "0.5"
-        },
-        "max_acquisitions": 18
+        "effect": "training_gain",
+        "increment": 2,
+        "max_acquisitions": 20
       },
       {
         "id": "exhaustion_recovery",
@@ -30848,14 +31174,14 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Rookie",
         "abbreviation": "Rookie",
-        "min_base_skill": 100
+        "min_level": 0
       },
       {
         "id": "rank_junior_agent",
         "type": "Rank",
         "name": "Junior Agent",
         "abbreviation": "Jr Agent",
-        "min_base_skill": 150,
+        "min_level": 4,
         "mark": "chevron",
         "count": 1
       },
@@ -30864,7 +31190,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Agent",
         "abbreviation": "Agent",
-        "min_base_skill": 200,
+        "min_level": 5,
         "mark": "chevron",
         "count": 2
       },
@@ -30873,7 +31199,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Senior Agent",
         "abbreviation": "Sr Agent",
-        "min_base_skill": 250,
+        "min_level": 6,
         "mark": "chevron",
         "count": 3
       },
@@ -30882,7 +31208,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Lieutenant",
         "abbreviation": "Lt",
-        "min_base_skill": 325,
+        "min_level": 7,
         "mark": "bar",
         "count": 1
       },
@@ -30891,7 +31217,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Captain",
         "abbreviation": "Capt",
-        "min_base_skill": 400,
+        "min_level": 8,
         "mark": "bar",
         "count": 2
       },
@@ -30900,7 +31226,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Major",
         "abbreviation": "Maj",
-        "min_base_skill": 500,
+        "min_level": 9,
         "mark": "bar",
         "count": 3
       },
@@ -30909,7 +31235,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Colonel",
         "abbreviation": "Col",
-        "min_base_skill": 600,
+        "min_level": 10,
         "mark": "star",
         "count": 1
       },
@@ -30918,7 +31244,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "Commander",
         "abbreviation": "Cmdr",
-        "min_base_skill": 750,
+        "min_level": 11,
         "mark": "star",
         "count": 2
       },
@@ -30927,7 +31253,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Rank",
         "name": "High Commander",
         "abbreviation": "Hi Cmdr",
-        "min_base_skill": 900,
+        "min_level": 12,
         "mark": "star",
         "count": 3
       }
@@ -30949,6 +31275,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "investigation_parameters",
         "type": "InvestigationParameters",
+        "progress_per_agent": 1,
+        "progress_per_level": 1,
         "team_efficiency_exponent": {
           "$decimal": "0.8"
         },
@@ -45159,6 +45487,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Apprehend member",
         "first_win_phrase": "first apprehension",
         "expires_in_turns": 3,
+        "combat_map": "motel",
+        "team_limit": 12,
         "enemies": {
           "$entries": [
             [
@@ -45189,6 +45519,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Raid safehouse",
         "first_win_phrase": "first successful safehouse raid",
         "expires_in_turns": 3,
+        "combat_map": "suburban_house",
+        "team_limit": 16,
         "enemies": {
           "$entries": [
             [
@@ -45239,6 +45571,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Raid outpost",
         "first_win_phrase": "first successful outpost raid",
         "expires_in_turns": 3,
+        "combat_map": "forest_outpost",
+        "team_limit": 24,
         "enemies": {
           "$entries": [
             [
@@ -45297,6 +45631,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Raid logistics hub",
         "first_win_phrase": "first successful logistics hub raid",
         "expires_in_turns": 3,
+        "combat_map": "logistics_hub",
+        "team_limit": 40,
         "enemies": {
           "$entries": [
             [
@@ -45363,6 +45699,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Raid regional stronghold",
         "first_win_phrase": "first successful regional stronghold raid",
         "expires_in_turns": 3,
+        "combat_map": "stone_fort",
+        "team_limit": 40,
         "enemies": {
           "$entries": [
             [
@@ -45421,6 +45759,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Raid HQ",
         "first_win_phrase": "first successful HQ raid",
         "expires_in_turns": 3,
+        "combat_map": "temple",
+        "team_limit": 60,
         "enemies": {
           "$entries": [
             [
@@ -45483,6 +45823,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil recruitment push",
         "operation_level": 1,
         "expires_in_turns": 1,
+        "combat_map": "community_hall",
+        "team_limit": 12,
         "enemies": {
           "$entries": [
             [
@@ -45503,6 +45845,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil supply theft",
         "operation_level": 1,
         "expires_in_turns": 1,
+        "combat_map": "medical_depot",
+        "team_limit": 16,
         "enemies": {
           "$entries": [
             [
@@ -45523,6 +45867,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil business extortion",
         "operation_level": 1,
         "expires_in_turns": 1,
+        "combat_map": "restaurant_street",
+        "team_limit": 16,
         "enemies": {
           "$entries": [
             [
@@ -45547,6 +45893,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil sabotage",
         "operation_level": 2,
         "expires_in_turns": 1,
+        "combat_map": "substation",
+        "team_limit": 16,
         "enemies": {
           "$entries": [
             [
@@ -45575,6 +45923,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil VIP assassination",
         "operation_level": 2,
         "expires_in_turns": 1,
+        "combat_map": "country_hotel",
+        "team_limit": 16,
         "enemies": {
           "$entries": [
             [
@@ -45599,6 +45949,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Defend against office raid",
         "operation_level": 2,
         "expires_in_turns": 1,
+        "combat_map": "agency_office",
+        "team_limit": 24,
         "enemies": {
           "$entries": [
             [
@@ -45631,6 +45983,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil financial heist",
         "operation_level": 3,
         "expires_in_turns": 1,
+        "combat_map": "bank_square",
+        "team_limit": 40,
         "enemies": {
           "$entries": [
             [
@@ -45663,6 +46017,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Intercept arms deal",
         "operation_level": 3,
         "expires_in_turns": 1,
+        "combat_map": "desert_airstrip",
+        "team_limit": 40,
         "enemies": {
           "$entries": [
             [
@@ -45695,6 +46051,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil infrastructure attack",
         "operation_level": 3,
         "expires_in_turns": 1,
+        "combat_map": "waterworks",
+        "team_limit": 40,
         "enemies": {
           "$entries": [
             [
@@ -45735,6 +46093,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil prison break",
         "operation_level": 4,
         "expires_in_turns": 1,
+        "combat_map": "prison",
+        "team_limit": 60,
         "enemies": {
           "$entries": [
             [
@@ -45775,6 +46135,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil nuclear plant bombing",
         "operation_level": 4,
         "expires_in_turns": 1,
+        "combat_map": "nuclear_plant",
+        "team_limit": 60,
         "enemies": {
           "$entries": [
             [
@@ -45811,6 +46173,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Counter civilian terror",
         "operation_level": 4,
         "expires_in_turns": 1,
+        "combat_map": "city_centre",
+        "team_limit": 80,
         "enemies": {
           "$entries": [
             [
@@ -45851,6 +46215,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil bioweapon release",
         "operation_level": 5,
         "expires_in_turns": 3,
+        "combat_map": "research_campus",
+        "team_limit": 80,
         "enemies": {
           "$entries": [
             [
@@ -45891,6 +46257,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Foil warhead launch",
         "operation_level": 5,
         "expires_in_turns": 3,
+        "combat_map": "missile_base",
+        "team_limit": 60,
         "enemies": {
           "$entries": [
             [
@@ -45923,6 +46291,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Defend against HQ assault",
         "operation_level": 5,
         "expires_in_turns": 3,
+        "combat_map": "agency_headquarters",
+        "team_limit": 80,
         "enemies": {
           "$entries": [
             [
@@ -494908,7 +495278,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Every formula of the game, explained, for when you want to know exactly how a hit or a Lead's progress is decided."
+                "The rules of the game, explained, for when you want to know exactly how an Agent gets better or a Lead's progress is worked out."
               ],
               [
                 "icon",
@@ -494974,7 +495344,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "TutorialBubble",
         "anchor": "agents_view.assign_to",
         "title": "Assign to",
-        "text": "Select Agents in the table, then choose their work. Training raises skill and Standby rests them. Leads are investigated from the Leads View.",
+        "text": "Select Agents in the table, then choose their work. Training raises their Attributes and Standby rests them. Leads are investigated from the Leads View.",
         "article": "mechanics_assignments"
       },
       {
@@ -494982,7 +495352,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "TutorialBubble",
         "anchor": "agents_view.equip",
         "title": "Equip",
-        "text": "Give Agents Weapons and Armor from Storage. Better equipment wins Combats that skill alone would lose.",
+        "text": "Give Agents Weapons and Armor from Storage. A newly hired Agent has only a knife, with which nobody is deployed.",
         "article": "mechanics_equipment"
       },
       {
@@ -494998,7 +495368,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "TutorialBubble",
         "anchor": "missions_view.deploy_combat_rating",
         "title": "Combat rating",
-        "text": "How strong the checked Agents are as a team, and what share that is of the Enemies' Combat rating. At 110% or more your team has a good chance to win, but no share guarantees it: every attack hits or misses at random.",
+        "text": "How strong the checked Agents are as a team, and what share that is of the Enemies' Combat rating. The Enemies wait on ground they know, so at 200% the odds are about even, and at 300% your team has a good chance to win. No share guarantees it.",
         "article": "mechanics_combat_rating"
       }
     ]

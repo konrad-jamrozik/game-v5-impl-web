@@ -18,7 +18,12 @@ import {
   MECHANICS_SECTIONS,
   parseTemplate,
 } from '../../src/gdr/compendium-articles.ts';
-import { bootstrapGdrCatalog, type CatalogCompendiumArticle, type GdrCatalog } from '../../src/gdr/index.ts';
+import {
+  ATTRIBUTES,
+  bootstrapGdrCatalog,
+  type CatalogCompendiumArticle,
+  type GdrCatalog,
+} from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import type { rawGdrs } from '../helpers/game.ts';
 import {
@@ -123,6 +128,7 @@ const entry = (
   seeAlso,
   listedUnder: null,
   section: null,
+  attribute: null,
   visibleWhen: null,
 });
 const bodyOf = (list: readonly CatalogCompendiumArticle[], id: string) =>
@@ -161,10 +167,16 @@ describe('COMP: the Bootstrap CompendiumArticle GDRs', () => {
     const mechanics = all.filter((article) => article.category === 'mechanics');
     expect(mechanics.length).toBeGreaterThan(0);
     for (const article of mechanics) {
-      expect(article.id).toMatch(/^mechanics_/);
+      expect(article.id).toMatch(article.attribute === null ? /^mechanics_/ : /^attribute_/);
       expect(article.formulas.length).toBeGreaterThan(0);
       expect(article.subject).toBeNull();
     }
+    // COMP, CompendiumArticle, `attribute`: each of the twelve Attributes has its Mechanics article, and no other
+    // article has one.
+    expect(mechanics.flatMap((article) => article.attribute ?? []).sort()).toEqual([...ATTRIBUTES].sort());
+    expect(all.filter((article) => article.category !== 'mechanics' && article.attribute !== null)).toEqual(
+      [],
+    );
     const subjects = all.filter((article) => article.category === 'subject');
     expect(subjects.length).toBeGreaterThan(0);
     // GDRS, Compendium GDRs: every Armor has a Subject article.
@@ -304,14 +316,15 @@ describe('COMP: Placeholders', () => {
       addArticle(raw, 'test_values', {
         body:
           'Hire for {economy.hire_cost}, armed with a {field_agent.weapon}; a hit deals ' +
-          '{combat_parameters.weapon_damage_range} either way, and survival {agent_parameters.experience_per_mission_survived.2}.',
+          '{combat_parameters.weapon_damage_range} either way, and a win raises the cap by ' +
+          '{economy.contracting_cap_per_initiative_level.2}.',
       });
       addArticle(raw, 'test_subject', {
         category: 'subject',
         title: undefined,
         // The initiate is a Met subject from the start: the discovered first Lead creates Apprehend member.
         subject: 'initiate',
-        body: 'Skill {subject.base_skill}, with a {subject.weapon}.',
+        body: 'Level {subject.level}, with a {subject.weapon}.',
       });
     });
     const state = newCampaign({ catalog });
@@ -319,14 +332,14 @@ describe('COMP: Placeholders', () => {
     const economy = catalog.economy.hireCost;
     const weapon = catalog.weapons.get(catalog.agentArchetype.weapon)!.name;
     expect(shown(view.find((article) => article.id === 'test_values')!.body).join('')).toBe(
-      `Hire for <${economy}>, armed with a <${weapon}>; a hit deals <0.5> either way, and survival ` +
-        `<${catalog.agentParameters.experiencePerMissionSurvived[1]}>.`,
+      `Hire for <${economy}>, armed with a <${weapon}>; a hit deals <0.5> either way, and a win raises the cap by ` +
+        `<${catalog.economy.contractingCapPerInitiativeLevel[1]}>.`,
     );
     const initiate = catalog.enemyArchetypes.get('initiate')!;
     const subject = view.find((article) => article.id === 'test_subject')!;
     expect(subject.title).toBe(initiate.name);
     expect(shown(subject.body).join('')).toBe(
-      `Skill <${initiate.skill}>, with a <${catalog.weapons.get(initiate.weapon)!.name}>.`,
+      `Level <${initiate.level / 100}>, with a <${catalog.weapons.get(initiate.weapon)!.name}>.`,
     );
   });
 
@@ -343,8 +356,8 @@ describe('COMP: Placeholders', () => {
       // `subject` in an article that has no subject.
       ['{subject.name}', /names no GDR/],
       // An index exactly when the value is a list, and then one from 1 to the number of entries.
-      ['{agent_parameters.experience_per_mission_survived}', /names a list and has no index/],
-      ['{agent_parameters.experience_per_mission_survived.9}', /has an index beyond the/],
+      ['{economy.contracting_cap_per_initiative_level}', /names a list and has no index/],
+      ['{economy.contracting_cap_per_initiative_level.9}', /has an index beyond the/],
       ['{economy.hire_cost.1}', /has an index and names no list/],
       // The brace rules.
       ['a lone } brace', /closes no Placeholder/],
@@ -456,7 +469,7 @@ describe('COMP: Compendium article GDR validation', () => {
       [{ terms: ['padded '] }, /Article terms are valid/],
       [{ terms: ['a {brace'] }, /Article terms are valid/],
       [{ terms: [5] }, /Article terms are valid/],
-      [{ terms: ['SKILL'] }, /Article terms are valid \(SKILL is an Article term twice\)/],
+      [{ terms: ['EXHAUSTION'] }, /Article terms are valid \(EXHAUSTION is an Article term twice\)/],
       [{ terms: ['Fresh', 'fresh'] }, /Article terms are valid \(fresh is an Article term twice\)/],
       // See also is valid.
       [{ see_also: 'guide_panic' }, /See also is valid/],
@@ -493,6 +506,28 @@ describe('COMP: Compendium article GDR validation', () => {
       [
         { category: 'mechanics', formulas: [row('L', 'T')], listed_under: 'Weapon', section: 'Assignments' },
         /Section is valid \(Assignments is not a section/,
+      ],
+      // COMP, CompendiumArticle: `attribute` only on a Mechanics article, and one of the twelve, as a GDR names them.
+      [{ attribute: 'speed' }, /Attribute is valid/],
+      [
+        { category: 'subject', title: undefined, subject: 'agency', attribute: 'speed' },
+        /Attribute is valid/,
+      ],
+      ...['courage', 'shootingAccuracy', 'Speed', '', 5].map(
+        (attribute): [Record<string, unknown>, RegExp] => [
+          { category: 'mechanics', formulas: [row('L', 'T')], section: 'Campaign', attribute },
+          /Attribute is valid/,
+        ],
+      ),
+      // One article per Attribute: `attribute_shooting_accuracy` has it already.
+      [
+        {
+          category: 'mechanics',
+          formulas: [row('L', 'T')],
+          section: 'Campaign',
+          attribute: 'shooting_accuracy',
+        },
+        /test_article: One article per Attribute \(shooting_accuracy\)/,
       ],
     ];
     for (const [values, message] of cases) {
@@ -574,7 +609,7 @@ describe('COMP: Compendium article GDR validation', () => {
     expect(catalog.compendiumArticles).toEqual([]);
     const state = newCampaign({ catalog });
     expect(visible(state, catalog)).toEqual([]);
-    expect(articleForTermView(state, catalog, 'skill')).toBeNull();
+    expect(articleForTermView(state, catalog, 'exhaustion')).toBeNull();
   });
 });
 
@@ -584,7 +619,7 @@ describe('COMP: Article links', () => {
       raw.pruneArticles(true);
       Object.assign(raw.get('agent_parameters'), {
         exhaustion_per_mission: 5,
-        skill_penalty_pct_per_exhaustion: 1,
+        exhaustion_penalty_pct: 1,
         exhaustion_free_points: 30,
       });
       addArticle(raw, 'mechanics_exhaustion', {
@@ -596,13 +631,13 @@ describe('COMP: Article links', () => {
         formulas: [
           row('Each Mission survived', '+{agent_parameters.exhaustion_per_mission}'),
           row(
-            'Skill penalty',
-            '−{agent_parameters.skill_penalty_pct_per_exhaustion}% of skill for each point above {agent_parameters.exhaustion_free_points}',
+            'Work capacity',
+            '{agent_parameters.exhaustion_penalty_pct}% less for each point above {agent_parameters.exhaustion_free_points}',
           ),
         ],
       });
       addArticle(raw, 'mechanics_agents', { title: 'Agents', terms: ['Agent', 'Agents'] });
-      addArticle(raw, 'mechanics_skill', { title: 'Skill', terms: ['skill'] });
+      addArticle(raw, 'mechanics_missions', { title: 'Missions', terms: ['Mission', 'Missions'] });
     });
     const article = articles(newCampaign({ catalog }), catalog).find(
       (item) => item.id === 'mechanics_exhaustion',
@@ -613,17 +648,17 @@ describe('COMP: Article links', () => {
       ' is. Work and fighting raise it, and rest lowers it.',
     ]);
     expect(article.formulas.map((item) => [shown(item.label), shown(item.text)])).toEqual([
-      [['Each Mission survived'], ['+', '<5>']],
       [
-        ['[Skill]', ' penalty'],
-        ['−', '<1>', '% of skill for each point above ', '<30>'],
+        ['Each ', '[Mission]', ' survived'],
+        ['+', '<5>'],
       ],
+      [['Work capacity'], ['<1>', '% less for each point above ', '<30>']],
     ]);
     expect(article.body[1]).toEqual({ kind: 'link', text: 'Agent', article: 'mechanics_agents' });
-    expect(article.formulas[1]!.label[0]).toEqual({
+    expect(article.formulas[0]!.label[1]).toEqual({
       kind: 'link',
-      text: 'Skill',
-      article: 'mechanics_skill',
+      text: 'Mission',
+      article: 'mechanics_missions',
     });
   });
 
@@ -673,11 +708,11 @@ describe('COMP: Article links', () => {
 
   it('First mention links: once to each other article, and never to itself', () => {
     const list = [
-      entry('reader', 'Skill and skill and effective skill; readers read.', ['readers']),
-      entry('skill', 'x', ['skill', 'effective skill']),
+      entry('reader', 'Skill and skill and melee skill; readers read.', ['readers']),
+      entry('skill', 'x', ['skill', 'melee skill']),
     ];
     // The later mentions of either Article term of the same article stay plain text, and so does the article's own.
-    expect(bodyOf(list, 'reader')).toEqual(['[Skill]', ' and skill and effective skill; readers read.']);
+    expect(bodyOf(list, 'reader')).toEqual(['[Skill]', ' and skill and melee skill; readers read.']);
     expect(bodyOf(list, 'skill')).toEqual(['x']);
   });
 
@@ -791,15 +826,15 @@ describe('COMP: Article links', () => {
   });
 
   it('Article term lookup: the Player-visible article with that Article term, ignoring case, or none', () => {
-    const list = [entry('skill', 'x', ['skill', 'effective skill']), entry('other', 'x')];
+    const list = [entry('skill', 'x', ['skill', 'melee skill']), entry('other', 'x')];
     expect(articleForTerm('Skill', list)?.id).toBe('skill');
-    expect(articleForTerm('EFFECTIVE SKILL', list)?.id).toBe('skill');
+    expect(articleForTerm('MELEE SKILL', list)?.id).toBe('skill');
     expect(articleForTerm('skil', list)).toBeNull();
     // A displayed title is no Article term unless `terms` lists it.
     expect(articleForTerm('Title of other', list)).toBeNull();
     expect(articleForTerm('', list)).toBeNull();
     const state = newCampaign();
-    expect(articleForTermView(state, gdrs, 'Skill')).toBe('mechanics_skill');
+    expect(articleForTermView(state, gdrs, 'Exhaustion')).toBe('mechanics_exhaustion');
     expect(articleForTermView(state, gdrs, 'no such term')).toBeNull();
   });
 });
@@ -882,6 +917,7 @@ describe('COMP: Article visibility and Player-visible information', () => {
     const initiate = articles(state).find((article) => article.id === 'initiate_article')!;
     expect(Object.keys(initiate).sort()).toEqual(
       [
+        'attribute',
         'body',
         'category',
         'formulas',
@@ -937,7 +973,7 @@ describe('COMP: Article visibility and Player-visible information', () => {
     expect(beforeIds).not.toContain('locate_red_dawn_safehouse_article');
 
     // The Advance turn ending Turn t: the Mission is Won and discovers interrogate_red_dawn_member.
-    state = advance(state, winning(state, site.id));
+    state = advance(state, winning(site.id));
     expect(state.world.current.missions[missionAt(state, site.id)]!.state.lifecycle).toBe('Won');
     const after = visible(state);
     expect(after).toContain('interrogate_red_dawn_member_article');
@@ -1032,7 +1068,7 @@ describe('COMP: Player API', () => {
   it('getCompendiumArticles returns the Player-visible articles, and follows the World state on undo', async () => {
     const { engine } = await startEngine({ gdrFiles: RED_DAWN_ONLY_FILES });
     expect(engine.player.queries.getCompendiumArticles().ok).toBe(false);
-    expect(engine.player.queries.getArticleForTerm('skill').ok).toBe(false);
+    expect(engine.player.queries.getArticleForTerm('Combat rating').ok).toBe(false);
     ok(await engine.session.campaign.create({ seed: 'compendium' }));
     const initial = ok(engine.player.queries.getCompendiumArticles());
     expect(initial.map((article) => article.id)).toEqual(visible(newCampaign({ firstLead: false })));

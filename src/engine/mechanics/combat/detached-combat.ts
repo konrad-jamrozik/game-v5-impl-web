@@ -1,29 +1,24 @@
 /**
  * COMBAT, Detached Combat: `developer.tools.fightCombat(setup)` has one Combat fought on what its caller supplies and
  * changes nothing; COMBAT, Batch of Detached Combats: `developer.tools.fightCombatBatch(setup, count)` has `count` of
- * them fought, each with the Detached seed `<seed>#<i>`, and keeps only their Combat summaries. Under REUSE, Shared implementation, it adds around the one implementation of Fighting a Combat,
- * `fightCombat` in `combat.ts`, only the building of its inputs from the setup, the derivation of its random outcomes
- * from the Detached seed, and the return of its outputs instead of their application to a World state.
+ * them fought, each with the Detached seed `<seed>#<i>`, and keeps only their Combat summaries. Under REUSE, Shared
+ * implementation, it adds around the one implementation of Fighting a Combat, `fightCombat` in `combat.ts`, only the
+ * building of its inputs from the setup, the derivation of its random outcomes from the Detached seed, and the return
+ * of its outputs.
  */
 import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { withCombatGdrValues, type GdrCatalog } from '../../../gdr/index.ts';
 import { seededRandom, type Random } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
-import { isServing, type CurrentWorldState } from '../../state/types.ts';
-import { agentUpgradeBonus } from '../economy/economy.ts';
-import { agentName } from '../agents/agents.ts';
+import type { CombatReport } from '../../state/types.ts';
 import type { MissionSiteArchetypeGdr } from '../../../gdr/index.ts';
-import { createEnemy, createMissionSite } from '../missions/missions.ts';
 import {
-  agentCombatantState,
   combatRating,
-  enemyCombatantState,
   fightCombat,
   fightCombatSummary,
   type CombatInputs,
   type CombatSummary,
   type CombatantState,
-  type FoughtCombatReport,
 } from './combat.ts';
 
 /** COMBAT, Detached Combat: a Combatant given by explicit values. */
@@ -48,15 +43,11 @@ export interface DetachedExplicitEntry {
   readonly weapon?: string;
 }
 
-/** An entry of the Agents' side: an Agent of the Current campaign by Instance ID, or explicit values. */
-export type DetachedAgentEntry = { readonly kind: 'agent'; readonly id: string } | DetachedExplicitEntry;
+/** An entry of the Agents' side: explicit values. */
+export type DetachedAgentEntry = DetachedExplicitEntry;
 
-/**
- * An entry of the Enemies' side: an Enemy of the Current campaign by Instance ID, an EnemyArchetype by identifier, or
- * explicit values.
- */
+/** An entry of the Enemies' side: an EnemyArchetype by identifier, or explicit values. */
 export type DetachedEnemyEntry =
-  | { readonly kind: 'enemy'; readonly id: string }
   | { readonly kind: 'enemyArchetype'; readonly id: string }
   | DetachedExplicitEntry;
 
@@ -76,7 +67,7 @@ export interface DetachedCombatSetup {
   readonly gdrValues?: Readonly<Record<string, number | string>>;
   /**
    * COMBAT, Detached Combat, Ammo: the rounds at hand of any AmmoType, by identifier; an AmmoType left out has no limit.
-   * An Agent by Instance ID spends its Weapon's `ammo_type`; an Agent of explicit values none.
+   * An Agent spends the `ammo_type` of the Weapon that their entry names, and none where it names no Weapon.
    */
   readonly ammo?: Readonly<Record<string, number>>;
   /** The Detached seed: a permitted Campaign seed, from which every random outcome derives. */
@@ -93,17 +84,17 @@ export interface DetachedCombatParticipant {
   readonly side: 'agent' | 'enemy';
   /** Its position in the fixed order of its side, from 1. */
   readonly position: number;
-  /** The Instance ID or identifier its entry named; none for explicit values. */
-  readonly named: { readonly kind: 'agent' | 'enemy' | 'enemyArchetype'; readonly id: string } | null;
+  /** The identifier its entry named; none for explicit values. */
+  readonly named: { readonly kind: 'enemyArchetype'; readonly id: string } | null;
   readonly finalCurrentHealthHundredths: number;
   readonly finalExhaustion: number;
   readonly dead: boolean;
 }
 
-/** COMBAT, Detached Combat, Outputs: the Combat summary, the Combat report, which has no Mission, and each participant's final values. */
+/** COMBAT, Detached Combat, Outputs: the Combat summary, the Combat report, and each participant's final values. */
 export interface DetachedCombatResult {
   readonly summary: CombatSummary;
-  readonly combatReport: FoughtCombatReport;
+  readonly combatReport: CombatReport;
   readonly participants: readonly DetachedCombatParticipant[];
 }
 
@@ -219,37 +210,17 @@ function explicitState(entry: Record<string, unknown>, side: 'agent' | 'enemy'):
 }
 
 /**
- * MISSION, Mission site creation and Enemy creation: the EnemyArchetype of each Enemy a new Mission site of the
- * MissionSiteArchetype would have, in their creation order.
+ * MISSION, Mission site creation: the EnemyArchetype of each Enemy of a Mission site of the MissionSiteArchetype, in their
+ * creation order.
  */
-export function missionSiteEnemyArchetypes(gdrs: GdrCatalog, archetype: MissionSiteArchetypeGdr): string[] {
-  let sequence = 0;
-  const { enemies } = createMissionSite({
-    newId: (type) => `${type}-${(sequence += 1)}`,
-    archetype,
-    origin: { kind: 'Investigation', investigation: '' },
-    targetFaction: '',
-    // The Turn of creation decides only when the Mission site expires, which no Enemy reads.
-    turn: 1,
-    enemyArchetypes: gdrs.enemyArchetypes,
-    weapons: gdrs.weapons,
-    armors: gdrs.armors,
-    combat: gdrs.combatParameters,
-    agentParameters: gdrs.agentParameters,
-  });
-  return enemies.map((enemy) => enemy.archetype);
-}
+export const missionSiteEnemyArchetypes = (archetype: MissionSiteArchetypeGdr): string[] =>
+  archetype.enemies.flatMap(([id, count]) => new Array<string>(count).fill(id));
 
 /**
- * COMBAT, Detached Combat: builds the inputs of a Detached Combat from its setup, reading the Current world state and
- * the Game build only for what the setup names, or rejects the setup by its first fault. `world` is null for a
- * Detached Combat without a Current campaign, which rejects an entry that names an Agent or an Enemy by Instance ID.
+ * COMBAT, Detached Combat: builds the inputs of a Detached Combat from its setup, reading the Game build only for what
+ * the setup names, or rejects the setup by its first fault.
  */
-export function buildDetachedCombat(
-  world: CurrentWorldState | null,
-  gdrs: GdrCatalog,
-  setup: unknown,
-): DetachedCombat | Rejection {
+export function buildDetachedCombat(gdrs: GdrCatalog, setup: unknown): DetachedCombat | Rejection {
   const malformed = (message: string) => reject('malformed_setup', message, 'invalid_input');
   if (!isRecord(setup)) {
     return malformed('The setup must be an object with agents, enemies, and seed.');
@@ -271,19 +242,11 @@ export function buildDetachedCombat(
     if (archetype === undefined) {
       return reject('unknown_mission_site_archetype', `There is no MissionSiteArchetype ${archetypeId}.`);
     }
-    // MISSION, Mission site creation and Enemy creation: the Enemies a new Mission site of it would have.
-    enemyEntries = missionSiteEnemyArchetypes(gdrs, archetype).map((id) => ({ kind: 'enemyArchetype', id }));
+    enemyEntries = missionSiteEnemyArchetypes(archetype).map((id) => ({ kind: 'enemyArchetype', id }));
   } else {
     return malformed('enemies must be a list of entries or an object with missionSiteArchetype.');
   }
 
-  const bonus = world === null ? null : agentUpgradeBonus(gdrs.upgrades, world.agency.state.acquisitions);
-  const noCampaign = (where: string, what: string) =>
-    reject(
-      'no_current_campaign',
-      `${where}: ${what} is named by Instance ID, which a Detached Combat without a Current campaign does not take.`,
-    );
-  const named = new Set<string>();
   const participants: DetachedCombat['participants'][number][] = [];
   const agents: CombatInputs['agents'][number][] = [];
   const enemies: CombatInputs['enemies'][number][] = [];
@@ -324,51 +287,25 @@ export function buildDetachedCombat(
         }
       } else if (typeof entry['id'] !== 'string') {
         return malformed(`${where} must name an id.`);
-      } else if (side === 'agent' && kind === 'agent') {
-        if (world === null || bonus === null) {
-          return noCampaign(where, 'an Agent');
-        }
-        const agent = world.agents[entry['id']];
-        if (agent === undefined) {
-          return reject('unknown_agent', `${where}: there is no Agent ${entry['id']}.`);
-        }
-        if (!isServing(agent.state)) {
-          return reject('agent_not_serving', `${where}: ${agentName(agent.constants)} is not Serving.`);
-        }
-        state = agentCombatantState(agent.state, bonus);
-        ammoType = gdrs.weapons.get(agent.state.weapon)?.ammoType ?? null;
-        weaponId = agent.state.weapon;
-        entryName = { kind: 'agent', id: agent.id };
-      } else if (side === 'enemy' && kind === 'enemy') {
-        if (world === null) {
-          return noCampaign(where, 'an Enemy');
-        }
-        const enemy = world.enemies[entry['id']];
-        if (enemy === undefined) {
-          return reject('unknown_enemy', `${where}: there is no Enemy ${entry['id']}.`);
-        }
-        state = enemyCombatantState(enemy.state);
-        weaponId = enemy.state.weapon;
-        entryName = { kind: 'enemy', id: enemy.id };
       } else if (side === 'enemy' && kind === 'enemyArchetype') {
         const archetype = gdrs.enemyArchetypes.get(entry['id']);
         if (archetype === undefined) {
           return reject('unknown_enemy_archetype', `${where}: there is no EnemyArchetype ${entry['id']}.`);
         }
-        // COMBAT, Enemy creation: the values a new Enemy of the EnemyArchetype has.
+        // COMBAT, Detached Combat: unhurt and rested, with the base skill and the base health of the EnemyArchetype.
         const weapon = must(gdrs.weapons.get(archetype.weapon), `Weapon ${archetype.weapon}`);
-        const armor = must(gdrs.armors.get(archetype.armor), `Armor ${archetype.armor}`);
-        state = enemyCombatantState(createEnemy(id, '', archetype, weapon, armor).state);
+        state = {
+          skillHundredths: archetype.skill * 100,
+          currentHealthHundredths: archetype.baseHealth * 100,
+          maxHealth: archetype.baseHealth,
+          exactExhaustionHundredths: 0,
+          weaponDamage: weapon.damage,
+          armor: must(gdrs.armors.get(archetype.armor), `Armor ${archetype.armor}`).armor,
+        };
         weaponId = weapon.id;
         entryName = { kind: 'enemyArchetype', id: archetype.id };
       } else {
         return malformed(`${where} has the kind ${kind}, which its side does not take.`);
-      }
-      if (entryName !== null && entryName.kind !== 'enemyArchetype') {
-        if (named.has(entryName.id)) {
-          return reject('duplicate_combatant', `${where}: ${entryName.id} appears twice.`);
-        }
-        named.add(entryName.id);
       }
       participants.push({ id, side, position, named: entryName });
       (side === 'agent' ? agents : enemies).push({ id, state, ammoType, weapon: weaponId });
@@ -419,9 +356,7 @@ export function buildDetachedCombat(
 
 /**
  * COMBAT, Detached Combat, Random outcomes: every random outcome derives from the Detached seed alone. No random
- * outcome of the Current campaign is drawn, and no random outcome override applies. The seed takes no prefix: it is
- * derived as a Campaign seed is, so a Detached seed equal to a Campaign seed repeats that Campaign's first draws, which
- * lets the Agreement test of REUSE supply equal random outcomes without a second random source.
+ * outcome of the Current campaign is drawn, and no random outcome override applies.
  */
 export function detachedRandom(seed: string): Random {
   return seededRandom(seedRng(seed), []);
@@ -450,7 +385,7 @@ export function fightDetachedCombat(combat: DetachedCombat, random: Random): Det
   };
 }
 
-/** COMBAT, Detached Combat without a Current campaign: the Combat rating of each side at Combat start. */
+/** COMBAT, Detached Combat: the Combat rating of each side at Combat start. */
 export interface DetachedCombatRatings {
   readonly agents: number;
   readonly enemies: number;
@@ -461,7 +396,7 @@ export interface DetachedCombatRatings {
  * describes, which is not fought, or the rejection of the setup.
  */
 export function detachedCombatRatings(gdrs: GdrCatalog, setup: unknown): DetachedCombatRatings | Rejection {
-  const combat = buildDetachedCombat(null, gdrs, setup);
+  const combat = buildDetachedCombat(gdrs, setup);
   if ('rejected' in combat) {
     return combat;
   }
@@ -476,13 +411,9 @@ export function detachedCombatRatings(gdrs: GdrCatalog, setup: unknown): Detache
   return { agents: rate(agents, 'agents'), enemies: rate(enemies, 'enemies') };
 }
 
-/** `developer.tools.fightCombat(setup)`: a Detached Combat on the Current world state, or the rejection of its setup. */
-export function detachedCombat(
-  world: CurrentWorldState | null,
-  gdrs: GdrCatalog,
-  setup: unknown,
-): DetachedCombatResult | Rejection {
-  const combat = buildDetachedCombat(world, gdrs, setup);
+/** `developer.tools.fightCombat(setup)`: a Detached Combat, or the rejection of its setup. */
+export function detachedCombat(gdrs: GdrCatalog, setup: unknown): DetachedCombatResult | Rejection {
+  const combat = buildDetachedCombat(gdrs, setup);
   return 'rejected' in combat ? combat : fightDetachedCombat(combat, detachedRandom(combat.seed));
 }
 
@@ -492,13 +423,12 @@ export function detachedCombat(
  * every Combat starts from the values the setup names, because a Detached Combat applies its outputs to nothing.
  */
 export function detachedCombatBatch(
-  world: CurrentWorldState,
   gdrs: GdrCatalog,
   setup: unknown,
   count: unknown,
   stop?: unknown,
 ): DetachedCombatBatchResult | Rejection {
-  const combat = buildDetachedCombat(world, gdrs, setup);
+  const combat = buildDetachedCombat(gdrs, setup);
   if ('rejected' in combat) {
     return combat;
   }

@@ -6,152 +6,96 @@
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { AgentView, CurrentLiveWorldStateView, PlayerActionRequest } from '../../engine/index.ts';
+import {
+  ATTRIBUTES,
+  ATTRIBUTE_ABBREVIATIONS,
+  type AgentView,
+  type Attribute,
+  type CurrentLiveWorldStateView,
+  type PlayerActionRequest,
+} from '../../engine/index.ts';
 import {
   AWAY_GROUPS,
   DEFAULT_SORT,
-  FULL_TINT_SKILL,
   GROUP_NAMES,
   IN_BASE_GROUPS,
-  LAYOUTS,
-  LAYOUT_SETTING,
-  SORT_LABELS,
-  SORT_TOOLTIPS,
   byInstanceId,
   clickSelection,
   clusterOf,
-  exhaustionBar,
   freeSlots,
   groupCap,
   groupOf,
   judgeTarget,
+  pressHeldSort,
   pressHold,
-  pressSort,
   recoveryDots,
   rectangleOf,
   sortBadges,
   sortKeys,
+  sortLabel,
+  sortTooltip,
   targetKey,
   targetOfKey,
-  tintPercent,
   touches,
-  type AgentsViewLayout,
   type BadgeSort,
   type Box,
   type DropTarget,
   type GroupId,
 } from '../agent-grid.ts';
-import { assignmentText } from '../assignment.ts';
-import { dangerScaleColor, exhaustionTone, type ExhaustionLevels } from '../condition-scale.ts';
-import { groupDigits, wholeText } from '../format.ts';
+import { AttributeSymbol, OUTLINE } from '../attribute-icon.tsx';
+import { standoutAttribute } from '../attributes.ts';
+import {
+  SHADE_VALUES,
+  badgeValueOf,
+  rangeOf,
+  tintPercent,
+  type BadgeValue,
+  type ValueRange,
+} from '../badge-value.ts';
+import { dangerScaleColor, type ExhaustionLevels } from '../condition-scale.ts';
+import { groupDigits } from '../format.ts';
 import { missionSiteTitle, missionSiteTitleText } from '../mission-gains.ts';
-import { rankOf, type RankInsignia, type RankThreshold } from '../rank.ts';
+import { useSessionValue } from '../session-value.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { act, setSetting, theEngine, type Snapshot } from '../store.ts';
-import type { ReportTarget } from './TurnReportView.tsx';
+import { act, theEngine, type Snapshot } from '../store.ts';
+import { AgentLines, ExhaustionBar, GridLine, HoldButton, OrderArrow, ValueSelect } from './badge-parts.tsx';
 import type { HelpPart, HelpSymbol } from './HelpNote.tsx';
-
-/** AVIEW, Assignment groups: each keeps its order for the Session, whichever view is shown meanwhile. */
-const sessionSorts = new Map<GroupId, BadgeSort>();
+import type { ReportTarget } from './TurnReportView.tsx';
 
 /** How far the pointer moves before a press becomes a drag or a rectangle, in px. */
 const DRAG_THRESHOLD = 5;
 
-/** VIS, Agent condition: the colour of an exhaustion value, as the class of its tone names it. */
-const TONE_COLOURS: Readonly<Record<string, string>> = {
-  'tone-bad': 'var(--danger)',
-  'tone-accent': 'var(--accent-text)',
-  'tone-warning': 'var(--warning)',
-  '': 'var(--text)',
-};
-
-export function exhaustionColour(exhaustion: number, levels: ExhaustionLevels): string {
-  return TONE_COLOURS[exhaustionTone(exhaustion, levels).tone] ?? 'var(--text)';
-}
-
 /** AVIEW, Agent badges: what one Agent badge needs, so that the Help note can draw samples of made-up Agents. */
 export interface BadgeLook {
-  readonly effectiveSkill: number;
+  /** The strength of its tint in percent; see `tintPercent`. */
+  readonly tint: number;
   readonly exhaustion: number;
-  readonly insignia: RankInsignia | null;
+  /** GUI, Attributes, Standout Attribute: drawn as a symbol, or null for an Agent without one. */
+  readonly symbol: Attribute | null;
   readonly inTransit: boolean;
-  /** Present for an Agent on Recovery: the share of its effective max health it has, and its turns remaining. */
+  /** Present for an Agent on Recovery: the share of their Health they have left, and their turns remaining. */
   readonly recovery: { readonly healthShare: number; readonly turns: number | null } | null;
 }
 
-export function badgeLook(agent: AgentView, ranks: readonly RankThreshold[]): BadgeLook {
+export function badgeLook(agent: AgentView, shade: BadgeValue, range: ValueRange): BadgeLook {
   return {
-    effectiveSkill: agent.effectiveSkill,
+    tint: tintPercent(badgeValueOf(agent, shade), range),
     exhaustion: agent.exhaustion,
-    insignia: rankOf(agent.skillHundredths, ranks)?.insignia ?? null,
+    symbol: standoutAttribute(agent),
     inTransit: agent.agentStatus === 'InTransit',
     recovery:
       agent.assignment?.kind === 'Recovery'
         ? {
             healthShare:
-              agent.effectiveMaxHealth <= 0
-                ? 1
-                : agent.currentHealthHundredths / 100 / agent.effectiveMaxHealth,
+              agent.mostHealthHundredths <= 0 ? 1 : agent.healthHundredths / agent.mostHealthHundredths,
             turns: agent.recoveryTurnsRemaining,
           }
         : null,
   };
 }
 
-/** AVIEW, Agent badges: the light ink and the dark outline of what a badge draws, so that it reads on every tint. */
-export const INK = '#f4f1e8';
-export const OUTLINE = '#0d0d0b';
-
-/**
- * AVIEW, Agent badges, Rank insignia: centred near the top, in light ink with a dark outline, on a 24-unit square; AVIEW,
- * Equip grid: an Equip badge draws the same, in its lower left.
- */
-export function insigniaShapes(insignia: RankInsignia): ReactNode {
-  const { kind, count } = insignia;
-  const indices = Array.from({ length: count }, (_, k) => k);
-  if (kind === 'chevron') {
-    return indices.map((k) => {
-      const d = `M7 ${13.5 - k * 3.4}l5-4 5 4`;
-      return (
-        <g key={k}>
-          <path d={d} fill="none" stroke={OUTLINE} strokeWidth="3.6" strokeLinejoin="round" />
-          <path d={d} fill="none" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
-        </g>
-      );
-    });
-  }
-  if (kind === 'bar') {
-    return indices.map((k) => (
-      <rect
-        key={k}
-        x={12 - count * 2 + k * 4 + 0.4}
-        y={4}
-        width={2.4}
-        height={10}
-        fill={INK}
-        stroke={OUTLINE}
-        strokeWidth={1}
-        paintOrder="stroke"
-      />
-    ));
-  }
-  return indices.map((k) => (
-    <path
-      key={k}
-      // The stars stand centred on the badge, 6.5 units apart, so that three, the most a Rank insignia has, stay clear
-      // of its sides.
-      transform={`translate(${12 + (k - (count - 1) / 2) * 6.5} 9.5) scale(.5)`}
-      d="M0-7l2 4.6 5 .5-3.8 3.3 1.2 5L0 3.8-4.4 6.4l1.2-5L-7-1.9l5-.5z"
-      fill={INK}
-      stroke={OUTLINE}
-      strokeWidth={2}
-      paintOrder="stroke"
-    />
-  ));
-}
-
-/** AVIEW, Agent badges: the 36 px square of one Agent, without text. */
+/** AVIEW, Agent badges: the 44 px square of one Agent, without text. */
 export function AgentBadge(props: {
   look: BadgeLook;
   levels: ExhaustionLevels;
@@ -163,7 +107,7 @@ export function AgentBadge(props: {
   const { look, levels } = props;
   const fill =
     look.recovery === null
-      ? `color-mix(in srgb, var(--positive) ${tintPercent(look.effectiveSkill)}%, var(--raised))`
+      ? `color-mix(in srgb, var(--positive) ${look.tint}%, var(--raised))`
       : `color-mix(in srgb, ${dangerScaleColor(100 - Math.max(0, Math.min(1, look.recovery.healthShare)) * 100)} 30%, var(--raised))`;
   const dots = look.recovery === null ? 0 : recoveryDots(look.recovery.turns);
   return (
@@ -176,13 +120,15 @@ export function AgentBadge(props: {
       role={props.label === undefined ? undefined : 'img'}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        {look.insignia === null ? null : insigniaShapes(look.insignia)}
+        {look.symbol === null ? null : (
+          <AttributeSymbol attribute={look.symbol} transform="translate(4.5 2.5) scale(.63)" />
+        )}
         {Array.from({ length: dots }, (_, k) => (
           <circle
             key={k}
-            cx={12 - (dots - 1) * 2.6 + k * 5.2}
-            cy={16.5}
-            r={1.7}
+            cx={12 - (dots - 1) * 2.5 + k * 5}
+            cy={19}
+            r={1.5}
             fill="var(--accent-text)"
             stroke={OUTLINE}
             strokeWidth={0.8}
@@ -190,104 +136,6 @@ export function AgentBadge(props: {
         ))}
       </svg>
       <ExhaustionBar exhaustion={look.exhaustion} levels={levels} />
-    </div>
-  );
-}
-
-/**
- * AVIEW, Assignment groups: the arrow after the label of a sort control's order, ▼, or ▲ when reversed. It always takes
- * its place, hidden on the other orders, so that the buttons keep one width.
- */
-export function SortMark(props: { on: boolean; reversed: boolean }) {
-  return (
-    <span className={props.on ? 'sort-arrow' : 'sort-arrow sort-arrow-off'} aria-hidden="true">
-      {props.on && props.reversed ? '▲' : '▼'}
-    </span>
-  );
-}
-
-/**
- * AVIEW, Assignment groups: the Hold button, the last of a sort control, marked by the no-sort icon of three level bars:
- * pressed, it holds the order the Player last chose, so that no badge moves; pressed again, it orders again.
- */
-export function HoldButton(props: { held: boolean; testId: string; onPress: () => void }) {
-  return (
-    <button
-      type="button"
-      className={props.held ? 'chip chip-on sort-hold' : 'chip sort-hold'}
-      aria-pressed={props.held}
-      aria-label="Hold the order"
-      title={
-        props.held
-          ? 'The order is held; press to order again'
-          : 'Hold the order, so that no badge moves when Agents change'
-      }
-      data-testid={props.testId}
-      data-sound="select"
-      onClick={props.onPress}
-    >
-      <svg viewBox="0 0 10 10" aria-hidden="true">
-        <path d="M1 2.5h8M1 5h8M1 7.5h8" stroke="currentColor" strokeWidth={1.4} />
-      </svg>
-    </button>
-  );
-}
-
-/**
- * AVIEW, Agent badges, and AVIEW, Equip grid: the exhaustion bar along the bottom edge of a badge, its length the
- * exhaustion as a share of 100 in the colour of its Agent condition, and a second layer above 100.
- */
-export function ExhaustionBar(props: { exhaustion: number; levels: ExhaustionLevels }) {
-  const bar = exhaustionBar(props.exhaustion);
-  return (
-    <>
-      <span className="agent-badge-track" />
-      <span
-        className="agent-badge-bar"
-        style={{ width: `${bar.first}%`, background: exhaustionColour(props.exhaustion, props.levels) }}
-      />
-      {bar.second > 0 ? (
-        <span className="agent-badge-bar agent-badge-bar-over" style={{ width: `${bar.second}%` }} />
-      ) : null}
-    </>
-  );
-}
-
-/**
- * AVIEW, Agent grid: the Table and Grid switch, which sets the Global configuration setting Agents View layout; the
- * Agents View, the Equip table and grid, and the Deploy table and grid show it in their title rows.
- */
-export function LayoutSwitch(props: {
-  layout: AgentsViewLayout;
-  /** The tooltip of Grid, naming what the grid shows. */
-  gridTooltip: string;
-  /** Two small chips one above the other, for a crowded title row. */
-  stacked?: boolean;
-  onChange?: (layout: AgentsViewLayout) => void;
-}) {
-  return (
-    <div
-      className={`chips agents-row-filters agents-layout-switch control-backdrop${props.stacked === true ? ' layout-switch-stacked' : ''}`}
-      role="group"
-      aria-label="Layout"
-    >
-      {LAYOUTS.map((which) => (
-        <button
-          key={which}
-          type="button"
-          className={props.layout === which ? 'chip chip-on' : 'chip'}
-          aria-pressed={props.layout === which}
-          data-testid={`layout-${which.toLowerCase()}`}
-          data-sound="select"
-          title={which === 'Grid' ? props.gridTooltip : 'Show the Agents in a table'}
-          onClick={() => {
-            props.onChange?.(which);
-            void setSetting(LAYOUT_SETTING, which);
-          }}
-        >
-          {which}
-        </button>
-      ))}
     </div>
   );
 }
@@ -309,11 +157,18 @@ export const GRID_HELP_PARTS: readonly HelpPart[] = [
   },
   { heading: 'Group name', text: 'selects every Agent of that Assignment group who can take orders.' },
   {
+    heading: 'Shade by',
+    text: 'names the value that colours the badges: the Average level, the Combat rating, or one Attribute.',
+  },
+  {
     heading: 'Order',
-    text: 'Skill, Exh., and in Recovery Turns order the badges; pressed again, the order reverses. The button of three level bars holds the order, so that no badge moves until it or an order is pressed again.',
+    text: 'the value under Shade by, Exh., and in Recovery Turns order the badges of a group; pressed again, the order reverses. The button of three level bars holds the order, so that no badge moves until it or an order is pressed again.',
   },
   { heading: 'Escape', text: 'or a click on the empty Agent grid clears the selection.' },
-  { heading: 'Pointer', text: 'resting on an Agent badge names its Agent in the line under the title row.' },
+  {
+    heading: 'Pointer',
+    text: 'resting on an Agent badge tells of its Agent in the lines above the grid, all twelve Attributes among it.',
+  },
 ];
 
 /** A row of made-up Agent badges, each over the value at which it looks so. */
@@ -334,20 +189,25 @@ function BadgeSteps(props: {
 }
 
 const SAMPLE_LOOK: BadgeLook = {
-  effectiveSkill: 250,
+  tint: tintPercent(0.5, { lowest: 0, highest: 1 }),
   exhaustion: 0,
-  insignia: null,
+  symbol: null,
   inTransit: false,
   recovery: null,
 };
 
+/** The steps by which a Help note shows how strong the tint of a badge gets. */
+export const TINT_STEPS: readonly { readonly label: string; readonly tint: number }[] = [
+  { label: 'Lowest', share: 0 },
+  { label: '25%', share: 0.25 },
+  { label: '50%', share: 0.5 },
+  { label: '75%', share: 0.75 },
+  { label: 'Highest', share: 1 },
+].map(({ label, share }) => ({ label, tint: tintPercent(share, { lowest: 0, highest: 1 }) }));
+
 /** AVIEW, Agent badges: each look of an Agent badge beside what it stands for, the second column of the Help note. */
-export function gridHelpSymbols(levels: ExhaustionLevels, ranks: readonly RankThreshold[]): HelpSymbol[] {
-  const tintSteps = [0, 0.25, 0.5, 0.75, 1].map((share) => Math.round(share * FULL_TINT_SKILL));
+export function gridHelpSymbols(levels: ExhaustionLevels): HelpSymbol[] {
   const exhaustionSteps = [0, levels.warning + 1, levels.high, levels.danger, 100, 150, 200];
-  const insignias = ranks
-    .filter((rank) => rank.mark !== null && rank.count !== null)
-    .sort((a, b) => a.minBaseSkill - b.minBaseSkill);
   const line = (heading: string, text: string, figure: ReactNode): HelpSymbol => ({
     symbol: null,
     accent: false,
@@ -358,10 +218,21 @@ export function gridHelpSymbols(levels: ExhaustionLevels, ranks: readonly RankTh
   return [
     line(
       'Tint',
-      'effective skill: the stronger the Agent, the brighter the badge.',
+      'the value under Shade by, from none at the lowest among the Agents that the grid shows to fully at the highest.',
       <BadgeSteps
         levels={levels}
-        steps={tintSteps.map((skill) => ({ label: groupDigits(skill), look: { effectiveSkill: skill } }))}
+        steps={TINT_STEPS.map((step) => ({ label: step.label, look: { tint: step.tint } }))}
+      />,
+    ),
+    line(
+      'Symbol',
+      'the Attribute in which the Agent stands out: their highest, when it lies at least one level above their Average level.',
+      <BadgeSteps
+        levels={levels}
+        steps={ATTRIBUTES.map((attribute) => ({
+          label: ATTRIBUTE_ABBREVIATIONS[attribute],
+          look: { symbol: attribute },
+        }))}
       />,
     ),
     line(
@@ -376,27 +247,13 @@ export function gridHelpSymbols(levels: ExhaustionLevels, ranks: readonly RankTh
       />,
     ),
     line(
-      'Mark',
-      'the Rank insignia; a Rank without one shows none.',
-      <BadgeSteps
-        levels={levels}
-        steps={insignias.map((rank) => ({
-          label: rank.abbreviation,
-          look: {
-            insignia:
-              rank.mark === null || rank.count === null ? null : { kind: rank.mark, count: rank.count },
-          },
-        }))}
-      />,
-    ),
-    line(
       'Hatching',
       'In transit; the Agent cannot take orders until they arrive.',
       <BadgeSteps levels={levels} steps={[{ label: 'In transit', look: { inTransit: true } }]} />,
     ),
     line(
       'Recovery',
-      'tinted by current health; the dots tell the Recovery turns remaining.',
+      'tinted by the Health they have left; the dots tell the Recovery turns remaining.',
       <BadgeSteps
         levels={levels}
         steps={[
@@ -479,7 +336,6 @@ export function AgentGrid(props: {
   state: CurrentLiveWorldStateView;
   /** The Agents the row filters and checkboxes show. */
   agents: readonly AgentView[];
-  ranks: readonly RankThreshold[];
   levels: ExhaustionLevels;
   selected: readonly string[];
   locked: string | null;
@@ -488,8 +344,10 @@ export function AgentGrid(props: {
   onShow: (target: ReportTarget) => void;
 }) {
   const { player } = theEngine();
-  const { snapshot, state, agents, ranks, levels, selected, locked, onSelect } = props;
-  const [sorts, setSorts] = useState<ReadonlyMap<GroupId, BadgeSort>>(() => new Map(sessionSorts));
+  const { snapshot, state, agents, levels, selected, locked, onSelect } = props;
+  // AVIEW, Assignment groups, and Shade by: the order of each group and the value are kept for the Session.
+  const [sorts, setSorts] = useSessionValue<Partial<Record<GroupId, BadgeSort>>>('agentGrid.sorts', {});
+  const [shade, setShade] = useSessionValue<BadgeValue>('agentGrid.shade', 'averageLevel');
   const [hovered, setHovered] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -768,6 +626,7 @@ export function AgentGrid(props: {
 
   const shownSelection = band === null ? selected : [...new Set([...band.base, ...band.hits])];
   const dragging = drag?.ids ?? [];
+  const range = rangeOf(agents.map((agent) => badgeValueOf(agent, shade)));
 
   const badge = (agent: AgentView) => (
     <AgentBadge
@@ -775,7 +634,7 @@ export function AgentGrid(props: {
       agent={agent.id}
       testId={`badge-${agent.id}`}
       label={agent.name}
-      look={badgeLook(agent, ranks)}
+      look={badgeLook(agent, shade, range)}
       levels={levels}
       className={[
         shownSelection.includes(agent.id) ? 'agent-badge-selected' : '',
@@ -799,10 +658,9 @@ export function AgentGrid(props: {
     };
   };
 
-  const sortOf = (group: GroupId) => sorts.get(group) ?? DEFAULT_SORT;
+  const sortOf = (group: GroupId) => sorts[group] ?? DEFAULT_SORT;
   const setSort = (group: GroupId, sort: BadgeSort) => {
-    sessionSorts.set(group, sort);
-    setSorts(new Map(sessionSorts));
+    setSorts({ ...sorts, [group]: sort });
   };
 
   const groupTarget = (group: GroupId): DropTarget | null =>
@@ -833,7 +691,7 @@ export function AgentGrid(props: {
   const anySite = state.missionSites.some((site) => site.lifecycle === 'Active');
 
   const renderGroup = (group: GroupId) => {
-    const members = sortBadges(shown.get(group) ?? [], sortOf(group));
+    const members = sortBadges(shown.get(group) ?? [], sortOf(group), shade);
     const all = state.agents.filter((agent) => groupOf(agent) === group);
     const cap = groupCap(group, state.agency);
     const target = groupTarget(group);
@@ -921,15 +779,15 @@ export function AgentGrid(props: {
                   type="button"
                   className={on ? 'chip chip-on' : 'chip'}
                   aria-pressed={on}
-                  title={SORT_TOOLTIPS[key]}
+                  title={sortTooltip(key, shade)}
                   data-testid={`sort-${group}-${key}`}
                   data-sound="select"
                   onClick={() => {
-                    setSort(group, pressSort(current, key));
+                    setSort(group, pressHeldSort(current, key));
                   }}
                 >
-                  {SORT_LABELS[key]}
-                  <SortMark on={on} reversed={current.reversed} />
+                  {sortLabel(key, shade)}
+                  <OrderArrow on={on} reversed={current.reversed} />
                 </button>
               );
             })}
@@ -994,35 +852,7 @@ export function AgentGrid(props: {
       );
     }
     if (hoveredAgent !== undefined) {
-      const rank = rankOf(hoveredAgent.skillHundredths, ranks);
-      return (
-        <>
-          <strong>{hoveredAgent.name}</strong>
-          {rank === null ? null : <span>{rank.name}</span>}
-          <span>
-            Effective skill <span className="figure">{groupDigits(hoveredAgent.effectiveSkill)}</span>
-          </span>
-          <span>
-            Base skill <span className="figure">{wholeText(hoveredAgent.skillHundredths)}</span>
-          </span>
-          <span>
-            Exh.{' '}
-            <span className="figure" style={{ color: exhaustionColour(hoveredAgent.exhaustion, levels) }}>
-              {groupDigits(hoveredAgent.exhaustion)}
-            </span>
-          </span>
-          {hoveredAgent.assignment?.kind === 'Recovery' ? (
-            <span>
-              Health{' '}
-              <span className="figure">
-                {wholeText(hoveredAgent.currentHealthHundredths)}/
-                {groupDigits(hoveredAgent.effectiveMaxHealth)}
-              </span>
-            </span>
-          ) : null}
-          <span>{assignmentText(hoveredAgent, state, snapshot.retired)}</span>
-        </>
-      );
+      return <AgentLines agent={hoveredAgent} levels={levels} state={state} retired={snapshot.retired} />;
     }
     if (message !== null) {
       return <span className="tone-bad">{message}</span>;
@@ -1040,7 +870,7 @@ export function AgentGrid(props: {
           return;
         }
         const element = event.target as Element;
-        if (element.closest('button') !== null || element.closest('.agent-grid-picker') !== null) {
+        if (element.closest('button, select, .agent-grid-picker') !== null) {
           return;
         }
         const id = element.closest<HTMLElement>('[data-agent]')?.dataset['agent'];
@@ -1066,9 +896,21 @@ export function AgentGrid(props: {
         setHovered(null);
       }}
     >
-      <div className="agent-grid-line" data-testid="agent-grid-line">
+      <GridLine
+        testId="agent-grid-line"
+        select={
+          <ValueSelect
+            label="Shade by"
+            tooltip="The value that colours the badges, from the lowest to the highest among the Agents shown"
+            value={shade}
+            options={SHADE_VALUES}
+            testId="shade-by"
+            onChange={setShade}
+          />
+        }
+      >
         {line()}
-      </div>
+      </GridLine>
       <div className="agent-grid-columns">
         <div className="agent-grid-column">
           <div className="agent-grid-column-name">In base</div>
@@ -1101,7 +943,7 @@ export function AgentGrid(props: {
               {drag.ids.slice(0, 6).map((id) => {
                 const agent = byId.get(id);
                 return agent === undefined ? null : (
-                  <AgentBadge key={id} look={badgeLook(agent, ranks)} levels={levels} />
+                  <AgentBadge key={id} look={badgeLook(agent, shade, range)} levels={levels} />
                 );
               })}
               {drag.ids.length > 1 ? (

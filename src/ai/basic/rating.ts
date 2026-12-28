@@ -4,18 +4,20 @@
  */
 import type { AgentView, GameDataView } from '../../engine/player-api.ts';
 
-/** One Combatant's values that its Combat rating reads. */
+/** What the Combat rating of a side reads of one Agent. */
 export interface RatedMember {
+  /** COMBAT, Combat rating: what their Shooting accuracy counts for times what is left of their Health, Round down. */
   readonly effectiveSkill: number;
   readonly weaponDamage: number;
   readonly maxHealth: number;
   readonly armor: number;
-  /** Its exhaustion, which the exhaustion factor reads; absent for a fully rested member. */
+  /** Their exhaustion, which the exhaustion factor reads; absent for a fully rested Agent. */
   readonly exhaustion?: number;
 }
 
-/** The rating bases, the exhaustion factor's values, and the team size exponent of CombatParameters. */
+/** What a level counts for, the rating bases, the exhaustion factor's values, and the team size exponent. */
 export interface RatingParameters {
+  readonly pointsPerLevel: number;
   readonly baseWeapon: number;
   readonly baseHealth: number;
   readonly baseArmor: number;
@@ -35,6 +37,7 @@ export const decimal = (text: string | undefined, fallback: number): number => {
 export function ratingParameters(data: GameDataView): RatingParameters {
   const c = data.combatParameters;
   return {
+    pointsPerLevel: decimal(c['ratingPointsPerLevel'], 0),
     baseWeapon: decimal(c['ratingBaseWeaponDamage'], 1),
     baseHealth: decimal(c['ratingBaseHealth'], 1),
     baseArmor: decimal(c['ratingBaseArmor'], 1),
@@ -45,8 +48,25 @@ export function ratingParameters(data: GameDataView): RatingParameters {
   };
 }
 
+/** The whole points of Health that the Combat rating reads. */
+export const wholeHealth = (hundredths: number): number => Math.max(1, Math.round(hundredths / 100));
+
 /**
- * COMBAT, Combat rating: what one Combatant adds to the sum, its effective skill times its rating factor and its
+ * COMBAT, Combat rating: what a level of Shooting accuracy, in hundredths, counts for with all of one's Health, Round
+ * down.
+ */
+export const skillOfLevel = (level: number, p: RatingParameters): number =>
+  Math.floor((p.pointsPerLevel * level) / 100);
+
+/** COMBAT, Combat rating: what an Agent's Shooting accuracy counts for with the Health they have left now. */
+export const skillNow = (agent: AgentView, p: RatingParameters): number =>
+  Math.floor(
+    (p.pointsPerLevel * agent.attributes.shootingAccuracy * agent.healthHundredths) /
+      (100 * agent.mostHealthHundredths),
+  );
+
+/**
+ * COMBAT, Combat rating: what one Agent adds to the sum, their effective skill times their rating factor and their
  * exhaustion factor.
  */
 export function memberWeight(member: RatedMember, p: RatingParameters): number {
@@ -103,14 +123,19 @@ export function ratingOf(members: readonly RatedMember[], p: RatingParameters): 
 }
 
 /**
- * BASICAI, Glossary, Rested rating: the Agent fully rested and unhurt, its effective skill read as its base skill
- * rounded down, wearing the Weapon and Armor of the given damage and armor.
+ * BASICAI, Glossary, Rested rating: the Agent fully rested and unhurt, wearing the Weapon and Armor of the given damage
+ * and armor points.
  */
-export function restedMember(agent: AgentView, weaponDamage: number, armor: number): RatedMember {
+export function restedMember(
+  agent: AgentView,
+  weaponDamage: number,
+  armor: number,
+  p: RatingParameters,
+): RatedMember {
   return {
-    effectiveSkill: Math.floor(agent.skillHundredths / 100),
+    effectiveSkill: skillOfLevel(agent.attributes.shootingAccuracy, p),
     weaponDamage,
-    maxHealth: agent.effectiveMaxHealth,
+    maxHealth: wholeHealth(agent.mostHealthHundredths),
     armor,
   };
 }

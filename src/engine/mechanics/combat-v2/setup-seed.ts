@@ -249,13 +249,15 @@ export function setupOfSetupSeed(
  * Fights the Tactical combat of a Tactical setup seed again: the state at the time `until`, after every Tactical input made
  * by then, or without it at the end of the Tactical combat, or where it stands still because a side that somebody plays
  * by hand waits for them. A Tactical input that the rules no longer allow at its time is the rejection of it. With `trace`
- * the state keeps a Decision trace, which changes nothing of the fight.
+ * the state keeps a Decision trace, which changes nothing of the fight. `each`, where given, is handed the state after
+ * each Tick, as `advanceTacticalCombat` hands it.
  */
 export function foughtAgain(
   build: Pick<SetupSeedBuild, 'content' | 'maps'>,
   held: TacticalSetupSeed,
   until: number | null = null,
   trace = false,
+  each?: (state: TacticalCombatState) => void,
 ): TacticalCombatState | Rejection {
   const { content } = build;
   // Each state is handed on as one that the engine made, so that no step of it checks it again.
@@ -268,7 +270,7 @@ export function foughtAgain(
       break;
     }
     if (time > state.time) {
-      state = made(advanceTacticalCombat(content, state, (time - state.time) / TICK));
+      state = made(advanceTacticalCombat(content, state, (time - state.time) / TICK, undefined, each));
     }
     state = isRejection(state) ? state : made(applyTacticalInput(content, state, input));
   }
@@ -276,7 +278,7 @@ export function foughtAgain(
     return state;
   }
   const ticks = until === null ? ADVANCE_MAX_TICKS : Math.max(0, (until - state.time) / TICK);
-  return made(advanceTacticalCombat(content, state, ticks));
+  return made(advanceTacticalCombat(content, state, ticks, undefined, each));
 }
 
 /* The text of a Tactical setup seed. */

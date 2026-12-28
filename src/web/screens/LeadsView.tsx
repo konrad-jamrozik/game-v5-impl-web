@@ -12,6 +12,7 @@ import type {
 } from '../../engine/index.ts';
 import { agentsToAddOrder, isInBase } from '../agents-to-add.ts';
 import { latestCompletedFirst } from '../archived-leads.ts';
+import { AVERAGE_LEVEL_NOTE, levelText } from '../attributes.ts';
 import { Exhaustion, exhaustionLevels } from '../condition.tsx';
 import { groupDigits, progressGain, progressPoints } from '../format.ts';
 import { leadFactionName, onCompletionLines } from '../lead-completion.ts';
@@ -28,9 +29,8 @@ import { ProgressBar } from './ProgressBar.tsx';
 
 const TONES = { next: 'tone-accent', plain: 'secondary', muted: 'muted' } as const;
 
-/** LVIEW, Team: the sortable columns of the Agents to add table. */
 /** LVIEW, Team, Agents to add: the sortable columns; the table shows no Assignment. */
-type CandidateKey = 'id' | 'effectiveSkill' | 'skillHundredths' | 'exhaustion';
+type CandidateKey = 'id' | 'averageLevel' | 'exhaustion';
 
 /** LVIEW, Selected Lead: the Lead status with what it means, and no condition or cause. */
 const STATUS_TEXT = {
@@ -314,9 +314,9 @@ function Team(props: {
   });
   const none = team.length === 0 ? 'Check the Agents to add first.' : null;
   const agentById = (id: string) => state.agents.find((agent) => agent.id === id);
-  const skillOf = (id: string) => {
+  const levelOf = (id: string) => {
     const agent = agentById(id);
-    return agent === undefined ? '-' : groupDigits(agent.effectiveSkill);
+    return agent === undefined ? '-' : levelText(agent.averageLevel);
   };
   // LVIEW, Team, Current team: members are checked to be recalled; a member In transit, or one that cannot take
   // orders, cannot be checked.
@@ -368,8 +368,8 @@ function Team(props: {
             <span className="figure tone-accent">{groupDigits(investigation.currentTeam.length)}</span>
           </div>
           {/* LVIEW, Team, Current team: a selection checkbox, the Instance ID with the In transit icon for a member In
-              transit, and the effective skill; the Recall button under the table recalls the checked members. VIS,
-              Tables: Skill holds four digits with their comma, "1,234". */}
+              transit, and the Average level; the Recall button under the table recalls the checked members. VIS,
+              Tables: Level holds two digits and a decimal, "10.4". */}
           <Grid
             widths={['36px', AGENT_COLUMN_WIDTH, '72px']}
             className="compact pick-grid"
@@ -379,8 +379,8 @@ function Team(props: {
               <tr>
                 <th className="check" />
                 <th>Agent</th>
-                <th className="num" title="Effective skill">
-                  Skill
+                <th className="num" title={AVERAGE_LEVEL_NOTE}>
+                  Level
                 </th>
               </tr>
             </thead>
@@ -418,7 +418,7 @@ function Team(props: {
                       </button>
                       {inTransit ? <InTransitIcon /> : null}
                     </td>
-                    <td className="num">{skillOf(member.agent)}</td>
+                    <td className="num">{levelOf(member.agent)}</td>
                   </tr>
                 );
               })}
@@ -463,8 +463,8 @@ function Team(props: {
               <tr>
                 <th className="check" />
                 {header('id', 'Agent', false)}
-                {/* VIS, Tables: effective skill is headed Skill, and exhaustion Exh. */}
-                {header('effectiveSkill', 'Skill', true, 'Effective skill')}
+                {/* VIS, Tables: the Average level is headed Level, and exhaustion Exh. */}
+                {header('averageLevel', 'Level', true, AVERAGE_LEVEL_NOTE)}
                 {header('exhaustion', 'Exh.', true, 'Exhaustion')}
               </tr>
             </thead>
@@ -496,7 +496,7 @@ function Team(props: {
                         {agent.name}
                       </button>
                     </td>
-                    <td className="num">{groupDigits(agent.effectiveSkill)}</td>
+                    <td className="num">{levelText(agent.averageLevel)}</td>
                     <td className="num">
                       <Exhaustion value={agent.exhaustion} levels={levels} />
                     </td>
@@ -550,7 +550,7 @@ function Team(props: {
           <span
             className="figure secondary"
             data-testid="team-estimate"
-            title="An estimate: it takes every Agent's effective skill as it is now and counts no Advance turn In transit."
+            title="An estimate: it takes every Agent's Average level and exhaustion as they are now and counts no Advance turn In transit."
           >
             Est. +{progressGain(estimate)} / turn
           </span>

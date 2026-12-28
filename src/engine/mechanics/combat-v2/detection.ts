@@ -30,7 +30,12 @@ import {
   type Sim,
   type Unit,
 } from './tactical-sim.ts';
-import { isDucking, type ContactSense, type TacticalLook } from './tactical-state.ts';
+import {
+  isDucking,
+  type ContactSense,
+  type TacticalDetectionRules,
+  type TacticalLook,
+} from './tactical-state.ts';
 
 /** TDETECT, Hearing: a Tactical action that took effect, as it is heard. */
 export interface Noise {
@@ -60,14 +65,25 @@ export function stepNoise(sim: Sim, maker: Unit, stepType: StepType, opensDoor: 
 }
 
 /** What each level that the Perception of one lies above the Stealth of the other adds to a distance. */
-const perLevel = (amount: number, perceiver: Unit, stealth: number): number =>
-  floorDiv(amount * (perceiver.c.attributes.perception - stealth), 100);
+const perLevel = (amount: number, perception: number, stealth: number): number =>
+  floorDiv(amount * (perception - stealth), 100);
+
+/**
+ * TDETECT, Glossary, Noise: from how far off somebody with a Perception hears a Noise of somebody with a Stealth that is heard
+ * from `reach` where the two are equal, in hundredths of a Tile.
+ */
+export const hearingDistance = (
+  detection: TacticalDetectionRules,
+  reach: number,
+  perception: number,
+  stealth: number,
+): number => reach + perLevel(detection.noisePerLevel, perception, stealth);
 
 /** TDETECT, Hearing: whether a Combatant is near enough to hear a Noise. */
 function hears(sim: Sim, { maker, reach, loud }: Noise, listener: Unit): boolean {
   const heard = loud
     ? reach
-    : reach + perLevel(sim.detection.noisePerLevel, listener, maker.c.attributes.stealth);
+    : hearingDistance(sim.detection, reach, listener.c.attributes.perception, maker.c.attributes.stealth);
   return 100 * tileDistance(maker.c.tile, listener.c.tile) <= heard;
 }
 
@@ -101,14 +117,24 @@ const between = (distance: number, from: number, to: number): number =>
   to <= from ? (distance > from ? 100 : 0) : percent(100 * (100 * distance - from), to - from);
 
 /**
- * TDETECT, Noticing distance: from how far off a Combatant notices somebody with a Stealth who moves so that somebody of
- * their own Perception would be noticed from `motion`, in hundredths of a Tile. Nobody passes unnoticed up close.
+ * TDETECT, Noticing distance: from how far off somebody with a Perception notices somebody with a Stealth who moves so
+ * that they would be noticed from `motion` where the two are equal, in hundredths of a Tile. Nobody passes unnoticed up
+ * close.
  */
-const noticingDistance = (sim: Sim, seer: Unit, motion: number, stealth: number): number =>
+export const noticingDistance = (
+  detection: TacticalDetectionRules,
+  motion: number,
+  perception: number,
+  stealth: number,
+): number =>
   Math.max(
-    sim.detection.closeDistance,
-    motion + perLevel(sim.detection.noticingDistancePerLevel, seer, stealth),
+    detection.closeDistance,
+    motion + perLevel(detection.noticingDistancePerLevel, perception, stealth),
   );
+
+/** TDETECT, Hiding distance: that of somebody with a Perception, in hundredths of a Tile. */
+export const hidingDistanceOf = (detection: TacticalDetectionRules, perception: number): number =>
+  detection.hidingDistance + floorDiv(detection.hidingDistancePerLevel * perception, 100);
 
 /**
  * TDETECT, Detection chance: the chance with which a Combatant notices somebody with a Stealth in the open on a Tile, who
@@ -118,20 +144,18 @@ function openLook(sim: Sim, seer: Unit, tile: TilePosition, motion: number, stea
   const { detection } = sim;
   const dx = tile.x - seer.c.tile.x;
   const dy = tile.y - seer.c.tile.y;
-  const reach = noticingDistance(sim, seer, motion, stealth);
+  const reach = noticingDistance(detection, motion, seer.c.attributes.perception, stealth);
   if (10_000 * (dx * dx + dy * dy) > reach * reach) {
     return UNNOTICED;
   }
   const distance = distanceOf(dx, dy);
-  const { certainAngle, angleFade, closeDistance, sideDistance, hidingDistance } = detection;
+  const { certainAngle, angleFade, closeDistance, sideDistance } = detection;
   // The side loss is rounded up, so what it leaves is rounded down.
   const sideLoss =
     100 - percent(100 * (angleFade + certainAngle - 100 * degreesAside(seer.c.facing, dx, dy)), angleFade);
-  const hides =
-    hidingDistance + floorDiv(detection.hidingDistancePerLevel * seer.c.attributes.perception, 100);
   return {
     open: floorDiv(10_000 - sideLoss * between(distance, closeDistance, sideDistance), 100),
-    cover: between(distance, closeDistance, hides),
+    cover: between(distance, closeDistance, hidingDistanceOf(detection, seer.c.attributes.perception)),
   };
 }
 

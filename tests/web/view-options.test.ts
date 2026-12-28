@@ -78,7 +78,7 @@ describe('CSIM2: View options', () => {
           team: 'field_team',
           rows: [
             {
-              archetype: 'agent_archetype',
+              archetype: 'field_agent',
               given: { missions: 5, weapon: 'shotgun', explosives: { stun_grenade: 2 } },
               missions: '7',
               weapon: 'rifle',
@@ -89,9 +89,9 @@ describe('CSIM2: View options', () => {
             },
           ],
         },
-        enemies: { team: 'patrol_team', rows: [{ archetype: 'soldier_archetype' }] },
+        enemies: { team: 'patrol_team', rows: [{ archetype: 'soldier' }] },
       },
-      archetypes: { agent_archetype: { level: 330, terror: 5 } },
+      archetypes: { field_agent: { level: 330, terror: 5 } },
       legendExpanded: false,
       crownsShown: false,
       voxelsShown: true,

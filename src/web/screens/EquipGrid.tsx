@@ -8,73 +8,89 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type {
-  AgentView,
-  CurrentLiveWorldStateView,
-  CurrentRetiredWorldStateView,
-  GameDataView,
+import {
+  ATTRIBUTES,
+  ATTRIBUTE_ABBREVIATIONS,
+  type AgentView,
+  type Attribute,
+  type CurrentLiveWorldStateView,
+  type CurrentRetiredWorldStateView,
+  type GameDataView,
 } from '../../engine/index.ts';
+import { loadText, overloaded, weightText } from '../agent-figures.ts';
 import {
   clickSelection,
   judgeTarget,
+  pressHeldSort,
   pressHold,
   rectangleOf,
   targetOfKey,
   touches,
-  type AgentsViewLayout,
   type Box,
 } from '../agent-grid.ts';
-import { assignmentText } from '../assignment.ts';
-import { darkShade, scaleGradient, type ColourScale, type ExhaustionLevels } from '../condition-scale.ts';
+import { AttributeSymbol, INK, OUTLINE } from '../attribute-icon.tsx';
+import { standoutAttribute } from '../attributes.ts';
 import {
+  ORDER_VALUES,
+  SHADE_VALUES,
+  badgeValueOf,
+  rangeOf,
+  tintPercent,
+  type BadgeValue,
+  type ValueRange,
+} from '../badge-value.ts';
+import {
+  darkShade,
+  exhaustionLevels,
+  scaleGradient,
+  type ColourScale,
+  type ExhaustionLevels,
+} from '../condition-scale.ts';
+import {
+  DEFAULT_DEPLOY_SORT,
   DEFAULT_EQUIP_SORT,
-  DEPLOY_ORDERS,
   EQUIP_ORDERS,
-  EQUIP_ORDER_LABELS,
-  EQUIP_ORDER_TOOLTIPS,
-  combatRatingRange,
-  combatRatingTint,
-  equipOrderValue,
+  armoryOf,
+  calledFor,
+  equipOrderLabel,
+  equipOrderTooltip,
   equipOutcomeText,
+  loadPercent,
+  orderDeployBadges,
   orderEquipBadges,
   orderShare,
-  pressEquipSort,
   rackEmpty,
   shieldFill,
   signedText,
   weaponGlyph,
-  type CombatRatingRange,
+  type DeploySort,
   type EquipColumn,
   type EquipGroup,
-  type EquipOrder,
   type EquipPlan,
   type EquipSort,
   type ItemRack,
   type WeaponGlyph,
 } from '../equip-grid.ts';
-import { groupDigits, wholeText } from '../format.ts';
-import { rankOf, type RankInsignia, type RankThreshold } from '../rank.ts';
+import { groupDigits } from '../format.ts';
+import { useSessionValue } from '../session-value.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { act, theEngine } from '../store.ts';
+import { TINT_STEPS } from './AgentGrid.tsx';
 import {
+  AgentLines,
+  BottomBar,
   ExhaustionBar,
-  INK,
-  LayoutSwitch,
-  OUTLINE,
+  GridLine,
   HoldButton,
-  SortMark,
-  exhaustionColour,
-  insigniaShapes,
-} from './AgentGrid.tsx';
+  OrderArrow,
+  ValueSelect,
+} from './badge-parts.tsx';
 import { ArmorIcon, SwordIcon } from './equipment-icons.tsx';
 import type { HelpPart, HelpSymbol } from './HelpNote.tsx';
 
 /** How far the pointer moves before a press becomes a drag or a rectangle, in px, as in the Agent grid. */
 const DRAG_THRESHOLD = 5;
-
-/** AVIEW, Equip grid: the order of each group's sort control, by group key, kept for the Session. */
-const sessionSorts = new Map<string, EquipSort>();
 
 /** AVIEW, Equip grid, Weapon glyph: the silhouette of each kind on the 40-unit square of an Equip badge. */
 const SHAPES: Readonly<Record<WeaponGlyph['shape'], string>> = {
@@ -166,12 +182,17 @@ const AMMO_CORNER = 'M33 2l5 8h-10z';
 
 /** AVIEW, Equip grid: what one Equip badge needs, so that the Help note can draw samples of made-up Agents. */
 export interface EquipBadgeLook {
-  readonly combatRating: number;
+  /** The strength of its tint in percent; see `tintPercent`. */
+  readonly tint: number;
   readonly glyph: WeaponGlyph;
   /** The share of the shield its Armor fills, or null for the Fallback Armor. */
   readonly armor: number | null;
-  readonly insignia: RankInsignia | null;
-  readonly exhaustion: number;
+  /** GUI, Attributes, Standout Attribute: drawn as a symbol, or null for an Agent without one. */
+  readonly symbol: Attribute | null;
+  /** The bar along its bottom edge: AVIEW, Equip grid, the Load; MVIEW, Deploy grid, exhaustion. */
+  readonly bar:
+    | { readonly kind: 'load'; readonly percent: number; readonly over: boolean }
+    | { readonly kind: 'exhaustion'; readonly exhaustion: number };
   readonly ammoShort: boolean;
   readonly inTransit: boolean;
 }
@@ -192,27 +213,33 @@ function glyphOf(weapon: string, shots: WeaponShots): WeaponGlyph {
 
 export function equipBadgeLook(
   agent: AgentView,
-  ranks: readonly RankThreshold[],
-  shots: WeaponShots,
-  fallbackArmor: string,
+  options: {
+    readonly shade: BadgeValue;
+    readonly range: ValueRange;
+    readonly shots: WeaponShots;
+    readonly fallbackArmor: string;
+    readonly deploy: boolean;
+  },
 ): EquipBadgeLook {
   return {
-    combatRating: agent.combatRating ?? 0,
-    glyph: glyphOf(agent.weapon, shots),
-    armor: agent.armor === fallbackArmor ? null : shieldFill(agent.baseArmor),
-    insignia: rankOf(agent.skillHundredths, ranks)?.insignia ?? null,
-    exhaustion: agent.exhaustion,
+    tint: tintPercent(badgeValueOf(agent, options.shade), options.range),
+    glyph: glyphOf(agent.weapon, options.shots),
+    armor: agent.armor === options.fallbackArmor ? null : shieldFill(agent.armorPoints),
+    symbol: standoutAttribute(agent),
+    bar: options.deploy
+      ? { kind: 'exhaustion', exhaustion: agent.exhaustion }
+      : { kind: 'load', percent: loadPercent(agent), over: overloaded(agent) },
     ammoShort: agent.ammoShort,
     inTransit: agent.agentStatus === 'InTransit',
   };
 }
 
-/** AVIEW, Equip grid: the 40 px square of one Agent, without text; while an Item is dragged, the change of its CR. */
+/**
+ * AVIEW, Equip grid: the square of one Agent, without text; while an Item is dragged, the change of their Combat rating.
+ */
 export function EquipBadge(props: {
   look: EquipBadgeLook;
   levels: ExhaustionLevels;
-  /** The lowest and the highest CR among the Agents the grid shows, which set the tint. */
-  range: CombatRatingRange;
   agent?: string;
   label?: string;
   className?: string;
@@ -233,7 +260,7 @@ export function EquipBadge(props: {
       className={`agent-badge equip-badge${look.inTransit ? ' agent-badge-transit' : ''}${props.className === undefined ? '' : ` ${props.className}`}`}
       style={
         {
-          '--badge-fill': `color-mix(in srgb, var(--positive) ${combatRatingTint(look.combatRating, props.range)}%, var(--raised))`,
+          '--badge-fill': `color-mix(in srgb, var(--positive) ${look.tint}%, var(--raised))`,
         } as CSSProperties
       }
       data-agent={props.agent}
@@ -243,8 +270,8 @@ export function EquipBadge(props: {
     >
       <svg viewBox="0 0 40 40" aria-hidden="true">
         <WeaponGlyphShapes glyph={look.glyph} />
-        {look.insignia === null ? null : (
-          <g transform="translate(-3 22) scale(.9)">{insigniaShapes(look.insignia)}</g>
+        {look.symbol === null ? null : (
+          <AttributeSymbol attribute={look.symbol} transform="translate(1.5 20) scale(.62)" />
         )}
         <g transform="translate(0 -3)">
           <ShieldShapes share={look.armor} clip={clip} />
@@ -253,7 +280,11 @@ export function EquipBadge(props: {
           <path d={AMMO_CORNER} fill="var(--warning)" stroke={OUTLINE} strokeWidth={1} />
         ) : null}
       </svg>
-      <ExhaustionBar exhaustion={look.exhaustion} levels={props.levels} />
+      {look.bar.kind === 'load' ? (
+        <BottomBar percent={look.bar.percent} colour={look.bar.over ? 'var(--warning)' : 'var(--text)'} />
+      ) : (
+        <ExhaustionBar exhaustion={look.bar.exhaustion} levels={props.levels} />
+      )}
       {share === null ? null : (
         <span className="equip-badge-share-track" aria-hidden="true">
           <span
@@ -301,14 +332,14 @@ function EquipSortControl(props: {
   group: string;
   name: string;
   sort: EquipSort;
-  orders: readonly EquipOrder[];
+  shade: BadgeValue;
   /** The Equip badges of the group in the order they stand in now, which the Hold button holds. */
   shown: readonly string[];
   onChange: (sort: EquipSort) => void;
 }) {
   return (
     <span className="assignment-group-sorts" role="group" aria-label={`Order ${props.name}`}>
-      {props.orders.map((key) => {
+      {EQUIP_ORDERS.map((key) => {
         const on = props.sort.key === key;
         return (
           <button
@@ -316,15 +347,15 @@ function EquipSortControl(props: {
             type="button"
             className={on ? 'chip chip-on' : 'chip'}
             aria-pressed={on}
-            title={EQUIP_ORDER_TOOLTIPS[key]}
+            title={equipOrderTooltip(key, props.shade)}
             data-testid={`equip-sort-${props.group}-${key}`}
             data-sound="select"
             onClick={() => {
-              props.onChange(pressEquipSort(props.sort, key));
+              props.onChange(pressHeldSort(props.sort, key));
             }}
           >
-            {EQUIP_ORDER_LABELS[key]}
-            <SortMark on={on} reversed={props.sort.reversed} />
+            {equipOrderLabel(key, props.shade)}
+            <OrderArrow on={on} reversed={props.sort.reversed} />
           </button>
         );
       })}
@@ -340,23 +371,54 @@ function EquipSortControl(props: {
 }
 
 /**
- * AVIEW, Equip grid, and MVIEW, Deploy grid: the Table and Grid switch of the Agents View, which sets the same setting,
- * in the title rows of the Equip table, the Equip grid, the Deploy table, and the Deploy grid, so that the Player
- * switches either way from each.
+ * MVIEW, Deploy grid, Order by: the value that orders both groups and that the bar at the left edge of each Equip badge
+ * tells, with the arrow that reverses the order and the Hold button.
  */
-export function EquipViewControls(props: { layout: AgentsViewLayout }) {
+function DeployOrder(props: {
+  sort: DeploySort;
+  /** The Equip badges of both groups in the order they stand in now, which the Hold button holds. */
+  shown: readonly string[];
+  onChange: (sort: DeploySort) => void;
+}) {
+  const { sort } = props;
   return (
-    <div className="control-backdrop equip-view-controls">
-      <LayoutSwitch
-        layout={props.layout}
-        stacked
-        gridTooltip="Show the Agents as Equip badges to drag Items onto"
+    <span className="deploy-order">
+      <ValueSelect
+        label="Order by"
+        tooltip="The value that orders the Equip badges and that the bar at their left edge tells"
+        value={sort.key}
+        options={ORDER_VALUES}
+        testId="order-by"
+        onChange={(key) => {
+          props.onChange({ key, reversed: false, held: null });
+        }}
       />
-    </div>
+      <button
+        type="button"
+        className="chip"
+        aria-label="Reverse the order"
+        aria-pressed={sort.reversed}
+        title="Reverse the order"
+        data-testid="order-reverse"
+        data-sound="select"
+        onClick={() => {
+          props.onChange(pressHeldSort(sort, sort.key));
+        }}
+      >
+        <OrderArrow on reversed={sort.reversed} />
+      </button>
+      <HoldButton
+        held={sort.held !== null}
+        testId="order-hold"
+        onPress={() => {
+          props.onChange(pressHold(sort, props.shown));
+        }}
+      />
+    </span>
   );
 }
 
-/** AVIEW, Equip grid, and MVIEW, Deploy grid: how to select, equip, and order, which both Help notes share. */
+/** AVIEW, Equip grid, and MVIEW, Deploy grid: how to select and equip, which both Help notes share. */
 const SHARED_HELP_PARTS: readonly HelpPart[] = [
   {
     heading: 'Select',
@@ -365,25 +427,29 @@ const SHARED_HELP_PARTS: readonly HelpPart[] = [
   { heading: 'Equip one Agent', text: 'drag an Item rack onto its Equip badge.' },
   {
     heading: 'Equip many at once',
-    text: 'select their Equip badges, then press an Item rack, or drag it onto any selected Equip badge. Each selected Agent gets one, as far as the count lasts, skipping those who already wear it; the line under the title row then says how many got one and how many went without.',
+    text: 'select their Equip badges, then press an Item rack, or drag it onto any selected Equip badge. Each selected Agent gets one, as far as the count lasts, skipping those who already wear it; the line above the grid then says how many got one and how many went without.',
   },
   {
     heading: 'While dragging',
-    text: 'each Equip badge shows the change of CR the Item would make, and the line under the title row sums it over the Agents the drop would equip.',
+    text: 'the Equip badges are coloured by the Attribute that the Item calls for: Shooting accuracy for a Weapon that shoots, Melee skill for a knife, and Strength for an Armor. Each shows the change of CR the Item would make, and the line above the grid sums it over the Agents the drop would equip.',
   },
   {
     heading: 'Pointer on an Item rack',
     text: 'outlines the Equip badge of every Agent who wears its Item.',
-  },
-  {
-    heading: 'Order',
-    text: "CR, Equip., Weapon, and Armor in a group's header order its Equip badges, highest first; pressed again, the order reverses. The button of three level bars holds the order, so that no Equip badge moves while it is equipped, until it or an order is pressed again.",
   },
 ];
 
 /** AVIEW, Equip grid: the first column of its Help note. */
 export const EQUIP_HELP_PARTS: readonly HelpPart[] = [
   ...SHARED_HELP_PARTS,
+  {
+    heading: 'Shade by',
+    text: 'names the value that colours the Equip badges: the Average level, the Combat rating, or one Attribute.',
+  },
+  {
+    heading: 'Order',
+    text: "the value under Shade by, Equip., Weapon, and Armor in a group's header order its Equip badges, highest first; pressed again, the order reverses. The button of three level bars holds the order, so that no Equip badge moves while it is equipped, until it or an order is pressed again.",
+  },
   {
     heading: 'Move Agents',
     text: "drag Equip badges onto Standby, Training, Contracting, or an Investigation's cluster, as in the Agent grid.",
@@ -395,8 +461,8 @@ export const EQUIP_HELP_PARTS: readonly HelpPart[] = [
 export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
   ...SHARED_HELP_PARTS,
   {
-    heading: 'More orders',
-    text: 'Exh., lowest first, and Skill, Base, and Exp., highest first, order by exhaustion, effective skill, base skill, and Experience. The bar along the left edge of each Equip badge is its value of the chosen order, full at the highest among the Agents shown, its colour running up the Merit scale from dark olive to bright green, or for Exh. up the Danger scale from dark amber to deep red.',
+    heading: 'Order by',
+    text: 'names the value that orders the Equip badges of both groups: the Combat rating, exhaustion, or one Attribute. The arrow beside it reverses the order. The button of three level bars holds it, so that no Equip badge moves until it is pressed again.',
   },
   {
     heading: 'Team',
@@ -404,23 +470,20 @@ export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Best kit',
-    text: 'gives each team member, from the highest effective skill down, the best Weapon and Armor available to the team, where it beats what they wear.',
+    text: 'gives each team member, from the highest Average level down, the best Weapon and Armor available to the team that they can carry, where it beats what they wear.',
   },
   { heading: 'Undo Action', text: 'takes back each equipping.' },
 ];
 
 const SAMPLE_LOOK: EquipBadgeLook = {
-  combatRating: 500,
+  tint: tintPercent(0.5, { lowest: 0, highest: 1 }),
   glyph: UNKNOWN_GLYPH,
   armor: 0.4,
-  insignia: null,
-  exhaustion: 0,
+  symbol: null,
+  bar: { kind: 'load', percent: 0, over: false },
   ammoShort: false,
   inTransit: false,
 };
-
-/** The range of the made-up Equip badges of the Help note, which puts the sample's CR halfway. */
-const SAMPLE_RANGE: CombatRatingRange = { lowest: 0, highest: 1000 };
 
 /** A row of made-up Equip badges, each over the value at which it looks so. */
 function EquipBadgeSteps(props: {
@@ -430,6 +493,7 @@ function EquipBadgeSteps(props: {
     readonly label: string;
     readonly look: Partial<EquipBadgeLook>;
     readonly delta?: number;
+    readonly share?: number;
   }[];
 }) {
   return (
@@ -438,9 +502,9 @@ function EquipBadgeSteps(props: {
         <span key={step.label} className="help-note-step">
           <EquipBadge
             levels={props.levels}
-            range={SAMPLE_RANGE}
             look={{ ...SAMPLE_LOOK, ...step.look }}
             delta={step.delta ?? null}
+            share={step.share ?? null}
           />
           {step.label}
         </span>
@@ -449,13 +513,16 @@ function EquipBadgeSteps(props: {
   );
 }
 
-/** AVIEW, Equip grid: each look of an Equip badge beside what it stands for, the second column of the Help note. */
+/**
+ * AVIEW, Equip grid, and MVIEW, Deploy grid with `deploy`: each look of an Equip badge beside what it stands for, the
+ * second column of the Help note.
+ */
 export function equipHelpSymbols(
-  levels: ExhaustionLevels,
-  ranks: readonly RankThreshold[],
   gameData: GameDataView | null,
   { fallbackWeapon, fallbackArmor }: { readonly fallbackWeapon: string; readonly fallbackArmor: string },
+  deploy = false,
 ): HelpSymbol[] {
+  const levels = exhaustionLevels(gameData);
   const line = (heading: string, text: string, figure: ReactNode): HelpSymbol => ({
     symbol: null,
     accent: false,
@@ -463,17 +530,7 @@ export function equipHelpSymbols(
     text,
     figure,
   });
-  const tintSteps = [
-    { label: 'Lowest', share: 0 },
-    { label: '25%', share: 0.25 },
-    { label: '50%', share: 0.5 },
-    { label: '75%', share: 0.75 },
-    { label: 'Highest', share: 1 },
-  ];
   const exhaustionSteps = [0, levels.warning + 1, levels.high, levels.danger, 100, 150, 200];
-  const insignias = ranks
-    .filter((rank) => rank.mark !== null && rank.count !== null)
-    .sort((a, b) => a.minBaseSkill - b.minBaseSkill);
   // EQUIP, Item: a Weapon without a `price` other than the Fallback Weapon is no Item, so no Agent of a Campaign has it.
   const weapons = [...(gameData?.weapons ?? [])]
     .filter((weapon) => weapon.price !== null || weapon.id === fallbackWeapon)
@@ -484,13 +541,10 @@ export function equipHelpSymbols(
   return [
     line(
       'Tint',
-      'CR: the stronger the Agent among those the grid shows, the brighter the Equip badge, from none at the lowest CR to fully at the highest.',
+      `${deploy ? 'the Combat rating' : 'the value under Shade by'}, from none at the lowest among the Agents that the grid shows to fully at the highest; while an Item is dragged, the Attribute it calls for.`,
       <EquipBadgeSteps
         levels={levels}
-        steps={tintSteps.map((step) => ({
-          label: step.label,
-          look: { combatRating: step.share * SAMPLE_RANGE.highest },
-        }))}
+        steps={TINT_STEPS.map((step) => ({ label: step.label, look: { tint: step.tint } }))}
       />,
     ),
     line(
@@ -514,30 +568,57 @@ export function equipHelpSymbols(
       />,
     ),
     line(
-      'Mark',
-      'the Rank insignia, in the lower left; a Rank without one shows none.',
+      'Symbol',
+      'the Attribute in which the Agent stands out, in the lower left: their highest, when it lies at least one level above their Average level.',
       <EquipBadgeSteps
         levels={levels}
-        steps={insignias.map((rank) => ({
-          label: rank.abbreviation,
-          look: {
-            insignia:
-              rank.mark === null || rank.count === null ? null : { kind: rank.mark, count: rank.count },
-          },
+        steps={ATTRIBUTES.map((attribute) => ({
+          label: ATTRIBUTE_ABBREVIATIONS[attribute],
+          look: { symbol: attribute },
         }))}
       />,
     ),
-    line(
-      'Bottom bar',
-      'exhaustion, its length a share of 100 in the colour of its condition; above 100 a deeper red fills it again, wholly at 200.',
-      <EquipBadgeSteps
-        levels={levels}
-        steps={exhaustionSteps.map((exhaustion) => ({
-          label: groupDigits(exhaustion),
-          look: { exhaustion },
-        }))}
-      />,
-    ),
+    ...(deploy
+      ? [
+          line(
+            'Left bar',
+            'the value under Order by, full at the highest among the Agents that the grid shows.',
+            <EquipBadgeSteps
+              levels={levels}
+              steps={[0.25, 0.5, 0.75, 1].map((share) => ({
+                label: `${groupDigits(100 * share)}%`,
+                look: {},
+                share,
+              }))}
+            />,
+          ),
+          line(
+            'Bottom bar',
+            'exhaustion, its length a share of 100 in the colour of its condition; above 100 a deeper red fills it again, wholly at 200.',
+            <EquipBadgeSteps
+              levels={levels}
+              steps={exhaustionSteps.map((exhaustion) => ({
+                label: groupDigits(exhaustion),
+                look: { bar: { kind: 'exhaustion', exhaustion } },
+              }))}
+            />,
+          ),
+        ]
+      : [
+          line(
+            'Bottom bar',
+            'the Load, i.e. the weight the Agent carries, full at their Carrying capacity and yellow above it, because whoever carries more goes slower in a fight.',
+            <EquipBadgeSteps
+              levels={levels}
+              steps={[
+                { label: '25%', look: { bar: { kind: 'load', percent: 25, over: false } } },
+                { label: '50%', look: { bar: { kind: 'load', percent: 50, over: false } } },
+                { label: '100%', look: { bar: { kind: 'load', percent: 100, over: false } } },
+                { label: 'Above', look: { bar: { kind: 'load', percent: 100, over: true } } },
+              ]}
+            />,
+          ),
+        ]),
     line(
       'Corner',
       'Ammo short: Storage holds too few rounds for its Weapon.',
@@ -567,7 +648,7 @@ export interface EquipMoves {
   /** The reason the drop target refuses the Agents, or null when it accepts them. */
   readonly judge: (ids: readonly string[], drop: string) => string | null;
   readonly move: (ids: readonly string[], drop: string) => void;
-  /** What the line under the title row calls the drop target, e.g. "Training" or "this Investigation". */
+  /** What the line above the grid calls the drop target, e.g. "Training" or "this Investigation". */
   readonly name: (drop: string) => string;
 }
 
@@ -655,7 +736,6 @@ export function EquipGrid(props: {
   state: CurrentLiveWorldStateView;
   retired: CurrentRetiredWorldStateView | null;
   gameData: GameDataView | null;
-  ranks: readonly RankThreshold[];
   levels: ExhaustionLevels;
   locked: string | null;
   columns: readonly BadgeColumn[];
@@ -671,40 +751,58 @@ export function EquipGrid(props: {
   moves: EquipMoves;
   /** AVIEW, Selecting and dragging: a Ctrl-click on an Equip badge opens its Agent's Agent details. */
   onOpenDetails: (agent: string) => void;
-  /** MVIEW, Deploy grid: its orders, and the larger Equip badges with the bar of the chosen order's value. */
+  /** MVIEW, Deploy grid: one order for both groups, and larger Equip badges with the bar of its value. */
   deploy?: boolean;
 }) {
   const deploy = props.deploy === true;
-  const orders = deploy ? DEPLOY_ORDERS : EQUIP_ORDERS;
   const { player } = theEngine();
-  const { state, ranks, levels, selected, onSelect, locked } = props;
+  const { state, levels, selected, onSelect, locked } = props;
   const [hovered, setHovered] = useState<string | null>(null);
   const [hoveredRack, setHoveredRack] = useState<ItemRack | null>(null);
   const [message, setMessage] = useState<{ readonly text: string; readonly bad: boolean } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [band, setBand] = useState<Band | null>(null);
-  const [sorts, setSorts] = useState<ReadonlyMap<string, EquipSort>>(() => new Map(sessionSorts));
+  // AVIEW, Equip grid, and MVIEW, Deploy grid: the orders and the value are kept for the Session.
+  const [sorts, setSorts] = useSessionValue<Readonly<Record<string, EquipSort>>>('equipGrid.sorts', {});
+  const [chosenShade, setShade] = useSessionValue<BadgeValue>('equipGrid.shade', 'combatRating');
+  const [deploySort, setDeploySort] = useSessionValue<DeploySort>('deployGrid.sort', DEFAULT_DEPLOY_SORT);
   const root = useRef<HTMLDivElement | null>(null);
   const press = useRef<Press | null>(null);
   const live = useRef({ drag, band, selected, onSelect });
   live.current = { drag, band, selected, onSelect };
-  const sortOf = (group: string) => sorts.get(group) ?? DEFAULT_EQUIP_SORT;
-  const setSort = (group: string, sort: EquipSort) => {
-    sessionSorts.set(group, sort);
-    setSorts(new Map(sessionSorts));
-  };
+  const sortOf = (group: string) => sorts[group] ?? DEFAULT_EQUIP_SORT;
   const drops = props.columns.flatMap((column) =>
     column.groups.flatMap((group) => [group.drop, ...group.clusterDrops]),
   );
 
   const equipment = state.agency.equipment;
+  const weights = useMemo(() => armoryOf(equipment, []).weights, [equipment]);
   const shots = useMemo(() => weaponShots(props.gameData), [props.gameData]);
   const byId = useMemo(() => new Map(state.agents.map((agent) => [agent.id, agent])), [state.agents]);
   const shown = props.columns.flatMap((column) =>
     column.groups.flatMap((group) => group.clusters.flatMap((cluster) => cluster.map((agent) => agent.id))),
   );
-  /** AVIEW, Equip grid, Tint: the lowest and the highest CR among the Agents the grid shows. */
-  const range = combatRatingRange(shown.map((id) => byId.get(id)?.combatRating ?? 0));
+  /** The values of the Agents the grid shows. */
+  const valuesOf = (value: BadgeValue): number[] =>
+    shown.flatMap((id) => {
+      const agent = byId.get(id);
+      return agent === undefined ? [] : [badgeValueOf(agent, value)];
+    });
+  // AVIEW, Equip grid, Tint: the chosen value, MVIEW, Deploy grid, the Combat rating; and while an Item is dragged, the
+  // Attribute it calls for.
+  const shade: BadgeValue =
+    drag?.kind === 'item'
+      ? calledFor(drag.rack.kind, glyphOf(drag.rack.id, shots))
+      : deploy
+        ? 'combatRating'
+        : chosenShade;
+  const look = {
+    shade,
+    range: rangeOf(valuesOf(shade)),
+    shots,
+    fallbackArmor: equipment.fallbackArmor,
+    deploy,
+  };
 
   /** The Agents a drop on this Equip badge equips: the whole selection when it is selected, else its Agent alone. */
   const targetsOf = (agent: string): readonly string[] =>
@@ -894,20 +992,10 @@ export function EquipGrid(props: {
           state.agents.filter((agent) => agent[hoveredRack.kind] === hoveredRack.id).map((agent) => agent.id),
         );
 
-  /**
-   * MVIEW, Deploy grid: the highest value of an order among the Agents the Deploy grid shows, which fills the bar of an
-   * Equip badge.
-   */
-  const highestOf = (order: EquipOrder): number =>
-    Math.max(
-      0,
-      ...shown.map((id) => {
-        const agent = byId.get(id);
-        return agent === undefined ? 0 : equipOrderValue(agent, order);
-      }),
-    );
+  // MVIEW, Deploy grid: the highest value of its order among the Agents it shows, which fills the bar of an Equip badge.
+  const highest = deploy ? rangeOf(valuesOf(deploySort.key)).highest : 0;
 
-  const badge = (agent: AgentView, order: EquipOrder, highest: number) => {
+  const badge = (agent: AgentView) => {
     const wearsDragged = drag?.kind === 'item' && agent[drag.rack.kind] === drag.rack.id;
     return (
       <EquipBadge
@@ -915,11 +1003,10 @@ export function EquipGrid(props: {
         agent={agent.id}
         testId={`equip-badge-${agent.id}`}
         label={agent.name}
-        look={equipBadgeLook(agent, ranks, shots, equipment.fallbackArmor)}
+        look={equipBadgeLook(agent, look)}
         levels={levels}
-        range={range}
-        share={deploy ? orderShare(equipOrderValue(agent, order), highest) : null}
-        scale={order === 'exhaustion' ? 'danger' : 'merit'}
+        share={deploy ? orderShare(badgeValueOf(agent, deploySort.key), highest) : null}
+        scale={deploySort.key === 'exhaustion' ? 'danger' : 'merit'}
         delta={drag?.kind === 'item' && !wearsDragged ? (drag.deltas[agent.id] ?? null) : null}
         className={[
           shownSelection.includes(agent.id) ? 'agent-badge-selected' : '',
@@ -949,13 +1036,18 @@ export function EquipGrid(props: {
     };
   };
 
+  /** The Equip badges of a group in their order, by cluster. */
+  const orderedClusters = (group: BadgeGroup) =>
+    group.clusters.map((cluster) =>
+      deploy
+        ? orderDeployBadges(cluster, deploySort)
+        : orderEquipBadges(cluster, sortOf(group.key), chosenShade),
+    );
+
   const renderGroup = (group: BadgeGroup) => {
-    const sort = sortOf(group.key);
-    const clusters = group.clusters.map((cluster) => orderEquipBadges(cluster, sort));
+    const clusters = orderedClusters(group);
     const members = clusters.flat();
     const groupDrop = dropProps(group.drop);
-    const highest = deploy ? highestOf(sort.key) : 0;
-    const groupBadge = (agent: AgentView) => badge(agent, sort.key, highest);
     return (
       <section
         key={group.key}
@@ -978,16 +1070,19 @@ export function EquipGrid(props: {
             {group.name}
           </button>
           <span className="figure muted assignment-group-count">{group.count}</span>
-          <EquipSortControl
-            group={group.key}
-            name={group.name}
-            sort={sort}
-            orders={orders}
-            shown={members.map((agent) => agent.id)}
-            onChange={(next) => {
-              setSort(group.key, next);
-            }}
-          />
+          {/* MVIEW, Deploy grid: both groups share the one order in the line above the grid. */}
+          {deploy ? null : (
+            <EquipSortControl
+              group={group.key}
+              name={group.name}
+              sort={sortOf(group.key)}
+              shade={chosenShade}
+              shown={members.map((agent) => agent.id)}
+              onChange={(next) => {
+                setSorts({ ...sorts, [group.key]: next });
+              }}
+            />
+          )}
         </div>
         {group.clustered ? (
           <div className="agent-grid-clusters">
@@ -1008,14 +1103,14 @@ export function EquipGrid(props: {
                       : `equip-cluster-${clusterDrop['data-drop']}`
                   }
                 >
-                  {cluster.map(groupBadge)}
+                  {cluster.map(badge)}
                 </div>
               );
             })}
           </div>
         ) : (
           <div className="agent-grid-tiles">
-            {members.map(groupBadge)}
+            {members.map(badge)}
             {Array.from({ length: group.slots }, (_, k) => (
               <span
                 key={`slot-${k}`}
@@ -1065,11 +1160,15 @@ export function EquipGrid(props: {
               {rack.kind === 'weapon' ? <SwordIcon /> : <ArmorIcon />}
             </span>
           </span>
-          {rack.kind === 'weapon' ? (
-            <small className={ammo?.ammoShort === true ? 'tone-bad' : 'muted'}>
-              {ammo === null ? 'no ammo' : `${ammo.name} ${groupDigits(ammo.available)}`}
-            </small>
-          ) : null}
+          <small className="muted">
+            {weightText(rack.weightHundredths)} kg
+            {ammo === null ? null : (
+              <span className={ammo.ammoShort ? 'tone-bad' : undefined}>
+                {' '}
+                · {ammo.name} {groupDigits(ammo.available)}
+              </span>
+            )}
+          </small>
         </span>
         <span className="item-rack-count" data-testid={`rack-count-${rack.id}`}>
           {rack.fallback ? (
@@ -1099,10 +1198,20 @@ export function EquipGrid(props: {
           </span>
         );
       }
+      const { rack } = drag;
       const targets = targetsOf(drag.over);
-      const plan = props.plan(targets, drag.rack.id);
+      const plan = props.plan(targets, rack.id);
       const sum = plan.equipped.reduce((total, id) => total + (drag.deltas[id] ?? 0), 0);
       const one = targets.length === 1 ? byId.get(targets[0] ?? '') : undefined;
+      /** AVIEW, Load: what an Agent would carry with the Item in place of what they wear. */
+      const loaded = (agent: AgentView) => ({
+        ...agent,
+        loadHundredths: agent.loadHundredths - (weights.get(agent[rack.kind]) ?? 0) + rack.weightHundredths,
+      });
+      const above = plan.equipped.filter((id) => {
+        const agent = byId.get(id);
+        return agent !== undefined && overloaded(loaded(agent));
+      }).length;
       return (
         <>
           <span>
@@ -1115,6 +1224,16 @@ export function EquipGrid(props: {
               {signedText(sum)}
             </span>
           </span>
+          {one === undefined ? (
+            above === 0 ? null : (
+              <span className="tone-warning">Load above Carrying capacity: {groupDigits(above)}</span>
+            )
+          ) : (
+            <span>
+              Load, kg{' '}
+              <span className={above > 0 ? 'figure tone-warning' : 'figure'}>{loadText(loaded(one))}</span>
+            </span>
+          )}
           {plan.without.length === 0 ? null : (
             <span className="tone-bad">{groupDigits(plan.without.length)} without one</span>
           )}
@@ -1144,41 +1263,7 @@ export function EquipGrid(props: {
       return <span className={message.bad ? 'tone-bad' : undefined}>{message.text}</span>;
     }
     if (hoveredAgent !== undefined) {
-      const rank = rankOf(hoveredAgent.skillHundredths, ranks);
-      const gain = hoveredAgent.equipmentCombatRating ?? 0;
-      return (
-        <>
-          <strong>{hoveredAgent.name}</strong>
-          {rank === null ? null : <span>{rank.name}</span>}
-          <span>
-            CR <span className="figure">{groupDigits(hoveredAgent.combatRating ?? 0)}</span>{' '}
-            <span className={`figure ${gain > 0 ? 'tone-good' : gain < 0 ? 'tone-bad' : 'muted'}`}>
-              {signedText(gain)}
-            </span>
-          </span>
-          <span>
-            Effective skill <span className="figure">{groupDigits(hoveredAgent.effectiveSkill)}</span>
-          </span>
-          <span>
-            Base skill <span className="figure">{wholeText(hoveredAgent.skillHundredths)}</span>
-          </span>
-          <span>
-            Exh.{' '}
-            <span className="figure" style={{ color: exhaustionColour(hoveredAgent.exhaustion, levels) }}>
-              {groupDigits(hoveredAgent.exhaustion)}
-            </span>
-          </span>
-          <span>
-            {hoveredAgent.weaponName}{' '}
-            <span className="figure">{groupDigits(hoveredAgent.baseWeaponDamage)}</span>
-            {hoveredAgent.ammoShort ? <span className="tone-warning"> · Ammo short</span> : null}
-          </span>
-          <span>
-            {hoveredAgent.armorName} <span className="figure">{groupDigits(hoveredAgent.baseArmor)}</span>
-          </span>
-          <span>{assignmentText(hoveredAgent, state, props.retired)}</span>
-        </>
-      );
+      return <AgentLines agent={hoveredAgent} levels={levels} state={state} retired={props.retired} />;
     }
     if (hoveredRack !== null) {
       return (
@@ -1201,7 +1286,7 @@ export function EquipGrid(props: {
           return;
         }
         const element = event.target as Element;
-        if (element.closest('button') !== null) {
+        if (element.closest('button, select') !== null) {
           return;
         }
         const rackId = element.closest<HTMLElement>('[data-rack]')?.dataset['rack'];
@@ -1236,9 +1321,33 @@ export function EquipGrid(props: {
         setHovered(null);
       }}
     >
-      <div className="agent-grid-line" data-testid="equip-grid-line">
+      <GridLine
+        testId="equip-grid-line"
+        select={
+          deploy ? (
+            <DeployOrder
+              sort={deploySort}
+              shown={props.columns.flatMap((column) =>
+                column.groups.flatMap((group) =>
+                  orderedClusters(group).flatMap((cluster) => cluster.map((agent) => agent.id)),
+                ),
+              )}
+              onChange={setDeploySort}
+            />
+          ) : (
+            <ValueSelect
+              label="Shade by"
+              tooltip="The value that colours the Equip badges, from the lowest to the highest among the Agents shown"
+              value={chosenShade}
+              options={SHADE_VALUES}
+              testId="shade-by"
+              onChange={setShade}
+            />
+          )
+        }
+      >
         {line()}
-      </div>
+      </GridLine>
       <div className="equip-board-body">
         <div
           className="agent-grid-columns equip-grid-columns"
@@ -1285,12 +1394,7 @@ export function EquipGrid(props: {
                 {drag.ids.slice(0, 6).map((id) => {
                   const agent = byId.get(id);
                   return agent === undefined ? null : (
-                    <EquipBadge
-                      key={id}
-                      look={equipBadgeLook(agent, ranks, shots, equipment.fallbackArmor)}
-                      levels={levels}
-                      range={range}
-                    />
+                    <EquipBadge key={id} look={equipBadgeLook(agent, look)} levels={levels} />
                   );
                 })}
                 {drag.ids.length > 1 ? (

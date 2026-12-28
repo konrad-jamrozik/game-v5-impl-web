@@ -17,22 +17,21 @@ const LEVEL_4_LOSS: ConsequenceAmounts = {
 };
 
 describe('MISSION, Loss severity', () => {
-  it('counts the Health-adjusted base skill of the Enemies able to fight, ignoring exhaustion', () => {
-    // The specification's example: 600 dead, 200 Incapacitated, and 200 able to fight at 60% health.
-    const severity = lossSeverity([
-      { baseSkill: 600, currentHealthHundredths: 0, effectiveMaxHealth: 30, ableToFight: false },
-      { baseSkill: 200, currentHealthHundredths: 3000, effectiveMaxHealth: 30, ableToFight: false },
-      { baseSkill: 200, currentHealthHundredths: 1800, effectiveMaxHealth: 30, ableToFight: true },
-    ]);
+  const enemy = (level: number, healthLeft: number, ableToFight: boolean) => ({
+    level: 100 * level,
+    healthHundredths: 1000 * healthLeft * level,
+    mostHealthHundredths: 1000 * level,
+    ableToFight,
+  });
+
+  it('is the levels of the Enemies Able to fight, each times the share of their Health left, over the levels of all', () => {
+    // Of 10 levels, 6 are dead, 2 are Incapacitated, unhurt, and 2 are Able to fight with 60% of their Health: 1.2.
+    const severity = lossSeverity([enemy(6, 0, false), enemy(2, 1, false), enemy(2, 0.6, true)]);
     expect(severity.eq(ratio(12, 100))).toBe(true);
   });
 
-  it('is 1 when every Enemy ends able to fight at full health', () => {
-    const severity = lossSeverity([
-      { baseSkill: 50, currentHealthHundredths: 2000, effectiveMaxHealth: 20, ableToFight: true },
-      { baseSkill: 70, currentHealthHundredths: 4000, effectiveMaxHealth: 40, ableToFight: true },
-    ]);
-    expect(severity.eq(Rational.ONE)).toBe(true);
+  it('is 1 when every Enemy ends Able to fight and unhurt', () => {
+    expect(lossSeverity([enemy(2, 1, true), enemy(5, 1, true)]).eq(Rational.ONE)).toBe(true);
   });
 });
 

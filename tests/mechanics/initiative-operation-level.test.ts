@@ -43,6 +43,8 @@ function archetype(id: string, kind: 'initiative' | 'response'): MissionSiteArch
     kind,
     firstWinPhrase: kind === 'initiative' ? `first ${id}` : null,
     expiresInTurns: 3,
+    combatMap: 'motel',
+    teamLimit: 12,
     enemies: [],
     onWin: { money: 0, funding: 0, panicReductionHundredths: 0, eliminateTargetFaction: false },
     operationLevel: kind === 'response' ? 1 : null,

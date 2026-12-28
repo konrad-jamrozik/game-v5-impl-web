@@ -5,8 +5,7 @@
  * is this Implementation's: `cs1-` followed by URL-safe Base64 of compact JSON, in which equal consecutive Combatants
  * are written once with their count, so that a Mission site of many equal Enemies stays short.
  */
-import { fromBase64Url, seedRng, toBase64Url } from '../../../kernel/index.ts';
-import type { CombatantState } from './combat.ts';
+import { fromBase64Url, toBase64Url } from '../../../kernel/index.ts';
 import type { DetachedCombatSetup, DetachedExplicitEntry } from './detached-combat.ts';
 
 const PREFIX = 'cs1-';
@@ -34,20 +33,6 @@ export interface CombatSetup {
   readonly ammo: Readonly<Record<string, number>>;
   readonly agents: readonly SetupCombatant[];
   readonly enemies: readonly SetupCombatant[];
-}
-
-/** A Combatant's values in the form a Combat setup seed takes them, from its state in a Combat. */
-export function setupCombatant(state: CombatantState, weapon: string, kind: string): SetupCombatant {
-  return {
-    baseSkill: state.skillHundredths / 100,
-    currentHealth: state.currentHealthHundredths / 100,
-    effectiveMaxHealth: state.maxHealth,
-    exhaustion: state.exactExhaustionHundredths / 100,
-    effectiveWeaponDamage: state.weaponDamage,
-    effectiveArmor: state.armor,
-    weapon,
-    kind,
-  };
 }
 
 type Packed = [number, number, number, number, number, number, number, string, string];
@@ -172,17 +157,4 @@ export function setupOfCombatSetup(setup: CombatSetup): DetachedCombatSetup {
     ammo: setup.ammo,
     seed: setup.seed,
   };
-}
-
-/**
- * COMBAT, Combat setup seed, A Mission's Combat: the Detached seed of the Combat of a Mission, derived from the Campaign
- * seed and the Mission's Instance ID, so that every random outcome of the Campaign still derives from its Campaign seed
- * alone. It is a permitted Campaign seed: `m` and 16 hexadecimal digits.
- */
-export function missionCombatSeed(campaignSeed: string, mission: string): string {
-  const { key } = seedRng(`${campaignSeed}\u0000combat\u0000${mission}`);
-  return `m${key
-    .slice(0, 2)
-    .map((part) => (part >>> 0).toString(16).padStart(8, '0'))
-    .join('')}`;
 }

@@ -8,19 +8,21 @@
  */
 import { DIAGONAL, TICK, TIME_UNIT, stepTimesAt, type StepTimes, type StepType } from './movement.ts';
 import { floorDiv } from './shots.ts';
+import { weightOf } from './stats.ts';
 import { bodiesChanged, refresh, type Sim, type Unit } from './tactical-sim.ts';
 
 /** What takes the last of a product of floating-point numbers that a whole number lies on from it. */
 const SLACK = 1e-9;
 
 /** TSTRAIN, Load: the weight that a Combatant carries, in hundredths of a kilogram. */
-export function weightCarried(sim: Sim, unit: Unit): number {
-  let weight = unit.c.handling.weight + sim.strain.armorWeight * unit.c.effectiveArmor;
-  for (const [id, count] of Object.entries(unit.c.explosives)) {
-    weight += (sim.explosives.get(id)?.weight ?? 0) * count;
-  }
-  return weight;
-}
+export const weightCarried = (sim: Sim, unit: Unit): number =>
+  weightOf(
+    sim.strain.armorWeight,
+    unit.c.handling.weight,
+    unit.c.effectiveArmor,
+    unit.c.explosives,
+    sim.explosives,
+  );
 
 /**
  * TSTRAIN, Load: what is left of the pace of somebody who carries a weight with a Carrying capacity: all of it up to

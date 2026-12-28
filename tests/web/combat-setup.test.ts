@@ -9,7 +9,7 @@ import {
   levelAfterMissions,
   mostHealthOf,
   startingAreaTiles,
-  type CombatantArchetypeGdr,
+  type CombatantArchetype,
   type Side,
   type TacticalCombatant,
 } from '../../src/engine/index.ts';
@@ -44,7 +44,7 @@ async function setup() {
   });
   const started = (teams: TeamsSetup, filled: SetupContent = content) =>
     tools.startTacticalCombat(tacticalSetupOf(filled, map!, teams, { seed: OPENING_SEED }));
-  const archetypeOf = (side: Side, place = 0): CombatantArchetypeGdr =>
+  const archetypeOf = (side: Side, place = 0): CombatantArchetype =>
     content.archetypes.filter((item) => item.side === side)[place]!;
   return { tools, content, teamsOf, started, archetypeOf };
 }
@@ -131,8 +131,7 @@ describe('CSIM2: Setup, Teams', () => {
     const { teamsOf, started, archetypeOf } = await setup();
     const [one, other] = [archetypeOf('agents'), archetypeOf('enemies', 1)];
     const enemy = archetypeOf('enemies');
-    const rowsOf = (...archetypes: CombatantArchetypeGdr[]) =>
-      archetypes.map(({ id }) => ({ archetype: id }));
+    const rowsOf = (...archetypes: CombatantArchetype[]) => archetypes.map(({ id }) => ({ archetype: id }));
     const { combatants } = ok(started(teamsOf(rowsOf(one, other, one), rowsOf(one, enemy))));
     expect(combatants.map((combatant) => combatant.name)).toEqual([
       `${one.name} 1`,
@@ -144,27 +143,29 @@ describe('CSIM2: Setup, Teams', () => {
   });
 
   it('what is set in a row stands in place of what its Combatant archetype gives, and that set again sets nothing', async () => {
-    const { content, teamsOf, started, archetypeOf } = await setup();
-    const archetype = archetypeOf('agents');
+    const { content: built, teamsOf, started, archetypeOf } = await setup();
+    const [carried, other, explosive] = built.explosives.map((item) => item.id) as [string, string, string];
+    const archetype = { ...archetypeOf('agents'), explosives: { [carried]: 1, [other]: 2 } };
+    const content: SetupContent = {
+      ...built,
+      archetypes: built.archetypes.map((item) => (item.id === archetype.id ? archetype : item)),
+    };
     const row: CombatantRow = { archetype: archetype.id };
     const enemies = [{ archetype: archetypeOf('enemies').id }];
     const weapon = content.weapons.find((item) => item.id !== archetype.weapon)!.id;
     const armor = content.armors.find((item) => item.id !== archetype.armor)!.id;
-    const explosive = content.explosives.find((item) => archetype.explosives[item.id] === undefined)!.id;
-    const carried = Object.keys(archetype.explosives)[0]!;
     let set = withRowValue(content, row, 'weapon', weapon);
     set = withRowValue(content, set, 'armor', armor);
     set = withRowValue(content, set, 'currentHealth', '12.5');
     set = withRowValue(content, set, 'exhaustion', '30');
     set = withRowExplosive(content, set, explosive, 2);
     set = withRowExplosive(content, set, carried, 0);
-    const { [carried]: _none, ...others } = archetype.explosives;
-    expect(hasOf(ok(started(teamsOf([set], enemies))).combatants[0]!)).toEqual({
+    expect(hasOf(ok(started(teamsOf([set], enemies), content)).combatants[0]!)).toEqual({
       attributes: allAt(archetype.level),
       terror: archetype.terror,
       weapon,
       armor,
-      explosives: { ...others, [explosive]: 2 },
+      explosives: { [other]: 2, [explosive]: 2 },
       healthHundredths: 1250,
       exhaustionHundredths: 3000,
     });
@@ -173,7 +174,7 @@ describe('CSIM2: Setup, Teams', () => {
     set = withRowValue(content, set, 'currentHealth', mostHealthText(content, row));
     set = withRowValue(content, set, 'exhaustion', '0');
     set = withRowExplosive(content, set, explosive, 0);
-    set = withRowExplosive(content, set, carried, archetype.explosives[carried]!);
+    set = withRowExplosive(content, set, carried, 1);
     expect(set).toEqual(row);
     // A field that holds no number, and one of Missions that holds no whole number, has the setup rejected.
     for (const [part, text] of [
@@ -181,7 +182,9 @@ describe('CSIM2: Setup, Teams', () => {
       ['missions', ''],
       ['missions', '1.5'],
     ] as const) {
-      expect(started(teamsOf([withRowValue(content, row, part, text)], enemies)).ok, part).toBe(false);
+      expect(started(teamsOf([withRowValue(content, row, part, text)], enemies), content).ok, part).toBe(
+        false,
+      );
     }
   });
 

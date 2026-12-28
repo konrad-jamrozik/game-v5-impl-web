@@ -27,7 +27,7 @@ import {
   turnSummaryHasContent,
   type TurnSummaryModel,
 } from '../../src/web/turn-summary.ts';
-import type { CombatReport, TurnReport } from '../../src/engine/index.ts';
+import type { TurnReport } from '../../src/engine/index.ts';
 import {
   act,
   advance,
@@ -43,10 +43,10 @@ const MEMBER = 'locate_red_dawn_member';
 /** The Lead's Required progress R, the least value of its Required progress range, which the tests fix it to. */
 const REQUIRED = gdrs.leads.find((lead) => lead.id === MEMBER)!.requiredProgress;
 /**
- * INVSTG, Progress gain, for one working member: its effective skill, which for a new Agent at full health and with
- * no exhaustion is the skill of the AgentArchetype; progress is in hundredths of a point.
+ * INVSTG, Investigation progress, for one working member: what a Recruit who is not tired brings, in hundredths of a progress
+ * point.
  */
-const ONE_AGENT_GAIN = gdrs.agentArchetype.skill;
+const ONE_AGENT_GAIN = gdrs.investigationParameters.progressPerAgentHundredths;
 /** The Advance turns of work in which one new Agent reaches the Required progress. */
 const WORK_TURNS = Math.ceil((REQUIRED * 100) / ONE_AGENT_GAIN);
 
@@ -302,8 +302,7 @@ describe('GUI: Turn summary', () => {
     const mission = result({
       equipment: { lost: { vest: 1 }, returned: { pistol: 1 }, spoils: { rifle_ammo: 11, rifle: 2 } },
     });
-    const combat = { ammo: [{ ammoType: 'rifle_ammo', start: 100, end: 91 }] } as unknown as CombatReport;
-    const { recovered, spent } = missionEquipment(mission, combat, catalog);
+    const { recovered, spent } = missionEquipment(mission, catalog);
     expect(recovered.entries.map((entry) => [entry.name, entry.count])).toEqual([
       ['Pistol', 1],
       ['Rifle', 2],
@@ -312,11 +311,8 @@ describe('GUI: Turn summary', () => {
     // EQUIP, Sale value: round down(0.5 × (100 + 600 + 11)), rounded once.
     expect(recovered.value).toBe(355);
     expect(equipmentText(recovered)).toBe('3 Items, 11 rounds · worth 355');
-    expect(spent.entries.map((entry) => [entry.name, entry.count])).toEqual([
-      ['Vest', 1],
-      ['Rifle ammo', 9],
-    ]);
-    expect(spent.value).toBe(104);
+    expect(spent.entries.map((entry) => [entry.name, entry.count])).toEqual([['Vest', 1]]);
+    expect(spent.value).toBe(100);
   });
 
   let state = withAgents(newCampaign(), 4);

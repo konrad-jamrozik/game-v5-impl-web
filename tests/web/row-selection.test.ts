@@ -1,6 +1,6 @@
 /** VIS, Tables: multi-row selection by click, Shift-click, and drag. */
 import { describe, expect, it } from 'vite-plus/test';
-import { setRange, setRow } from '../../src/web/row-selection.ts';
+import { selectionAmong, setRange, setRow } from '../../src/web/row-selection.ts';
 
 const order = Array.from({ length: 12 }, (_, i) => `agent-${i + 1}`);
 const all = () => true;
@@ -35,5 +35,22 @@ describe('VIS: Tables, multi-row selection', () => {
   it('setRow keeps the order in which rows were selected', () => {
     expect(setRow(setRow(['agent-2'], 'agent-1', true), 'agent-2', false)).toEqual(['agent-1']);
     expect(setRow(['agent-1'], 'agent-1', true)).toEqual(['agent-1']);
+  });
+});
+
+describe('VIS: Tables, Select all', () => {
+  const selected = ['agent-3', 'agent-1'];
+
+  it('while it is on, every row that comes to be selectable is selected, after those that were', () => {
+    expect(selectionAmong(['agent-1', 'agent-2', 'agent-3'], selected, true)).toEqual([
+      'agent-3',
+      'agent-1',
+      'agent-2',
+    ]);
+  });
+
+  it('on or off, a row that can no longer be selected leaves the selection', () => {
+    expect(selectionAmong(['agent-1', 'agent-2'], selected, false)).toEqual(['agent-1']);
+    expect(selectionAmong(['agent-1', 'agent-2'], selected, true)).toEqual(['agent-1', 'agent-2']);
   });
 });

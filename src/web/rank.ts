@@ -1,6 +1,6 @@
 /**
- * GUI, Ranks: the Rank of an Agent, taken from its base skill rounded down, so that it does not change as the Agent is
- * worn down. Pure presentation: the Ranks are Display content, read by no rule.
+ * GUI, Ranks: the Rank of an Agent, taken from their Average level, so that it does not change as the Agent is worn
+ * down. Pure presentation: the Ranks are Display content, read by no rule.
  */
 
 /** GUI, Ranks: the Rank insignia, the mark of a Rank. */
@@ -13,7 +13,8 @@ export interface RankInsignia {
 export interface RankThreshold {
   readonly name: string;
   readonly abbreviation: string;
-  readonly minBaseSkill: number;
+  /** The least Average level of an Agent of this Rank, in hundredths. */
+  readonly minLevel: number;
   readonly mark: RankInsignia['kind'] | null;
   readonly count: RankInsignia['count'] | null;
 }
@@ -26,14 +27,13 @@ export interface Rank {
 }
 
 /**
- * GUI, Ranks: the Rank of an Agent with this base skill, rounded down: that of the Rank with the highest
- * `min_base_skill` it reaches, or null when it reaches none, and the GUI then shows nothing in its place.
+ * GUI, Ranks: the Rank of an Agent of this Average level, in hundredths: the one with the highest `min_level` they
+ * reach, or null when they reach none, and the GUI then shows nothing in its place.
  */
-export function rankOf(baseSkillHundredths: number, ranks: readonly RankThreshold[]): Rank | null {
-  const skill = Math.floor(baseSkillHundredths / 100);
+export function rankOf(averageLevel: number, ranks: readonly RankThreshold[]): Rank | null {
   const reached = ranks
-    .filter((rank) => skill >= rank.minBaseSkill)
-    .sort((a, b) => b.minBaseSkill - a.minBaseSkill)[0];
+    .filter((rank) => averageLevel >= rank.minLevel)
+    .sort((a, b) => b.minLevel - a.minLevel)[0];
   if (reached === undefined) {
     return null;
   }
@@ -42,10 +42,7 @@ export function rankOf(baseSkillHundredths: number, ranks: readonly RankThreshol
   return { name: reached.name, abbreviation: reached.abbreviation, insignia };
 }
 
-/** CRPLAY, Rank on the Battlefield: the Rank insignia of the Rank this base skill earns, or null for none. */
-export function rankInsignia(
-  baseSkillHundredths: number,
-  ranks: readonly RankThreshold[],
-): RankInsignia | null {
-  return rankOf(baseSkillHundredths, ranks)?.insignia ?? null;
+/** CRPLAY, Rank on the Battlefield: the Rank insignia of the Rank this Average level earns, or null for none. */
+export function rankInsignia(averageLevel: number, ranks: readonly RankThreshold[]): RankInsignia | null {
+  return rankOf(averageLevel, ranks)?.insignia ?? null;
 }

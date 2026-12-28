@@ -1,6 +1,11 @@
 /** COMPV: the Compendium View's categories, search, Article history, and Data sheets; TRVIEW, final condition. */
 import { describe, expect, it } from 'vite-plus/test';
-import type { CompendiumArticleView } from '../../src/engine/index.ts';
+import {
+  ATTRIBUTE_NAMES,
+  ATTRIBUTES,
+  type Attribute,
+  type CompendiumArticleView,
+} from '../../src/engine/index.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
 import {
   articleForTermView,
@@ -11,7 +16,6 @@ import {
   revealedCompendiumView,
   revealedLeadsView,
 } from '../../src/engine/views/views.ts';
-import { finalCondition } from '../../src/web/combat-log.ts';
 import { groupDigits } from '../../src/web/format.ts';
 import {
   articlesOf,
@@ -62,6 +66,7 @@ const article = (
   subjectType: null,
   listedUnder: null,
   section: null,
+  attribute: null,
   subjectOrder: null,
   subjectLead: null,
   body: [],
@@ -129,8 +134,8 @@ const plain = sectioning({ missionSiteArchetypes: [], upgrades: [] });
 describe('COMPV: Panes', () => {
   const articles = [
     subject('rifle', 'Rifle', 'Weapon'),
-    article('mechanics_skill', 'skill gain', { category: 'mechanics', section: 'Agents' }),
-    article('mechanics_combat', 'Combat', { category: 'mechanics', section: 'Leads and Missions' }),
+    article('mechanics_panic', 'Panic', { category: 'mechanics', section: 'Campaign' }),
+    article('mechanics_agents', 'agents', { category: 'mechanics', section: 'Campaign' }),
     subject('soldier', 'Soldier', 'EnemyArchetype'),
     article('guide_b', 'b guide'),
     article('guide_a', 'A guide'),
@@ -159,10 +164,7 @@ describe('COMPV: Panes', () => {
 
   it('sorts the articles of a category by displayed title ignoring case', () => {
     expect(articlesOf(articles, 'Guide', plain).map((item) => item.title)).toEqual(['A guide', 'b guide']);
-    expect(articlesOf(articles, 'Mechanics', plain).map((item) => item.title)).toEqual([
-      'Combat',
-      'skill gain',
-    ]);
+    expect(articlesOf(articles, 'Mechanics', plain).map((item) => item.title)).toEqual(['agents', 'Panic']);
     // When the Compendium View opens, the Guide category and its first article are selected.
     expect(firstArticle(articles, plain)).toBe('guide_a');
     expect(firstArticle([], plain)).toBeNull();
@@ -192,7 +194,7 @@ describe('COMPV: Panes', () => {
       }),
       subject('field_agent', 'Field agent', 'AgentArchetype'),
       article('mechanics_away_agent', 'Away Agent', { category: 'mechanics', listedUnder: 'AgentArchetype' }),
-      article('mechanics_combat', 'Combat', { category: 'mechanics' }),
+      article('mechanics_panic', 'Panic', { category: 'mechanics' }),
     ];
     expect(compendiumCategories(agents)).toEqual([
       { name: 'Mechanics', count: 1 },
@@ -205,15 +207,15 @@ describe('COMPV: Panes', () => {
     ]);
   });
 
-  it('lists the articles listed under the topic combat in Combat, right after Agents, by displayed title', () => {
+  it('lists the articles listed under the topic combat in Combat, right after Agents', () => {
     const combat = [
       subject('rifle', 'Rifle', 'Weapon'),
-      article('mechanics_hit_chance', 'Hit chance', { category: 'mechanics', listedUnder: 'combat' }),
+      article('mechanics_retreat', 'Retreat', { category: 'mechanics', listedUnder: 'combat' }),
       subject('soldier', 'Soldier', 'EnemyArchetype'),
-      article('mechanics_combat', 'Combat', { category: 'mechanics', listedUnder: 'combat' }),
+      article('mechanics_damage', 'Damage', { category: 'mechanics', listedUnder: 'combat' }),
       subject('field_agent', 'Field agent', 'AgentArchetype'),
       subject('standard_uniform', 'Standard uniform', 'Armor'),
-      article('mechanics_skill', 'Skill', { category: 'mechanics' }),
+      article('mechanics_panic', 'Panic', { category: 'mechanics' }),
     ];
     expect(compendiumCategories(combat).map((category) => category.name)).toEqual([
       'Mechanics',
@@ -223,7 +225,7 @@ describe('COMPV: Panes', () => {
       'Enemies',
       'Weapons',
     ]);
-    expect(articlesOf(combat, 'Combat', plain).map((item) => item.title)).toEqual(['Combat', 'Hit chance']);
+    expect(articlesOf(combat, 'Combat', plain).map((item) => item.title)).toEqual(['Damage', 'Retreat']);
   });
 
   it('searches the displayed titles of every category, ignoring case, and leaves out an empty category', () => {
@@ -245,7 +247,7 @@ describe('COMPV: Panes', () => {
     // "r" matches no Guide or Mechanics article, so the first category listed is Enemies.
     expect(firstMatchingArticle(articles, 'r', plain)).toBe('soldier_article');
     expect(firstMatchingArticle(articles, 'GUI', plain)).toBe('guide_a');
-    expect(firstMatchingArticle(articles, 'skill', plain)).toBe('mechanics_skill');
+    expect(firstMatchingArticle(articles, 'panic', plain)).toBe('mechanics_panic');
     expect(firstMatchingArticle(articles, 'no such title', plain)).toBeNull();
     // An empty search lists every article, so Enter shows the first article of Guide.
     expect(firstMatchingArticle(articles, '', plain)).toBe('guide_a');
@@ -325,23 +327,51 @@ describe('COMPV: Article sections', () => {
     ]);
   });
 
-  it('Agents: the AgentArchetypes, Agent mechanics, Assignments, then the other articles listed under AgentArchetype', () => {
-    const listed = (id: string, title: string, section: string | null) =>
-      article(id, title, { category: 'mechanics', listedUnder: 'AgentArchetype', section });
+  /** A Mechanics article listed under AgentArchetype. */
+  const listedWithAgents = (
+    id: string,
+    title: string,
+    section: string | null,
+    attribute: Attribute | null = null,
+  ) => article(id, title, { category: 'mechanics', listedUnder: 'AgentArchetype', section, attribute });
+
+  it('Agents: the AgentArchetypes, Agent mechanics, Attributes, Assignments, then the other articles listed under AgentArchetype', () => {
     const list = [
-      listed('deployable', 'Deployable Agent', null),
-      listed('training', 'Training', 'Assignments'),
+      listedWithAgents('deployable', 'Deployable Agent', null),
+      listedWithAgents('training', 'Training', 'Assignments'),
+      listedWithAgents('attributes', 'Attributes', 'Attributes'),
       subject('field_agent', 'Field agent', 'AgentArchetype'),
-      listed('skill', 'Skill', 'Agent mechanics'),
+      listedWithAgents('growth', 'Growth', 'Agent mechanics'),
       article('away', 'Away Agent', { category: 'guide', listedUnder: 'AgentArchetype' }),
-      listed('exhaustion', 'Exhaustion', 'Agent mechanics'),
+      listedWithAgents('exhaustion', 'Exhaustion', 'Agent mechanics'),
     ];
     expect(shownSections(list, 'Agents')).toEqual([
       ['Overview', ['Field agent']],
-      ['Agent mechanics', ['Exhaustion', 'Skill']],
+      ['Agent mechanics', ['Exhaustion', 'Growth']],
+      ['Attributes', ['Attributes']],
       ['Assignments', ['Training']],
       ['Agent properties', ['Away Agent', 'Deployable Agent']],
     ]);
+  });
+
+  it('Attributes: the other articles by displayed title, then the article about each Attribute, in the order of the Attributes', () => {
+    const list = [
+      listedWithAgents('words', 'Words of the levels', 'Attributes'),
+      // By title Speed would stand before Toughness; the order of the Attributes is Toughness, Strength, and Speed.
+      listedWithAgents('attribute_speed', 'Speed', 'Attributes', 'speed'),
+      listedWithAgents('attribute_strength', 'Strength', 'Attributes', 'strength'),
+      listedWithAgents('attribute_toughness', 'Toughness', 'Attributes', 'toughness'),
+      listedWithAgents('attributes', 'Attributes', 'Attributes'),
+    ];
+    expect(shownSections(list, 'Agents')).toEqual([
+      ['Attributes', ['Attributes', 'Words of the levels', 'Toughness', 'Strength', 'Speed']],
+    ]);
+    // The Game build has one for each of the twelve, titled with the name of the Attribute.
+    const build = articlesOf(revealedCompendiumView(newCampaign(), gdrs).articles, 'Agents', plain).filter(
+      (item) => item.attribute !== null,
+    );
+    expect(build.map((item) => item.attribute)).toEqual(ATTRIBUTES);
+    expect(build.map((item) => item.title)).toEqual(ATTRIBUTES.map((item) => ATTRIBUTE_NAMES[item]));
   });
 
   it('Weapons: the Weapons, then the AmmoTypes', () => {
@@ -361,13 +391,13 @@ describe('COMPV: Article sections', () => {
       { id: 'agent_cap', effect: 'agent_cap' },
       { id: 'transport_cap', effect: 'transport_cap' },
       { id: 'training_cap', effect: 'training_cap' },
+      { id: 'training_gain', effect: 'training_gain' },
       { id: 'health_recovery', effect: 'health_recovery' },
-      { id: 'max_health', effect: 'agent_max_health' },
     ];
     const list = upgrades.map((item) => subject(item.id, item.id.replace('_', ' '), 'Upgrade'));
     expect(shownSections(list, 'Upgrades', { missionSiteArchetypes: [], upgrades })).toEqual([
       ['Cap upgrades', ['agent cap', 'training cap', 'transport cap']],
-      ['Other upgrades', ['health recovery', 'max health']],
+      ['Other upgrades', ['health recovery', 'training gain']],
     ]);
   });
 
@@ -401,16 +431,20 @@ describe('COMPV: Article sections', () => {
     ]);
   });
 
-  it('Combat: Overview for the Combat article, then Combat mechanics', () => {
+  it('Combat: Overview for the article on how a Tactical combat is fought, then Combat mechanics', () => {
     const list = [
-      article('mechanics_hit_chance', 'Hit chance', { category: 'mechanics', listedUnder: 'combat' }),
-      article('mechanics_combat', 'Combat', { category: 'mechanics', listedUnder: 'combat' }),
+      article('mechanics_retreat', 'Retreat', { category: 'mechanics', listedUnder: 'combat' }),
+      article('mechanics_combat', 'Tactical combat', { category: 'mechanics', listedUnder: 'combat' }),
       article('mechanics_damage', 'Damage', { category: 'mechanics', listedUnder: 'combat' }),
     ];
     expect(shownSections(list, 'Combat')).toEqual([
-      ['Overview', ['Combat']],
-      ['Combat mechanics', ['Damage', 'Hit chance']],
+      ['Overview', ['Tactical combat']],
+      ['Combat mechanics', ['Damage', 'Retreat']],
     ]);
+    // The Game build has that article too, so its Overview is never left out.
+    const build = sectionsOf(revealedCompendiumView(newCampaign(), gdrs).articles, 'Combat', plain);
+    expect(build[0]).toMatchObject({ name: 'Overview', articles: [{ id: 'mechanics_combat' }] });
+    expect(build[1]!.name).toBe('Combat mechanics');
   });
 
   it('Leads: each Lead of the Game build is of the kind its GDR tells', () => {
@@ -593,6 +627,10 @@ describe('COMPV: Following links, the Article history', () => {
   });
 });
 
+/** ATTR: the most Health of somebody whose twelve Attributes are all at `level`, in hundredths, as a whole number. */
+const healthOf = (level: number) =>
+  String(Math.floor((gdrs.tacticalCombatParameters.healthPerLevel * level) / 100));
+
 describe('COMPV: Subject data sheets', () => {
   it('Agent data sheet: what a newly hired Agent starts with', () => {
     const state = newCampaign();
@@ -602,21 +640,25 @@ describe('COMPV: Subject data sheets', () => {
     const sheet = sheetOf(state, agent.id);
     expect(sheet?.heading).toBe('New Agent');
     expect(rowsOf(sheet)).toEqual({
-      Skill: String(agent.skill),
-      Health: String(agent.baseHealth),
+      Attributes: `${agent.level / 100} in all twelve`,
+      Health: healthOf(agent.level),
       Weapon: `[${weapon.name}] · damage ${weapon.damage}`,
       // E.g. "Standard uniform · armor 0", linked to the Subject article about the Armor.
       Armor: `[${armor.name}] · armor ${armor.armor}`,
     });
     // Labels: a label is an Article link to the article that the Article term lookup reports for its text.
     expect(sheet?.rows.map((row) => row.labelArticle)).toEqual([
-      'mechanics_skill',
+      'mechanics_attributes',
       'mechanics_health',
       null,
       'mechanics_damage',
     ]);
     // Numbers are in the Figure style.
-    expect(sheet?.rows[0]?.value).toEqual([{ text: String(agent.skill), style: 'figure' }]);
+    expect(sheet?.rows[0]?.value).toEqual([
+      { text: String(agent.level / 100), style: 'figure' },
+      { text: ' in all twelve' },
+    ]);
+    expect(sheet?.rows[1]?.value).toEqual([{ text: healthOf(agent.level), style: 'figure' }]);
   });
 
   it('Enemy data sheet: lists only the Player-visible Mission sites it appears at', () => {
@@ -630,8 +672,8 @@ describe('COMPV: Subject data sheets', () => {
     // that holds a Soldier.
     const revealed = rowsOf(revealedSheetOf(newCampaign(), 'soldier'));
     expect(revealed).toMatchObject({
-      Skill: String(soldier.skill),
-      Health: String(soldier.baseHealth),
+      Attributes: `${soldier.level / 100} in all twelve`,
+      Health: healthOf(soldier.level),
       Weapon: `[${weapon.name}] · damage ${weapon.damage}`,
       // BOOT: the Soldier wears the Ballistic vest, which has a Subject article.
       Armor: `[${armor.name}] · armor ${armor.armor}`,
@@ -649,6 +691,21 @@ describe('COMPV: Subject data sheets', () => {
       .map((site) => site.name);
     expect(names.length).toBeGreaterThan(0);
     expect(text(appears?.value ?? [])).toBe(names.map((name) => `[${name}]`).join(' · '));
+  });
+
+  it('Enemy data sheet: how many of each Explosive they carry, and no such row for an Enemy without one', () => {
+    const explosivesOf = (id: string) => rowsOf(revealedSheetOf(newCampaign(), id))['Explosives'];
+    const enemies = [...gdrs.enemyArchetypes.values()];
+    const [several, none] = [
+      enemies.find((enemy) => Object.keys(enemy.explosives).length > 1)!,
+      enemies.find((enemy) => Object.keys(enemy.explosives).length === 0)!,
+    ];
+    expect(explosivesOf(several.id)).toBe(
+      Object.entries(several.explosives)
+        .map(([id, count]) => `${count} × ${gdrs.explosives.find((item) => item.id === id)!.name}`)
+        .join(' · '),
+    );
+    expect(explosivesOf(none.id)).toBeUndefined();
   });
 
   it('Weapon data sheet: its damage, the range of a hit, and who carries it', () => {
@@ -691,10 +748,19 @@ describe('COMPV: Subject data sheets', () => {
     expect(each('agent_cap')).toBe(`+${upgrade('agent_cap').incrementHundredths / 100} to the Agent cap`);
     expect(each('transport_cap')).toMatch(/^\+\d+ to the Transport cap$/);
     expect(each('training_cap')).toMatch(/^\+\d+ to the Training cap$/);
+    // Attribute points are whole, and so is what the Training gain Upgrade adds to them.
+    expect(each('training_gain')).toBe(
+      `+${upgrade('training_gain').incrementHundredths / 100} Attribute points in each Attribute for each turn of Training`,
+    );
     // GUI, Decimal quantities shown: the Increment of a Rate Upgrade is shown with two decimals.
-    expect(each('training_skill_gain')).toMatch(/^\+\d+\.\d\d skill for each turn of Training$/);
     expect(each('exhaustion_recovery')).toMatch(/^\+\d+\.\d\d exhaustion recovered each turn$/);
-    expect(each('health_recovery')).toMatch(/^\+\d+\.\d\d% of max health recovered each turn$/);
+    expect(each('health_recovery')).toMatch(/^\+\d+\.\d\d% of Health recovered each turn$/);
+    // Only an Upgrade that can be acquired a limited number of times tells how many.
+    expect(rowsOf(sheetOf(state, 'training_gain'))['Purchases']).toBe(
+      `${upgrade('training_gain').maxAcquisitions} at most`,
+    );
+    expect(upgrade('agent_cap').maxAcquisitions).toBeNull();
+    expect(rowsOf(sheetOf(state, 'agent_cap'))['Purchases']).toBeUndefined();
   });
 
   it('Faction data sheet: leads on to the Leads the Player has learned of', () => {
@@ -772,6 +838,8 @@ describe('COMPV: Subject data sheets', () => {
     expect(rows['Appears']).toBe('When an Investigation completes');
     // COMPV, Mission site data sheet: `expires_in_turns` with "turns", and with "turn" for 1, as below.
     expect(rows['Expires in']).toBe(expiresText(site.expiresInTurns));
+    // MISSION: the most Agents that a Mission there can have.
+    expect(rows['Team limit']).toBe(`${site.teamLimit} Agents`);
     // COMPV, Subject order: by the Combat rating of an Enemy of each EnemyArchetype as created, ties in the
     // EnemyArchetype order.
     const enemyOrder = gameDataView(gdrs).enemyArchetypes;
@@ -883,16 +951,5 @@ describe('COMPV: Effects shown', () => {
     expect(effectText({ panicHundredths: 500 })).toBe('+5.00% Panic');
     // An Effect list that holds no Effect.
     expect(effectParts({})).toEqual([{ text: 'None' }]);
-  });
-});
-
-describe('TRVIEW: the final condition of a participant of a Combat report', () => {
-  it('words it and colours it on both sides alike', () => {
-    expect(finalCondition('agent', 'dead')).toEqual({ text: 'Killed', tone: 'tone-bad' });
-    expect(finalCondition('enemy', 'dead')).toEqual({ text: 'Dead', tone: 'tone-bad' });
-    expect(finalCondition('agent', 'incapacitated')).toEqual({ text: 'Incapacitated', tone: 'tone-warning' });
-    expect(finalCondition('enemy', 'incapacitated')).toEqual({ text: 'Incapacitated', tone: 'tone-warning' });
-    expect(finalCondition('agent', 'ableToFight')).toEqual({ text: '', tone: null });
-    expect(finalCondition('enemy', 'ableToFight')).toEqual({ text: '', tone: null });
   });
 });

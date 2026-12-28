@@ -7,6 +7,7 @@ import {
   bootstrapGdrCatalog,
   buildGdrCatalog,
   combatantArchetypesGdrFile,
+  COMBATANT_SIDES,
   shootingValuesGdrFiles,
   TACTICAL_AI_PARAMETER_KEYS,
   TACTICAL_DETECTION_PARAMETER_KEYS,
@@ -67,18 +68,13 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
-import type { AttributeParametersGdr, CombatantArchetypeGdr, TacticalCombatTeamGdr } from '../gdr/index.ts';
+import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
+import { foughtOut, type TacticalCombatResult } from './mechanics/combat-v2/combat-result.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import { recordFight, type RecordedFight } from './mechanics/combat-v2/fight-record.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
-import {
-  builtInCombatMaps,
-  type CombatMap,
-  type Direction,
-  type Side,
-  type TilePosition,
-} from './mechanics/combat-v2/map.ts';
+import type { CombatMap, Direction, Side, TilePosition } from './mechanics/combat-v2/map.ts';
 import {
   generateCombatMap,
   type Biome,
@@ -133,6 +129,9 @@ import type {
   TacticalRules,
   TacticalStrainRules,
 } from './mechanics/combat-v2/tactical-state.ts';
+import { attributeStatsOf, type AttributeStats } from './mechanics/combat-v2/attribute-stats.ts';
+import type { Attributes } from './mechanics/combat-v2/attributes.ts';
+import { tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
 
 export type * from './player-api.ts';
 export {
@@ -235,9 +234,10 @@ export {
   type Attribute,
   type Attributes,
 } from './mechanics/combat-v2/attributes.ts';
+export type { AttributeStats } from './mechanics/combat-v2/attribute-stats.ts';
 export type {
   AttributeParametersGdr,
-  CombatantArchetypeGdr,
+  CombatantArchetype,
   CombatantSide,
   TacticalCombatTeamGdr,
   TacticalCombatTeamRowGdr,
@@ -352,6 +352,7 @@ export {
   type ExplosiveUnderWay,
 } from './mechanics/combat-v2/explosives.ts';
 export type { ReleaseRefusal } from './mechanics/combat-v2/blast.ts';
+export type { CombatantResult, TacticalCombatResult } from './mechanics/combat-v2/combat-result.ts';
 export {
   encodeTacticalSetupSeed,
   isTacticalSetupSeedText,
@@ -466,7 +467,7 @@ export type {
   DetachedEnemyEntry,
   DetachedExplicitEntry,
 } from './mechanics/combat/detached-combat.ts';
-export type { FoughtCombatReport } from './mechanics/combat/combat.ts';
+
 export {
   decodeCombatSetupSeed,
   encodeCombatSetupSeed,
@@ -708,7 +709,7 @@ export interface Engine {
        * ATTR, CombatantArchetype: every CombatantArchetype of the Game build with all its properties, in their
        * authored order, for whoever supplies the Combatants of a Tactical combat.
        */
-      getCombatantArchetypes(): Result<readonly CombatantArchetypeGdr[]>;
+      getCombatantArchetypes(): Result<readonly CombatantArchetype[]>;
       /** ATTR, TacticalCombatTeam: every TacticalCombatTeam of the Game build, in their authored order. */
       getTacticalCombatTeams(): Result<readonly TacticalCombatTeamGdr[]>;
       /**
@@ -1033,13 +1034,14 @@ export function shootingValuesGdrText(
 }
 
 /**
- * CSIM2, Combatant archetypes, Copy as GDR text: the text of the Game build's GDR file `combatant_archetypes.yaml`, with
- * its path under `content/`, with the level and the `terror` of the Combatant archetypes given in place of theirs.
+ * CSIM2, Setup, Copy as GDR text: the texts of the Game build's GDR files `agent_archetypes.yaml` and
+ * `enemy_archetypes.yaml`, each with its path under `content/`, with the level and the `terror` of the Combatant
+ * archetypes given in place of theirs.
  */
-export function combatantArchetypesGdrText(
-  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'level' | 'terror'>[],
-): { readonly path: string; readonly text: string } {
-  return combatantArchetypesGdrFile(archetypes, RAW_GDR_FILES);
+export function combatantArchetypesGdrTexts(
+  archetypes: readonly Pick<CombatantArchetype, 'id' | 'level' | 'terror'>[],
+): readonly { readonly path: string; readonly text: string }[] {
+  return COMBATANT_SIDES.map((side) => combatantArchetypesGdrFile(side, archetypes, RAW_GDR_FILES));
 }
 
 /**
@@ -1122,18 +1124,10 @@ export function recordTacticalFight(
   }
 }
 
-/** What a Tactical setup seed reads of the Game build, once one was asked for. */
-let setupSeedBuild: SetupSeedBuild | null = null;
-
 /** What an operation on a Tactical setup seed returns, over the Combat maps and the values of the Game build. */
 function ofSetupSeeds<T extends object>(read: (build: SetupSeedBuild) => T | Rejection): Result<T> {
   try {
-    if (setupSeedBuild === null) {
-      const gdrs = bootstrapGdrCatalog();
-      const content = tacticalContentOf(gdrs);
-      setupSeedBuild = { content, maps: builtInCombatMaps(gdrs, content.pieces), gameBuild: GAME_BUILD };
-    }
-    const value = read(setupSeedBuild);
+    const value = read(tacticalBuildOf(bootstrapGdrCatalog()));
     return isRejection(value) ? fail(value.code, value.message, value.reason) : ok(value);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -1164,6 +1158,20 @@ export const fightAgain = (
   held: TacticalSetupSeed,
   { until, trace = false }: { readonly until?: number; readonly trace?: boolean } = {},
 ): Result<TacticalCombatState> => ofSetupSeeds((build) => foughtAgain(build, held, until ?? null, trace));
+
+/**
+ * TCOMBAT, Result of a Tactical combat: fights the Tactical combat of a Tactical setup seed, given as its text, to its
+ * end. A host fights those of Missions with it in threads of its own; see `EngineEnvironment.fightTacticalCombats`.
+ * `each`, where given, is handed the state after each Tick, as it stands only for the call.
+ */
+export const fightTacticalCombat = (
+  setupSeed: string,
+  each?: (state: TacticalCombatState) => void,
+): Result<TacticalCombatResult> => ofSetupSeeds((build) => foughtOut(build, setupSeed, each));
+
+/** ATTR, Stats: what the twelve Attributes of a person come to by the values of the Game build; see `attributeStatsOf`. */
+export const statsOfAttributes = (attributes: Attributes): AttributeStats =>
+  attributeStatsOf(tacticalBuildOf(bootstrapGdrCatalog()).content, attributes);
 
 /** MAPGEN: what `createMapGeneratorTools` offers. */
 export interface MapGeneratorTools {
@@ -1311,7 +1319,7 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'getTacticalAiParameters', null) as Result<TacticalAiRules>,
         getCombatantArchetypes: () =>
           core.combatSimulatorTool(CONTROLLER, 'getCombatantArchetypes', null) as Result<
-            readonly CombatantArchetypeGdr[]
+            readonly CombatantArchetype[]
           >,
         getTacticalCombatTeams: () =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatTeams', null) as Result<

@@ -100,7 +100,7 @@ describe('ENDING: examples', () => {
       'player',
       catalog,
     );
-    state = advance(state, winning(state, raid.site), catalog);
+    state = advance(state, winning(raid.site), catalog);
     const report = state.world.history.turnReport!;
     expect(report.upkeep.moneyAfter).toBe(0);
     expect(report.missions[0]!.consequence).toMatchObject({
@@ -239,7 +239,7 @@ describe('ENDING: examples', () => {
     let lost = set(newCampaign(), { panicHundredths: 1234 });
     const site = addMissionSite(lost, existential.id);
     lost = act(site.state, 'deployAgents', { missionSite: site.site, agents: agentIds(site.state) });
-    lost = advance(lost, losing(lost, site.site));
+    lost = advance(lost, losing(site.site));
     expect(lost.world.history.turnReport!.missions[0]).toMatchObject({
       result: 'Lost',
       consequence: { defeat: true },
@@ -351,7 +351,7 @@ describe('ENDING: examples', () => {
     invalid((world) => (world.panicHundredths = 12.5));
     // ECON, Agency properties: money is negative only in a Campaign that has a Campaign ending.
     invalid((world) => (world.agency.state.money = -1));
-    // AGENT, Agent status: a Serving Agent that is not on Recovery has full current health.
+    // AGENT, Agent status: a Serving Agent who is not on Recovery has no Health lost.
     invalid((world) => (Object.values(world.agents)[0]!.state.healthLostHundredths += 100));
     invalid((world) => {
       world.ending = 'Victory';

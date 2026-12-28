@@ -58,15 +58,15 @@ describe('VIS: Tables, sort tiers', () => {
   });
 
   it('orders by the first tier, then the second, and keeps the default order for rows equal in every tier', () => {
-    // E.g., sorting by effective skill and then by Blocked by puts the empty ones first, ordered by effective skill.
+    // E.g., sorting by Average level and then by Blocked by puts the empty ones first, ordered by Average level.
     const rows = [
-      { id: 'agent-1', skill: 50, reason: 'Already on Contracting' },
-      { id: 'agent-2', skill: 70, reason: '' },
-      { id: 'agent-3', skill: 60, reason: '' },
-      { id: 'agent-10', skill: 70, reason: '' },
+      { id: 'agent-1', level: 500, reason: 'Already on Contracting' },
+      { id: 'agent-2', level: 700, reason: '' },
+      { id: 'agent-3', level: 600, reason: '' },
+      { id: 'agent-10', level: 700, reason: '' },
     ];
-    let tiers: SortTier<'skill' | 'reason'>[] = [];
-    tiers = pressHeader(tiers, 'skill', true);
+    let tiers: SortTier<'level' | 'reason'>[] = [];
+    tiers = pressHeader(tiers, 'level', true);
     tiers = pressHeader(tiers, 'reason', false);
     const sorted = sortRows(rows, tiers, (row, key) => row[key]);
     expect(sorted.map((row) => row.id)).toEqual(['agent-2', 'agent-10', 'agent-3', 'agent-1']);

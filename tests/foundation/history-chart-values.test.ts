@@ -1,10 +1,10 @@
 /** AGENT, Turn report and ECON, Turn report: the values a History entry keeps for the Agency charts of CVIEW. */
 import { describe, expect, it } from 'vite-plus/test';
-import { historyView } from '../../src/engine/views/views.ts';
+import { currentLiveWorldStateView, historyView } from '../../src/engine/views/views.ts';
 import { act, addMissionSite, advance, agentIds, gdrs, newCampaign } from '../helpers/game.ts';
 
 describe('WHIST: History entry values for the Agency charts', () => {
-  it('example: holds the Turn-end activity and base skills, the Turn-start caps, and the funding used', () => {
+  it('example: holds the Turn-end activity and Average levels, the Turn-start caps, and the funding used', () => {
     const start = newCampaign({ money: 500 });
     const { state: withSite, site } = addMissionSite(start, 'apprehend_member');
     const [a1, a2, a3] = agentIds(withSite) as [string, string, string];
@@ -20,7 +20,9 @@ describe('WHIST: History entry values for the Agency charts', () => {
         0,
       ),
     ).toBe(open.servingAgents);
-    expect(open.baseSkills).toHaveLength(open.servingAgents);
+    const levelsOf = (world: typeof state) =>
+      currentLiveWorldStateView(world, gdrs).agents.map((agent) => agent.averageLevel);
+    expect(open.averageLevels).toEqual(levelsOf(state));
 
     const fundingBefore = state.world.current.agency.state.funding;
     const ended = advance(state);
@@ -30,8 +32,8 @@ describe('WHIST: History entry values for the Agency charts', () => {
     expect(
       Object.values(activity as unknown as Record<string, number>).reduce((sum, count) => sum + count, 0),
     ).toBe(entry.turnEnd.servingAgents);
-    expect(entry.turnEnd.baseSkills).toHaveLength(entry.turnEnd.servingAgents);
-    expect(entry.turnEnd.baseSkills.every((skill) => Number.isInteger(skill) && skill >= 0)).toBe(true);
+    // The Turn-end part is that of the Turn before its Advance turn, so nobody has grown by their Mission yet.
+    expect(entry.turnEnd.averageLevels).toEqual(levelsOf(state));
     expect(entry.turnStart.caps).toEqual({
       agentCap: gdrs.economy.baseAgentCap,
       transportCap: gdrs.economy.baseTransportCap,

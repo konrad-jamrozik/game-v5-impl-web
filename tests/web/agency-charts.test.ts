@@ -8,14 +8,14 @@ import {
   assetLines,
   capUpgradeIds,
   chartEntryOf,
-  combatStrength,
+  ratingsOverTime,
   moneyFlow,
+  rankBands,
   readoutText,
-  skillBands,
   wornLines,
 } from '../../src/web/agency-charts.ts';
 
-describe('CVIEW: the lines over Agents by base skill', () => {
+describe('CVIEW: the lines over Agents by Rank', () => {
   it('count the Agents recovering and above each exhaustion threshold, named with the thresholds', () => {
     const worn = (recovering: number, aboveWorkLimit: number, aboveFreePoints: number) =>
       summary({ wornAgents: { recovering, aboveWorkLimit, aboveFreePoints } });
@@ -54,7 +54,7 @@ const summary = (over: Partial<StateSummary> = {}): StateSummary => ({
     recovering: 0,
     inTransit: 0,
   },
-  baseSkills: [],
+  averageLevels: [],
   servingCombatRating: 0,
   deployableCombatRating: 0,
   wornAgents: { recovering: 0, aboveWorkLimit: 0, aboveFreePoints: 0 },
@@ -88,27 +88,27 @@ const entry = (turn: number, over: Partial<HistoryEntry> = {}): HistoryEntry =>
   }) as unknown as HistoryEntry;
 
 describe('CVIEW: Agency charts', () => {
-  // GUI, Ranks: the Rank GDRs in any order.
+  // GUI, Ranks: the Rank GDRs in any order, each with its least Average level in hundredths.
   const ranks = [
-    { name: 'Agent', minBaseSkill: 200 },
-    { name: 'Rookie', minBaseSkill: 100 },
-    { name: 'Junior Agent', minBaseSkill: 150 },
-    { name: 'Commander', minBaseSkill: 750 },
+    { name: 'Agent', minLevel: 500 },
+    { name: 'Rookie', minLevel: 100 },
+    { name: 'Junior Agent', minLevel: 400 },
+    { name: 'Commander', minLevel: 1100 },
   ];
 
   it('example: Turn 7 has 7 Rookies, no Junior Agent, and 1 Agent, starting at the lowest Rank', () => {
-    const skills = [100, 110, 120, 130, 140, 149, 100, 210];
+    const levels = [100, 300, 310, 320, 350, 399, 300, 620];
     const open: OpenHistoryEntry = {
       turn: 7,
       turnStart: summary(),
-      turnEnd: summary({ baseSkills: skills }),
+      turnEnd: summary({ averageLevels: levels }),
       actions: [],
     };
-    const { series, bars } = skillBands([], open, ranks);
+    const { series, bars } = rankBands([], open, ranks);
     expect(series).toEqual([
-      { name: '100–149 (Rookie)', color: '#6A5ACD' },
-      { name: '150–199 (Junior Agent)', color: '#4A86D9' },
-      { name: '200–749 (Agent)', color: '#2FB0B8' },
+      { name: '1–3 (Rookie)', color: '#6A5ACD' },
+      { name: '4 (Junior Agent)', color: '#4A86D9' },
+      { name: '5–10 (Agent)', color: '#2FB0B8' },
       { name: 'Killed', color: '#7A1C1C', outsideTotal: true },
     ]);
     expect(bars).toEqual([{ turn: 7, above: [7, 0, 1, 0], below: [] }]);
@@ -123,12 +123,15 @@ describe('CVIEW: Agency charts', () => {
         missions: ids.map((killed) => ({ consequence: consequence(0), killed })),
         expiredConsequences: [],
       }) as unknown as HistoryEntry['report'];
-    const { series, bars } = skillBands(
+    const { series, bars } = rankBands(
       [
-        entry(4, { turnEnd: summary({ baseSkills: [100, 100, 100] }), report: killedIn([['a1'], ['a2']]) }),
-        entry(5, { turnEnd: summary({ baseSkills: [100] }), report: killedIn([]) }),
+        entry(4, {
+          turnEnd: summary({ averageLevels: [300, 300, 300] }),
+          report: killedIn([['a1'], ['a2']]),
+        }),
+        entry(5, { turnEnd: summary({ averageLevels: [300] }), report: killedIn([]) }),
       ],
-      { turn: 6, turnStart: summary(), turnEnd: summary({ baseSkills: [100] }) },
+      { turn: 6, turnStart: summary(), turnEnd: summary({ averageLevels: [300] }) },
       ranks,
     );
     expect(bars.map((bar) => bar.above)).toEqual([
@@ -137,44 +140,44 @@ describe('CVIEW: Agency charts', () => {
       [1, 0],
     ]);
     expect(readoutText({ turn: 5, barSeries: series, bars, lines: [], total: true })).toBe(
-      'Turn 5: Total 1 · 100–149 (Rookie) 1 · Killed 2',
+      'Turn 5: Total 1 · 1–3 (Rookie) 1 · Killed 2',
     );
   });
 
-  it('counts a base skill below the lowest Rank in the band of the lowest Rank', () => {
+  it('counts an Average level below the lowest Rank in the band of the lowest Rank', () => {
     const open: OpenHistoryEntry = {
       turn: 2,
       turnStart: summary(),
-      turnEnd: summary({ baseSkills: [0, 99, 100] }),
+      turnEnd: summary({ averageLevels: [0, 99, 100] }),
       actions: [],
     };
-    const { series, bars } = skillBands([], open, ranks);
-    expect(series.map((band) => band.name)).toEqual(['100–149 (Rookie)', 'Killed']);
+    const { series, bars } = rankBands([], open, ranks);
+    expect(series.map((band) => band.name)).toEqual(['1–3 (Rookie)', 'Killed']);
     expect(bars).toEqual([{ turn: 2, above: [3, 0], below: [] }]);
   });
 
-  it('puts every base skill from the highest Rank up in its open-ended band, with the colours in order', () => {
+  it('puts every Average level from the highest Rank up in its open-ended band, with the colours in order', () => {
     const open: OpenHistoryEntry = {
       turn: 3,
       turnStart: summary(),
-      turnEnd: summary({ baseSkills: [749, 750, 2000] }),
+      turnEnd: summary({ averageLevels: [1099, 1100, 2000] }),
       actions: [],
     };
-    const { series, bars } = skillBands([], open, ranks);
+    const { series, bars } = rankBands([], open, ranks);
     expect(series).toHaveLength(5);
-    expect(series.at(-3)).toEqual({ name: '200–749 (Agent)', color: '#2FB0B8' });
-    expect(series.at(-2)).toEqual({ name: '750+ (Commander)', color: '#45BF6E' });
+    expect(series.at(-3)).toEqual({ name: '5–10 (Agent)', color: '#2FB0B8' });
+    expect(series.at(-2)).toEqual({ name: '11+ (Commander)', color: '#45BF6E' });
     expect(bars[0]?.above.slice(-3, -1)).toEqual([1, 2]);
   });
 
-  it('example: Combat strength stacks the Deployable and Other Agents and draws the last and last five Mission sites', () => {
+  it('example: Combat ratings stacks the Deployable and Other Agents and draws the last and last five Mission sites', () => {
     const sites = [10, 20, 30, 40, 50, 61].map((rating, index) => ({
       id: `mission-site-${index + 1}`,
       // Mission sites 1 and 2 were created by the Advance turn of Turn 1, the others by that of Turn 2.
       turnCreated: index < 2 ? 1 : 2,
       creationCombatRating: rating,
     }));
-    const result = combatStrength(
+    const result = ratingsOverTime(
       [
         entry(1, { turnEnd: summary({ servingCombatRating: 300, deployableCombatRating: 120 }) }),
         entry(2, { turnEnd: summary({ servingCombatRating: 310, deployableCombatRating: 310 }) }),
@@ -241,7 +244,7 @@ describe('CVIEW: Agency charts', () => {
 
   it('reduces a History entry to what the charts read, and the charts read it as they read the entry', () => {
     const full = entry(1, {
-      turnEnd: summary({ baseSkills: [120] }),
+      turnEnd: summary({ averageLevels: [320] }),
       actions: [
         { operation: 'hireAgents', args: { count: 1 }, moneyChange: -100 },
         { operation: 'assignAgents', args: {}, moneyChange: 0 },

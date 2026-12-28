@@ -3,29 +3,26 @@
  * changes of a drop and of Best kit.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import type { AgentView, EquipmentView } from '../../src/engine/index.ts';
-import { FULL_TINT_PERCENT, pressHold } from '../../src/web/agent-grid.ts';
+import { allAt, type AgentView, type EquipmentView } from '../../src/engine/index.ts';
+import type { BadgeValue, Valued } from '../../src/web/badge-value.ts';
 import {
-  DEFAULT_EQUIP_SORT,
   DEPLOYABLE,
-  DEPLOY_ORDERS,
-  EQUIP_ORDERS,
   FULL_SHIELD_ARMOR,
   TEAM,
   armoryOf,
   assignmentColumns,
-  combatRatingRange,
-  combatRatingTint,
+  calledFor,
   deployColumns,
   donorOrder,
   equipOutcomeText,
   itemRacks,
+  loadPercent,
   moveToGroup,
+  orderDeployBadges,
   orderEquipBadges,
   orderShare,
   planBestKit,
   planEquip,
-  pressEquipSort,
   rackEmpty,
   shieldFill,
   signedText,
@@ -34,6 +31,7 @@ import {
   type Armory,
   type EquipChange,
   type EquipOrder,
+  type Fitted,
   type Wearer,
 } from '../../src/web/equip-grid.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -45,15 +43,22 @@ const LASER = 'laser-x';
 const UNIFORM = 'uniform-x';
 const VEST = 'vest-x';
 
-/** A made-up Storage: Weapons and Armors with their stats, the fallbacks, and the counts in Storage. */
+/** A made-up Storage: Weapons and Armors with their stats and weights, the fallbacks, and the counts in Storage. */
 function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
-  const item = (id: string, kind: 'weapon' | 'armor', stat: number, ammoType: string | null = null) => ({
+  const item = (
+    id: string,
+    kind: 'weapon' | 'armor',
+    stat: number,
+    weightHundredths: number,
+    ammoType: string | null = null,
+  ) => ({
     id,
     kind,
     name: id,
     price: 1,
     stat,
     ammoType,
+    weightHundredths,
     owned: 0,
     equipped: 0,
     available: store[id] ?? 0,
@@ -64,10 +69,10 @@ function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
   });
   return {
     items: [
-      item(PISTOL, 'weapon', 10, 'ammo-x'),
-      item(RIFLE, 'weapon', 14),
-      item(LASER, 'weapon', 28),
-      item(VEST, 'armor', 20),
+      item(PISTOL, 'weapon', 10, 100, 'ammo-x'),
+      item(RIFLE, 'weapon', 14, 400),
+      item(LASER, 'weapon', 28, 600),
+      item(VEST, 'armor', 20, 1000),
     ],
     salePriceFraction: { numerator: 1, denominator: 2 },
     ammoShortRoundsPerAgent: 10,
@@ -77,6 +82,8 @@ function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
     fallbackArmorName: 'Uniform',
     fallbackWeaponDamage: 5,
     fallbackArmorValue: 0,
+    fallbackWeaponWeightHundredths: 50,
+    fallbackArmorWeightHundredths: 0,
   };
 }
 
@@ -117,19 +124,8 @@ function applyChanges(armory: Armory, changes: readonly EquipChange[]) {
   return { store, worn };
 }
 
-type Ordered = Pick<
-  AgentView,
-  | 'id'
-  | 'combatRating'
-  | 'equipmentCombatRating'
-  | 'baseWeaponDamage'
-  | 'baseArmor'
-  | 'assignment'
-  | 'exhaustion'
-  | 'effectiveSkill'
-  | 'skillHundredths'
-  | 'experience'
->;
+type Ordered = Valued &
+  Pick<AgentView, 'id' | 'equipmentCombatRating' | 'weaponDamage' | 'armorPoints' | 'assignment'>;
 
 function ordered(
   id: string,
@@ -137,19 +133,18 @@ function ordered(
   equipment: number,
   weapon: number,
   armor: number,
-  more: Partial<Pick<Ordered, 'exhaustion' | 'effectiveSkill' | 'skillHundredths' | 'experience'>> = {},
+  more: Partial<Pick<Ordered, 'exhaustion' | 'attributes'>> = {},
 ): Ordered {
   return {
     id,
     combatRating,
     equipmentCombatRating: equipment,
-    baseWeaponDamage: weapon,
-    baseArmor: armor,
+    weaponDamage: weapon,
+    armorPoints: armor,
     assignment: { kind: 'Standby' },
+    averageLevel: 300,
+    attributes: allAt(300),
     exhaustion: 0,
-    effectiveSkill: 0,
-    skillHundredths: 0,
-    experience: 0,
     ...more,
   };
 }
@@ -160,58 +155,30 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     ordered('agent-2', 300, 40, 14, 20),
     ordered('agent-9', 500, -10, 5, 20),
   ];
-  it('orders by CR, Equipment Combat rating, Weapon, or Armor, highest first, ties by Instance ID', () => {
+  it('orders by the value that Shade by names, Equipment Combat rating, Weapon, or Armor, highest first', () => {
     const ids = (key: EquipOrder, reversed = false) =>
-      orderEquipBadges(agents, { key, reversed, held: null }).map((agent) => agent.id);
-    expect(ids('combatRating')).toEqual(['agent-9', 'agent-2', 'agent-10']);
+      orderEquipBadges(agents, { key, reversed, held: null }, 'combatRating').map((agent) => agent.id);
+    expect(ids('value')).toEqual(['agent-9', 'agent-2', 'agent-10']);
     expect(ids('equipment')).toEqual(['agent-2', 'agent-10', 'agent-9']);
     expect(ids('weapon')).toEqual(['agent-2', 'agent-10', 'agent-9']);
     expect(ids('armor')).toEqual(['agent-2', 'agent-9', 'agent-10']);
-    // Reversed, lowest first; ties still by Instance ID.
-    expect(ids('combatRating', true)).toEqual(['agent-2', 'agent-10', 'agent-9']);
+    // Reversed, lowest first; ties by Instance ID either way.
+    expect(ids('value', true)).toEqual(['agent-2', 'agent-10', 'agent-9']);
     expect(ids('armor', true)).toEqual(['agent-10', 'agent-2', 'agent-9']);
   });
 
-  it('orders the Deploy grid also by exhaustion lowest first, and by skill and Experience highest first', () => {
+  it('orders the Deploy grid by exhaustion lowest first, and by any other value highest first', () => {
+    const shooter = (shootingAccuracy: number) => ({ ...allAt(300), shootingAccuracy });
     const team = [
-      ordered('agent-1', 0, 0, 0, 0, {
-        exhaustion: 40,
-        effectiveSkill: 90,
-        skillHundredths: 8000,
-        experience: 5,
-      }),
-      ordered('agent-2', 0, 0, 0, 0, {
-        exhaustion: 10,
-        effectiveSkill: 60,
-        skillHundredths: 9000,
-        experience: 50,
-      }),
-      ordered('agent-3', 0, 0, 0, 0, {
-        exhaustion: 20,
-        effectiveSkill: 30,
-        skillHundredths: 7000,
-        experience: 20,
-      }),
+      ordered('agent-1', 0, 0, 0, 0, { exhaustion: 40, attributes: shooter(800) }),
+      ordered('agent-2', 0, 0, 0, 0, { exhaustion: 10, attributes: shooter(500) }),
+      ordered('agent-3', 0, 0, 0, 0, { exhaustion: 20, attributes: shooter(900) }),
     ];
-    const ids = (key: EquipOrder, reversed = false) =>
-      orderEquipBadges(team, { key, reversed, held: null }).map((agent) => agent.id);
-    // In the order of the Equip table's columns.
-    expect(DEPLOY_ORDERS).toEqual([
-      'combatRating',
-      'equipment',
-      'effectiveSkill',
-      'baseSkill',
-      'experience',
-      'exhaustion',
-      'weapon',
-      'armor',
-    ]);
-    expect(EQUIP_ORDERS.every((order) => DEPLOY_ORDERS.includes(order))).toBe(true);
+    const ids = (key: BadgeValue, reversed = false) =>
+      orderDeployBadges(team, { key, reversed, held: null }).map((agent) => agent.id);
     expect(ids('exhaustion')).toEqual(['agent-2', 'agent-3', 'agent-1']);
     expect(ids('exhaustion', true)).toEqual(['agent-1', 'agent-3', 'agent-2']);
-    expect(ids('effectiveSkill')).toEqual(['agent-1', 'agent-2', 'agent-3']);
-    expect(ids('baseSkill')).toEqual(['agent-2', 'agent-1', 'agent-3']);
-    expect(ids('experience')).toEqual(['agent-2', 'agent-3', 'agent-1']);
+    expect(ids('shootingAccuracy')).toEqual(['agent-3', 'agent-1', 'agent-2']);
   });
 
   it("fills an Equip badge's left bar by its value as a share of the highest shown", () => {
@@ -221,33 +188,17 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     expect(orderShare(0, 0)).toBe(0);
   });
 
-  it('reverses the chosen order when pressed again, holds it by Hold, and starts another order unreversed', () => {
-    const reversed = pressEquipSort(DEFAULT_EQUIP_SORT, 'combatRating');
-    expect(reversed).toEqual({ key: 'combatRating', reversed: true, held: null });
-    const held = pressHold(reversed, ['agent-10', 'agent-9', 'agent-2']);
-    expect(held.held).toEqual(['agent-10', 'agent-9', 'agent-2']);
-    // A held order stands whatever the CRs now are.
-    expect(orderEquipBadges(agents, held).map((agent) => agent.id)).toEqual([
-      'agent-10',
-      'agent-9',
-      'agent-2',
-    ]);
-    // The chosen order, pressed while held, orders again in the direction the Player chose.
-    expect(pressEquipSort(held, 'combatRating')).toEqual(reversed);
-    expect(pressEquipSort(reversed, 'armor')).toEqual({ key: 'armor', reversed: false, held: null });
+  it('tints by the Attribute that the Item dragged calls for', () => {
+    expect(calledFor('weapon', weaponGlyph('rifle'))).toBe('shootingAccuracy');
+    expect(calledFor('weapon', weaponGlyph('blade'))).toBe('meleeSkill');
+    expect(calledFor('armor', weaponGlyph('blade'))).toBe('strength');
   });
 
-  it('tints from 0% at the lowest CR shown to the full tint at the highest', () => {
-    const range = combatRatingRange([300, 700, 500]);
-    expect(range).toEqual({ lowest: 300, highest: 700 });
-    expect(combatRatingTint(300, range)).toBe(0);
-    expect(combatRatingTint(500, range)).toBe(FULL_TINT_PERCENT / 2);
-    expect(combatRatingTint(700, range)).toBe(FULL_TINT_PERCENT);
-  });
-
-  it('tints fully when every CR shown is equal', () => {
-    expect(combatRatingTint(400, combatRatingRange([400, 400]))).toBe(FULL_TINT_PERCENT);
-    expect(combatRatingRange([])).toEqual({ lowest: 0, highest: 0 });
+  it('fills the load bar by the weight carried as a share of the Carrying capacity, up to all of it', () => {
+    expect(loadPercent({ loadHundredths: 600, carryingCapacityHundredths: 1500 })).toBe(40);
+    expect(loadPercent({ loadHundredths: 1800, carryingCapacityHundredths: 1500 })).toBe(100);
+    // Somebody of Strength 0 carries nothing at all with ease.
+    expect(loadPercent({ loadHundredths: 0, carryingCapacityHundredths: 0 })).toBe(100);
   });
 
   it('fills the shield by base_armor as a share of 50', () => {
@@ -371,6 +322,14 @@ describe('AVIEW, Equip grid: one equipAgents per drop, as far as the count lasts
   });
 });
 
+/** An Agent of a Best kit, who can carry everything there is. */
+const fitted = (id: string, averageLevel: number, loadHundredths: number): Fitted => ({
+  id,
+  averageLevel,
+  loadHundredths,
+  carryingCapacityHundredths: 10_000,
+});
+
 describe('MVIEW, Deploy grid: Items of the Agents outside the team', () => {
   const agents = [
     wearer('agent-1', KNIFE),
@@ -398,7 +357,8 @@ describe('MVIEW, Deploy grid: Items of the Agents outside the team', () => {
     );
     expect(plan.equipped).toEqual(['agent-2', 'agent-1']);
     const after = applyChanges(armory, plan.changes);
-    // agent-2 took agent-5's rifle and gave it its pistol; agent-1 took agent-3's and gave it the Fallback Weapon.
+    // agent-2 took agent-5's rifle and gave them their pistol; agent-1 took agent-3's and gave them the Fallback
+    // Weapon.
     expect(after.worn.get('agent-5')?.weapon).toBe(PISTOL);
     expect(after.worn.get('agent-3')?.weapon).toBe(KNIFE);
     expect(after.worn.get('agent-4')?.weapon).toBe(RIFLE);
@@ -407,15 +367,12 @@ describe('MVIEW, Deploy grid: Items of the Agents outside the team', () => {
     expect(planEquip(armory, ['agent-2'], RIFLE).without).toEqual(['agent-2']);
   });
 
-  it('Best kit gives each team member, strongest first, the best Item that beats what it wears', () => {
+  it('Best kit gives each team member, the best of them first, the best Item that beats what they wear', () => {
     const armory = armoryOf(equipmentOf({ [VEST]: 1 }), [
       ...agents,
       wearer('agent-6', LASER, UNIFORM, false),
     ]);
-    const team = [
-      { id: 'agent-1', effectiveSkill: 100 },
-      { id: 'agent-2', effectiveSkill: 200 },
-    ];
+    const team = [fitted('agent-1', 300, 50), fitted('agent-2', 500, 100)];
     const donors = donorOrder(armory.agents, ['agent-1', 'agent-2'], ['agent-1', 'agent-2']);
     const plan = planBestKit(armory, team, donors);
     const after = applyChanges(armory, plan.changes);
@@ -424,11 +381,25 @@ describe('MVIEW, Deploy grid: Items of the Agents outside the team', () => {
     expect(after.worn.get('agent-1')).toEqual({ weapon: RIFLE, armor: UNIFORM });
     expect(after.worn.get('agent-6')?.weapon).toBe(PISTOL);
     // Nothing beats what the team wears now.
-    const again = armoryOf(equipmentOf({}), [
-      { id: 'agent-1', weapon: LASER, armor: VEST, inBase: true },
-      wearer('agent-2', PISTOL),
-    ]);
-    expect(planBestKit(again, [{ id: 'agent-1', effectiveSkill: 1 }], ['agent-2']).changes).toEqual([]);
+    const again = armoryOf(equipmentOf({}), [wearer('agent-1', LASER, VEST), wearer('agent-2', PISTOL)]);
+    expect(planBestKit(again, [fitted('agent-1', 300, 1600)], ['agent-2']).changes).toEqual([]);
+  });
+
+  it('Best kit gives nobody an Item that brings their Load above their Carrying capacity', () => {
+    // A rifle weighs 4 kg, a laser 6 kg, and a vest 10 kg.
+    const kitOf = (carryingCapacityHundredths: number, weapon = KNIFE, loadHundredths = 50) => {
+      const armory = armoryOf(equipmentOf({ [RIFLE]: 1, [LASER]: 1, [VEST]: 1 }), [
+        wearer('agent-1', weapon),
+      ]);
+      const member = { ...fitted('agent-1', 300, loadHundredths), carryingCapacityHundredths };
+      return applyChanges(armory, planBestKit(armory, [member], []).changes).worn.get('agent-1');
+    };
+    expect(kitOf(1600)).toEqual({ weapon: LASER, armor: VEST });
+    // The Weapon comes first, and the vest no longer fits beside it.
+    expect(kitOf(1599)).toEqual({ weapon: LASER, armor: UNIFORM });
+    expect(kitOf(599)).toEqual({ weapon: RIFLE, armor: UNIFORM });
+    // What else they carry counts too, e.g. 2.5 kg of rounds beside a pistol.
+    expect(kitOf(849, PISTOL, 350)).toEqual({ weapon: RIFLE, armor: UNIFORM });
   });
 
   it('stands the checked Agents in Team, with a Free slot per place left', () => {
@@ -486,7 +457,7 @@ describe('MVIEW, Deploy grid: the engine accepts the plans', () => {
     // Best kit gives the issued Weapon back to the donor, now the team member, from the other Agent.
     const kit = planBestKit(
       armoryOf(state.agency.equipment, state.agents),
-      [{ id: donor, effectiveSkill: 1 }],
+      state.agents.filter((agent) => agent.id === donor),
       [member],
     );
     expect(kit.changes.length).toBeGreaterThan(0);

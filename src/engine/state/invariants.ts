@@ -8,8 +8,8 @@ import {
   reachesActualRequiredProgress,
   requiredProgressRange,
 } from '../mechanics/investigations/investigations.ts';
-import { effectiveMaxHealth } from '../mechanics/agents/agents.ts';
-import { agentUpgradeBonus } from '../mechanics/economy/economy.ts';
+import { ATTRIBUTES } from '../mechanics/combat-v2/attributes.ts';
+import { healthOfAgent, mostHealthOfAgent, personOfEnemy } from '../mechanics/agents/agents.ts';
 import { isServing, type CampaignState } from './types.ts';
 
 export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[] {
@@ -86,46 +86,28 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
     fail('ENDING: Defeat has an invalid Ending reason');
   }
 
-  // AGENT, Agent status, Attribute ranges and Orders.
-  const bonus = agentUpgradeBonus(gdrs.upgrades, world.agency.state.acquisitions);
+  // AGENT, Agent status, the ranges of their values, and Orders.
   for (const agent of Object.values(world.agents)) {
     const s = agent.state;
     const where = `AGENT ${agent.id}`;
     if (agent.archetype !== gdrs.agentArchetype.id || agent.constants.agency !== world.agency.id) {
       fail(`${where}: Archetype or Agency does not resolve`);
     }
-    if (!gdrs.weapons.has(s.weapon) || s.baseWeaponDamage < 1) {
-      fail(`${where}: Weapon does not resolve or base weapon damage is below 1`);
+    if (!gdrs.weapons.has(s.weapon) || !gdrs.armors.has(s.armor)) {
+      fail(`${where}: Weapon or Armor does not resolve`);
     }
-    if (!gdrs.armors.has(s.armor) || !Number.isSafeInteger(s.baseArmor) || s.baseArmor < 0) {
-      fail(`${where}: Armor does not resolve or base armor is not a whole number of at least 0`);
-    }
-    // AGENT, Service record: Final max health, Final weapon damage, and Final armor are present exactly when
-    // Terminated.
+    // ATTR, Attribute points: of each of the twelve Attributes, a whole number of at least 0.
     if (
-      isServing(s) !== (s.finalMaxHealth === null) ||
-      isServing(s) !== (s.finalWeaponDamage === null) ||
-      isServing(s) !== (s.finalArmor === null) ||
-      (s.finalMaxHealth !== null && s.finalMaxHealth < s.baseHealth) ||
-      (s.finalWeaponDamage !== null && s.finalWeaponDamage < s.baseWeaponDamage) ||
-      (s.finalArmor !== null && s.finalArmor < s.baseArmor)
+      Object.keys(s.attributePoints).length !== ATTRIBUTES.length ||
+      ATTRIBUTES.some((attribute) => !((s.attributePoints[attribute] ?? -1) >= 0))
     ) {
-      fail(
-        `${where}: Final max health, Final weapon damage, or Final armor is not present exactly when the Agent is Terminated`,
-      );
+      fail(`${where}: Attribute points are missing or negative`);
     }
-    const maxHealth = effectiveMaxHealth(s, bonus);
-    const currentHealthHundredths = maxHealth * 100 - s.healthLostHundredths;
-    if (
-      s.skillHundredths < 0 ||
-      s.baseHealth < 1 ||
-      s.healthLostHundredths < 0 ||
-      s.healthLostHundredths > maxHealth * 100
-    ) {
-      fail(`${where}: skill or health is outside its range`);
+    if (s.healthLostHundredths < 0 || s.healthLostHundredths > mostHealthOfAgent(s, gdrs)) {
+      fail(`${where}: the Health lost is outside its range`);
     }
     if (isServing(s) && s.assignment?.kind !== 'Recovery' && s.healthLostHundredths !== 0) {
-      fail(`${where}: Serving and not on Recovery with current health below their effective max health`);
+      fail(`${where}: Serving and not on Recovery with Health lost`);
     }
     if (s.exactExhaustionHundredths < 0) {
       fail(`${where}: exhaustion is outside its range`);
@@ -136,8 +118,8 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
     if ((s.status === 'Recovering') !== (s.assignment?.kind === 'Recovery' && s.status !== 'InTransit')) {
       fail(`${where}: Recovering does not agree with a Recovery assignment that is not In transit`);
     }
-    if ((s.status === 'Killed') !== (currentHealthHundredths === 0)) {
-      fail(`${where}: current health does not agree with the Agent status`);
+    if ((s.status === 'Killed') !== (healthOfAgent(s, gdrs) === 0)) {
+      fail(`${where}: the Health does not agree with the Agent status`);
     }
     // AGENT, Agent properties: Turn terminated is present exactly when Terminated, Killed by exactly when Killed.
     if (isServing(s) !== (s.turnTerminated === null)) {
@@ -152,10 +134,7 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
     if (s.enemiesKilled < 0) {
       fail(`${where}: Enemies killed is negative`);
     }
-    // AGENT, Agent properties: Experience is a whole number of at least 0.
-    if (!Number.isSafeInteger(s.experience) || s.experience < 0) {
-      fail(`${where}: Experience is not a whole number of at least 0`);
-    }
+
     if (s.assignment?.kind === 'Deployed') {
       const mission = world.missions[s.assignment.mission];
       if (
@@ -296,7 +275,7 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
     }
   }
 
-  // COMBAT, Enemy properties.
+  // COMBAT, Enemies.
   for (const enemy of Object.values(world.enemies)) {
     const s = enemy.state;
     if (
@@ -304,16 +283,12 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
       !gdrs.enemyArchetypes.has(enemy.archetype) ||
       !gdrs.weapons.has(s.weapon) ||
       !gdrs.armors.has(s.armor) ||
-      !Number.isSafeInteger(s.baseArmor) ||
-      s.baseArmor < 0 ||
-      s.skill < 0 ||
-      s.baseHealth < 1 ||
-      s.healthLost < 0 ||
-      s.healthLost > s.baseHealth ||
-      s.exhaustion < 0 ||
-      s.baseWeaponDamage < 1
+      s.level < 0 ||
+      s.healthLostHundredths < 0 ||
+      personOfEnemy(s, gdrs).healthHundredths < 0 ||
+      s.exactExhaustionHundredths < 0
     ) {
-      fail(`COMBAT ${enemy.id}: a value is outside its range or a reference does not resolve`);
+      fail(`MISSION ${enemy.id}: a value is outside its range or a reference does not resolve`);
     }
   }
 

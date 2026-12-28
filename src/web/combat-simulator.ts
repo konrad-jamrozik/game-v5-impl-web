@@ -5,10 +5,8 @@
 import {
   decodeCombatSetupSeed,
   encodeCombatSetupSeed,
-  type CombatReport,
   type CombatSimulatorContent,
   type DetachedCombatSetup,
-  type FoughtCombatReport,
   type SetupCombatant,
 } from '../engine/index.ts';
 import type { ReplaySource } from './combat-replay.ts';
@@ -280,13 +278,9 @@ export function replaySourceOf(
     // Weapon, which is not the only Weapon with neither a `price` nor an `ammo_type`, so the content names it.
     fallbackWeapon: limitedAmmo ? content.fallbackWeapon : null,
     ranks: content.ranks,
+    skillPerLevel: content.skillPerLevel,
     seed,
   };
-}
-
-/** The Combat report of a Detached Combat as the Combat replay takes one: it has no Mission. */
-export function reportOf(report: FoughtCombatReport): CombatReport {
-  return { ...report, mission: '' };
 }
 
 /** CSIM, Fighting the Combat, New seed: a seed from a number in [0, 1), e.g. of `Math.random()`. */

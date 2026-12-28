@@ -1,6 +1,5 @@
 /** Tests, from the former Acceptance examples, of LEAD (Leads and Progression) and INVSTG (Investigations). */
 import { describe, expect, it } from 'vite-plus/test';
-import { effectiveSkill } from '../../src/engine/mechanics/agents/agents.ts';
 import {
   assessmentThreshold,
   progressAfterLoss,
@@ -43,13 +42,13 @@ import {
   winning,
   withAgents,
   units,
-  setCurrentHealth,
-  valuesOf,
+  setHealthLeft,
+  setLevel,
   useExampleCatalog,
 } from '../helpers/game.ts';
 
-// The examples' Retunable values, e.g. the team efficiency exponent, the assessment threshold, and the exhaustion
-// penalty to effective skill, are Fixture values of the legacy test Game build (TESTVAL, Expected values).
+// The examples' Retunable values, e.g. the team efficiency exponent, the assessment threshold, and what a level brings,
+// are Fixture values of the legacy test Game build (TESTVAL, Expected values).
 useExampleCatalog({ legacy: true });
 
 const leads = (state: CampaignState, catalog: GdrCatalog = gdrs) =>
@@ -130,18 +129,14 @@ function winLead(state: CampaignState, lead: string): CampaignState {
   next = advance(finishing(arrive(next), investigation));
   const site = sites(next).at(-1)!.id;
   next = act(arrive(next), 'deployAgents', { missionSite: site, agents: ids });
-  next = advance(next, winning(next, site));
+  next = advance(next, winning(site));
   expect(next.world.current.missions[missionAt(next, site)]!.state.lifecycle).toBe('Won');
-  // The examples read fresh Agents, so the base skill and Experience the Mission gave under AGENT, Mission growth, are
-  // set back with health and exhaustion.
+  // The examples read rested Recruits, so the Attribute points and the exhaustion of the Mission are set back.
   return tweak(arrive(next), (world) => {
     for (const item of Object.values(world.agents)) {
       if (isServing(item.state)) {
-        item.state.skillHundredths = 10000;
-        item.state.experience = 0;
-        setCurrentHealth(item.state, item.state.baseHealth * 100);
+        setLevel(item.state, 3);
         item.state.exactExhaustionHundredths = 0;
-        item.state.assignment = { kind: 'Standby' };
       }
     }
   });
@@ -200,7 +195,7 @@ describe('LEAD: examples', () => {
 
     state = act(arrive(state), 'deployAgents', { missionSite: s1.id, agents: ids });
     expect(blocking(state)[MEMBER]).toEqual([3]);
-    state = advance(state, winning(state, s1.id));
+    state = advance(state, winning(s1.id));
     const m1 = missionAt(state, s1.id);
     expect(state.world.current.missions[m1]!.state.lifecycle).toBe('Won');
     expect(blocking(state)).toEqual({ [MEMBER]: [2], [SAFEHOUSE]: [] });
@@ -259,21 +254,14 @@ describe('LEAD: examples', () => {
     expect(blocking(state)[SAFEHOUSE]).toEqual([3]);
     expect(statuses(state)[SAFEHOUSE]).toBe('Inactive');
     state = act(arrive(state), 'deployAgents', { missionSite: s2, agents: [ids[1]] });
-    state = advance(state, losing(state, s2));
+    state = advance(state, losing(s2));
     expect(state.world.current.missions[missionAt(state, s2)]!.state.lifecycle).toBe('Lost');
     expect(blocking(state)).toEqual({ [MEMBER]: [2], [SAFEHOUSE]: [] });
     expect(statuses(state)[SAFEHOUSE]).toBe('Available');
     expect(discovered(state)).toEqual([]);
 
     // Expired: the new Mission site does not count down in the Advance turn that creates it.
-    state = tweak(arrive(state), (world) => {
-      for (const item of Object.values(world.agents)) {
-        if (isServing(item.state)) {
-          setCurrentHealth(item.state, item.state.baseHealth * 100);
-          item.state.assignment = { kind: 'Standby' };
-        }
-      }
-    });
+    state = arrive(state);
     const serving = agentIds(state).filter((id) => isServing(agent(state, id).state));
     state = act(state, 'startInvestigation', { lead: SAFEHOUSE, agents: [serving[0]] });
     state = advance(finishing(arrive(state), investigations(state).at(-1)!.id));
@@ -358,7 +346,7 @@ describe('LEAD: examples', () => {
     state = act(state, 'startInvestigation', { lead: 'test_lead', agents: [ids[8]] }, 'player', catalog);
     const i7 = investigations(state).at(-1)!.id;
     state = arrive(state);
-    state = advance(finishing(state, i7), winning(state, hq.site), catalog);
+    state = advance(finishing(state, i7), winning(hq.site), catalog);
     const s7 = sites(state).at(-1)!;
     expect(s7).toMatchObject({ archetype: 'apprehend_member', state: { lifecycle: 'Cancelled' } });
     expect(blocking(state, catalog)['test_lead']).toEqual([4]);
@@ -389,7 +377,7 @@ describe('LEAD: examples', () => {
       'player',
       catalog,
     );
-    state = advance(state, winning(state, hq.site), catalog);
+    state = advance(state, winning(hq.site), catalog);
     expect(onlyFaction(state).state.eliminated).toBe(true);
     // The win discovers test_lead and eliminates its Faction in the same Advance turn: it is discovered, Archived.
     expect(discovered(state)).toEqual(['test_lead']);
@@ -417,7 +405,7 @@ describe('LEAD: examples', () => {
       'player',
       catalog,
     );
-    state = advance(state, winning(state, site.site), catalog);
+    state = advance(state, winning(site.site), catalog);
     expect(blocking(state, catalog)).toMatchObject({ test_lead_a: [], test_lead_b: [], [SAFEHOUSE]: [] });
     expect([...(discovered(state) ?? [])].sort()).toEqual([SAFEHOUSE, 'test_lead_a', 'test_lead_b'].sort());
     const [, , a3, a4] = agentIds(state) as [string, string, string, string];
@@ -445,7 +433,7 @@ describe('LEAD: examples', () => {
       'player',
       catalog,
     );
-    state = advance(state, winning(state, site.site), catalog);
+    state = advance(state, winning(site.site), catalog);
     expect(state.world.current.missions[missionAt(state, site.site)]!.state.lifecycle).toBe('Won');
     expect(blocking(state, catalog)['test_lead']).toEqual([]);
     expect(discovered(state)).toEqual(['test_lead']);
@@ -483,7 +471,7 @@ describe('LEAD: examples', () => {
       'player',
       catalog,
     );
-    state = advance(state, winning(state, site.site), catalog);
+    state = advance(state, winning(site.site), catalog);
     const report = state.world.history.turnReport!;
     expect(report.discoveredLeads).toContain('test_credited');
     // LEAD, Turn report: credited through `mission_won` inside `any`; a Lead discovered through `not` is credited to
@@ -566,7 +554,7 @@ describe('LEAD: examples', () => {
       'player',
       catalog,
     );
-    state = advance(state, winning(state, alwaysSite.id), catalog);
+    state = advance(state, winning(alwaysSite.id), catalog);
     expect(state.world.current.missions[missionAt(state, alwaysSite.id)]!.state.lifecycle).toBe('Won');
     expect(blocking(state, catalog)['test_always']).toEqual([]);
     expect(leads(state, catalog)['test_always']).toMatchObject({ status: 'Available', completionCount: 1 });
@@ -818,7 +806,7 @@ describe('INVSTG: examples', () => {
       { min: 30, max: 45 },
     ]);
     expect([3, 6, 10, 30].map((r) => assessmentThreshold(r, parameters))).toEqual([75, 150, 250, 750]);
-    // Working members of effective skill 100 each.
+    // Working members who bring 1 progress point each.
     expect([1, 2, 3, 4, 5, 10].map((n) => progressGain(n, 100 * n, parameters))).toEqual([
       100, 174, 240, 303, 362, 630,
     ]);
@@ -910,7 +898,6 @@ describe('INVSTG: examples', () => {
       exhaustion: 4,
       participationHistory: [{ kind: 'Investigation', id: i1.id }],
     });
-    expect(effectiveSkill(valuesOf(agent(state, a1).state), gdrs.agentParameters)).toBe(100);
     expect(currentRetiredWorldStateView(state, gdrs).investigations[0]).toMatchObject({
       id: i1.id,
       projectedProgressGain: null,
@@ -938,9 +925,10 @@ describe('INVSTG: examples', () => {
     const team = agentIds(state).slice(0, 5);
     state = arrive(start(state, 'l4', team, 37, catalog));
     const i3 = investigations(state).at(-1)!.id;
+    // Each brings 1 progress point and 1 more for each level above a Recruit's: together 6.20.
     state = tweak(state, (world) => {
-      [140, 130, 120, 120, 110].forEach((skill, index) => {
-        world.agents[team[index]!]!.state.skillHundredths = skill * 100;
+      [3.4, 3.3, 3.2, 3.2, 3.1].forEach((level, index) => {
+        setLevel(world.agents[team[index]!]!.state, level);
       });
     });
     expect(view(state, i3, catalog).projectedProgressGain).toBe(449);
@@ -986,8 +974,8 @@ describe('INVSTG: examples', () => {
         state.world.current.investigations[i2]!.state.assessed,
       ]);
     }
-    // a5's effective skill 65, 64, 63, 62, 61 is read before its exhaustion rises; the gains are 143, 142, 141, 141,
-    // and 140. In the fifth, 707 < 800, then a5's Forced return costs round down(707 × 100 / 161) = 439.
+    // What a5 brings, 0.65, 0.64, 0.63, 0.62, and 0.61, is read before their exhaustion rises; the gains are 143, 142,
+    // 141, 141, and 140. In the fifth, 707 < 800, then a5's Forced return costs round down(707 × 100 / 161) = 439.
     expect(seen).toEqual([
       [143, 66, false],
       [285, 67, true],
@@ -1037,11 +1025,11 @@ describe('INVSTG: examples', () => {
     ]);
     expect(state.world.history.turnReport?.forcedReturns).toEqual([]);
 
-    // One Agent with base skill 130 alone on member with Actual required progress 3 completes in the third.
+    // One Agent of level 3.3 alone on member with Actual required progress 3 completes in the third.
     let alone = newCampaign();
     const [a1] = agentIds(alone) as [string];
     alone = arrive(start(alone, MEMBER, [a1], 3));
-    alone = tweak(alone, (world) => (world.agents[a1]!.state.skillHundredths = 13000));
+    alone = tweak(alone, (world) => setLevel(world.agents[a1]!.state, 3.3));
     const i = investigations(alone)[0]!.id;
     const gains: number[] = [];
     for (let turn = 0; turn < 3; turn += 1) {
@@ -1134,7 +1122,7 @@ describe('INVSTG: examples', () => {
       assignment: { kind: 'Standby' },
       status: 'InTransit',
     });
-    // a2 takes half of the effective skill At assignment with it: round down(174 × 100 / 200) = 87.
+    // a2 takes with them half of what the working members bring: round down(174 × 100 / 200) = 87.
     expect(investigation()).toMatchObject({
       progress: 87,
       assessed: true,
@@ -1227,7 +1215,7 @@ describe('INVSTG: examples', () => {
     const i6 = investigations(state)[0]!.id;
     state = tweak(state, (world) => (world.investigations[i6]!.state.progress = 150));
 
-    // a1 is on i6, an Away Assignment, which it can leave only for Standby.
+    // a1 is on i6, an Away Assignment, which they can leave only for Standby.
     expectRejected(
       state,
       'startInvestigation',
@@ -1275,7 +1263,7 @@ describe('INVSTG: examples', () => {
     expect(isRejection(second) ? second.reason : 'accepted').toMatch(
       /^(lead_has_active_investigation|agents_not_in_base)$/,
     );
-    // Rejected both because a1 already belongs to i7's Current team and because it is In transit.
+    // Rejected both because a1 already belongs to i7's Current team and because they are In transit.
     const again = tryAct(
       state,
       'assignAgentsToInvestigation',
@@ -1293,15 +1281,15 @@ describe('INVSTG: examples', () => {
     expect(checkInvariants(state, catalog)).toEqual([]);
   });
 
-  it('Members of effective skill 0 cost no progress when every member At assignment has it', () => {
+  it('Members with no Work capacity cost no progress when no member At assignment has any', () => {
     let state = newCampaign();
     const [a1, a2] = agentIds(state) as [string, string];
     state = arrive(start(state, MEMBER, [a1, a2], 4));
     const i = investigations(state)[0]!.id;
     state = tweak(state, (world) => {
       world.investigations[i]!.state.progress = 50;
-      world.agents[a1]!.state.skillHundredths = 0;
-      world.agents[a2]!.state.skillHundredths = 0;
+      world.agents[a1]!.state.exactExhaustionHundredths = 13_000;
+      world.agents[a2]!.state.exactExhaustionHundredths = 13_000;
     });
     expect(view(state, i).projectedProgressGain).toBe(0);
     state = act(state, 'assignAgents', { agents: [a1], assignment: 'Standby' });
@@ -1380,7 +1368,7 @@ describe('INVSTG: examples', () => {
     state = tweak(state, (world) => {
       arriveAgent(world.agents[ids[8]!]!.state);
     });
-    state = tweak(advance(state, winning(state, hq.site)), (world) => {
+    state = tweak(advance(state, winning(hq.site)), (world) => {
       world.ending = null;
     });
     expect(onlyFaction(state).state.eliminated).toBe(true);
@@ -1458,7 +1446,7 @@ describe('INVSTG: examples', () => {
     state = setAssignment(state, [a1], 'Contracting');
     state = setAssignment(state, [a2], 'Standby', 'InTransit');
     state = tweak(state, (world) => {
-      setCurrentHealth(world.agents[a3]!.state, 500);
+      setHealthLeft(world.agents[a3]!.state, 5);
       world.agents[a3]!.state.assignment = { kind: 'Recovery' };
       world.agents[a3]!.state.status = 'Recovering';
     });
@@ -1499,7 +1487,7 @@ describe('INVSTG: examples', () => {
       { investigation: i11, agents: [a2] },
       'agents_cannot_be_ordered',
     );
-    // a1 is on Contracting, an Away Assignment, which it can leave only for Standby.
+    // a1 is on Contracting, an Away Assignment, which they can leave only for Standby.
     expectRejected(
       state,
       'assignAgentsToInvestigation',
@@ -1556,6 +1544,8 @@ describe('INVSTG: examples', () => {
     const set = (key: string, value: unknown) => (raw: Parameters<Parameters<typeof catalogWith>[0]>[0]) => {
       raw.get('investigation_parameters')[key] = value;
     };
+    expectDefective(set('progress_per_agent', -1));
+    expectDefective(set('progress_per_level', { $decimal: '0.125' }));
     expectDefective(set('team_efficiency_exponent', 0));
     expectDefective(set('team_efficiency_exponent', { $decimal: '1.2' }));
     expectDefective(set('team_efficiency_exponent', { $decimal: '0.875' }));
@@ -1570,17 +1560,11 @@ describe('INVSTG: examples', () => {
 });
 
 describe('INVSTG: Team progress estimate', () => {
-  let state = withAgents(newCampaign(), 4);
+  const state = withAgents(newCampaign(), 4);
   const [a1, a2, a3, a4] = agentIds(state) as [string, string, string, string];
-  state = tweak(state, (world) => {
-    for (const id of [a1, a2, a3]) {
-      world.agents[id]!.state.skillHundredths = 10000;
-      world.agents[id]!.state.exactExhaustionHundredths = 0;
-    }
-  });
 
   it('is the Progress gain of the listed Agents as working members, before they arrive', () => {
-    // INVSTG example: two Agents of effective skill 100 on Standby give 174.
+    // INVSTG example: two rested Recruits on Standby give 174.
     expect(estimateTeamProgressGain(state, gdrs, [a1, a2])).toBe(174);
     const started = act(state, 'startInvestigation', { lead: 'locate_red_dawn_member', agents: [a1, a2] });
     // The Investigation they start has a projected progress gain of 0 until they arrive.
@@ -1590,6 +1574,18 @@ describe('INVSTG: Team progress estimate', () => {
     expect(estimateTeamProgressGain(started, gdrs, [a1, a2, a3])).toBe(
       progressGain(3, 300, gdrs.investigationParameters),
     );
+  });
+
+  it('adds up what each Agent brings, their Work contribution rounded down to hundredths of a progress point', () => {
+    const tired = tweak(state, (world) => {
+      for (const id of [a1, a2]) {
+        setLevel(world.agents[id]!.state, 3.25);
+        world.agents[id]!.state.exactExhaustionHundredths = 4700;
+      }
+    });
+    // 83% of 1 + 0.25 is 1.0375. Two of 1.03 give round down(206 × 2^0.8 / 2) = 179, where the exact sum gives 180.
+    expect(estimateTeamProgressGain(tired, gdrs, [a1])).toBe(103);
+    expect(estimateTeamProgressGain(tired, gdrs, [a1, a2])).toBe(179);
   });
 
   it('counts each distinct Agent once and gives 0 for no Agent', () => {

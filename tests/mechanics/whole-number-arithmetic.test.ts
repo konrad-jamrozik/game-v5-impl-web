@@ -1,12 +1,18 @@
 /**
- * Tests of NUMBERS, Exact evaluation, for the whole-number forms of effective skill and the Combat rating of a side:
- * each must equal the exact Rational evaluation of its formula, which these tests carry out independently, for any
- * values, including ones whose products leave the safe-integer range and so fall back to Rational.
+ * Tests of NUMBERS, Exact evaluation, for the whole-number forms of the effective skill in a Combat and the Combat
+ * rating of a side: each must equal the exact Rational evaluation of its formula, which these tests carry out
+ * independently, for any values, including ones whose products leave the safe-integer range and so fall back to
+ * Rational.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { floorDivSafe, fromHundredths, q, roundDown, roundUp } from '../../src/kernel/index.ts';
-import { effectiveSkill, exhaustionOf, penaltyFactor } from '../../src/engine/mechanics/agents/agents.ts';
-import { rateSide, ratingFactor, type CombatantState } from '../../src/engine/mechanics/combat/combat.ts';
+import { exhaustionOf, workCapacity } from '../../src/engine/mechanics/agents/agents.ts';
+import {
+  effectiveSkill,
+  rateSide,
+  ratingFactor,
+  type CombatantState,
+} from '../../src/engine/mechanics/combat/combat.ts';
 import { gdrs } from '../helpers/game.ts';
 
 /** A fixed sequence of pseudo-random whole numbers, so that every run checks the same values. */
@@ -22,7 +28,7 @@ const exactEffectiveSkill = (c: CombatantState) =>
   roundDown(
     fromHundredths(c.skillHundredths)
       .mul(fromHundredths(c.currentHealthHundredths))
-      .mul(penaltyFactor(roundUp(fromHundredths(c.exactExhaustionHundredths)), gdrs.agentParameters))
+      .mul(workCapacity(roundUp(fromHundredths(c.exactExhaustionHundredths)), gdrs.agentParameters))
       .div(c.maxHealth * 100),
   );
 

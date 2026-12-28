@@ -4,6 +4,7 @@
  * replaces no Placeholder and finds no Article link in a resolved text.
  */
 import {
+  ATTRIBUTES,
   LISTED_UNDER_SECTIONS,
   MECHANICS_SECTIONS,
   type CompendiumArticleView,
@@ -12,7 +13,7 @@ import {
   type GameDataView,
 } from '../engine/index.ts';
 import { capUpgradeIds } from './agency-charts.ts';
-import { decimalText, groupDigits } from './format.ts';
+import { decimalText, groupDigits, wholeText } from './format.ts';
 import { isTutorialArticle, TUTORIALS } from './tutorials.ts';
 
 export const GUIDE = 'Guide';
@@ -20,6 +21,8 @@ export const MECHANICS = 'Mechanics';
 /** COMPV, Panes, Category tabs: the category of the articles listed under the topic `combat`, right after Agents. */
 export const COMBAT = 'Combat';
 const COMBAT_TOPIC = 'combat';
+/** COMPV, Article sections: the article on how a Tactical combat is fought, alone in the Overview of Combat. */
+const COMBAT_OVERVIEW = 'mechanics_combat';
 /** COMPV, Subject data sheets: the category of a Subject article whose subject has a Type without a Data sheet. */
 export const OTHER = 'Other';
 
@@ -50,7 +53,8 @@ const TYPE_ORDER = Object.keys(SUBJECT_TYPES);
 /**
  * COMPV, Panes and Subject order: Subject articles first, in Subject order, i.e. by the order of their Types in the
  * table of Subject data sheets and, within a Type, by the place Player API reports; then Subject articles of a Type
- * without a Data sheet, and then the other articles, each by displayed title ignoring case.
+ * without a Data sheet, and then the other articles, each by displayed title ignoring case, except that the articles
+ * about an Attribute come last, in the order of the Attributes.
  */
 function listOrder(a: Article, b: Article): number {
   const rank = (article: Article): readonly number[] => {
@@ -58,7 +62,9 @@ function listOrder(a: Article, b: Article): number {
     if (type >= 0 && article.subjectOrder !== null) {
       return [0, type, article.subjectOrder];
     }
-    return [article.category === 'subject' ? 1 : 2];
+    return article.attribute === null
+      ? [article.category === 'subject' ? 1 : 2]
+      : [2, 1 + ATTRIBUTES.indexOf(article.attribute)];
   };
   const left = rank(a);
   const right = rank(b);
@@ -163,7 +169,7 @@ export function sectioning(sources: SectionSources): SectionOf {
         return lead.investigatedOnlyOnce ? 'One-time' : null;
       }
       case COMBAT:
-        return article.title === COMBAT ? 'Overview' : 'Combat mechanics';
+        return article.id === COMBAT_OVERVIEW ? 'Overview' : 'Combat mechanics';
       default:
         return null;
     }
@@ -439,15 +445,14 @@ export function effectParts(effects: {
   return parts.length === 0 ? [{ text: 'None' }] : joined(parts);
 }
 
-/** COMPV, Upgrade data sheet: the wording of one acquisition by the `effect` of the Upgrade. */
+/** COMPV, Subject data sheets: the wording of one acquisition by the `effect` of the Upgrade. */
 const UPGRADE_WORDING: Readonly<Record<string, { readonly rate: boolean; readonly after: string }>> = {
   agent_cap: { rate: false, after: ' to the Agent cap' },
   transport_cap: { rate: false, after: ' to the Transport cap' },
   training_cap: { rate: false, after: ' to the Training cap' },
-  agent_max_health: { rate: false, after: ' max health for every Agent' },
-  training_skill_gain: { rate: true, after: ' skill for each turn of Training' },
+  training_gain: { rate: false, after: ' Attribute points in each Attribute for each turn of Training' },
   exhaustion_recovery: { rate: true, after: ' exhaustion recovered each turn' },
-  health_recovery: { rate: true, after: '% of max health recovered each turn' },
+  health_recovery: { rate: true, after: '% of Health recovered each turn' },
 };
 
 const INVESTIGATE_AGAIN: Readonly<Record<string, string>> = {
@@ -495,21 +500,35 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
       ? []
       : [reference('Weapon', id, weapon.name), { text: ' · damage ' }, figure(weapon.damage)];
   };
-  /** COMPV, Agent data sheet and Enemy data sheet: the Armor, followed by "· armor" and its `base_armor`. */
+  /** COMPV, Subject data sheets: the Armor, followed by "· armor" and its `base_armor`. */
   const armorValue = (id: string): SheetPart[] => {
     const armor = gameData.armors.find((item) => item.id === id);
     return armor === undefined
       ? []
       : [reference('Armor', id, armor.name), { text: ' · armor ' }, figure(armor.armor)];
   };
+  /** COMPV, Subject data sheets: the one level that somebody has in every Attribute, e.g. "3 in all twelve". */
+  const attributesValue = (level: number): SheetPart[] => [
+    figure(String(level / 100)),
+    { text: ' in all twelve' },
+  ];
+  /** COMPV, Subject data sheets: how many of each Explosive, one a line, e.g. "2 × Frag grenade". */
+  const explosivesValue = (explosives: Readonly<Record<string, number>>): SheetPart[] =>
+    joined(
+      Object.entries(explosives).map(([id, count]) => [
+        figure(count),
+        { text: ' × ' },
+        { text: gameData.explosives.find((item) => item.id === id)?.name ?? id },
+      ]),
+    );
   const rows: [string, readonly SheetPart[]][] = [];
 
   switch (article.subjectType) {
     case 'AgentArchetype': {
       const agent = gameData.agentArchetype;
       if (agent.id === subject) {
-        rows.push(['Skill', [figure(agent.skill)]]);
-        rows.push(['Health', [figure(agent.baseHealth)]]);
+        rows.push(['Attributes', attributesValue(agent.level)]);
+        rows.push(['Health', [figure(wholeText(agent.mostHealthHundredths))]]);
         rows.push(['Weapon', weaponValue(agent.weapon)]);
         rows.push(['Armor', armorValue(agent.armor)]);
       }
@@ -518,10 +537,11 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
     case 'EnemyArchetype': {
       const enemy = gameData.enemyArchetypes.find((item) => item.id === subject);
       if (enemy !== undefined) {
-        rows.push(['Skill', [figure(enemy.skill)]]);
-        rows.push(['Health', [figure(enemy.baseHealth)]]);
+        rows.push(['Attributes', attributesValue(enemy.level)]);
+        rows.push(['Health', [figure(wholeText(enemy.mostHealthHundredths))]]);
         rows.push(['Weapon', weaponValue(enemy.weapon)]);
         rows.push(['Armor', armorValue(enemy.armor)]);
+        rows.push(['Explosives', explosivesValue(enemy.explosives)]);
         rows.push([
           'Appears at',
           listed(
@@ -543,7 +563,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           'Damage of a hit',
           [figure(`${groupDigits(weapon.damageOfAHit.min)}–${groupDigits(weapon.damageOfAHit.max)}`)],
         ]);
-        // COMPV, Weapon data sheet: the AmmoType it spends, or "None".
+        // COMPV, Subject data sheets: the AmmoType it spends, or "None".
         const ammo = gameData.ammoTypes.find((item) => item.id === weapon.ammoType);
         rows.push([
           'Ammo',
@@ -561,7 +581,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
       break;
     }
     case 'AmmoType': {
-      // COMPV, Ammo data sheet: what a round costs and which Weapons spend it.
+      // COMPV, Subject data sheets: what a round costs and which Weapons spend it.
       const ammo = gameData.ammoTypes.find((item) => item.id === subject);
       if (ammo !== undefined) {
         rows.push(['Price', [figure(ammo.price)]]);
@@ -601,7 +621,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
             : groupDigits(upgrade.incrementHundredths / 100);
           rows.push(['Each purchase', [figure(`+${increment}`), { text: wording.after }]]);
         }
-        // CVIEW, Upgrade data sheet: e.g. "8 at most", left out for an Upgrade without a `max_acquisitions`.
+        // COMPV, Subject data sheets: e.g. "8 at most", left out for an Upgrade without a `max_acquisitions`.
         if (upgrade.maxAcquisitions !== null) {
           rows.push(['Purchases', [figure(groupDigits(upgrade.maxAcquisitions)), { text: ' at most' }]]);
         }
@@ -619,7 +639,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
     case 'Lead': {
       const lead = retired.leads.find((item) => item.id === subject);
       if (lead !== undefined) {
-        // COMPV, Lead data sheet: a Lead without `faction` has no Faction row.
+        // COMPV, Subject data sheets: a Lead without `faction` has no Faction row.
         const archetype = lead.factionArchetype;
         if (archetype !== null) {
           const faction =
@@ -636,13 +656,13 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
             ? [figure(lead.requiredProgress)]
             : [{ text: 'Unknown', style: 'muted' }],
         ]);
-        // COMPV, Lead data sheet: a Lead without a `create_mission_site` Effect has no Reveals row.
+        // COMPV, Subject data sheets: a Lead without a `create_mission_site` Effect has no Reveals row.
         const created = lead.createsMissionSite;
         if (created !== null) {
           const site = gameData.missionSiteArchetypes.find((item) => item.id === created);
           rows.push(['Reveals', [reference('MissionSiteArchetype', created, site?.name ?? created)]]);
         }
-        // COMPV, Lead data sheet: the `eliminate_faction`, `unlock_contracting`, and `win_campaign` Effects, each in
+        // COMPV, Subject data sheets: the `eliminate_faction`, `unlock_contracting`, and `win_campaign` Effects, each in
         // Positive.
         const completion: SheetPart[][] = [];
         if (lead.eliminatesFaction) {
@@ -678,11 +698,12 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
                 ]
             : [{ text: 'When an Investigation completes' }],
         ]);
-        // COMPV, Mission site data sheet: the singular for 1, e.g. "1 turn" or "3 turns".
+        // COMPV, Subject data sheets: the singular for 1, e.g. "1 turn" or "3 turns".
         rows.push([
           'Expires in',
           [figure(site.expiresInTurns), { text: site.expiresInTurns === 1 ? ' turn' : ' turns' }],
         ]);
+        rows.push(['Team limit', [figure(site.teamLimit), { text: ' Agents' }]]);
         // COMPV, Subject order: by the Combat rating of an Enemy of each EnemyArchetype as created, ties in the
         // EnemyArchetype order, i.e. the order Game data reports them in.
         const enemyPlace = (id: string) => {

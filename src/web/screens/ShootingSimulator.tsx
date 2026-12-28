@@ -1663,19 +1663,21 @@ function ShotTab(props: {
               Facing. */}
           <div className="ssim-part ssim-grid">
             <Field label="Shooting accuracy" title={CONDITION_TOOLTIPS.shootingAccuracy}>
-              <NumberField
-                label="Shooting accuracy"
-                testId="ssim-shooting-accuracy"
-                stored={valueText(controls.shootingLevel, 'hundredths')}
-                onCommit={(text) => {
-                  const level = valueOfText(text, 'hundredths', false);
-                  if (level !== null && Number.isInteger(level) && level >= 0 && level <= ACCURACY_MOST) {
-                    setControls({ shootingLevel: level });
-                  }
-                }}
-              />
-              <span className="secondary" data-testid="ssim-shooting-word">
-                {levelWord('shootingAccuracy', controls.shootingLevel)}
+              <span className="ssim-level">
+                <NumberField
+                  label="Shooting accuracy"
+                  testId="ssim-shooting-accuracy"
+                  stored={valueText(controls.shootingLevel, 'hundredths')}
+                  onCommit={(text) => {
+                    const level = valueOfText(text, 'hundredths', false);
+                    if (level !== null && Number.isInteger(level) && level >= 0 && level <= ACCURACY_MOST) {
+                      setControls({ shootingLevel: level });
+                    }
+                  }}
+                />
+                <span className="secondary" data-testid="ssim-shooting-word">
+                  {levelWord('shootingAccuracy', controls.shootingLevel)}
+                </span>
               </span>
             </Field>
             <Field label="Last Step" title={CONDITION_TOOLTIPS.lastStep}>

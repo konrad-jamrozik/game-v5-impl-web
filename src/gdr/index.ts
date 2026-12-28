@@ -5,7 +5,7 @@ import type { GdrCatalog } from './types.ts';
 export {
   buildGdrCatalog,
   COMBAT_GDR_VALUE_NAMES,
-  COMBATANT_ARCHETYPES_FILE,
+  COMBATANT_ARCHETYPES_FILES,
   combatantArchetypesGdrFile,
   LEVEL_MAX,
   MAP_GENERATOR_DOORWAY,

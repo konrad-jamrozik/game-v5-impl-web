@@ -25,9 +25,9 @@ export interface EquipmentPlan {
 /** The number of an Instance ID, e.g. 12 for `agent-12`. */
 export const instanceNumber = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1));
 
-/** BASICAI, Glossary, Agent order: the highest base skill first, ties by the lower Instance ID. */
+/** BASICAI, Glossary, Agent order: the highest Average level first, ties by the lower Instance ID. */
 export const byAgentOrder = (a: AgentView, b: AgentView): number =>
-  b.skillHundredths - a.skillHundredths || instanceNumber(a.id) - instanceNumber(b.id);
+  b.averageLevel - a.averageLevel || instanceNumber(a.id) - instanceNumber(b.id);
 
 /** BASICAI, Equipping: the Deployed Agents first, then the others, each in Agent order. */
 export const byDeployedFirst = (a: AgentView, b: AgentView): number =>

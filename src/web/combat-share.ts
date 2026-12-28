@@ -12,8 +12,10 @@ export interface CombatShare {
 }
 
 /**
- * MVIEW, Deployment: Danger below 95%, Accent text from 95% to 99%, Warning from 100% to 104%, Positive from 105% to
- * 109%, and Positive bright from 110%; null while the Enemies' Combat rating is 0, when the share is left out.
+ * MVIEW, Deployment: Danger below 150%, Accent text below 200%, Warning below 250%, Positive below 300%, and Positive
+ * bright from 300%; null while the Enemies' Combat rating is 0, when the share is left out. The Combat rating does not
+ * count the ground a side defends nor its Explosives yet, so that a Tactical combat at 200% is about even, and at 300%
+ * most are Won.
  */
 export function combatShare(team: number, enemies: number): CombatShare | null {
   if (enemies <= 0) {
@@ -22,13 +24,13 @@ export function combatShare(team: number, enemies: number): CombatShare | null {
   // Both are whole numbers, so the whole percentage rounded down is exact in integer arithmetic.
   const percent = Math.floor((team * 100) / enemies);
   const tone: ShareTone =
-    percent < 95
+    percent < 150
       ? 'tone-bad'
-      : percent < 100
+      : percent < 200
         ? 'tone-accent'
-        : percent < 105
+        : percent < 250
           ? 'tone-warning'
-          : percent < 110
+          : percent < 300
             ? 'tone-good'
             : 'tone-good-bright';
   return { percent, tone };

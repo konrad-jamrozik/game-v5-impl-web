@@ -5,9 +5,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vite-plus/test';
 import { createBasicAutopilotAi } from '../../src/ai/index.ts';
-import type { Engine } from '../../src/engine/index.ts';
+import { fightTacticalCombat, type Engine } from '../../src/engine/index.ts';
 import { bootstrapGdrCatalog } from '../../src/gdr/index.ts';
-import { q, roundDown, roundUp } from '../../src/kernel/index.ts';
 import {
   autopilot,
   currentWorld,
@@ -112,6 +111,35 @@ describe('A Campaign is playable through Player API without Dev mode', () => {
     expect(target.turn).toBe(state.ending!.turn);
     expect(ok(engine.player.queries.getCurrentLiveWorldState()).ending).toBeNull();
     expect((await engine.player.actions.advanceTurn()).ok).toBe(true);
+  });
+});
+
+describe('Missions whose Tactical combats are fought', () => {
+  // Every other test here has them decided at once, because each takes seconds to fight; see `startEngine`. This one ends
+  // with the first Turn in which a Mission is resolved.
+  it('Advance turn fights the Tactical combat of a Mission, and its Tactical setup seed fights the same one again', async () => {
+    const { engine } = await startEngine({ realFights: true });
+    ok(await engine.session.campaign.create({ seed: 'fought' }));
+    const fought = () => ok(engine.player.queries.getTurnReport())?.tacticalCombats ?? [];
+    for (let turns = 0; turns < 20 && fought().length === 0; turns += 1) {
+      await playTurn(engine);
+    }
+    const [{ setupSeed, outcome, time, combatants }] = fought() as [ReturnType<typeof fought>[number]];
+    const again = ok(fightTacticalCombat(setupSeed!));
+    expect(again).toMatchObject({ outcome, time });
+    expect(
+      [...again.agents, ...again.enemies].map(({ healthHundredths, armorPoints, condition }) => ({
+        healthHundredths,
+        armorPoints,
+        condition,
+      })),
+    ).toEqual(
+      combatants.map(({ final: { healthHundredths, armorPoints, condition } }) => ({
+        healthHundredths,
+        armorPoints,
+        condition,
+      })),
+    );
   });
 });
 
@@ -427,15 +455,6 @@ describe('DEV with the real game', () => {
         await engine.developer.actions.overrideRandomOutcome('investigation.requiredProgress.nothing', 3),
       ),
     ).toBe('rejected');
-    // COMBAT, Damage outcome: a supplied damage outcome outside lo to hi is rejected, where lo is the weapon damage
-    // × (1 − weapon_damage_range), rounded up, and hi the weapon damage × (1 + weapon_damage_range), rounded down.
-    const range = GDRS.combatParameters.weaponDamageRange;
-    const weaponDamage = q(agent!.effectiveWeaponDamage);
-    const lo = roundUp(weaponDamage.mul(q(1).sub(range)));
-    const hi = roundDown(weaponDamage.mul(q(1).add(range)));
-    const damage = `combat.damage.${agent!.id}`;
-    expect(errorCode(await engine.developer.actions.overrideRandomOutcome(damage, hi + 1))).toBe('rejected');
-    expect(errorCode(await engine.developer.actions.overrideRandomOutcome(damage, lo - 1))).toBe('rejected');
     expect(liveWorld(engine).pendingRandomOutcomeOverrides).toEqual([]);
     // INVSTG, Required progress range: from the Lead's required progress R to round down(R × max_pct / 100). The
     // Required progress outcome of the next Investigation of the Lead is fixed to the top of that range.

@@ -1,184 +1,173 @@
 /**
- * AGENT (Agents): effective skill, attribute clamps, which Agents can be ordered, the start-work gate, work
- * exhaustion, and Agent creation. Every function
- * receives only the values it needs.
+ * AGENT (Agents): what an Agent is good at, by their Attributes, their Health and their exhaustion, which Agents can be
+ * ordered, the start-work gate, the Work capacity, work exhaustion, what they learn, and Agent creation.
  */
-import {
-  EngineDefect,
-  Rational,
-  floorDivSafe,
-  fromHundredths,
-  roundDown,
-  roundUp,
-  seedRng,
-} from '../../../kernel/index.ts';
+import { EngineDefect, Rational, seedRng } from '../../../kernel/index.ts';
 import type {
   AgentArchetypeGdr,
   AgentParametersGdr,
   ArmorGdr,
+  AttributeParametersGdr,
+  GdrCatalog,
   NameListGdr,
   WeaponGdr,
 } from '../../../gdr/index.ts';
 import { seededRandom, type RandomOverride } from '../../random.ts';
-import type { Agent, AgentState, Assignment } from '../../state/types.ts';
+import type {
+  Agent,
+  AgentState,
+  Assignment,
+  AttributePoints,
+  Enemy,
+  GrowthRecord,
+} from '../../state/types.ts';
+import {
+  ATTRIBUTES,
+  allAt,
+  averageLevel,
+  levelOfPoints,
+  mostHealthOf,
+  pointsOfLevel,
+  type Attribute,
+  type Attributes,
+} from '../combat-v2/attributes.ts';
+import { conditionOf } from '../combat-v2/tactical-state.ts';
+import { clampExhaustion, exhaustionOf, workCapacity } from './exhaustion.ts';
 
-/**
- * The values of a Combatant that effective skill reads, in the form of an Agent: base skill, current health, and Exact
- * exhaustion in hundredths, under NUMBERS, Decimal quantities, and the effective max health. An Agent's are read
- * through agentCombatantValues and an Enemy's through enemyCombatantValues.
- */
-export interface CombatantValues {
-  readonly skillHundredths: number;
-  readonly currentHealthHundredths: number;
-  /** AGENT, Effective max health and current health: the effective max health, a whole number of at least 1. */
-  readonly maxHealth: number;
+export { exhaustionOf, workCapacity };
+
+/** The GDRs that tell what a person comes to: what a level costs, what it gives, and when somebody is out of a fight. */
+export type PersonGdrs = Pick<
+  GdrCatalog,
+  'attributeParameters' | 'tacticalCombatParameters' | 'tacticalStrainParameters'
+>;
+
+/** The levels that the Attribute points of an Agent give, so that they are worked out once for each growth. */
+const known = new WeakMap<AttributePoints, { readonly costs: AttributeParametersGdr; levels: Attributes }>();
+
+/** ATTR, Attribute points: the level of an Agent in each of the twelve Attributes, in hundredths. */
+export function attributesOf(
+  agent: Pick<AgentState, 'attributePoints'>,
+  { attributeParameters: costs }: Pick<GdrCatalog, 'attributeParameters'>,
+): Attributes {
+  const points = agent.attributePoints;
+  const held = known.get(points);
+  if (held?.costs === costs) {
+    return held.levels;
+  }
+  const levels = Object.fromEntries(
+    ATTRIBUTES.map((attribute) => [attribute, levelOfPoints(costs, points[attribute])]),
+  ) as Record<Attribute, number>;
+  known.set(points, { costs, levels });
+  return levels;
+}
+
+/** ATTR, Average level: that of an Agent, in hundredths, by which their work, their Rank, and their order go. */
+export const averageLevelOf = (
+  agent: Pick<AgentState, 'attributePoints'>,
+  gdrs: Pick<GdrCatalog, 'attributeParameters'>,
+): number => averageLevel(attributesOf(agent, gdrs));
+
+/** ATTR, Stats, Most Health: that of an Agent, in hundredths. */
+export const mostHealthOfAgent = (
+  agent: Pick<AgentState, 'attributePoints'>,
+  gdrs: Pick<GdrCatalog, 'attributeParameters' | 'tacticalCombatParameters'>,
+): number => mostHealthOf(gdrs.tacticalCombatParameters, attributesOf(agent, gdrs).toughness);
+
+/** AGENT, Health: what is left of the Health of an Agent, their most Health less the Health lost, in hundredths. */
+export const healthOfAgent = (
+  agent: Pick<AgentState, 'attributePoints' | 'healthLostHundredths'>,
+  gdrs: Pick<GdrCatalog, 'attributeParameters' | 'tacticalCombatParameters'>,
+): number => mostHealthOfAgent(agent, gdrs) - agent.healthLostHundredths;
+
+/** What a person brings into a fight, an Agent or an Enemy alike. */
+export interface Person {
+  /** Their level in each Attribute, in hundredths. */
+  readonly attributes: Attributes;
+  readonly mostHealthHundredths: number;
+  readonly healthHundredths: number;
   readonly exactExhaustionHundredths: number;
+  /** References to a Weapon GDR and an Armor GDR. */
+  readonly weapon: string;
+  readonly armor: string;
 }
 
-/**
- * ECON, Upgrade bonus: what the Agency's acquired Upgrades add to the max health of every Serving Agent; see AGENT,
- * Effective max health and current health. No Upgrade adds to weapon damage or armor: equipment gives them.
- */
-export interface AgentUpgradeBonus {
-  readonly maxHealth: number;
-}
+/** An Agent as a fight and the Combat rating (COMBAT) read them. */
+export const personOfAgent = (
+  agent: Pick<
+    AgentState,
+    'attributePoints' | 'healthLostHundredths' | 'exactExhaustionHundredths' | 'weapon' | 'armor'
+  >,
+  gdrs: Pick<GdrCatalog, 'attributeParameters' | 'tacticalCombatParameters'>,
+): Person => ({
+  attributes: attributesOf(agent, gdrs),
+  mostHealthHundredths: mostHealthOfAgent(agent, gdrs),
+  healthHundredths: healthOfAgent(agent, gdrs),
+  exactExhaustionHundredths: agent.exactExhaustionHundredths,
+  weapon: agent.weapon,
+  armor: agent.armor,
+});
 
-/**
- * AGENT, Effective max health and current health: an Agent's effective max health is its Final max health when it is
- * Terminated, and otherwise its base health plus the Upgrade bonus of agent_max_health.
- */
-export function effectiveMaxHealth(
-  agent: Pick<AgentState, 'baseHealth' | 'finalMaxHealth'>,
-  bonus: AgentUpgradeBonus,
-): number {
-  return agent.finalMaxHealth ?? agent.baseHealth + bonus.maxHealth;
-}
-
-/** AGENT, Effective max health and current health: current health = effective max health − health lost, in hundredths. */
-export function agentCurrentHealthHundredths(
-  agent: Pick<AgentState, 'baseHealth' | 'finalMaxHealth' | 'healthLostHundredths'>,
-  bonus: AgentUpgradeBonus,
-): number {
-  return effectiveMaxHealth(agent, bonus) * 100 - agent.healthLostHundredths;
-}
-
-/**
- * AGENT, Effective weapon damage: an Agent's is its Final weapon damage when it is Terminated, and otherwise its base
- * weapon damage, i.e. its Weapon's; within a Combat, COMBAT, Ammo in a Combat, replaces it once its Ammo runs out.
- */
-export function effectiveWeaponDamage(
-  agent: Pick<AgentState, 'baseWeaponDamage' | 'finalWeaponDamage'>,
-): number {
-  return agent.finalWeaponDamage ?? agent.baseWeaponDamage;
-}
-
-/**
- * AGENT, Effective armor: an Agent's is its Final armor when it is Terminated, and otherwise its base armor, i.e. its
- * Armor's. Effective skill never reads it.
- */
-export function effectiveArmor(agent: Pick<AgentState, 'baseArmor' | 'finalArmor'>): number {
-  return agent.finalArmor ?? agent.baseArmor;
-}
-
-/** The values of an Agent as CombatantValues. */
-export function agentCombatantValues(agent: AgentState, bonus: AgentUpgradeBonus): CombatantValues {
+/** An Enemy as a fight and the Combat rating (COMBAT) read them. */
+export const personOfEnemy = (
+  { level, healthLostHundredths, exactExhaustionHundredths, weapon, armor }: Enemy['state'],
+  gdrs: Pick<GdrCatalog, 'tacticalCombatParameters'>,
+): Person => {
+  const mostHealthHundredths = mostHealthOf(gdrs.tacticalCombatParameters, level);
   return {
-    skillHundredths: agent.skillHundredths,
-    currentHealthHundredths: agentCurrentHealthHundredths(agent, bonus),
-    maxHealth: effectiveMaxHealth(agent, bonus),
-    exactExhaustionHundredths: agent.exactExhaustionHundredths,
+    attributes: allAt(level),
+    mostHealthHundredths,
+    healthHundredths: mostHealthHundredths - healthLostHundredths,
+    exactExhaustionHundredths,
+    weapon,
+    armor,
   };
-}
+};
 
-/**
- * AGENT, Effective max health and current health: a rule that changes current health changes health lost by the
- * opposite amount, so setting current health stores the health lost it leaves.
- */
-export function setAgentCurrentHealth(
-  agent: AgentState,
-  currentHealthHundredths: number,
-  bonus: AgentUpgradeBonus,
-): void {
-  agent.healthLostHundredths = effectiveMaxHealth(agent, bonus) * 100 - currentHealthHundredths;
-}
+/** TCOMBAT, Combatants out of the fight: whether somebody would be Able to fight as they are, before any fight. */
+export const isPersonAbleToFight = (
+  person: Pick<Person, 'mostHealthHundredths' | 'healthHundredths' | 'exactExhaustionHundredths'>,
+  gdrs: Pick<PersonGdrs, 'tacticalCombatParameters' | 'tacticalStrainParameters'>,
+): boolean =>
+  conditionOf(
+    {
+      mostHealthHundredths: person.mostHealthHundredths,
+      healthHundredths: person.healthHundredths,
+      exhaustionHundredths: person.exactExhaustionHundredths,
+      unconscious: false,
+    },
+    { rules: gdrs.tacticalCombatParameters, strain: gdrs.tacticalStrainParameters },
+  ) === 'ableToFight';
 
-/**
- * AGENT, Service record: an Agent that becomes Terminated loses its Assignment and records Turn terminated, and its
- * Final max health, Final weapon damage, and Final armor from the World state before it became Terminated.
- */
-export function terminateAgent(
-  agent: AgentState,
-  status: 'Killed' | 'Dismissed',
-  turn: number,
-  bonus: AgentUpgradeBonus,
-): void {
-  agent.finalMaxHealth = effectiveMaxHealth(agent, bonus);
-  agent.finalWeaponDamage = effectiveWeaponDamage(agent);
-  agent.finalArmor = effectiveArmor(agent);
+/** AGENT, Service record: an Agent who becomes Terminated loses their Assignment and records Turn terminated. */
+export function terminateAgent(agent: AgentState, status: 'Killed' | 'Dismissed', turn: number): void {
   agent.status = status;
   agent.assignment = null;
   agent.turnTerminated = turn;
 }
 
-/**
- * The values of an Enemy, whose base skill, current health, and exhaustion are whole numbers, as CombatantValues. An
- * Enemy's effective max health is its base health.
- */
-export function enemyCombatantValues(enemy: {
-  readonly skill: number;
-  readonly healthLost: number;
-  readonly baseHealth: number;
-  readonly exhaustion: number;
-}): CombatantValues {
-  return {
-    skillHundredths: enemy.skill * 100,
-    currentHealthHundredths: (enemy.baseHealth - enemy.healthLost) * 100,
-    maxHealth: enemy.baseHealth,
-    exactExhaustionHundredths: enemy.exhaustion * 100,
-  };
-}
-
-/** AGENT, Exhaustion and Exact exhaustion: exhaustion = round up( Exact exhaustion ), a whole number. */
-export function exhaustionOf(combatant: Pick<CombatantValues, 'exactExhaustionHundredths'>): number {
-  // round up( x / 100 ) = −round down( −x / 100 ), in whole numbers while they stay safe.
-  const fast = floorDivSafe(-combatant.exactExhaustionHundredths, 100);
-  return fast === null ? roundUp(fromHundredths(combatant.exactExhaustionHundredths)) : -fast;
+/** AGENT, Work contribution: what an Agent who is no better than a Recruit brings, and what each level adds. */
+export interface WorkValues {
+  readonly perAgent: number;
+  readonly perLevel: number;
 }
 
 /**
- * AGENT, Effective skill:
- * penalty factor = max(0, 100 − p × max(0, exhaustion − f))
- * effective skill = round down( skill × current health × penalty factor / (effective max health × 100) )
+ * AGENT, Work contribution: what an Agent brings to the work they are on, in the unit of `values`, exact and never
+ * rounded: (per agent + per level × (Average level − level of a Recruit)) × Work capacity.
  */
-export function effectiveSkill(combatant: CombatantValues, parameters: AgentParametersGdr): number {
-  // In hundredths: skill × current health × penalty / (effective max health × 100) = s × h × penalty / (m × 10^6).
-  // The whole-number form is exact while its products stay in the safe-integer range; past it, Rational takes over.
-  const penalty = penaltyFactor(exhaustionOf(combatant), parameters);
-  const fast = floorDivSafe(
-    combatant.skillHundredths * combatant.currentHealthHundredths * penalty,
-    combatant.maxHealth * 1_000_000,
-  );
-  if (fast !== null) {
-    return fast;
-  }
-  return roundDown(
-    fromHundredths(combatant.skillHundredths)
-      .mul(fromHundredths(combatant.currentHealthHundredths))
-      .mul(penaltyFactor(exhaustionOf(combatant), parameters))
-      .div(combatant.maxHealth * 100),
-  );
-}
-
-/** AGENT, Effective skill: the penalty factor, max(0, 100 − p × max(0, exhaustion − f)). */
-export function penaltyFactor(exhaustion: number, parameters: AgentParametersGdr): number {
-  const over = Math.max(0, exhaustion - parameters.exhaustionFreePoints);
-  return Math.max(0, 100 - parameters.skillPenaltyPctPerExhaustion * over);
-}
-
-/** AGENT, Attribute ranges: exhaustion, and an Agent's Exact exhaustion, is at least 0, with no upper bound. */
-export function clampExhaustion(value: number): number {
-  return Math.max(0, value);
-}
+export const workContribution = (
+  agent: Pick<AgentState, 'attributePoints' | 'exactExhaustionHundredths'>,
+  { perAgent, perLevel }: WorkValues,
+  gdrs: Pick<GdrCatalog, 'attributeParameters' | 'agentParameters' | 'agentArchetype'>,
+): Rational =>
+  Rational.from(
+    BigInt(perAgent) * 100n +
+      BigInt(perLevel) * BigInt(averageLevelOf(agent, gdrs) - gdrs.agentArchetype.level),
+    100n,
+  )
+    .mul(workCapacity(exhaustionOf(agent), gdrs.agentParameters))
+    .div(100);
 
 /**
  * AGENT, Exhaustion and Exact exhaustion, statement 2: a rule that raises an Agent's exhaustion by a whole number of
@@ -204,18 +193,11 @@ export function isWorkAssignment(kind: Assignment['kind']): boolean {
   return kind === 'Contracting' || kind === 'Training' || kind === 'Investigation';
 }
 
-/**
- * AGENT, Training growth: the Probability of the Training gain outcome,
- * current health × penalty factor / (effective max health × 100), exact and never rounded.
- */
-export function trainingGainProbability(
-  agent: Pick<CombatantValues, 'currentHealthHundredths' | 'maxHealth' | 'exactExhaustionHundredths'>,
+/** AGENT, Training growth: the Probability of the Training gain outcome is the Work capacity of the Agent. */
+export const trainingGainProbability = (
+  agent: Pick<AgentState, 'exactExhaustionHundredths'>,
   parameters: AgentParametersGdr,
-): Rational {
-  return fromHundredths(agent.currentHealthHundredths)
-    .mul(penaltyFactor(exhaustionOf(agent), parameters))
-    .div(agent.maxHealth * 100);
-}
+): Rational => Rational.from(workCapacity(exhaustionOf(agent), parameters), 100);
 
 /**
  * AGENT, Work exhaustion and Forced return: adds the exhaustion of one Advance turn of work, then reports whether the
@@ -232,46 +214,33 @@ export function applyWorkExhaustion(
 }
 
 /**
- * AGENT, Mission growth: the survival experience of the n-th Mission survived, n counted from 1; the last entry of
- * experience_per_mission_survived applies to every Mission beyond the list.
+ * AGENT, Growth: raises each of the twelve Attributes of an Agent by so many Attribute points, and tells what came of
+ * it.
  */
-export function survivalExperience(missionsSurvived: number, parameters: AgentParametersGdr): number {
-  const list = parameters.experiencePerMissionSurvived;
-  const value = list[Math.min(missionsSurvived, list.length) - 1];
-  if (missionsSurvived < 1 || value === undefined) {
-    throw new EngineDefect('A survivor has survived at least one Mission');
+export function growAgent(
+  agent: { readonly id: string; readonly state: AgentState },
+  points: number,
+  gdrs: Pick<GdrCatalog, 'attributeParameters'>,
+): GrowthRecord {
+  const before = attributesOf(agent.state, gdrs);
+  if (points > 0) {
+    const had = agent.state.attributePoints;
+    agent.state.attributePoints = Object.fromEntries(
+      ATTRIBUTES.map((attribute) => [attribute, had[attribute] + points]),
+    ) as Record<Attribute, number>;
   }
-  return value;
-}
-
-/** What Mission growth gave one survivor of one Mission; see AGENT, Mission growth. */
-export interface MissionGrowth {
-  readonly survivalExperience: number;
-  readonly missionExperience: number;
-}
-
-/**
- * AGENT, Mission growth: adds a survivor's Mission experience, its combat experience plus its survival experience, to
- * its Experience, and every point of it as one point of base skill, a conversion the rules fix and no GDR holds. Every
- * amount is a whole number, so the sums are exact. `missionsSurvived` is the number of Missions in its
- * Participation history, the resolved one included.
- */
-export function applyMissionGrowth(
-  agent: Pick<AgentState, 'skillHundredths' | 'experience'>,
-  combatExperience: number,
-  missionsSurvived: number,
-  parameters: AgentParametersGdr,
-): MissionGrowth {
-  const survival = survivalExperience(missionsSurvived, parameters);
-  const missionExperience = combatExperience + survival;
-  agent.skillHundredths += missionExperience * 100;
-  agent.experience += missionExperience;
-  return { survivalExperience: survival, missionExperience };
-}
-
-/** AGENT, Attribute ranges: current health stays from 0 to effective max health. */
-export function clampHealth(value: number, maxHealth: number): number {
-  return Math.min(maxHealth, Math.max(0, value));
+  const after = attributesOf(agent.state, gdrs);
+  const whole = (level: number): number => Math.floor(level / 100);
+  return {
+    agent: agent.id,
+    points,
+    averageLevel: averageLevel(after),
+    reached: Object.fromEntries(
+      ATTRIBUTES.filter((attribute) => whole(after[attribute]) > whole(before[attribute])).map(
+        (attribute) => [attribute, whole(after[attribute])],
+      ),
+    ),
+  };
 }
 
 /** AGENT, Agents that can take orders. */
@@ -314,7 +283,6 @@ export function isAway(agent: Pick<AgentState, 'status' | 'assignment'>): boolea
   return serving && !isInBase(agent);
 }
 
-/** AGENT, Agent creation: the initial values of a new Agent. */
 /** AGENT, Agent names: an Agent name, the first name and last name joined by one space, or the first name alone. */
 export function agentName(names: { readonly firstName: string; readonly lastName: string }): string {
   return names.lastName === '' ? names.firstName : `${names.firstName} ${names.lastName}`;
@@ -391,18 +359,20 @@ export function drawAgentName(input: {
   return { firstName, lastName };
 }
 
+/** AGENT, Agent creation: the initial values of a new Agent. */
 export function createAgent(input: {
   id: string;
   agencyId: string;
   turn: number;
   initialRoster: boolean;
   archetype: AgentArchetypeGdr;
+  attributeParameters: AttributeParametersGdr;
   weapon: WeaponGdr;
   armor: ArmorGdr;
   name: { firstName: string; lastName: string };
 }): Agent {
-  // No Upgrade changes an initial value: a new Agent has no health lost, and its effective values follow the Upgrade
-  // bonus like every other Serving Agent's.
+  // ATTR, Attribute points: whole numbers, so that a level between two whole ones is no lower than the archetype's.
+  const points = Math.ceil(pointsOfLevel(input.attributeParameters, input.archetype.level));
   return {
     id: input.id,
     archetype: input.archetype.id,
@@ -413,24 +383,17 @@ export function createAgent(input: {
       lastName: input.name.lastName,
     },
     state: {
-      skillHundredths: input.archetype.skill * 100,
-      experience: 0,
+      attributePoints: allAt(points),
       healthLostHundredths: 0,
-      baseHealth: input.archetype.baseHealth,
       exactExhaustionHundredths: 0,
       weapon: input.weapon.id,
-      baseWeaponDamage: input.weapon.damage,
       armor: input.armor.id,
-      baseArmor: input.armor.armor,
       assignment: { kind: 'Standby' },
       status: input.initialRoster ? 'AtAssignment' : 'InTransit',
       participationHistory: [],
       enemiesKilled: 0,
       turnTerminated: null,
       killedBy: null,
-      finalMaxHealth: null,
-      finalWeaponDamage: null,
-      finalArmor: null,
     },
   };
 }

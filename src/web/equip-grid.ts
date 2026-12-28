@@ -3,103 +3,80 @@
  * Equip badge, the Item racks list what can be put on, and a drop of an Item rack makes one `equipAgents` Player action
  * for as many Agents as the count lasts. Pure functions, so that they are tested without a browser.
  */
-import type { AgentView, CurrentLiveWorldStateView, EquipmentView, GameDataView } from '../engine/index.ts';
+import type {
+  AgentView,
+  Attribute,
+  CurrentLiveWorldStateView,
+  EquipmentView,
+  GameDataView,
+} from '../engine/index.ts';
 import {
   AWAY_GROUPS,
-  FULL_TINT_PERCENT,
   GROUP_NAMES,
   IN_BASE_GROUPS,
   byInstanceId,
   clusterOf,
   groupCap,
   groupOf,
-  holdOrder,
-  pressHeldSort,
+  orderBadges,
   targetKey,
   type GroupId,
   type HeldSort,
 } from './agent-grid.ts';
 import type { OrderAssignment } from './agent-selection.ts';
+import {
+  badgeValueLabel,
+  badgeValueName,
+  badgeValueOf,
+  lowestIsBest,
+  type BadgeValue,
+  type Valued,
+} from './badge-value.ts';
 import { groupDigits } from './format.ts';
 
 /**
- * AVIEW, Equip grid: what a sort control orders the Equip badges by, each highest first but exhaustion, lowest first.
- * MVIEW, Deploy grid: exhaustion, effective skill, base skill, and Experience too.
+ * AVIEW, Equip grid: what the sort control of a group orders its Equip badges by, each highest first; `value` is the
+ * value that Shade by names.
  */
-export type EquipOrder =
-  | 'combatRating'
-  | 'equipment'
-  | 'weapon'
-  | 'armor'
-  | 'exhaustion'
-  | 'effectiveSkill'
-  | 'baseSkill'
-  | 'experience';
-export const EQUIP_ORDERS: readonly EquipOrder[] = ['combatRating', 'equipment', 'weapon', 'armor'];
-/** MVIEW, Deploy grid: its orders, in the order of the Equip table's columns. */
-export const DEPLOY_ORDERS: readonly EquipOrder[] = [
-  'combatRating',
-  'equipment',
-  'effectiveSkill',
-  'baseSkill',
-  'experience',
-  'exhaustion',
-  'weapon',
-  'armor',
-];
-export const EQUIP_ORDER_LABELS: Readonly<Record<EquipOrder, string>> = {
-  combatRating: 'CR',
-  equipment: 'Equip.',
-  weapon: 'Weapon',
-  armor: 'Armor',
-  exhaustion: 'Exh.',
-  effectiveSkill: 'Skill',
-  baseSkill: 'Base',
-  experience: 'Exp.',
-};
-export const EQUIP_ORDER_TOOLTIPS: Readonly<Record<EquipOrder, string>> = {
-  combatRating: 'Order by Combat rating, highest first; press again to reverse',
-  equipment: 'Order by Equipment Combat rating, highest first; press again to reverse',
-  weapon: "Order by the Weapon's base_weapon_damage, highest first; press again to reverse",
-  armor: "Order by the Armor's base_armor, highest first; press again to reverse",
-  exhaustion: 'Order by exhaustion, lowest first; press again to reverse',
-  effectiveSkill: 'Order by effective skill, highest first; press again to reverse',
-  baseSkill: 'Order by base skill, highest first; press again to reverse',
-  experience: 'Order by Experience, highest first; press again to reverse',
-};
+export type EquipOrder = 'value' | 'equipment' | 'weapon' | 'armor';
+export const EQUIP_ORDERS: readonly EquipOrder[] = ['value', 'equipment', 'weapon', 'armor'];
 
-type Orderable = Pick<
-  AgentView,
-  | 'id'
-  | 'combatRating'
-  | 'equipmentCombatRating'
-  | 'baseWeaponDamage'
-  | 'baseArmor'
-  | 'exhaustion'
-  | 'effectiveSkill'
-  | 'skillHundredths'
-  | 'experience'
->;
+export function equipOrderLabel(order: EquipOrder, shade: BadgeValue): string {
+  switch (order) {
+    case 'value':
+      return badgeValueLabel(shade);
+    case 'equipment':
+      return 'Equip.';
+    case 'weapon':
+      return 'Weapon';
+    case 'armor':
+      return 'Armor';
+  }
+}
+
+export function equipOrderTooltip(order: EquipOrder, shade: BadgeValue): string {
+  const by = {
+    value: badgeValueName(shade),
+    equipment: 'Equipment Combat rating',
+    weapon: 'the damage of the Weapon',
+    armor: 'the points of the Armor',
+  }[order];
+  return `Order by ${by}, highest first; press again to reverse`;
+}
+
+type Orderable = Valued & Pick<AgentView, 'id' | 'equipmentCombatRating' | 'weaponDamage' | 'armorPoints'>;
 
 /** AVIEW, Equip grid: an Agent's value of an order. */
-export function equipOrderValue(agent: Orderable, order: EquipOrder): number {
+export function equipOrderValue(agent: Orderable, order: EquipOrder, shade: BadgeValue): number {
   switch (order) {
-    case 'combatRating':
-      return agent.combatRating ?? 0;
+    case 'value':
+      return badgeValueOf(agent, shade);
     case 'equipment':
       return agent.equipmentCombatRating ?? 0;
     case 'weapon':
-      return agent.baseWeaponDamage;
+      return agent.weaponDamage;
     case 'armor':
-      return agent.baseArmor;
-    case 'exhaustion':
-      return agent.exhaustion;
-    case 'effectiveSkill':
-      return agent.effectiveSkill;
-    case 'baseSkill':
-      return agent.skillHundredths;
-    case 'experience':
-      return agent.experience;
+      return agent.armorPoints;
   }
 }
 
@@ -113,26 +90,24 @@ export function orderShare(value: number, highest: number): number {
 
 /** AVIEW, Equip grid: the sort control of one group: its order, whether reversed, and the order it holds, if any. */
 export type EquipSort = HeldSort<EquipOrder>;
-export const DEFAULT_EQUIP_SORT: EquipSort = { key: 'combatRating', reversed: false, held: null };
+export const DEFAULT_EQUIP_SORT: EquipSort = { key: 'value', reversed: false, held: null };
 
-/** AVIEW, Equip grid: pressed again, the chosen order reverses, as in the Agent grid. */
-export function pressEquipSort(current: EquipSort, key: EquipOrder): EquipSort {
-  return pressHeldSort(current, key);
+/** AVIEW, Equip grid: the Equip badges of a group by the order of its sort control. */
+export function orderEquipBadges<T extends Orderable>(
+  agents: readonly T[],
+  sort: EquipSort,
+  shade: BadgeValue,
+): T[] {
+  return orderBadges(agents, sort, (agent) => equipOrderValue(agent, sort.key, shade), false);
 }
 
-/**
- * AVIEW, Equip grid: the Equip badges by the order, highest first, but exhaustion lowest first; the other way when
- * reversed; ties by Instance ID either way.
- */
-export function orderEquipBadges<T extends Orderable>(agents: readonly T[], sort: EquipSort): T[] {
-  if (sort.held !== null) {
-    return holdOrder(agents, sort.held);
-  }
-  const lowFirst = (sort.key === 'exhaustion') !== sort.reversed;
-  const value = (agent: T): number => equipOrderValue(agent, sort.key);
-  return [...agents].sort(
-    (a, b) => (lowFirst ? value(a) - value(b) : value(b) - value(a)) || byInstanceId(a.id, b.id),
-  );
+/** MVIEW, Deploy grid, Order by: the one order of both groups. */
+export type DeploySort = HeldSort<BadgeValue>;
+export const DEFAULT_DEPLOY_SORT: DeploySort = { key: 'combatRating', reversed: false, held: null };
+
+/** MVIEW, Deploy grid, Order by: the Equip badges by the chosen value, the best first. */
+export function orderDeployBadges<T extends Orderable>(agents: readonly T[], sort: DeploySort): T[] {
+  return orderBadges(agents, sort, (agent) => badgeValueOf(agent, sort.key), lowestIsBest(sort.key));
 }
 
 /** One group of Equip badges: an Assignment group of the Agent grid, or, MVIEW, Deploy grid, Team or Deployable. */
@@ -272,27 +247,19 @@ export function moveToGroup(picked: readonly string[], ids: readonly string[], g
     : picked.filter((id) => !ids.includes(id));
 }
 
-/** AVIEW, Equip grid, Tint: the lowest and the highest CR among the Agents the grid shows. */
-export interface CombatRatingRange {
-  readonly lowest: number;
-  readonly highest: number;
-}
-
-/** AVIEW, Equip grid, Tint: the range of the given CRs; 0 to 0 when there are none. */
-export function combatRatingRange(combatRatings: readonly number[]): CombatRatingRange {
-  return combatRatings.length === 0
-    ? { lowest: 0, highest: 0 }
-    : { lowest: Math.min(...combatRatings), highest: Math.max(...combatRatings) };
-}
-
 /**
- * AVIEW, Equip grid, Tint: the percent of Positive mixed into Raised, from 0 at the lowest CR of the range up to 82 at
- * its highest, in proportion in between; 82 when the range holds one CR alone.
+ * AVIEW, Equip grid, Tint: the Attribute that an Item calls for, which colours the Equip badges while it is dragged:
+ * Shooting accuracy for a Weapon that shoots, Melee skill for a knife, and Strength for an Armor.
  */
-export function combatRatingTint(combatRating: number, range: CombatRatingRange): number {
-  const span = range.highest - range.lowest;
-  const share = span <= 0 ? 1 : Math.max(0, Math.min(1, (combatRating - range.lowest) / span));
-  return Math.round(share * FULL_TINT_PERCENT * 10) / 10;
+export function calledFor(kind: 'weapon' | 'armor', glyph: WeaponGlyph): Attribute {
+  return kind === 'armor' ? 'strength' : glyph.shape === 'knife' ? 'meleeSkill' : 'shootingAccuracy';
+}
+
+/** AVIEW, Equip grid, Load bar: how far the weight an Agent carries fills it, in percent of their Carrying capacity. */
+export function loadPercent(agent: Pick<AgentView, 'loadHundredths' | 'carryingCapacityHundredths'>): number {
+  return agent.carryingCapacityHundredths <= 0
+    ? 100
+    : Math.min(100, (100 * agent.loadHundredths) / agent.carryingCapacityHundredths);
 }
 
 /** AVIEW, Equip grid, Armor shield: the `base_armor` that fills the shield. */
@@ -349,7 +316,7 @@ export interface EquipChange {
   readonly equipment: string;
 }
 
-/** What one Agent wears, and where it is, as the Equip grid reads it. */
+/** What one Agent wears, and where they are, as the Equip grid reads it. */
 export type Wearer = Pick<AgentView, 'id' | 'weapon' | 'armor' | 'inBase'>;
 
 /** What a plan of Weapon and Armor changes starts from: Storage, every Serving Agent, and the fallbacks. */
@@ -360,6 +327,8 @@ export interface Armory {
   readonly kinds: ReadonlyMap<string, 'weapon' | 'armor'>;
   /** The `base_weapon_damage` or `base_armor` of each Item and of the fallbacks. */
   readonly stats: ReadonlyMap<string, number>;
+  /** The weight of each Item and of the fallbacks, in hundredths of a kilogram. */
+  readonly weights: ReadonlyMap<string, number>;
   readonly fallbackWeapon: string;
   readonly fallbackArmor: string;
   readonly agents: readonly Wearer[];
@@ -376,17 +345,23 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
     [equipment.fallbackWeapon, equipment.fallbackWeaponDamage],
     [equipment.fallbackArmor, equipment.fallbackArmorValue],
   ]);
+  const weights = new Map<string, number>([
+    [equipment.fallbackWeapon, equipment.fallbackWeaponWeightHundredths],
+    [equipment.fallbackArmor, equipment.fallbackArmorWeightHundredths],
+  ]);
   for (const item of equipment.items) {
     if (item.kind !== 'ammo') {
       store.set(item.id, item.available);
       kinds.set(item.id, item.kind);
       stats.set(item.id, item.stat ?? 0);
+      weights.set(item.id, item.weightHundredths);
     }
   }
   return {
     store,
     kinds,
     stats,
+    weights,
     fallbackWeapon: equipment.fallbackWeapon,
     fallbackArmor: equipment.fallbackArmor,
     agents,
@@ -535,31 +510,40 @@ export function teamFirst(agents: readonly string[], team: readonly string[]): s
   return [...agents.filter((id) => team.includes(id)), ...agents.filter((id) => !team.includes(id))];
 }
 
+/** What Best kit reads of each Agent it equips. */
+export type Fitted = Pick<AgentView, 'id' | 'averageLevel' | 'loadHundredths' | 'carryingCapacityHundredths'>;
+
 /**
- * MVIEW, Deploy grid, Best kit: each team member, from the highest effective skill down and then by Instance ID, puts on
- * the Weapon of the highest `base_weapon_damage` and the Armor of the highest `base_armor` that Storage holds or an
- * Agent outside the team wears, each only when it beats what the member wears; one plan for one `equipAgents`.
+ * AVIEW, Equip table, Best kit: each of the Agents, from the highest Average level down and then by Instance ID, puts on
+ * the Weapon of the highest `base_weapon_damage` and then the Armor of the highest `base_armor` that Storage holds or
+ * one of the `donors` wears, each only when it beats what they wear and does not bring their Load above their Carrying
+ * capacity; one plan for one `equipAgents`.
  */
-export function planBestKit(
-  armory: Armory,
-  team: readonly Pick<AgentView, 'id' | 'effectiveSkill'>[],
-  donors: readonly string[],
-): EquipPlan {
+export function planBestKit(armory: Armory, agents: readonly Fitted[], donors: readonly string[]): EquipPlan {
   const fitting = new Fitting(armory);
   const equipped: string[] = [];
-  const members = [...team].sort((a, b) => b.effectiveSkill - a.effectiveSkill || byInstanceId(a.id, b.id));
+  const members = [...agents].sort((a, b) => b.averageLevel - a.averageLevel || byInstanceId(a.id, b.id));
   const ids = members.map((member) => member.id);
   const outside = donors.filter((id) => !ids.includes(id));
   const stat = (item: string | null) => (item === null ? 0 : (armory.stats.get(item) ?? 0));
+  const weight = (item: string | null) => (item === null ? 0 : (armory.weights.get(item) ?? 0));
   for (const member of members) {
+    let load = member.loadHundredths;
     for (const slot of ['weapon', 'armor'] as const) {
-      const current = stat(fitting.wears(member.id, slot));
+      const worn = fitting.wears(member.id, slot);
+      const without = load - weight(worn);
       const better = [...armory.kinds.entries()]
-        .filter(([item, kind]) => kind === slot && stat(item) > current)
+        .filter(
+          ([item, kind]) =>
+            kind === slot &&
+            stat(item) > stat(worn) &&
+            (without + weight(item) <= member.carryingCapacityHundredths || weight(item) <= weight(worn)),
+        )
         .map(([item]) => item)
         .sort((a, b) => stat(b) - stat(a));
       for (const item of better) {
         if (fitting.put(member.id, item, outside) === true) {
+          load = without + weight(item);
           if (!equipped.includes(member.id)) {
             equipped.push(member.id);
           }
@@ -577,6 +561,7 @@ export interface ItemRack {
   readonly kind: 'weapon' | 'armor';
   readonly name: string;
   readonly stat: number;
+  readonly weightHundredths: number;
   /** A Weapon's AmmoType; null for an Armor or a Weapon without one. */
   readonly ammoType: string | null;
   /** The count in Storage; null for a Fallback Item, which is never short. */
@@ -611,6 +596,7 @@ export function itemRacks(
         kind,
         name: item.name,
         stat: item.stat ?? 0,
+        weightHundredths: item.weightHundredths,
         ammoType: item.ammoType,
         store: item.available,
         others: team === null ? null : wornBy(item.id).filter((agent) => !team.includes(agent.id)).length,
@@ -621,6 +607,10 @@ export function itemRacks(
       kind,
       name: kind === 'weapon' ? equipment.fallbackWeaponName : equipment.fallbackArmorName,
       stat: kind === 'weapon' ? equipment.fallbackWeaponDamage : equipment.fallbackArmorValue,
+      weightHundredths:
+        kind === 'weapon'
+          ? equipment.fallbackWeaponWeightHundredths
+          : equipment.fallbackArmorWeightHundredths,
       ammoType: null,
       store: null,
       others: null,

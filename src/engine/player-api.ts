@@ -3,8 +3,9 @@
  * value here is Player-visible information, and no Type has a property for a hidden value, e.g. the Campaign seed
  * or a Faction's countdowns; see PAPI, Player-visible information.
  */
-import type { WeaponShot } from '../gdr/types.ts';
+import type { Attribute, WeaponShot } from '../gdr/types.ts';
 import type { ProbabilityPair } from '../kernel/index.ts';
+import type { Attributes } from './mechanics/combat-v2/attributes.ts';
 import type { Result } from './result.ts';
 import type { CommitOutcome } from './session/core.ts';
 import type {
@@ -48,44 +49,38 @@ export interface AgentView {
   /** AGENT, Agent names: the Agent name, which the GUI shows in place of the Instance ID. */
   readonly name: string;
   readonly agentStatus: AgentStatus;
-  /** Base skill, a Decimal quantity held in hundredths; see NUMBERS, Decimal quantities. */
-  readonly skillHundredths: number;
-  /** AGENT, Mission growth: the base skill gained from Missions, a whole number. */
-  readonly experience: number;
-  /**
-   * AGENT, Growth: the base skill gained on Training, in hundredths: base skill less the AgentArchetype's `base_skill`
-   * and less Experience, Skill gain having no other source.
-   */
-  readonly trainingSkillGainHundredths: number;
-  readonly effectiveSkill: number;
-  /** Current health, a Decimal quantity held in hundredths: effective max health less health lost. A Derived value. */
-  readonly currentHealthHundredths: number;
-  /** AGENT, Effective max health and current health: health lost, a Decimal quantity held in hundredths. */
+  /** ATTR, The twelve Attributes: their level in each, in hundredths, e.g. 520 for 5.2. */
+  readonly attributes: Attributes;
+  /** ATTR, Average level: that of the twelve levels, in hundredths. */
+  readonly averageLevel: number;
+  /** AGENT, Work capacity: the share of their work that they do at their exhaustion, in percent. */
+  readonly workCapacity: number;
+  /** AGENT, Health: what is left of it, a Decimal quantity held in hundredths: the most Health less the Health lost. */
+  readonly healthHundredths: number;
   readonly healthLostHundredths: number;
-  readonly baseHealth: number;
-  /** AGENT, Effective max health and current health: a Derived value; the Final max health for a Terminated Agent. */
-  readonly effectiveMaxHealth: number;
+  /** ATTR, Stats: the most Health, which their Toughness gives, in hundredths. */
+  readonly mostHealthHundredths: number;
   /** AGENT, Exhaustion and Exact exhaustion: the whole exhaustion every rule reads. */
   readonly exhaustion: number;
   /** The Exact exhaustion behind it, in hundredths. */
   readonly exactExhaustionHundredths: number;
+  /** A reference to the Weapon GDR, its name, and its `base_weapon_damage`. */
   readonly weapon: string;
   readonly weaponName: string;
-  readonly baseWeaponDamage: number;
-  /** AGENT, Effective weapon damage: a Derived value; the Final weapon damage for a Terminated Agent. */
-  readonly effectiveWeaponDamage: number;
-  /** A reference to the Armor GDR, and its name. */
+  readonly weaponDamage: number;
+  /** A reference to the Armor GDR, its name, and its `base_armor`. */
   readonly armor: string;
   readonly armorName: string;
-  readonly baseArmor: number;
-  /** AGENT, Effective armor: a Derived value; the Final armor for a Terminated Agent. */
-  readonly effectiveArmor: number;
+  readonly armorPoints: number;
+  /** TSTRAIN, Load: the weight that the Agent carries, and their Carrying capacity, in hundredths of a kilogram. */
+  readonly loadHundredths: number;
+  readonly carryingCapacityHundredths: number;
   /** Absent for a Killed or Dismissed Agent. */
   readonly assignment: Assignment | null;
   readonly canTakeOrders: boolean;
   /**
-   * AGENT, Start-work gate: whether the Agent is Fit to start work, i.e. its exhaustion is at most
-   * exhaustion_work_start_max and its health lost is 0.
+   * AGENT, Start-work gate: whether the Agent is Fit to start work, i.e. their exhaustion is at most
+   * exhaustion_work_start_max and their Health lost is 0.
    */
   readonly fitForWork: boolean;
   /** AGENT, Agent statuses: whether the Agent is In base; false for a Terminated Agent. A Derived value. */
@@ -93,24 +88,22 @@ export interface AgentView {
   /** AGENT, Agent statuses: whether the Agent is Away; false for a Terminated Agent. A Derived value. */
   readonly away: boolean;
   /**
-   * AGENT, Player-visible information: whether the Agent is alive and does not meet the incapacitation condition of
-   * Combat with its current values, i.e. would be able to fight if a Combat began now; `deployAgents` rejects an Agent
-   * for which it is false (MISSION, Deploying Agents, precondition 9).
+   * TCOMBAT, Combatants out of the fight: whether the Agent is alive and would be Able to fight if a Tactical combat began
+   * now; `deployAgents` rejects an Agent for whom it is false (MISSION, Deploying Agents).
    */
   readonly ableToFight: boolean;
   /**
    * MISSION, Glossary, Deployable Agent: whether the Agent is Serving, In base, can take orders, and is Capable for
-   * deployment, i.e. At assignment on Standby or Training and able to fight. A Derived value.
+   * deployment, i.e. At assignment on Standby or Training, Able to fight, and with a Weapon that works in a Tactical
+   * combat. A Derived value.
    */
   readonly deployable: boolean;
-  /** COMBAT, Combat rating: the base Combat rating of the Agent alone, its effective skill; absent when Terminated. */
-  readonly baseCombatRating: number | null;
   /**
-   * COMBAT, Combat rating: that of a side holding the Agent alone, its effective skill times its rating factor, rounded
-   * down, or 0 when it is not able to fight; absent when Terminated.
+   * COMBAT, Combat rating: that of a side holding the Agent alone, 0 when they are not Able to fight; absent when
+   * Terminated.
    */
   readonly combatRating: number | null;
-  /** COMBAT, Rested Combat rating: the Combat rating with exhaustion 0 and health lost 0; absent when Terminated. */
+  /** COMBAT, Rested Combat rating: the Combat rating with exhaustion 0 and no Health lost; absent when Terminated. */
   readonly restedCombatRating: number | null;
   /**
    * COMBAT, Equipment Combat rating: the Combat rating minus that in the AgentArchetype's `weapon` and `armor`; below 0
@@ -126,14 +119,11 @@ export interface AgentView {
   readonly enemiesKilled: number;
   /** AGENT, Service record: absent for a Serving Agent. */
   readonly turnTerminated: number | null;
-  /** AGENT, Service record: the Enemy and Mission site, by Instance ID; absent unless the Agent is Killed. */
-  readonly killedBy: { readonly enemy: string; readonly missionSite: string } | null;
-  /** AGENT, Service record: absent for a Serving Agent. */
-  readonly finalMaxHealth: number | null;
-  /** AGENT, Service record: absent for a Serving Agent. */
-  readonly finalWeaponDamage: number | null;
-  /** AGENT, Service record: absent for a Serving Agent. */
-  readonly finalArmor: number | null;
+  /**
+   * AGENT, Service record: the Enemy and the Mission site, by Instance ID; absent unless the Agent is Killed. The Enemy
+   * is absent when nobody of the other side killed them, e.g. a burn did.
+   */
+  readonly killedBy: { readonly enemy: string | null; readonly missionSite: string } | null;
   /** Reported for every Serving Agent, a Decimal quantity in hundredths. */
   readonly healthRecoveryRateHundredths: number | null;
   /** Absent unless the Current assignment is Recovery. */
@@ -144,25 +134,23 @@ export interface EnemyView {
   readonly id: string;
   readonly archetype: string;
   readonly archetypeName: string;
-  /** COMBAT, EnemyArchetype: the `abbreviation` of its EnemyArchetype, e.g. `init`. */
+  /** COMBAT, EnemyArchetype: the `abbreviation` of their EnemyArchetype, e.g. `init`. */
   readonly archetypeAbbreviation: string;
   readonly missionSite: string;
-  readonly skill: number;
-  readonly effectiveSkill: number;
-  /** A Derived value: base health less health lost. */
-  readonly currentHealth: number;
-  readonly healthLost: number;
-  readonly baseHealth: number;
+  /** ATTR: their level in each of the twelve Attributes, in hundredths. */
+  readonly level: number;
+  /** What is left of their Health, what they lost of it, and the most of it, in hundredths. */
+  readonly healthHundredths: number;
+  readonly healthLostHundredths: number;
+  readonly mostHealthHundredths: number;
   readonly exhaustion: number;
   readonly weapon: string;
   readonly weaponName: string;
-  /** The base weapon damage, which is also the effective weapon damage of an Enemy. */
   readonly weaponDamage: number;
   readonly armor: string;
   readonly armorName: string;
-  /** The base armor, which is also the effective armor of an Enemy. */
-  readonly baseArmor: number;
-  /** COMBAT, Combat rating: the Combat rating of this Enemy alone, from its current values. */
+  readonly armorPoints: number;
+  /** COMBAT, Combat rating: that of a side holding this Enemy alone, as they are now. */
   readonly combatRating: number;
 }
 
@@ -196,6 +184,10 @@ export interface MissionSiteView {
   readonly turnCreated: number;
   /** MISSION, Mission site properties: the Combat rating of its Enemies taken as one side, as created; never changes. */
   readonly creationCombatRating: number;
+  /** MISSION, MissionSiteArchetype: the CombatMap on which its Mission is fought, by identifier. */
+  readonly combatMap: string;
+  /** MISSION, Team limit: the most Agents that its Mission can have. */
+  readonly teamLimit: number;
   readonly lifecycle: MissionSiteLifecycle;
   readonly turnsUntilExpiration: number;
   readonly enemies: readonly EnemyView[];
@@ -331,11 +323,9 @@ export interface AgencyView {
   readonly contractingCapGrowth: number;
   /** ECON, Contracting cap: the Serving Agents whose Assignment is Contracting, In transit included. */
   readonly contractingAgents: number;
-  /**
-   * ECON, Rate Upgrades: the training skill gain, exhaustion recovery, and health recovery percentage, each a Decimal
-   * quantity held in hundredths.
-   */
-  readonly trainingSkillGainHundredths: number;
+  /** ECON, Rate Upgrades: the Attribute points that a Turn of Training brings to each Attribute, a whole number. */
+  readonly trainingPoints: number;
+  /** ECON, Rate Upgrades: exhaustion recovery and health recovery percentage, each a Decimal quantity in hundredths. */
   readonly exhaustionRecoveryHundredths: number;
   readonly healthRecoveryPctHundredths: number;
   /** EQUIP: the Storage and every Item and AmmoType with its counts, whether it is Unlocked, and its Ammo needs. */
@@ -446,6 +436,8 @@ export interface EquipmentItemView {
   readonly stat: number | null;
   /** The AmmoType a Weapon spends; null otherwise. */
   readonly ammoType: string | null;
+  /** TSTRAIN, Load: what a Weapon or an Armor adds to the Load of who carries it, in hundredths of a kilogram; else 0. */
+  readonly weightHundredths: number;
   /** EQUIP, Owned count. */
   readonly owned: number;
   /** EQUIP, Equipped count; 0 for an AmmoType. */
@@ -474,6 +466,9 @@ export interface EquipmentView {
   /** The `base_weapon_damage` of the Fallback Weapon and the `base_armor` of the Fallback Armor. */
   readonly fallbackWeaponDamage: number;
   readonly fallbackArmorValue: number;
+  /** What each of the two adds to a Load, in hundredths of a kilogram. */
+  readonly fallbackWeaponWeightHundredths: number;
+  readonly fallbackArmorWeightHundredths: number;
 }
 
 export interface ActionAvailability {
@@ -518,14 +513,33 @@ export interface AvailableActionsView {
  * a setup is built from.
  */
 export interface CombatSimulatorContent {
-  readonly agentArchetype: GameDataView['agentArchetype'];
+  /** COMBAT: the values that a Combat reads of an Agent as newly hired. */
+  readonly agentArchetype: {
+    readonly id: string;
+    readonly name: string;
+    readonly skill: number;
+    readonly baseHealth: number;
+    readonly weapon: string;
+    readonly armor: string;
+  };
   readonly weapons: GameDataView['weapons'];
   /** COMBAT, Fallback Weapon: the `fallback_weapon` of CombatParameters. */
   readonly fallbackWeapon: string;
   readonly armors: GameDataView['armors'];
   readonly ammoTypes: GameDataView['ammoTypes'];
-  readonly enemyArchetypes: GameDataView['enemyArchetypes'];
+  /** COMBAT: the values that a Combat reads of an Enemy of each EnemyArchetype. */
+  readonly enemyArchetypes: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly abbreviation: string;
+    readonly skill: number;
+    readonly baseHealth: number;
+    readonly weapon: string;
+    readonly armor: string;
+  }[];
   readonly ranks: GameDataView['ranks'];
+  /** COMBAT, Combat rating: the skill that a level counts as, by which an Agent of explicit values has a Rank. */
+  readonly skillPerLevel: number;
   /** Every MissionSiteArchetype, with the EnemyArchetype of each Enemy a new Mission site of it would have, in creation order. */
   readonly missionSiteArchetypes: readonly {
     readonly id: string;
@@ -553,19 +567,32 @@ export interface GameDataView {
   readonly agentArchetype: {
     readonly id: string;
     readonly name: string;
-    readonly skill: number;
-    readonly baseHealth: number;
+    /** ATTR: the level of a newly hired Agent in each of the twelve Attributes, in hundredths. */
+    readonly level: number;
+    /** ATTR, Stats: the Health that level gives, in hundredths. */
+    readonly mostHealthHundredths: number;
     readonly weapon: string;
     readonly armor: string;
   };
+  /** ATTR, Attribute points: what a level costs, and what a Mission brings; `levelCostGrowth` is in hundredths. */
+  readonly attributeParameters: {
+    readonly levelCost: number;
+    readonly levelCostGrowth: number;
+    readonly missionPoints: number;
+  };
   readonly agentParameters: Readonly<Record<string, number>>;
   readonly combatParameters: Readonly<Record<string, string>>;
+  /** TSTRAIN, Exhaustion of a fight: nobody of this exhaustion or more is Able to fight. */
+  readonly collapseExhaustion: number;
   readonly recoveryParameters: Readonly<Record<string, number>>;
   readonly investigationParameters: {
     /** A decimal number, as written. */
     readonly teamEfficiencyExponent: string;
     readonly requiredProgressMaxPct: number;
     readonly assessmentThresholdPct: number;
+    /** AGENT, Work contribution: what a working member brings, in hundredths of a progress point. */
+    readonly progressPerAgentHundredths: number;
+    readonly progressPerLevelHundredths: number;
   };
   readonly economy: Readonly<Record<string, number>>;
   readonly weapons: readonly {
@@ -592,15 +619,22 @@ export interface GameDataView {
     readonly name: string;
     readonly price: number;
   }[];
+  /** TCOMBAT, Explosives: every Explosive GDR. */
+  readonly explosives: readonly { readonly id: string; readonly name: string }[];
   readonly enemyArchetypes: readonly {
     readonly id: string;
     readonly name: string;
     readonly abbreviation: string;
-    readonly skill: number;
-    readonly baseHealth: number;
+    /** ATTR: the level of an Enemy of this kind in each of the twelve Attributes, in hundredths. */
+    readonly level: number;
+    /** ATTR, Stats: the Health that level gives, in hundredths. */
+    readonly mostHealthHundredths: number;
+    readonly terror: number;
     readonly weapon: string;
     readonly armor: string;
-    /** COMBAT, Enemy creation: the Combat rating of an Enemy of it as created. */
+    /** How many of which Explosives an Enemy of this kind carries, by the identifier of the Explosive. */
+    readonly explosives: Readonly<Record<string, number>>;
+    /** MISSION, Mission site creation: the Combat rating of an Enemy of this kind as created. */
     readonly combatRating: number;
   }[];
   readonly missionSiteArchetypes: readonly {
@@ -610,6 +644,8 @@ export interface GameDataView {
     /** MISSION, MissionSiteArchetype: only for the `initiative` kind, e.g. "first apprehension". */
     readonly firstWinPhrase: string | null;
     readonly expiresInTurns: number;
+    readonly combatMap: string;
+    readonly teamLimit: number;
     readonly enemies: readonly { readonly enemyArchetype: string; readonly count: number }[];
     readonly enemiesCombatRating: number;
     readonly onWin: ConsequenceView | null;
@@ -653,12 +689,13 @@ export interface GameDataView {
       readonly icon: 'agents' | 'support' | 'objective' | 'bubble' | 'records' | 'compendium';
     }[];
   }[];
-  /** GUI, Ranks: every Rank GDR, highest `min_base_skill` first; display content. */
+  /** GUI, Ranks: every Rank GDR, highest `min_level` first; display content. */
   readonly ranks: readonly {
     readonly id: string;
     readonly name: string;
     readonly abbreviation: string;
-    readonly minBaseSkill: number;
+    /** The least Average level of the Rank, in hundredths. */
+    readonly minLevel: number;
     readonly mark: 'chevron' | 'bar' | 'star' | null;
     readonly count: 1 | 2 | 3 | null;
   }[];
@@ -701,6 +738,8 @@ export interface CompendiumArticleView {
   readonly listedUnder: string | null;
   /** COMP, CompendiumArticle: the `section` of a Mechanics article, e.g. `Campaign`. */
   readonly section: string | null;
+  /** COMP, CompendiumArticle: the Attribute that a Mechanics article explains; absent for every other article. */
+  readonly attribute: Attribute | null;
   /**
    * COMPV, Subject order: the place of the subject among the GDRs of its Type in Subject order, from 0; absent for a
    * Guide article, a Mechanics article, or a subject of a Type without a Data sheet.
@@ -829,7 +868,7 @@ export interface PlayerApi {
     previewDeployment(missionSite: string | null, agents: readonly string[]): Result<DeploymentPreview>;
     /**
      * AVIEW, Equip grid: the Combat rating each of these Serving Agents would have wearing the Weapon or Armor
-     * `equipment` in place of the one it wears of that kind, by Agent, as its Agent view would report it after
+     * `equipment` in place of the one they wear of that kind, by Agent, as their Agent view would report it after
      * `equipAgent`; it changes nothing and is not a Player action.
      */
     previewEquipment(equipment: string, agents: readonly string[]): Result<Readonly<Record<string, number>>>;

@@ -14,7 +14,7 @@ import {
   type MissionEquipmentRecord,
 } from '../../state/types.ts';
 import { leadCompletedHolds, type ConditionWorld } from '../conditions/conditions.ts';
-import { effectiveSkill, agentCombatantValues, type AgentUpgradeBonus } from '../agents/agents.ts';
+import { averageLevelOf } from '../agents/agents.ts';
 import { agencyCaps } from '../economy/economy.ts';
 
 /** EQUIP, Item: a Weapon or an Armor that has a price. */
@@ -112,21 +112,16 @@ export function ammoNeeds(world: CurrentWorldState, gdrs: GdrCatalog): AmmoNeed[
   });
 }
 
-/** Puts a Weapon or an Armor on an Agent, setting its equipped values; Storage is the caller's business. */
+/** Puts a Weapon or an Armor on an Agent; Storage is the caller's business. */
 function wear(agent: AgentState, gdr: WeaponGdr | ArmorGdr): void {
   if (gdr.type === 'Weapon') {
     agent.weapon = gdr.id;
-    agent.baseWeaponDamage = gdr.damage;
   } else {
     agent.armor = gdr.id;
-    agent.baseArmor = gdr.armor;
   }
 }
 
-/**
- * The Agent's values as they would be wearing `gdr` in place of what it wears of that kind, without changing the Agent
- * or Storage; `equip` sets the same equipped values, so a Combat rating of the copy is the one equipping would give.
- */
+/** The Agent as they would be with `gdr` in place of what they wear of that kind, without a change of them or Storage. */
 export function wearing(agent: AgentState, gdr: WeaponGdr | ArmorGdr): AgentState {
   const copy = { ...agent };
   wear(copy, gdr);
@@ -206,38 +201,31 @@ export function storeBought(world: CurrentWorldState, entries: readonly ItemEntr
 
 /**
  * EQUIP, Selling Items, step 2: the Serving Agents an Item beyond Storage is taken from, in the order the rule takes
- * them, from the lowest effective skill and, among equal, the higher Instance ID number.
+ * them, from the lowest Average level and, among equal, the higher Instance ID number.
  */
 export function agentsToStrip(
   world: CurrentWorldState,
   item: string,
   count: number,
-  bonus: AgentUpgradeBonus,
   gdrs: GdrCatalog,
 ): Agent[] {
   const number = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1));
-  const skill = (agent: Agent): number =>
-    effectiveSkill(agentCombatantValues(agent.state, bonus), gdrs.agentParameters);
+  const level = (agent: Agent): number => averageLevelOf(agent.state, gdrs);
   return Object.values(world.agents)
     .filter((agent) => isServing(agent.state) && (agent.state.weapon === item || agent.state.armor === item))
-    .sort((x, y) => skill(x) - skill(y) || number(y.id) - number(x.id))
+    .sort((x, y) => level(x) - level(y) || number(y.id) - number(x.id))
     .slice(0, count);
 }
 
 /** EQUIP, Selling Items, steps 1 and 2: takes the entries out of Storage and then off Agents, who get the fallbacks. */
-export function takeSold(
-  world: CurrentWorldState,
-  entries: readonly ItemEntry[],
-  bonus: AgentUpgradeBonus,
-  gdrs: GdrCatalog,
-): void {
+export function takeSold(world: CurrentWorldState, entries: readonly ItemEntry[], gdrs: GdrCatalog): void {
   const { weapon, armor } = fallbacks(gdrs);
   for (const entry of entries) {
     const fromStorage = Math.min(entry.count, storageCount(world, entry.id));
     addToStorage(world, entry.id, -fromStorage);
     const rest = entry.count - fromStorage;
     if (rest > 0) {
-      for (const agent of agentsToStrip(world, entry.id, rest, bonus, gdrs)) {
+      for (const agent of agentsToStrip(world, entry.id, rest, gdrs)) {
         wear(agent.state, agent.state.weapon === entry.id ? weapon : armor);
       }
     }

@@ -14,7 +14,7 @@ import {
   type Attributes,
   type CombatMap,
   type CombatMode,
-  type CombatantArchetypeGdr,
+  type CombatantArchetype,
   type PieceKinds,
   type PlaceInput,
   type Side,
@@ -26,7 +26,7 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { hash } from '../combat-replay-shots.ts';
-import { levelText } from '../combat-v2/archetypes.ts';
+import { levelText } from '../attributes.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
 import { TACTICAL_AI_TESTS } from './tactical-ai-tests.ts';
 import {
@@ -111,7 +111,7 @@ const COVERING_FIRE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
 const AMBUSH_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
   agents: squad(RIFLE, 'north', [at(12, 41), at(14, 41), at(12, 43), at(14, 43)]),
   enemies: squad(SHOTGUN, 'west', [at(22, 15), at(22, 17), at(22, 19)], () => ({
-    archetype: 'operative_archetype',
+    archetype: 'operative',
     stance: 'holdPosition',
     kneeling: true,
   })),
@@ -127,16 +127,16 @@ const NERVE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
     RIFLE,
     'north',
     [at(8, 32), at(11, 32), at(14, 32), at(17, 32), at(8, 34), at(11, 34), at(14, 34), at(17, 34)],
-    () => ({ archetype: 'agent_archetype' }),
+    () => ({ archetype: 'field_agent' }),
   ),
   enemies: [
     ...squad(MACHINE_GUN, 'south', [at(12, 8)], () => ({
-      archetype: 'cult_leader_archetype',
+      archetype: 'cult_leader',
       stance: 'holdPosition',
       kneeling: true,
     })),
     ...squad(RIFLE, 'south', [at(8, 8), at(16, 8)], () => ({
-      archetype: 'initiate_archetype',
+      archetype: 'initiate',
       stance: 'holdPosition',
       kneeling: true,
     })),
@@ -448,8 +448,8 @@ export const drillName = (side: Side, index: number): string =>
  * name: they have the level of a trained soldier in each Attribute, on whichever side they are.
  */
 const DRILL_ARCHETYPES: Readonly<Record<Side, string>> = {
-  agents: 'agent_archetype',
-  enemies: 'soldier_archetype',
+  agents: 'field_agent',
+  enemies: 'soldier',
 };
 
 /** TSIM, Drills: the Armor of a Combatant of each side, which gives none: nobody in a Drill wears any. */
@@ -459,7 +459,7 @@ const DRILL_CLOTHING: Readonly<Record<Side, string>> = {
 };
 
 /** TSIM, Drills: the Combatant archetype of a Combatant of a Drill. */
-function drillArchetype(content: SetupContent, side: Side, combatant: DrillCombatant): CombatantArchetypeGdr {
+function drillArchetype(content: SetupContent, side: Side, combatant: DrillCombatant): CombatantArchetype {
   const id = combatant.archetype ?? DRILL_ARCHETYPES[side];
   const archetype = content.archetypes.find((item) => item.id === id);
   if (archetype === undefined) {
@@ -469,13 +469,13 @@ function drillArchetype(content: SetupContent, side: Side, combatant: DrillComba
 }
 
 /** TSIM, Drills: the level that a Combatant has in each Attribute but those that the Drill names. */
-const drillLevel = (archetype: CombatantArchetypeGdr, combatant: DrillCombatant): number =>
+const drillLevel = (archetype: CombatantArchetype, combatant: DrillCombatant): number =>
   combatant.level ?? (combatant.archetype === undefined ? LEVEL_DEFAULT : archetype.level);
 
 /** TSIM, Drills: the most Health that a Combatant can have, and that with which they start, each as whole points. */
 function drillHealth(
   content: SetupContent,
-  archetype: CombatantArchetypeGdr,
+  archetype: CombatantArchetype,
   combatant: DrillCombatant,
 ): { readonly most: number; readonly current: number } {
   const toughness = combatant.attributes?.toughness ?? drillLevel(archetype, combatant);

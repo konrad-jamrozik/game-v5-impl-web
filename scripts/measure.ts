@@ -3,9 +3,12 @@
  * Usage: node scripts/measure.ts [seeds] [extraAgents] [stressTurns]
  * It plays Campaigns with the Basic Autopilot AI, at most 2 of at most 200 Turns each under CTEST, Limits, and one
  * scripted stress Campaign in which cheats keep a large roster in play for many Turns.
+ * It fights no Tactical combat: the Missions end at once, as `decidedAtOnce` of the tests has it, so that it measures
+ * the rules of the Campaign and the Campaign saves alone. `npm run perf:tactical` measures Tactical combats.
  */
 import { createBasicAutopilotAi } from '../src/ai/index.ts';
 import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
+import { decidedAtOnce } from '../tests/helpers/fights.ts';
 
 /** CTEST, Limits: at most 2 Campaigns of the Basic Autopilot AI, each of at most 200 Turns. */
 const MAX_CAMPAIGNS = 2;
@@ -17,7 +20,13 @@ const stressTurns = Number(process.argv[4] ?? 300);
 async function start(storage: MemoryStorage): Promise<Engine> {
   let id = 0;
   return createEngine(
-    { storage, newId: () => `id-${(id += 1)}`, randomNumbers: (n) => new Array<number>(n).fill(7) },
+    {
+      storage,
+      newId: () => `id-${(id += 1)}`,
+      randomNumbers: (n) => new Array<number>(n).fill(7),
+      fightTacticalCombats: (setupSeeds) =>
+        Promise.resolve(setupSeeds.map((setupSeed) => decidedAtOnce(setupSeed))),
+    },
     { autopilotAis: [createBasicAutopilotAi()] },
   );
 }

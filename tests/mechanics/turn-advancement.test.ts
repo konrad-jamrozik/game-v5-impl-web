@@ -2,6 +2,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vite-plus/test';
 import { advanceTurnOf } from '../../src/engine/game-rules.ts';
+import {
+  setupSeedOfMission,
+  type FoughtMission,
+  type MissionFight,
+} from '../../src/engine/mechanics/missions/mission-fight.ts';
 import type { Random } from '../../src/engine/random.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
@@ -11,14 +16,13 @@ import {
   historyView,
 } from '../../src/engine/views/views.ts';
 import { chance, seedRng, uniformBelow, uniformInt, type RngState } from '../../src/kernel/index.ts';
+import { decidedAtOnce } from '../helpers/fights.ts';
 import {
   act,
   addMissionSite,
   advance,
   agent,
   agentIds,
-  allHit,
-  allMiss,
   catalogWith,
   funding,
   gdrs,
@@ -26,14 +30,15 @@ import {
   money,
   newCampaign,
   onlyFaction,
+  retreating,
   setAssignment,
+  setHealthLeft,
+  setLevel,
   tweak,
+  units,
+  useExampleCatalog,
   winning,
   withAgents,
-  units,
-  setCurrentHealth,
-  currentHealthOf,
-  useExampleCatalog,
 } from '../helpers/game.ts';
 
 // The values of the examples, e.g. `upkeep_per_agent` 10, are Fixture values; see EXAMPLE_VALUES.
@@ -80,6 +85,7 @@ describe('TURN: examples', () => {
     // Under AGENT, Transit rule, a3 moves within base and is At assignment at once.
     expect(agent(state, a3).state.status).toBe('AtAssignment');
 
+    // AGENT, Training growth: each Turn brings a3, who starts at level 3, 10 Attribute points of the 337.5 to level 4.
     state = advance(state);
     let report = state.world.history.turnReport!;
     expect(report).toMatchObject({
@@ -87,7 +93,7 @@ describe('TURN: examples', () => {
       transit: { arrived: [a1, a2, a4] },
       income: { income: 20, moneyAfter: 520 },
       upkeep: { upkeep: 40, moneyAfter: 480 },
-      training: [{ agent: a3, gained: true, skillAfterHundredths: 10100, exhaustionAfter: 1 }],
+      training: [{ agent: a3, gained: true, points: 10, averageLevel: 302, exhaustionAfter: 1 }],
       forcedReturns: [],
       investigations: [{ investigation: i1, progressGain: 0, progressAfter: 0, completed: false }],
       missions: [],
@@ -95,7 +101,7 @@ describe('TURN: examples', () => {
       panicHundredths: { before: 0, after: 0 },
       ending: null,
     });
-    expect(agent(state, a3).state.skillHundredths / 100).toBe(101);
+    expect(units(agent(state, a3).state).level).toBe(3.02);
     expect(onlyFaction(state).state).toMatchObject({ turnsUntilNextLevel: 59, turnsUntilNextOperation: 14 });
     expect(state.world.current.turn).toBe(2);
     expect(series(state)).toEqual({ start: [500, 480], end: [500] });
@@ -111,10 +117,10 @@ describe('TURN: examples', () => {
       transit: { arrived: [] },
       income: { contractingAgents: 2, income: 80, moneyAfter: 560 },
       upkeep: { moneyAfter: 520 },
-      training: [{ agent: a3, gained: true, skillAfterHundredths: 10200, exhaustionAfter: 2 }],
+      training: [{ agent: a3, gained: true, points: 10, averageLevel: 305, exhaustionAfter: 2 }],
       investigations: [{ progressGain: 100, becameAssessed: true, progressAfter: 100, completed: false }],
     });
-    // Each Agent that worked gains 1 exhaustion after its work: a1 and a2 in Agency income, a4 in Investigation
+    // Each Agent who worked gains 1 exhaustion after their work: a1 and a2 in Agency income, a4 in Investigation
     // progress.
     expect([a1, a2, a3, a4].map((id) => agent(state, id).state.exactExhaustionHundredths / 100)).toEqual([
       1, 1, 2, 1,
@@ -125,41 +131,32 @@ describe('TURN: examples', () => {
     expect(historyView(state, gdrs).entries.map((entry) => entry.turn)).toEqual([1, 2]);
   });
 
-  it('Deployment, Combat, return, and recovery', () => {
+  it('Deployment, Tactical combat, return, and recovery', () => {
     const created = addMissionSite(set(newCampaign({ money: 5000 }), { turn: 5 }), 'apprehend_member', {
       turnsUntilExpiration: 4,
     });
     let state = created.state;
     const [a1, a2] = agentIds(state) as [string, string];
-    const [e1, e2, e3] = state.world.current.missionSites[created.site]!.state.enemies as [
-      string,
-      string,
-      string,
-    ];
     state = act(state, 'deployAgents', { missionSite: created.site, agents: [a1, a2] });
-    // a2 is hit once for 12; every other Enemy attack misses.
-    state = advance(state, {
-      ...allHit([a1, a2], 15),
-      ...allMiss([e1, e3]),
-      [`combat.hit.${e2}`]: [false, false],
-      [`combat.hit.${e1}`]: [false, false],
-      [`combat.hit.${e3}`]: [true, false],
-      [`combat.damage.${e3}`]: [12],
-    });
+    // The Tactical combat costs a2 12 of their 30 Health, and 10 exhaustion.
+    state = advance(state, winning(created.site, { [a2]: { healthLost: 12, exhaustion: 10 } }));
     const report = state.world.history.turnReport!;
     expect(report.missions[0]).toMatchObject({
       result: 'Won',
       consequence: { money: 5, panicReductionHundredths: 100 },
     });
     expect(report.upkeep.servingAgents).toBe(4);
-    const wounded = [a1, a2].find((id) => currentHealthOf(agent(state, id).state) / 100 < 30)!;
-    const unharmed = [a1, a2].find((id) => id !== wounded)!;
-    expect(units(agent(state, wounded).state)).toMatchObject({
-      currentHealth: 18,
+    // AGENT, Growth: 200 Attribute points take their Toughness from 3 to 3.59, and with it their most Health from 30 to
+    // 35.90, of which a2 lacks 12. Mission exhaustion adds 5.
+    expect(units(agent(state, a2).state)).toMatchObject({
+      health: 23.9,
+      exhaustion: 15,
       assignment: { kind: 'Recovery' },
       status: 'InTransit',
     });
-    expect(units(agent(state, unharmed).state)).toMatchObject({
+    expect(units(agent(state, a1).state)).toMatchObject({
+      health: 35.9,
+      exhaustion: 5,
       assignment: { kind: 'Standby' },
       status: 'InTransit',
     });
@@ -168,39 +165,27 @@ describe('TURN: examples', () => {
     expect(survivors.map((a) => a.canTakeOrders)).toEqual([false, false]);
     expect(report.recovery).toEqual([]);
     expect(state.world.current.missionSites[created.site]!.state.turnsUntilExpiration).toBe(4);
-    // Each survivor gains 5 Mission exhaustion on top of what its Combat left.
-    for (const id of [a1, a2]) {
-      const combat = report.combatReports[0]!.participants.find((item) => item.id === id)!.final.exhaustion;
-      expect(agent(state, id).state.exactExhaustionHundredths / 100).toBe(combat + 5);
-    }
-    const exhaustion = agent(state, wounded).state.exactExhaustionHundredths / 100;
 
     state = advance(state); // both arrive; nothing recovers
-    expect(units(agent(state, wounded).state)).toMatchObject({
-      currentHealth: 18,
-      exhaustion,
+    expect(units(agent(state, a2).state)).toMatchObject({
+      health: 23.9,
+      exhaustion: 15,
       status: 'Recovering',
     });
-    // round up((30 − 18) / 0.60) = 20.
+    // The Health recovery rate is 2% of 35.90, rounded up to 0.72, and round up(12 / 0.72) = 17.
     expect(
-      currentLiveWorldStateView(state, gdrs).agents.find((a) => a.id === wounded)!.recoveryTurnsRemaining,
-    ).toBe(20);
+      currentLiveWorldStateView(state, gdrs).agents.find((a) => a.id === a2)!.recoveryTurnsRemaining,
+    ).toBe(17);
     state = advance(state);
-    expect(units(agent(state, wounded).state)).toMatchObject({
-      currentHealthHundredths: 1860,
-      exhaustion: Math.max(0, exhaustion - 5),
-    });
-    for (let i = 0; i < 18; i += 1) {
+    expect(units(agent(state, a2).state)).toMatchObject({ health: 24.62, exhaustion: 10 });
+    for (let i = 0; i < 15; i += 1) {
       state = advance(state);
     }
-    expect(units(agent(state, wounded).state)).toMatchObject({
-      currentHealthHundredths: 2940,
-      assignment: { kind: 'Recovery' },
-    });
-    // 29.40 + 0.60 = 30, its base health.
+    // 23.90 + 16 × 0.72 = 35.42.
+    expect(units(agent(state, a2).state)).toMatchObject({ health: 35.42, assignment: { kind: 'Recovery' } });
     state = advance(state);
-    expect(units(agent(state, wounded).state)).toMatchObject({
-      currentHealthHundredths: 3000,
+    expect(units(agent(state, a2).state)).toMatchObject({
+      health: 35.9,
       assignment: { kind: 'Standby' },
       status: 'AtAssignment',
     });
@@ -228,18 +213,8 @@ describe('TURN: examples', () => {
   }
 
   it('The last Faction Eliminated while Panic reaches the limit: no Victory, but Defeat', () => {
-    const { state, s3, s4, s5, ids } = lastTurnState();
-    const a9 = ids[8]!;
-    const responseEnemies = state.world.current.missionSites[s4]!.state.enemies;
-    const injected = {
-      ...winning(state, s3),
-      // a9 misses; one soldier hits a9 for 21 and the Combat ends as Retreated.
-      [`combat.hit.${a9}`]: [false],
-      ...allMiss(responseEnemies.slice(0, 4)),
-      [`combat.hit.${responseEnemies[4]}`]: [true],
-      [`combat.damage.${responseEnemies[4]}`]: [21],
-      [`combat.hit.${responseEnemies[5]}`]: [false],
-    };
+    const { state, s3, s4, s5 } = lastTurnState();
+    const injected = { ...winning(s3), ...retreating(s4) };
     const forward = advance(state, injected);
     const reversed = advance(state, injected, gdrs, (items) => [...items].reverse());
     expect(reversed).toEqual(forward);
@@ -247,12 +222,6 @@ describe('TURN: examples', () => {
     expect(report.income).toMatchObject({ income: 115, moneyAfter: 1115 });
     expect(report.upkeep).toMatchObject({ servingAgents: 12, upkeep: 120, moneyAfter: 995 });
     expect(report.missions.map((m) => m.result)).toEqual(['Won', 'Lost']);
-    expect(report.combatReports[1]!.outcome).toBe('Retreated');
-    expect(units(agent(forward, a9).state)).toMatchObject({
-      currentHealth: 9,
-      assignment: { kind: 'Recovery' },
-      status: 'InTransit',
-    });
     expect(report.cancelledMissionSites).toEqual([s5]);
     expect(report.expiredMissionSites).toEqual([]);
     expect(report.factionActivity).toEqual([]);
@@ -279,17 +248,11 @@ describe('TURN: examples', () => {
   });
 
   it('The last Faction Eliminated while Panic reaches the limit: the raid fails', () => {
-    const { state, s3, s4, s5, ids } = lastTurnState();
+    const { state, s3, s4, s5 } = lastTurnState();
     const f = onlyFaction(state).id;
-    const a9 = ids[8]!;
-    const responseEnemies = state.world.current.missionSites[s4]!.state.enemies;
     const next = advance(state, {
-      ...losing(state, s3),
-      [`combat.hit.${a9}`]: [false],
-      ...allMiss(responseEnemies.slice(0, 4)),
-      [`combat.hit.${responseEnemies[4]}`]: [true],
-      [`combat.damage.${responseEnemies[4]}`]: [21],
-      [`combat.hit.${responseEnemies[5]}`]: [false],
+      ...losing(s3),
+      ...retreating(s4),
       [`faction.${f}.operationLevel`]: [2],
       [`faction.${f}.operationInterval`]: [8],
       [`mission.archetypeSelection.${f}`]: ['foil_sabotage'],
@@ -388,7 +351,7 @@ describe('TURN: examples', () => {
     // Money restored by a later step: a Won Response Mission adds 30 after Upkeep.
     const site = addMissionSite(base, 'foil_sabotage');
     let restored = act(site.state, 'deployAgents', { missionSite: site.site, agents: agentIds(site.state) });
-    restored = advance(restored, winning(restored, site.site));
+    restored = advance(restored, winning(site.site));
     expect(restored.world.history.turnReport!.upkeep.moneyAfter).toBe(-25);
     expect([money(restored), funding(restored), restored.world.current.ending]).toEqual([5, 5, null]);
     expect(series(restored).start.at(-1)).toBe(5);
@@ -405,18 +368,12 @@ describe('TURN: examples', () => {
     const s10 = addMissionSite(s9.state, 'foil_sabotage', { turnsUntilExpiration: 1 });
     state = act(s10.state, 'deployAgents', { missionSite: s8.site, agents: ids.slice(0, 7) });
     state = act(state, 'deployAgents', { missionSite: s9.site, agents: ids.slice(7, 8) });
-    const enemies9 = state.world.current.missionSites[s9.site]!.state.enemies;
-    const injected = {
-      ...winning(state, s8.site),
-      ...allMiss([ids[7]!]),
-      ...allHit(enemies9, 15),
-    };
+    const injected = { ...winning(s8.site), ...losing(s9.site) };
     const forward = advance(state, injected);
     const reversed = advance(state, injected, gdrs, (items) => [...items].reverse());
     expect(reversed).toEqual(forward);
     const report = forward.world.history.turnReport!;
     expect(report.missions.map((m) => m.result)).toEqual(['Won', 'Lost']);
-    expect(report.combatReports[1]!.outcome).toBe('Wiped');
     expect(report.income.funding).toBe(0);
     // Step 5: max(0, 0 + 5 − 1) = 4; step 6: max(0, 4 − 1) = 3.
     expect(funding(forward)).toBe(3);
@@ -428,19 +385,19 @@ describe('TURN: examples', () => {
     let state = setAssignment(newCampaign(), agentIds(newCampaign()).slice(0, 2), 'Training');
     const [a1, a2] = agentIds(state) as [string, string];
     state = tweak(state, (world) => {
-      world.agents[a1]!.state.skillHundredths = 12000;
-      world.agents[a2]!.state.skillHundredths = 13500;
+      setLevel(world.agents[a2]!.state, 4);
       world.agents[a2]!.state.exactExhaustionHundredths = 6900;
     });
-    // a1's Training gain Probability is 1; a2's is 61 / 100, and the injected outcome is "gains".
+    // a1's Training gain Probability is 1; a2's is 61 / 100, and the injected outcome is "gains". From level 4 to level
+    // 5 it takes 506.25 Attribute points, of which a2 gets 10.
     const injected = { [`agent.trainingGain.${a2}`]: [true] };
     const forward = advance(state, injected);
     const reversed = advance(state, injected, gdrs, (items) => [...items].reverse());
     expect(reversed).toEqual(forward);
-    expect(units(agent(forward, a1).state)).toMatchObject({ skill: 121, exhaustion: 1 });
-    // a2 reaches 70: a Forced return to Standby, At assignment, and then it recovers in step 8 to 65.
+    expect(units(agent(forward, a1).state)).toMatchObject({ level: 3.02, exhaustion: 1 });
+    // a2 reaches 70: a Forced return to Standby, At assignment, and then they recover in step 8 to 65.
     expect(units(agent(forward, a2).state)).toMatchObject({
-      skill: 136,
+      level: 4.02,
       exhaustion: 65,
       assignment: { kind: 'Standby' },
       status: 'AtAssignment',
@@ -457,8 +414,8 @@ describe('TURN: examples', () => {
       assignment: { kind: 'Standby' },
       status: 'InTransit',
     });
-    // It earned its income in the step, with effective skill 61: round down(30 × (1 − 39 / 200)) = 24.
-    expect(state.world.history.turnReport!.income).toMatchObject({ contractingAgents: 1, income: 20 + 24 });
+    // They earned their income in the step, with a Work capacity of 61%: round down(30 × 61 / 100) = 18.
+    expect(state.world.history.turnReport!.income).toMatchObject({ contractingAgents: 1, income: 20 + 18 });
     state = advance(state); // arrives; recovers nothing
     expect(agent(state, a1).state.exactExhaustionHundredths / 100).toBe(70);
     state = advance(state);
@@ -558,11 +515,11 @@ describe('TURN: Values a step uses, as a property', () => {
       const tired = world.agents[ids[19]!]!.state;
       tired.exactExhaustionHundredths = 4000;
       const hurt = world.agents[ids[18]!]!.state;
-      setCurrentHealth(hurt, 2900);
+      setHealthLeft(hurt, 29);
       hurt.assignment = { kind: 'Recovery' };
       hurt.status = 'Recovering';
       const hurt2 = world.agents[ids[17]!]!.state;
-      setCurrentHealth(hurt2, 1200);
+      setHealthLeft(hurt2, 12);
       hurt2.exactExhaustionHundredths = 3000;
       hurt2.assignment = { kind: 'Recovery' };
       hurt2.status = 'Recovering';
@@ -585,15 +542,23 @@ describe('TURN: Values a step uses, as a property', () => {
     const state = busyState();
     fc.assert(
       fc.property(fc.string({ maxLength: 8 }), fc.integer(), (seed, shuffleSeed) => {
-        const baseline = advanceTurnOf(state, catalog, namedRandom(seed));
+        const fought = (fight: MissionFight): FoughtMission => {
+          const setupSeed = setupSeedOfMission({ ...state.world.current, seed }, fight, catalog);
+          return { setupSeed, result: decidedAtOnce(setupSeed, catalog) };
+        };
+        const baseline = advanceTurnOf(state, catalog, { random: namedRandom(seed), fought });
         const rng = seedRng(String(shuffleSeed));
-        const shuffled = advanceTurnOf(state, catalog, namedRandom(seed), (items) => {
-          const copy = [...items];
-          for (let i = copy.length - 1; i > 0; i -= 1) {
-            const j = uniformInt(rng, 0, i);
-            [copy[i], copy[j]] = [copy[j]!, copy[i]!];
-          }
-          return copy;
+        const shuffled = advanceTurnOf(state, catalog, {
+          random: namedRandom(seed),
+          fought,
+          order: (items) => {
+            const copy = [...items];
+            for (let i = copy.length - 1; i > 0; i -= 1) {
+              const j = uniformInt(rng, 0, i);
+              [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+            }
+            return copy;
+          },
         });
         expect(shuffled).toEqual(baseline);
       }),

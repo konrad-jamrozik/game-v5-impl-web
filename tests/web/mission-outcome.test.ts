@@ -1,12 +1,13 @@
 /** Tests of MVIEW, Final state and Concluded Mission site: what a finished Mission site shows from its History entry. */
 import { describe, expect, it } from 'vite-plus/test';
-import type { ConsequenceRecord, HistoryEntry, HistoryParticipant } from '../../src/engine/index.ts';
+import { TIME_UNIT, type ConsequenceRecord, type HistoryEntry } from '../../src/engine/index.ts';
 import {
   appliedConsequence,
+  combatantRowClass,
   conditionText,
   finalState,
   historyMission,
-  participantRowClass,
+  missionResultText,
   type HistoryMission,
 } from '../../src/web/mission-outcome.ts';
 
@@ -31,16 +32,15 @@ function mission(
     kind: 'Initiative',
     result,
     combatOutcome: outcome,
-    combatRounds: 3,
+    combatTime: 500,
     killed: [],
     wounded: [],
     unharmed: [],
-    participants: [],
+    combatants: [],
     ratingsStart: { agents: 296, enemies: 240 },
     ratingsEnd: { agents: 88, enemies: 0 },
     consequence: { ...none, money: 100 },
     equipment: { lost: {}, returned: {}, spoils: {} },
-    ammo: [],
   };
 }
 
@@ -49,21 +49,6 @@ function entry(
   expired: { missionSite: string; consequence: ConsequenceRecord }[],
 ) {
   return { report: { missions, expiredConsequences: expired } } as unknown as HistoryEntry;
-}
-
-function participant(
-  side: 'agent' | 'enemy',
-  condition: HistoryParticipant['condition'],
-): HistoryParticipant {
-  return {
-    id: 'x',
-    side,
-    startHealthHundredths: 3000,
-    startEffectiveSkill: 100,
-    endHealthHundredths: 0,
-    endEffectiveSkill: 0,
-    condition,
-  };
 }
 
 describe('MVIEW, Final state', () => {
@@ -77,6 +62,11 @@ describe('MVIEW, Final state', () => {
     expect(finalState('Expired', null)).toEqual({ text: 'Expired', tone: 'accent' });
     expect(finalState('Cancelled', null)).toEqual({ text: 'Cancelled', tone: 'muted' });
     expect(finalState('Active', null)).toBeNull();
+  });
+
+  it('tells in the Turn report also how long the Tactical combat took, in whole Time Units', () => {
+    expect(missionResultText({ outcome: 'Won', time: 85 * TIME_UNIT + 9 })).toBe('Won in 85 TU');
+    expect(missionResultText({ outcome: 'Wiped', time: 1200 * TIME_UNIT })).toBe('Lost · Wiped in 1,200 TU');
   });
 });
 
@@ -99,12 +89,12 @@ describe('MVIEW, Selected Mission site: Consequences that applied', () => {
 
 describe('MVIEW, Concluded Mission site', () => {
   it('names a dead Agent Killed and a dead Enemy Dead, in Danger, and an Incapacitated one in Warning', () => {
-    expect(conditionText(participant('agent', 'dead'))).toBe('Killed');
-    expect(conditionText(participant('enemy', 'dead'))).toBe('Dead');
-    expect(conditionText(participant('enemy', 'incapacitated'))).toBe('Incapacitated');
-    expect(conditionText(participant('agent', 'ableToFight'))).toBe('');
-    expect(participantRowClass(participant('enemy', 'dead'))).toBe('tone-bad');
-    expect(participantRowClass(participant('agent', 'incapacitated'))).toBe('tone-warning');
-    expect(participantRowClass(participant('agent', 'ableToFight'))).toBe('');
+    expect(conditionText({ side: 'agent', condition: 'dead' })).toBe('Killed');
+    expect(conditionText({ side: 'enemy', condition: 'dead' })).toBe('Dead');
+    expect(conditionText({ side: 'enemy', condition: 'incapacitated' })).toBe('Incapacitated');
+    expect(conditionText({ side: 'agent', condition: 'ableToFight' })).toBe('');
+    expect(combatantRowClass({ condition: 'dead' })).toBe('tone-bad');
+    expect(combatantRowClass({ condition: 'incapacitated' })).toBe('tone-warning');
+    expect(combatantRowClass({ condition: 'ableToFight' })).toBe('');
   });
 });

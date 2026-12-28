@@ -2,41 +2,16 @@
  * CSIM2, Combatant archetypes: what the tab that tries other values for a whole kind of Combatant decides without
  * drawing, on the Combat simulator V2 and on the Tactics simulator: its columns, the values set in place of those of
  * the Game build, the Combatant archetypes a Tactical combat is then started with, and the text that "Copy as GDR text"
- * copies; and how a level reads. Nothing here reads a browser.
+ * copies. Nothing here reads a browser.
  */
 import {
   LEVEL_MAX,
   TERROR_MAX,
-  combatantArchetypesGdrText,
-  levelWord,
-  type Attribute,
-  type CombatantArchetypeGdr,
+  combatantArchetypesGdrTexts,
+  type CombatantArchetype,
 } from '../../engine/index.ts';
 import { groupDigits } from '../format.ts';
 import { gdrCopyText, valueText } from '../shooting/values.ts';
-
-/** What each Attribute tells of a Combatant, as every tooltip of it says. */
-export const ATTRIBUTE_NOTES: Readonly<Record<Attribute, string>> = {
-  toughness: 'How much Health they have.',
-  strength: 'How much they carry before it slows them down, and how far they throw.',
-  speed: 'How fast they go.',
-  endurance: 'How long they can sprint, and how soon they have their breath back.',
-  shootingAccuracy: 'How near to where they aim their shots go.',
-  throwingAccuracy: 'How near to where they throw something that comes down.',
-  meleeSkill: 'How well they strike hand to hand, and how well they ward off such a strike.',
-  stealth: 'How near they come before they are noticed, and how little is heard of them.',
-  perception: 'From how far they notice and hear an opponent, and how far they see.',
-  composure: 'How much fire may come close to them before it has them Ducking.',
-  willpower: 'How much loss and fear they bear before they may lose their nerve.',
-  reflexes: 'How soon they react, and how fast they turn, raise their weapon, and aim.',
-};
-
-/** ATTR, Words: a level with one decimal place, rounded down, e.g. "5.2" for 527 hundredths. */
-export const levelText = (level: number): string => (Math.floor(level / 10) / 10).toFixed(1);
-
-/** ATTR, Words: the word for a level of an Attribute, and the level, e.g. "Average 5.2". */
-export const levelLine = (attribute: Attribute, level: number): string =>
-  `${levelWord(attribute, level)} ${levelText(level)}`;
 
 /** CSIM2, Combatant archetypes: what a field of the table holds: the `level` or the `terror`. */
 export type ArchetypeValue = 'level' | 'terror';
@@ -62,7 +37,11 @@ export const ARCHETYPE_COLUMNS: readonly ArchetypeColumn[] = [
   },
 ];
 
-/** The least and the greatest that a CombatantArchetype permits a value to be, as a Tactical combat holds it. */
+/** CSIM2, Setup: whether a Combatant archetype has a field for a value: an Agent has no Terror. */
+export const hasArchetypeValue = (archetype: CombatantArchetype, value: ArchetypeValue): boolean =>
+  value === 'level' || archetype.side === 'enemies';
+
+/** The least and the greatest that a value of a Combatant archetype can be, as a Tactical combat holds it. */
 const permittedRange = (value: ArchetypeValue): { readonly least: number; readonly most: number } =>
   value === 'terror' ? { least: 0, most: TERROR_MAX } : { least: 0, most: LEVEL_MAX };
 
@@ -91,7 +70,7 @@ export function archetypeValueOfText(value: ArchetypeValue, text: string): numbe
 }
 
 /** What a Combatant archetype has of a value. */
-export const archetypeValue = (archetype: CombatantArchetypeGdr, value: ArchetypeValue): number =>
+export const archetypeValue = (archetype: CombatantArchetype, value: ArchetypeValue): number =>
   archetype[value];
 
 /** CSIM2, Combatant archetypes, Edits: the values set, by the identifier of their Combatant archetype. */
@@ -103,7 +82,7 @@ export const NO_ARCHETYPE_EDITS: ArchetypeEdits = {};
 
 /** CSIM2, Combatant archetypes, Edits: the value a field holds: the one set, and otherwise that of the Game build. */
 export const editedValue = (
-  archetype: CombatantArchetypeGdr,
+  archetype: CombatantArchetype,
   edits: ArchetypeEdits,
   value: ArchetypeValue,
 ): number => edits[archetype.id]?.[value] ?? archetypeValue(archetype, value);
@@ -113,9 +92,9 @@ export const editedValue = (
  * with each value set in place of theirs.
  */
 export const archetypesWith = (
-  archetypes: readonly CombatantArchetypeGdr[],
+  archetypes: readonly CombatantArchetype[],
   edits: ArchetypeEdits,
-): readonly CombatantArchetypeGdr[] =>
+): readonly CombatantArchetype[] =>
   archetypes.map((archetype) => {
     const set = edits[archetype.id];
     return set === undefined ? archetype : { ...archetype, ...set };
@@ -130,7 +109,7 @@ export const withoutArchetypeEdits = (edits: ArchetypeEdits, id: string): Archet
  * is that of the Game build sets nothing.
  */
 export function withArchetypeEdit(
-  archetype: CombatantArchetypeGdr,
+  archetype: CombatantArchetype,
   edits: ArchetypeEdits,
   value: ArchetypeValue,
   number: number,
@@ -169,16 +148,17 @@ export function archetypeEditsOf(held: unknown): ArchetypeEdits {
 }
 
 /**
- * CSIM2, View options: the values set that still change something: those of a Combatant archetype the Game build has, and
- * of these each that is not that of the Game build, e.g. after a value found right became content.
+ * CSIM2, View options: the values set that still change something: those of a Combatant archetype the Game build has and
+ * of a field that it has, and of these each that is not that of the Game build, e.g. after a value found right became
+ * content.
  */
 export const keptArchetypeEdits = (
-  archetypes: readonly CombatantArchetypeGdr[],
+  archetypes: readonly CombatantArchetype[],
   edits: ArchetypeEdits,
 ): ArchetypeEdits =>
   archetypes.reduce<ArchetypeEdits>(
     (kept, archetype) =>
-      ARCHETYPE_COLUMNS.reduce(
+      ARCHETYPE_COLUMNS.filter(({ value }) => hasArchetypeValue(archetype, value)).reduce(
         (held, { value }) => withArchetypeEdit(archetype, held, value, editedValue(archetype, edits, value)),
         kept,
       ),
@@ -186,10 +166,10 @@ export const keptArchetypeEdits = (
   );
 
 /**
- * CSIM2, Combatant archetypes, Copy as GDR text: the GDR file of the Combatant archetypes with the values set in it,
- * after a line that names the file.
+ * CSIM2, Setup, Copy as GDR text: the GDR files of the Combatant archetypes with the values set in them,
+ * each after a line that names it.
  */
 export const archetypesCopyText = (
-  archetypes: readonly CombatantArchetypeGdr[],
+  archetypes: readonly CombatantArchetype[],
   edits: ArchetypeEdits,
-): string => gdrCopyText([combatantArchetypesGdrText(archetypesWith(archetypes, edits))]);
+): string => gdrCopyText(combatantArchetypesGdrTexts(archetypesWith(archetypes, edits)));

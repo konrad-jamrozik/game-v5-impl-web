@@ -6,6 +6,12 @@ import { produce } from 'immer';
 import { detach } from '../kernel/values.ts';
 import type { GdrCatalog } from '../gdr/index.ts';
 import { applyGameAction } from './actions/actions.ts';
+import {
+  fightMission,
+  setupSeedOfMission,
+  type FoughtMission,
+  type MissionFight,
+} from './mechanics/missions/mission-fight.ts';
 import { seededRandom, type Random } from './random.ts';
 import { reject, type Rejection } from './result.ts';
 import type { ActionRecord } from './rules.ts';
@@ -60,29 +66,46 @@ export function applyActionTo(
   });
 }
 
-/**
- * Applies Advance turn atomically. `random` replaces the random outcomes derived from the Campaign seed, or wraps
- * them, and `order` sets the order in which Campaign instances are processed within a step; `order` is for tests.
- */
+/** The rejection that Advance turn would give, or null: ENDING, After a Campaign ending. */
+export const checkAdvanceTurn = ({ world }: CampaignState): Rejection | null =>
+  world.current.ending === null
+    ? null
+    : reject('campaign_ended', `The Campaign has ended in ${world.current.ending}.`, 'campaign_ended');
+
+/** What Advance turn takes beside the World state, each with a value of its own where it is left out. */
+export interface AdvanceTurnOptions {
+  /**
+   * MISSION, Mission resolution: how the Tactical combat of a Deployed Mission went. Where it is left out, or for a
+   * Mission of which it knows nothing, the Tactical combat is fought here and now, which takes from about a second to
+   * more than a minute.
+   */
+  readonly fought?: (fight: MissionFight) => FoughtMission | undefined;
+  /** Replaces the random outcomes derived from the Campaign seed, or wraps them. */
+  readonly random?: RandomSource;
+  /** The order in which Campaign instances are processed within a step; for tests. */
+  readonly order?: ProcessingOrder;
+}
+
+/** Applies Advance turn atomically. */
 export function advanceTurnOf(
   state: CampaignState,
   gdrs: GdrCatalog,
-  random: RandomSource = null,
-  order?: ProcessingOrder,
+  { fought, random = null, order }: AdvanceTurnOptions = {},
 ): CampaignState | Rejection {
-  // ENDING, After a Campaign ending.
-  if (state.world.current.ending !== null) {
-    return reject(
-      'campaign_ended',
-      `The Campaign has ended in ${state.world.current.ending}.`,
-      'campaign_ended',
-    );
+  const rejection = checkAdvanceTurn(state);
+  if (rejection !== null) {
+    return rejection;
   }
+  const foughtNow = (fight: MissionFight): FoughtMission => {
+    const setupSeed = setupSeedOfMission(state.world.current, fight, gdrs);
+    return { setupSeed, result: fightMission(setupSeed, gdrs) };
+  };
   return produce(state, (draft) => {
     applyAdvanceTurn(
       draft,
       state,
       gdrs,
+      (fight) => fought?.(fight) ?? foughtNow(fight),
       resolveRandom(random, draft.world.current) ??
         seededRandom(draft.world.current.rng, draft.world.current.randomOverrides),
       order,

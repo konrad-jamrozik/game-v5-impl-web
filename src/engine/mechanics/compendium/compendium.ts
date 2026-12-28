@@ -150,6 +150,7 @@ export function articleVisible(
     // SpecialEvent, and Rank, and the Agency, Investigation, and Mission names; and `getTutorialBubbles()`, with every
     // TutorialBubble. A parameter GDR has no `name`, so none can be a subject.
     case 'AgentParameters':
+    case 'AttributeParameters':
     case 'CombatParameters':
     case 'RecoveryParameters':
     case 'EconomyParameters':
@@ -171,8 +172,8 @@ export function articleVisible(
     // Nor a CombatMap: `session.combatSimulator.getCombatMaps()` returns them. Nor a Biome:
     // `session.combatSimulator.getBiomes()` returns them.
     // Nor the TacticalCombatParameters, the TacticalAiParameters, the TacticalDetectionParameters, the
-    // TacticalStrainParameters, the AttributeParameters, a CombatantArchetype, a TacticalCombatTeam, a WeaponHandling,
-    // an Explosive, a PieceKind, or a PieceMaterial: no Campaign has a Tactical combat.
+    // TacticalStrainParameters, a TacticalCombatTeam, a WeaponHandling, an Explosive, a PieceKind, or a PieceMaterial:
+    // `session.combatSimulator` returns them.
     case 'DetachedCombatTeam':
     case 'CombatMap':
     case 'Biome':
@@ -184,8 +185,6 @@ export function articleVisible(
     case 'TacticalAiParameters':
     case 'TacticalDetectionParameters':
     case 'TacticalStrainParameters':
-    case 'AttributeParameters':
-    case 'CombatantArchetype':
     case 'TacticalCombatTeam':
     case 'FactionActivityLevel':
     case 'CampaignConfiguration':

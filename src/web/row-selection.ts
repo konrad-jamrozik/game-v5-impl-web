@@ -44,6 +44,19 @@ export function setRange(
   return next;
 }
 
+/**
+ * The selection once other rows can be selected: every one of them while Select all is on. While it is off, a row that
+ * is no longer shown or can no longer be selected leaves the selection.
+ */
+export function selectionAmong(
+  selectable: readonly string[],
+  selected: readonly string[],
+  all: boolean,
+): readonly string[] {
+  const kept = selected.filter((id) => selectable.includes(id));
+  return all ? [...kept, ...selectable.filter((id) => !kept.includes(id))] : kept;
+}
+
 /** Whether a press started on a link, a button, or another control that is not the row's own checkbox. */
 function onOwnControl(event: MouseEvent): boolean {
   const target = event.target as HTMLElement;

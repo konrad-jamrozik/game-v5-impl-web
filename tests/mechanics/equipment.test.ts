@@ -1,9 +1,9 @@
 /**
- * EQUIP (Equipment) and COMBAT, Ammo in a Combat: Storage, equipping, buying and selling, Unlocked Items, Ammo short,
- * Mission equipment losses, Spoils of war, Missions resolved in deployment order, and the Rested and Equipment Combat
- * ratings.
+ * EQUIP (Equipment): Storage, equipping, buying and selling, Unlocked Items, Ammo short, Mission equipment losses, Spoils
+ * of war, and the Rested and Equipment Combat ratings.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import { averageLevelOf } from '../../src/engine/mechanics/agents/agents.ts';
 import { currentLiveWorldStateView, previewEquipment } from '../../src/engine/views/views.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
 import {
@@ -12,13 +12,14 @@ import {
   advance,
   agent,
   agentIds,
-  allHit,
-  allMiss,
   completeLead,
   expectRejected,
   gdrs,
+  losing,
   money,
   newCampaign,
+  retreating,
+  setLevel,
   tweak,
   winning,
 } from '../helpers/game.ts';
@@ -46,10 +47,7 @@ describe('EQUIP: Storage and equipping', () => {
     let state = stock(newCampaign(), { rifle: 2 });
     const [a1] = agentIds(state) as [string];
     state = act(state, 'equipAgent', { agent: a1, equipment: 'rifle' });
-    expect(agent(state, a1).state).toMatchObject({
-      weapon: 'rifle',
-      baseWeaponDamage: gdrs.weapons.get('rifle')!.damage,
-    });
+    expect(agent(state, a1).state.weapon).toBe('rifle');
     expect(storage(state)['rifle']).toBe(1);
     expect(storage(state)['combat_pistol']).toBe(1);
     // EQUIP, Equipping Agents: the Fallback Weapon goes nowhere, and the rifle taken off goes into Storage.
@@ -142,44 +140,43 @@ describe('EQUIP: Buying and selling', () => {
     expectRejected(state, 'buyItems', { items: [{ id: 'rifle', count: 1000 }] }, 'not_enough_money');
   });
 
-  it('sells for the Sale value rounded down once, and takes equipped Items from the weakest Agents only when allowed', () => {
+  it('sells for the Sale value rounded down once, and takes equipped Items from the Agents of the lowest Average level, only when allowed', () => {
     let state = stock(newCampaign({ money: 0 }), { rifle: 1 });
     const [a1, a2, a3] = agentIds(state) as [string, string, string];
     state = tweak(state, (world) => {
-      for (const [id, skill] of [
-        [a1, 8000],
-        [a2, 5500],
-        [a3, 5500],
-      ] as const) {
+      for (const id of [a1, a2, a3]) {
         world.agents[id]!.state.weapon = 'rifle';
-        world.agents[id]!.state.baseWeaponDamage = gdrs.weapons.get('rifle')!.damage;
-        world.agents[id]!.state.skillHundredths = skill;
       }
+      setLevel(world.agents[a3]!.state, averageLevelOf(world.agents[a1]!.state, gdrs) / 100 + 1);
     });
     expectRejected(
       state,
       'sellItems',
-      { items: [{ id: 'rifle', count: 3 }], takeEquipped: false },
+      { items: [{ id: 'rifle', count: 2 }], takeEquipped: false },
       'items_equipped',
     );
     state = act(state, 'sellItems', {
       items: [
-        { id: 'rifle', count: 3 },
+        { id: 'rifle', count: 2 },
         { id: 'pistol_ammo', count: 51 },
       ],
       takeEquipped: true,
     });
-    // EQUIP, Selling Items: e.g. 3 rifles at 30 and 51 rounds at 1, round down(0.5 × 141) = 70.
-    const priced = 3 * gdrs.weapons.get('rifle')!.price! + 51 * gdrs.ammoTypes.get('pistol_ammo')!.price;
+    // EQUIP, Selling Items: e.g. 2 rifles at 30 and 51 rounds at 1, round down(0.5 × 111) = 55.
+    const priced = 2 * gdrs.weapons.get('rifle')!.price! + 51 * gdrs.ammoTypes.get('pistol_ammo')!.price;
     expect(money(state)).toBe(
       Math.floor(
         (priced * Number(gdrs.equipment.salePriceFraction.n)) / Number(gdrs.equipment.salePriceFraction.d),
       ),
     );
-    // The one in Storage first, then the lowest effective skill, ties by the higher Instance ID number.
-    expect(agent(state, a1).state.weapon).toBe('rifle');
-    expect(agent(state, a2).state.weapon).toBe(gdrs.combatParameters.fallbackWeapon);
-    expect(agent(state, a3).state.weapon).toBe(gdrs.combatParameters.fallbackWeapon);
+    // The one in Storage first, then that of a2: a3 has a higher Average level, and a1 as low a one, but the lower
+    // Instance ID number.
+    expect(storage(state)['rifle']).toBe(0);
+    expect([a1, a2, a3].map((id) => agent(state, id).state.weapon)).toEqual([
+      'rifle',
+      gdrs.combatParameters.fallbackWeapon,
+      'rifle',
+    ]);
   });
 });
 
@@ -253,84 +250,62 @@ describe('EQUIP: Ammo short and Combat ratings', () => {
   });
 });
 
-describe('MISSION and COMBAT: Ammo across the Missions of one Advance turn', () => {
-  it('each attack spends a round, an Agent with none left fights with the Fallback Weapon, and the Missions share Storage in deployment order', () => {
-    let state = newCampaign({ money: 5000 });
-    const [a1, a2] = agentIds(state) as [string, string];
-    state = tweak(state, (world) => {
-      world.agency.state.storage['pistol_ammo'] = 1;
-    });
-    const first = addMissionSite(state, 'apprehend_member');
-    state = act(first.state, 'deployAgents', { missionSite: first.site, agents: [a1] });
-    const second = addMissionSite(state, 'apprehend_member');
-    state = act(second.state, 'deployAgents', { missionSite: second.site, agents: [a2] });
-    const enemies = [
-      ...state.world.current.missionSites[first.site]!.state.enemies,
-      ...state.world.current.missionSites[second.site]!.state.enemies,
-    ];
-    // Every Agent attack hits for 5, a damage both the pistol and the Fallback Weapon allow, and every Enemy misses.
-    // No spoils ammo, so that the second Combat starts with exactly what the first left (EQUIP, Spoils of war).
-    const noSpoils = Object.fromEntries(enemies.map((id) => [`equipment.spoilsAmmo.${id}`, [0]]));
-    state = advance(state, { ...allHit([a1, a2], 5), ...allMiss(enemies), ...noSpoils });
-    const [one, two] = state.world.history.turnReport!.combatReports as [
-      (typeof state.world.history.turnReport & object)['combatReports'][number],
-      (typeof state.world.history.turnReport & object)['combatReports'][number],
-    ];
-    expect(one.ammo).toEqual([{ ammoType: 'pistol_ammo', start: 1, end: 0 }]);
-    const firstAttacks = one.log.filter((attack) => attack.attacker === a1);
-    expect(firstAttacks[0]).toMatchObject({ ammoSpent: 'pistol_ammo', outOfAmmo: null });
-    expect(firstAttacks.slice(1).every((attack) => attack.outOfAmmo === 'pistol_ammo')).toBe(true);
-    // The second Mission deployed starts with what the first left: nothing.
-    expect(two.ammo).toEqual([{ ammoType: 'pistol_ammo', start: 0, end: 0 }]);
-    expect(
-      two.log.filter((attack) => attack.attacker === a2).every((attack) => attack.outOfAmmo !== null),
-    ).toBe(true);
-    expect(storage(state)['pistol_ammo']).toBe(0);
-  });
-});
-
 describe('EQUIP: Mission equipment losses and Spoils of war', () => {
-  it('a Won Mission adds every Enemy Weapon and its spoils ammo outcome to Storage', () => {
-    let state = newCampaign({ money: 5000 });
-    const [a1] = agentIds(state) as [string];
-    const site = addMissionSite(state, 'apprehend_member');
-    state = act(site.state, 'deployAgents', { missionSite: site.site, agents: [a1] });
-    const enemies = state.world.current.missionSites[site.site]!.state.enemies;
-    const spoils = Object.fromEntries(enemies.map((id) => [`equipment.spoilsAmmo.${id}`, [2]]));
-    const before = { ...storage(state) };
-    state = advance(state, { ...winning(state, site.site), ...spoils });
-    const mission = state.world.history.turnReport!.missions[0]!;
-    expect(mission.result).toBe('Won');
-    const weapons = enemies.map((id) => state.world.current.enemies[id]?.state.weapon ?? '');
-    for (const weapon of new Set(weapons)) {
-      const count = weapons.filter((item) => item === weapon).length;
-      expect(mission.equipment.spoils[weapon]).toBe(count);
-      expect(storage(state)[weapon]).toBe((before[weapon] ?? 0) + count);
+  const issued = gdrs.agentArchetype.weapon;
+  /** Two Agents Deployed to one Mission site, with the issued Weapon each, and a1 with a ballistic vest as well. */
+  function deployed() {
+    const stocked = stock(newCampaign({ money: 5000 }), { ballistic_vest: 1 });
+    const [a1, a2] = agentIds(stocked) as [string, string];
+    const equipped = act(stocked, 'equipAgent', { agent: a1, equipment: 'ballistic_vest' });
+    const { state: withSite, site } = addMissionSite(equipped, 'apprehend_member');
+    return { state: act(withSite, 'deployAgents', { missionSite: site, agents: [a1, a2] }), site, a1, a2 };
+  }
+  const equipmentOf = (state: CampaignState) => state.world.history.turnReport!.missions[0]!.equipment;
+
+  it('a Won Mission brings back the Items of its Killed, and each Weapon of its Enemies that is an Item with its spoils ammo outcome', () => {
+    const { state: before, site, a1 } = deployed();
+    const enemies = before.world.current.missionSites[site]!.state.enemies;
+    // The first Enemy has the Fallback Weapon, which has no price and so is no Item, and every other one a rifle.
+    const state = tweak(before, (world) => {
+      enemies.forEach((id, place) => {
+        world.enemies[id]!.state.weapon = place === 0 ? gdrs.combatParameters.fallbackWeapon : 'rifle';
+      });
+    });
+    const rounds = Object.fromEntries(enemies.map((id) => [`equipment.spoilsAmmo.${id}`, [2]]));
+    const won = advance(state, { ...winning(site, { [a1]: { condition: 'dead' } }), ...rounds });
+    const spoils = { rifle: enemies.length - 1, rifle_ammo: 2 * (enemies.length - 1) };
+    const returned = { [issued]: 1, ballistic_vest: 1 };
+    expect(equipmentOf(won)).toEqual({ spoils, returned, lost: {} });
+    for (const [id, count] of Object.entries({ ...spoils, ...returned })) {
+      expect([id, storage(won)[id]]).toEqual([id, (storage(state)[id] ?? 0) + count]);
     }
-    expect(mission.equipment.spoils['pistol_ammo']).toBe(2 * enemies.length);
   });
 
-  it('a wiped team loses its Items, and its survivors wear the fallbacks', () => {
-    let state = stock(newCampaign({ money: 5000 }), { ballistic_vest: 1 });
-    const [a1] = agentIds(state) as [string];
-    state = act(state, 'equipAgent', { agent: a1, equipment: 'ballistic_vest' });
-    // Exhaustion at the incapacitation threshold leaves the Agent alive but unable to fight: Wiped at Combat start.
-    state = tweak(state, (world) => {
-      world.agents[a1]!.state.exactExhaustionHundredths =
-        gdrs.agentParameters.exhaustionIncapacitation * 100 - 100;
+  it('a team that retreats loses the Items of its Killed alone, and has used up no rounds', () => {
+    const { state, site, a1, a2 } = deployed();
+    const back = advance(state, retreating(site, { [a1]: { condition: 'dead' } }));
+    expect(equipmentOf(back)).toEqual({
+      lost: { [issued]: 1, ballistic_vest: 1 },
+      returned: {},
+      spoils: {},
     });
-    const site = addMissionSite(state, 'apprehend_member');
-    state = act(site.state, 'deployAgents', { missionSite: site.site, agents: [a1] });
-    state = tweak(state, (world) => {
-      world.agents[a1]!.state.exactExhaustionHundredths = gdrs.agentParameters.exhaustionIncapacitation * 100;
+    expect(agent(back, a2).state.weapon).toBe(issued);
+    expect(storage(back)).toEqual(storage(state));
+  });
+
+  it('a wiped team loses all its Items, and its survivors wear the fallbacks', () => {
+    const { state, site, a1 } = deployed();
+    const exhaustion = gdrs.tacticalStrainParameters.collapseExhaustion;
+    const wiped = advance(state, losing(site, { [a1]: { condition: 'incapacitated', exhaustion } }));
+    expect(equipmentOf(wiped)).toEqual({
+      lost: { [issued]: 2, ballistic_vest: 1 },
+      returned: {},
+      spoils: {},
     });
-    state = advance(state);
-    const report = state.world.history.turnReport!;
-    expect(report.combatReports[0]!.outcome).toBe('Wiped');
-    expect(report.missions[0]!.equipment.lost).toEqual({ combat_pistol: 1, ballistic_vest: 1 });
-    expect(agent(state, a1).state).toMatchObject({
+    expect(agent(wiped, a1).state).toMatchObject({
       weapon: gdrs.combatParameters.fallbackWeapon,
       armor: gdrs.equipment.fallbackArmor,
     });
+    expect(storage(wiped)).toEqual(storage(state));
   });
 });

@@ -5,6 +5,13 @@
  */
 import type { AgentView, CurrentLiveWorldStateView, PlayerActionRequest } from '../engine/index.ts';
 import type { OrderAssignment } from './agent-selection.ts';
+import {
+  badgeValueLabel,
+  badgeValueName,
+  badgeValueOf,
+  type BadgeValue,
+  type Valued,
+} from './badge-value.ts';
 
 /** AVIEW, Agent grid: the Global configuration setting Agents View layout, Table or Grid. */
 export const LAYOUT_SETTING = 'agentsViewLayout';
@@ -103,16 +110,6 @@ export function freeSlots(group: GroupId, agency: Caps): number {
   return cap === null ? 0 : Math.max(0, cap.cap - cap.taken);
 }
 
-/** AVIEW, Agent badges, Tint: the effective skill at and above which the tint is strongest, and that strength. */
-export const FULL_TINT_SKILL = 500;
-export const FULL_TINT_PERCENT = 82;
-
-/** AVIEW, Agent badges, Tint: the percent of Positive mixed into Raised, from 0 at effective skill 0 up to 82. */
-export function tintPercent(effectiveSkill: number): number {
-  const share = Math.max(0, Math.min(1, effectiveSkill / FULL_TINT_SKILL));
-  return Math.round(share * FULL_TINT_PERCENT * 10) / 10;
-}
-
 /**
  * AVIEW, Agent badges, Exhaustion bar: the length of its first layer, the exhaustion as a share of 100, and of its
  * second layer, which grows from the left above 100 and fills the bar at 200, each in percent of the bar.
@@ -132,36 +129,44 @@ export function recoveryDots(turns: number | null): number {
   return turns <= 3 ? 1 : turns <= 10 ? 2 : turns <= 25 ? 3 : 4;
 }
 
-/** AVIEW, Assignment groups: what a sort control orders by. */
-export type BadgeSortKey = 'skill' | 'exhaustion' | 'recovery';
-export interface BadgeSort {
-  readonly key: BadgeSortKey;
-  readonly reversed: boolean;
-  /** The held order, by Instance ID, while the sort control holds it; null while it orders. */
-  readonly held: readonly string[] | null;
-}
-export const DEFAULT_SORT: BadgeSort = { key: 'skill', reversed: false, held: null };
-export const SORT_LABELS: Readonly<Record<BadgeSortKey, string>> = {
-  skill: 'Skill',
-  exhaustion: 'Exh.',
-  recovery: 'Turns',
-};
-export const SORT_TOOLTIPS: Readonly<Record<BadgeSortKey, string>> = {
-  skill: 'Order by effective skill, highest first',
-  exhaustion: 'Order by exhaustion, lowest first',
-  recovery: 'Order by Recovery turns remaining, fewest first',
-};
-
-/** AVIEW, Assignment groups: Recovery turns remaining orders only Recovery. */
-export function sortKeys(group: GroupId): readonly BadgeSortKey[] {
-  return group === 'recovery' ? ['skill', 'exhaustion', 'recovery'] : ['skill', 'exhaustion'];
-}
-
 /** A sort control's state: its order, whether reversed, and the order it holds, if it holds one. */
 export interface HeldSort<K> {
   readonly key: K;
   readonly reversed: boolean;
+  /** The held order, by Instance ID, while the sort control holds it; null while it orders. */
   readonly held: readonly string[] | null;
+}
+
+/** AVIEW, Assignment groups: what a sort control orders by; `value` is the value that Shade by names. */
+export type BadgeSortKey = 'value' | 'exhaustion' | 'recovery';
+export type BadgeSort = HeldSort<BadgeSortKey>;
+export const DEFAULT_SORT: BadgeSort = { key: 'value', reversed: false, held: null };
+
+export function sortLabel(key: BadgeSortKey, shade: BadgeValue): string {
+  switch (key) {
+    case 'value':
+      return badgeValueLabel(shade);
+    case 'exhaustion':
+      return 'Exh.';
+    case 'recovery':
+      return 'Turns';
+  }
+}
+
+export function sortTooltip(key: BadgeSortKey, shade: BadgeValue): string {
+  switch (key) {
+    case 'value':
+      return `Order by ${badgeValueName(shade)}, highest first`;
+    case 'exhaustion':
+      return 'Order by exhaustion, lowest first';
+    case 'recovery':
+      return 'Order by Recovery turns remaining, fewest first';
+  }
+}
+
+/** AVIEW, Assignment groups: Recovery turns remaining orders only Recovery. */
+export function sortKeys(group: GroupId): readonly BadgeSortKey[] {
+  return group === 'recovery' ? ['value', 'exhaustion', 'recovery'] : ['value', 'exhaustion'];
 }
 
 /**
@@ -183,10 +188,6 @@ export function pressHold<K>(current: HeldSort<K>, shown: readonly string[]): He
   return { ...current, held: current.held === null ? [...shown] : null };
 }
 
-export function pressSort(current: BadgeSort, key: BadgeSortKey): BadgeSort {
-  return pressHeldSort(current, key);
-}
-
 /**
  * AVIEW, Assignment groups: the Agent badges in a held order, those it does not hold, i.e. Agents that joined the group
  * since, last by Instance ID.
@@ -205,32 +206,49 @@ export function byInstanceId(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true });
 }
 
-type Sortable = Pick<AgentView, 'id' | 'effectiveSkill' | 'exhaustion' | 'recoveryTurnsRemaining'>;
-
 /**
- * AVIEW, Assignment groups: effective skill highest first, exhaustion lowest first, or Recovery turns remaining fewest
- * first, an Agent without them last; reversed when pressed again, and ties by Instance ID either way.
+ * AVIEW, Assignment groups: the badges in the held order while there is one, and otherwise by a value, the lowest or the
+ * highest first, the other way when reversed, and ties by Instance ID either way.
  */
-export function sortBadges<T extends Sortable>(agents: readonly T[], sort: BadgeSort): T[] {
+export function orderBadges<T extends { readonly id: string }>(
+  agents: readonly T[],
+  sort: Pick<HeldSort<unknown>, 'reversed' | 'held'>,
+  value: (agent: T) => number,
+  lowestFirst: boolean,
+): T[] {
   if (sort.held !== null) {
     return holdOrder(agents, sort.held);
   }
-  const primary = (a: T, b: T): number => {
-    switch (sort.key) {
-      case 'skill':
-        return b.effectiveSkill - a.effectiveSkill;
-      case 'exhaustion':
-        return a.exhaustion - b.exhaustion;
-      case 'recovery':
-        return (
-          (a.recoveryTurnsRemaining ?? Number.MAX_SAFE_INTEGER) -
-          (b.recoveryTurnsRemaining ?? Number.MAX_SAFE_INTEGER)
-        );
-    }
-  };
+  const up = lowestFirst !== sort.reversed;
   return [...agents].sort(
-    (a, b) => (sort.reversed ? -primary(a, b) : primary(a, b)) || byInstanceId(a.id, b.id),
+    (a, b) => (up ? value(a) - value(b) : value(b) - value(a)) || byInstanceId(a.id, b.id),
   );
+}
+
+type Sortable = Valued & Pick<AgentView, 'id' | 'recoveryTurnsRemaining'>;
+
+/**
+ * AVIEW, Assignment groups: the value that Shade by names highest first, exhaustion lowest first, or Recovery turns
+ * remaining fewest first, an Agent without them last.
+ */
+export function sortBadges<T extends Sortable>(
+  agents: readonly T[],
+  sort: BadgeSort,
+  shade: BadgeValue,
+): T[] {
+  switch (sort.key) {
+    case 'value':
+      return orderBadges(agents, sort, (agent) => badgeValueOf(agent, shade), false);
+    case 'exhaustion':
+      return orderBadges(agents, sort, (agent) => agent.exhaustion, true);
+    case 'recovery':
+      return orderBadges(
+        agents,
+        sort,
+        (agent) => agent.recoveryTurnsRemaining ?? Number.MAX_SAFE_INTEGER,
+        true,
+      );
+  }
 }
 
 /**

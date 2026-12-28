@@ -108,6 +108,11 @@ Each command prints the whole result of its operation; --json prints it as one l
 investigations, sites, missions, factions, and upgrades print that part of the Live world state; leads that part of the
 Retired world state.`;
 
+/** What a Detached Combat is fought from: each Agent by explicit values, and here the Enemies of a new Mission site. */
+const EXAMPLE_SETUP =
+  '{"agents":[{"kind":"explicit","baseSkill":100,"currentHealth":30,"effectiveMaxHealth":30,"exhaustion":0,' +
+  '"effectiveWeaponDamage":10}],"enemies":{"missionSiteArchetype":"raid_outpost"},"seed":"1"}';
+
 function parseValue(text: string): string | number | boolean {
   if (text === 'true' || text === 'false') {
     return text === 'true';
@@ -375,24 +380,19 @@ export function createCli(engine: Engine, out: CliOutput) {
           await developer.actions.overrideRandomOutcome(first, parseValue(rest[0] ?? '')),
         );
       case 'fight': {
-        // `fight <setup JSON>`: developer.tools.fightCombat with the rest of the line as its setup, e.g.
-        // fight {"agents":[{"kind":"agent","id":"agent-1"}],"enemies":{"missionSiteArchetype":"raid_outpost"},"seed":"1"}
+        // `fight <setup JSON>`: developer.tools.fightCombat with the rest of the line as its setup.
         const text = line.trim().slice(command.length).trim();
         let setup: unknown;
         try {
           setup = JSON.parse(text);
         } catch {
-          return usage(
-            command,
-            'usage: fight <setup JSON>, e.g. fight {"agents":[...],"enemies":[...],"seed":"1"}',
-          );
+          return usage(command, `usage: fight <setup JSON>, e.g. fight ${EXAMPLE_SETUP}`);
         }
         return print(command, developer.tools.fightCombat(setup as DetachedCombatSetup));
       }
       case 'fightbatch': {
-        // `fightbatch <count> <setup JSON>`: developer.tools.fightCombatBatch; with a stop, the rest of the line is one JSON
-        // array [setup, stop], e.g.
-        // fightbatch 100 {"agents":[{"kind":"agent","id":"agent-1"}],"enemies":{"missionSiteArchetype":"raid_outpost"},"seed":"1"}
+        // `fightbatch <count> <setup JSON>`: developer.tools.fightCombatBatch; with a stop, the rest of the line is one
+        // JSON array [setup, stop].
         const text = line.trim().slice(command.length).trim();
         const space = text.indexOf(' ');
         let setup: unknown;
@@ -407,7 +407,7 @@ export function createCli(engine: Engine, out: CliOutput) {
         if (space < 0 || setup === undefined) {
           return usage(
             command,
-            'usage: fightbatch <count> <setup JSON> or <count> [<setup JSON>, <stop JSON>], e.g. fightbatch 100 {"agents":[...],"enemies":[...],"seed":"1"}',
+            `usage: fightbatch <count> <setup JSON> or <count> [<setup JSON>, <stop JSON>], e.g. fightbatch 100 ${EXAMPLE_SETUP}`,
           );
         }
         return print(

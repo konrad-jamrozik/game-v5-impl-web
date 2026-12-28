@@ -1,8 +1,8 @@
 /**
  * Tests of TREC, Tactical Recordings, on the modules that decide them without a page: which Tactical recordings are kept,
  * what one still tells where this Game build fights its Tactical combat otherwise, which links are refused, and how
- * everybody stands in a Cut-out. That a Flag and its link lead back to their moment is checked in
- * `e2e/recordings.spec.ts`.
+ * everybody stands in a Cut-out; and of TRVIEW, on the one that the Tactical combat of a Mission is watched as. That a
+ * Flag and its link lead back to their moment is checked in `e2e/recordings.spec.ts`.
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -16,13 +16,14 @@ import {
   type TacticalCombatState,
 } from '../../src/engine/index.ts';
 import { rowsOfTeam, tacticalSetupOf, withRowValue } from '../../src/web/combat-v2/team-rows.ts';
+import { recordingOfMission } from '../../src/web/missions/watched-fight.ts';
 import { setUpAgain, teamsOfSetup } from '../../src/web/recordings/fight-again.ts';
 import { openedOfAddress } from '../../src/web/recordings/opening.ts';
 import { recordingInFile } from '../../src/web/recordings/recording-file.ts';
 import { recordingAddress, type TacticalRecording } from '../../src/web/recordings/recording.ts';
 import { otherwiseFrom, seenAsOf, seenOf, type Fields, type Seen } from '../../src/web/recordings/seen.ts';
 import { statesSeen } from '../../src/web/recordings/states-seen.ts';
-import { workedOut } from '../../src/web/recordings/work-out.ts';
+import { isAsRecorded, workedOut } from '../../src/web/recordings/work-out.ts';
 import { cutOutOf } from '../../src/web/tactics/cut-out.ts';
 import { drillBeginInputs, drillPlaceInputs, drillSetup } from '../../src/web/tactics/drills.ts';
 import { openArena, type Arena } from '../../src/web/tactics/test-fights.ts';
@@ -277,6 +278,46 @@ describe('TREC: Tactical recordings', () => {
     for (const length of [20, 200, hash.indexOf('about=') + 40]) {
       expect(openedOfAddress(hash.slice(0, length)), `${length}`).toBeTypeOf('string');
     }
+  });
+});
+
+describe('TRVIEW: the Tactical combat of a Mission, watched as a Tactical recording', () => {
+  const nameOf = (map: string): string => `The Combat map ${map}`;
+  const setupOf = async (seed: string): Promise<string> =>
+    textOf(begun(await openArena(), seed, 'simultaneous'));
+
+  it('is the fight of its Tactical setup seed, under one identifier however often it is watched', async () => {
+    const setupSeed = await setupOf('mission');
+    const report = { setupSeed, time: 640, outcome: 'Won' } as const;
+    const watched = recordingOfMission(report, nameOf, new Date(0));
+    expect(watched).toMatchObject({
+      setup: setupSeed,
+      seed: 'mission',
+      ground: 'The Combat map compound',
+      time: 640,
+      outcome: 'Won',
+    });
+    expect(recordingOfMission(report, nameOf, new Date(1))?.id).toBe(watched?.id);
+    const other = recordingOfMission({ ...report, setupSeed: await setupOf('other') }, nameOf, new Date(0));
+    expect(other?.id).not.toBe(watched?.id);
+  });
+
+  it('there is none of a Mission that was not fought, i.e. in the Prologue, or whose Tactical setup seed is damaged', async () => {
+    const report = { time: 640, outcome: 'Won' } as const;
+    const cutShort = (await setupOf('mission')).slice(0, 40);
+    for (const setupSeed of [null, cutShort]) {
+      expect(recordingOfMission({ ...report, setupSeed }, nameOf, new Date(0))).toBeNull();
+    }
+  });
+
+  it('goes as it did where its time and its outcome are the same, as a Turn report keeps no mark of it', async () => {
+    const report = { setupSeed: await setupOf('mission'), time: 640, outcome: 'Won' } as const;
+    const watched = recordingOfMission(report, nameOf, new Date(0))!;
+    const fought = { time: 640, outcome: 'Won', marks: ['abc'] } as const;
+    expect(isAsRecorded(watched, fought)).toBe(true);
+    expect(isAsRecorded(watched, { ...fought, time: 650 })).toBe(false);
+    expect(isAsRecorded(watched, { ...fought, outcome: 'Retreated' })).toBe(false);
+    expect(isAsRecorded({ ...watched, mark: 'abd' }, fought)).toBe(false);
   });
 });
 

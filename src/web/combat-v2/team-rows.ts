@@ -14,7 +14,7 @@ import {
   type AttributeParametersGdr,
   type CombatMap,
   type CombatMode,
-  type CombatantArchetypeGdr,
+  type CombatantArchetype,
   type CombatantSide,
   type Engine,
   type Explosive,
@@ -37,7 +37,7 @@ interface Offered {
 
 /** CSIM2, Setup: what the rows are filled from and what their selects offer. */
 export interface SetupContent {
-  readonly archetypes: readonly CombatantArchetypeGdr[];
+  readonly archetypes: readonly CombatantArchetype[];
   readonly teams: readonly TacticalCombatTeamGdr[];
   /** Every Weapon that a WeaponHandling names. */
   readonly weapons: readonly Offered[];
@@ -98,7 +98,7 @@ export const setupContentWith = (content: SetupContent, edits: ArchetypeEdits): 
 });
 
 /** CSIM2, Combatant archetypes: what a Combatant archetype carries, e.g. "Rifle, Padded jacket, 1 Frag grenade". */
-export function carriedLine(content: SetupContent, archetype: CombatantArchetypeGdr): string {
+export function carriedLine(content: SetupContent, archetype: CombatantArchetype): string {
   const nameIn = (offered: readonly Offered[], id: string): string =>
     offered.find((item) => item.id === id)?.name ?? id;
   return [
@@ -140,7 +140,7 @@ export interface SideSetup {
 export type TeamsSetup = Readonly<Record<Side, SideSetup>>;
 
 /** The Combatant archetype of a row, which is one of the Game build in every team that `keptTeams` lets through. */
-export function archetypeOfRow(content: SetupContent, row: CombatantRow): CombatantArchetypeGdr {
+export function archetypeOfRow(content: SetupContent, row: CombatantRow): CombatantArchetype {
   const archetype = content.archetypes.find((item) => item.id === row.archetype);
   if (archetype === undefined) {
     throw new Error(`The Game build has no Combatant archetype ${row.archetype}.`);
@@ -177,7 +177,7 @@ export function levelOfRow(content: SetupContent, row: CombatantRow): number {
  */
 export function missionsToLevel(
   content: SetupContent,
-  archetype: CombatantArchetypeGdr,
+  archetype: CombatantArchetype,
   level: number,
 ): number | null {
   for (let missions = 0; missions <= MISSIONS_MOST; missions += 1) {
@@ -275,7 +275,7 @@ export function explosiveCountOfText(text: string): number {
 export const offeredArchetypes = (
   content: SetupContent,
   side: CombatantSide,
-): readonly { readonly side: CombatantSide; readonly archetypes: readonly CombatantArchetypeGdr[] }[] =>
+): readonly { readonly side: CombatantSide; readonly archetypes: readonly CombatantArchetype[] }[] =>
   [side, ...SIDES.filter((other) => other !== side)].map((group) => ({
     side: group,
     archetypes: content.archetypes.filter((archetype) => archetype.side === group),

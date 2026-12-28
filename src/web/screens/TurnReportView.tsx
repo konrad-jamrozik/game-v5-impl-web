@@ -1,23 +1,14 @@
 /**
  * TRVIEW: the Turn Report View. It shows exactly what the Turn report of the most recent committed Advance turn
- * holds, in four sections, with each Combat report one step away.
+ * holds, in sections, with each Tactical combat report one step away.
  */
 import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import type {
-  CombatReport,
-  CurrentLiveWorldStateView,
-  MissionGrowthRecord,
-  MissionSiteView,
-  TurnReport,
-} from '../../engine/index.ts';
-import { armorText, combatLogRow, finalCondition } from '../combat-log.ts';
-import { buildReplay } from '../combat-replay.ts';
+import type { CurrentLiveWorldStateView, MissionSiteView, TurnReport } from '../../engine/index.ts';
 import { Consequences, GainLineText, toneClass } from '../consequences.tsx';
-import { agentNames, agentShortNames } from '../agent-names.ts';
-import { enemyLabels, shortEnemyLabels } from '../enemy-labels.ts';
-import { groupDigits, hitChanceText, progressGain, progressPoints, wholeText } from '../format.ts';
-import { Exhaustion, exhaustionLevels, healthColor, type ExhaustionLevels } from '../condition.tsx';
+import { agentNameOf, agentNames } from '../agent-names.ts';
+import { enemyLabels } from '../enemy-labels.ts';
+import { groupDigits, progressGain, progressPoints } from '../format.ts';
+import { exhaustionLevels } from '../condition.tsx';
 import {
   equipmentCatalog,
   joinedLines,
@@ -28,20 +19,20 @@ import {
   type GainLine,
   type MissionSiteTitle,
 } from '../mission-gains.ts';
+import { missionResultText } from '../mission-outcome.ts';
 import { MissionSiteTitleView } from '../mission-site-title.tsx';
+import { newLevels } from '../new-levels.ts';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
 import { campaignStartEvent } from '../special-events.ts';
 import type { Snapshot } from '../store.ts';
 import { turnSummaryHasContent } from '../turn-summary.ts';
 import { backLabel, turnSummaryPlace } from '../view-trail.ts';
-import { Button, Grid } from '../ui.tsx';
-import { CopySetupSeedButton } from '../copy-setup-seed.tsx';
+import { Button } from '../ui.tsx';
 import { TableLink } from '../table-link.tsx';
 import { EquipmentLists } from './EquipmentLists.tsx';
-import { PARTICIPANT_COLUMN_WIDTH } from '../table-widths.ts';
-import { CombatReplay } from './CombatReplay.tsx';
 import { DetailView } from './DetailView.tsx';
-import { ArmorIcon, HealthIcon, OutOfAmmoIcon, SwordIcon } from './equipment-icons.tsx';
+import { TacticalCombatReportView } from './TacticalCombatReportView.tsx';
+import { WatchFight } from './WatchFight.tsx';
 
 /**
  * Where following an item leads: from the Turn report, the History View, an Agent's Participation history, or a
@@ -83,14 +74,10 @@ export function TurnReportView(props: {
   const { snapshot, state } = props;
   const report = snapshot.report;
   const place = usePlace();
-  // CSCR, View trail: the Combat report shown one step away, and whether its Combat log is expanded, are part of the
-  // place.
+  // CSCR, View trail: the Tactical combat report shown one step away is part of the place.
   const [combat, setCombat] = usePlaceState<string | null>('combat', null);
-  const [logOpen, setLogOpen] = usePlaceState('logOpen', false);
-  // CRPLAY, Watch Combat replay button: the Combat replay is shown in place of the content, one step away like the Combat report.
-  const [replayShown, setReplayShown] = usePlaceState('replay', false);
-  const shownCombat = report?.combatReports.find((item) => item.mission === combat);
-  usePlaceName(shownCombat === undefined ? null : replayShown ? 'Combat replay' : 'Combat report');
+  const shownCombat = report?.tacticalCombats.find((item) => item.mission === combat);
+  usePlaceName(shownCombat === undefined ? null : 'Tactical combat report');
   // TRVIEW, Turn summary button: while there is no Turn report yet, it replays the Special event of campaign_start.
   // Disabled, not hidden, when there is nothing to show. While the Back control returns to the Turn summary, the Back
   // control stands in its place and the button is not shown.
@@ -133,7 +120,7 @@ export function TurnReportView(props: {
     const site = [...state.missionSites, ...(snapshot.retired?.missionSites ?? [])].find(
       (item) => item.id === mission?.missionSite,
     );
-    // GUI, Mission site titles: the Combat report names its Mission site by its title.
+    // GUI, Mission site titles: the Tactical combat report names its Mission site by its title.
     const siteName =
       mission === undefined
         ? undefined
@@ -151,124 +138,38 @@ export function TurnReportView(props: {
               (faction) => state.factions.find((item) => item.id === faction)?.name ?? faction,
             ),
           );
-    // GUI, Enemy labels and Agent shown by name: each Enemy by its Enemy label, each Agent by its Agent name; beside a
-    // figure of the Combat replay, the short Enemy label and the Agent's last name.
-    const agentLists = [state.agents, snapshot.retired?.agents] as const;
-    const shortLabels = new Map([
-      ...agentShortNames(...agentLists),
-      ...shortEnemyLabels(site?.enemies ?? []),
+    // GUI, Enemy labels and Agent shown by name: each Enemy by their Enemy label, each Agent by their Agent name.
+    const labels = new Map([
+      ...agentNames(state.agents, snapshot.retired?.agents),
+      ...enemyLabels(site?.enemies ?? []),
     ]);
-    const labels = new Map([...agentNames(...agentLists), ...enemyLabels(site?.enemies ?? [])]);
-    const aside = (
-      <>
-        {siteName}
-        {mission === undefined ? null : (
-          <>
-            {' · '}
-            <span className={mission.result === 'Won' ? 'tone-good' : 'tone-bad'}>{mission.result}</span>
-          </>
-        )}
-        {/* TRVIEW, Sections: the Combat outcome only of a Lost Mission, as a Won one's is Won too. */}
-        {`${mission?.result === 'Won' ? '' : ` · ${shownCombat.outcome}`} in ${groupDigits(shownCombat.rounds)} ${shownCombat.rounds === 1 ? 'round' : 'rounds'}`}
-      </>
-    );
-    // The same line as text, which the pointer resting on a line cut short shows in full.
-    const asideText = [
-      siteName ?? '',
-      mission === undefined ? '' : ` · ${mission.result}`,
-      mission?.result === 'Won' ? '' : ` · ${shownCombat.outcome}`,
-      ` in ${groupDigits(shownCombat.rounds)} ${shownCombat.rounds === 1 ? 'round' : 'rounds'}`,
-    ].join('');
-    if (replayShown) {
-      const gameData = snapshot.gameData;
-      const enemyOf = (id: string) => site?.enemies.find((enemy) => enemy.id === id);
-      const replay = buildReplay(shownCombat, {
-        nameOf: (id) => shortLabels.get(id) ?? id,
-        fullNameOf: (id) => labels.get(id) ?? id,
-        // GUI, EnemyArchetype order: the authored order of the EnemyArchetypes, which the game data keeps.
-        enemyOrder: (id) =>
-          gameData?.enemyArchetypes.findIndex((archetype) => archetype.id === enemyOf(id)?.archetype) ?? -1,
-        // A Combat report written before it held each Weapon: an Enemy's Weapon never changes, and an Agent's is the
-        // one it is equipped with now.
-        weaponOf: (id) =>
-          enemyOf(id)?.weapon ??
-          [...state.agents, ...(snapshot.retired?.agents ?? [])].find((agent) => agent.id === id)?.weapon ??
-          null,
-        shotOfWeapon: (weapon) => gameData?.weapons.find((item) => item.id === weapon)?.shot,
-        fallbackWeapon: state.agency.equipment.fallbackWeapon,
-        ranks: gameData?.ranks ?? [],
-        seed: shownCombat.mission,
-      });
-      // CRPLAY, Whole screen: the Combat replay covers the status bar, the Side panel, and the Globe stage, and stays
-      // a place of the View trail.
-      return createPortal(
-        <div className="replay-whole-screen">
-          <DetailView
-            id="report"
-            title="Combat replay"
-            aside={aside}
-            asideText={asideText}
-            // CRPLAY, Whole screen: a Combat report button opens this Combat's Combat report as a Follow, before the
-            // Back control.
-            actions={
-              <>
-                <CopySetupSeedButton seed={shownCombat.setupSeed} />
-                <Button
-                  testId="replay-combat-report"
-                  onClick={() => {
-                    place.follow();
-                    setReplayShown(false);
-                  }}
-                >
-                  Combat report
-                </Button>
-              </>
-            }
-            onClose={props.onClose}
-          >
-            <CombatReplay
-              combat={shownCombat}
-              replay={replay}
-              armorScale={Math.max(1, ...(gameData?.armors.map((armor) => armor.armor) ?? []))}
-            />
-          </DetailView>
-        </div>,
-        document.body,
-      );
-    }
+    const result = missionResultText(shownCombat);
+    const gameData = snapshot.gameData;
     return (
       <DetailView
         id="report"
-        title="Combat report"
-        // CRPLAY, Watch Combat replay button: in the title row of a Combat report; the Combat replay opens as a Follow.
-        lead={
-          <Button
-            testId="visualize-combat"
-            onClick={() => {
-              place.follow();
-              setReplayShown(true);
-            }}
-          >
-            Watch Combat replay
-          </Button>
+        title="Tactical combat report"
+        lead={<WatchFight report={shownCombat} testId="watch-fight" />}
+        aside={
+          <>
+            <span className={shownCombat.outcome === 'Won' ? 'tone-good' : 'tone-bad'}>{result}</span>
+            {' · '}
+            {siteName}
+          </>
         }
-        aside={aside}
-        asideText={asideText}
+        // The same line as text, which the pointer resting on a line cut short shows in full.
+        asideText={`${result} · ${siteName ?? ''}`}
         onClose={props.onClose}
       >
-        <CombatReportDetails
-          combat={shownCombat}
+        <TacticalCombatReportView
+          report={shownCombat}
           growth={mission?.growth ?? []}
           nameOf={(id) => labels.get(id) ?? id}
           itemName={(id) =>
-            props.snapshot.gameData?.weapons.find((item) => item.id === id)?.name ??
-            props.snapshot.gameData?.ammoTypes.find((item) => item.id === id)?.name ??
-            id
+            [...(gameData?.weapons ?? []), ...(gameData?.armors ?? [])].find((item) => item.id === id)
+              ?.name ?? id
           }
-          fallbackWeaponName={props.state.agency.equipment.fallbackWeaponName}
-          levels={exhaustionLevels(snapshot.gameData)}
-          logOpen={logOpen}
-          onToggleLog={setLogOpen}
+          levels={exhaustionLevels(gameData)}
           onOpen={props.onOpen}
         />
       </DetailView>
@@ -296,17 +197,8 @@ export function TurnReportView(props: {
           state={state}
           onOpen={props.onOpen}
           onCombat={(mission) => {
-            // TRVIEW, Combat report: it opens one step away as a Follow.
+            // TRVIEW, Tactical combat report: it opens one step away as a Follow.
             place.follow();
-            setLogOpen(false);
-            setReplayShown(false);
-            setCombat(mission);
-          }}
-          onVisualize={(mission) => {
-            // CRPLAY, Watch Combat replay button: the Combat replay opens one step away as a Follow.
-            place.follow();
-            setLogOpen(false);
-            setReplayShown(true);
             setCombat(mission);
           }}
         />
@@ -331,7 +223,6 @@ function Sections(props: {
   state: CurrentLiveWorldStateView;
   onOpen: (target: ReportTarget) => void;
   onCombat: (mission: string) => void;
-  onVisualize: (mission: string) => void;
 }) {
   const { report, snapshot, state, onOpen } = props;
   const sites: readonly MissionSiteView[] = [
@@ -376,7 +267,7 @@ function Sections(props: {
   const catalog = equipmentCatalog(gameData, state.agency.equipment.salePriceFraction);
   const missionTitle = (mission: (typeof report.missions)[number]) =>
     titleOf(mission.missionSite, mission.missionSiteArchetype, mission.kind);
-  const combatOf = (mission: string) => report.combatReports.find((item) => item.mission === mission);
+  const names = agentNames(state.agents, snapshot.retired?.agents);
   // TRVIEW, Sections, Consequences: the lines of the Turn summary's group, under the Mission each came from.
   const consequences = report.missions.flatMap((mission) => {
     const lines = missionConsequenceLines(
@@ -388,7 +279,7 @@ function Sections(props: {
   });
   // TRVIEW, Sections, Equipment: Recovered and Spent for each Mission resolved, each left out when empty.
   const equipment = report.missions.flatMap((mission) => {
-    const lists = missionEquipment(mission, combatOf(mission.mission), catalog);
+    const lists = missionEquipment(mission, catalog);
     return lists.recovered.entries.length + lists.spent.entries.length === 0 ? [] : [{ mission, lists }];
   });
   // TRVIEW, Sections, Leads discovered: under each Mission it is credited to, then under each completed Investigation
@@ -427,6 +318,7 @@ function Sections(props: {
         <GainLineText line={line} />
       </div>
     ));
+  const levels = newLevels(report);
   const siteCount =
     report.createdMissionSites.length +
     report.expiredMissionSites.length +
@@ -437,13 +329,14 @@ function Sections(props: {
       siteCount +
       report.discoveredLeads.length +
       report.unlockedEquipment.length +
-      report.investigationsInterrupted.length ===
+      report.investigationsInterrupted.length +
+      levels.length ===
     0
   ) {
     return (
       <p className="muted">
-        No Mission was fought, no Investigation completed, no Mission site changed, and no Lead was
-        discovered.
+        No Mission was fought, no Investigation completed, no Mission site changed, no Lead was discovered,
+        and no Agent reached a new level.
       </p>
     );
   }
@@ -468,21 +361,21 @@ function Sections(props: {
       </Section>
 
       <Section title="Missions" count={report.missions.length} testId="report-missions">
-        {/* TRVIEW, Sections, Missions: one item of two lines for each Combat report, because its facts are too many
-            for one line of a table that fits its view. */}
+        {/* TRVIEW, Sections, Missions: one item of two lines for each Tactical combat report, because its facts are too
+            many for one line of a table that fits its view. */}
         {report.missions.map((mission) => {
-          const combat = report.combatReports.find((item) => item.mission === mission.mission);
-          const enemies = combat?.participants.filter((who) => who.side === 'enemy') ?? [];
+          const combat = report.tacticalCombats.find((item) => item.mission === mission.mission);
+          const agents = combat?.combatants.filter((who) => who.side === 'agent') ?? [];
+          const enemies = combat?.combatants.filter((who) => who.side === 'enemy') ?? [];
           const dead = enemies.filter((who) => who.final.condition === 'dead').length;
-          // TRVIEW, Sections, Missions: the sum of the Mission experience of the survivors, e.g. "+176 exp".
-          const experience = mission.growth.reduce((sum, item) => sum + item.missionExperience, 0);
+          const incapacitated = enemies.filter((who) => who.final.condition === 'incapacitated').length;
           return (
             <div
               key={mission.mission}
               className="report-mission"
               data-testid={`report-mission-${mission.mission}`}
             >
-              {/* The first line: the Mission site title, the outcome with the Combat rounds, and the two buttons. */}
+              {/* The first line: the Mission site title, the outcome with the time it took, and the two buttons. */}
               <div className="report-mission-line">
                 <button
                   type="button"
@@ -494,11 +387,7 @@ function Sections(props: {
                   <MissionSiteTitleView title={missionTitle(mission)} />
                 </button>
                 <span className={mission.result === 'Won' ? 'tone-good' : 'tone-bad'}>
-                  {mission.result}
-                  {/* TRVIEW, Sections: the Combat outcome only of a Lost Mission, e.g. "Lost · Wiped". */}
-                  {combat === undefined
-                    ? ''
-                    : `${mission.result === 'Won' ? '' : ` · ${combat.outcome}`} in ${groupDigits(combat.rounds)} rounds`}
+                  {combat === undefined ? mission.result : missionResultText(combat)}
                 </span>
                 {combat === undefined ? null : (
                   <span className="trade-buttons report-mission-buttons">
@@ -510,27 +399,15 @@ function Sections(props: {
                         props.onCombat(mission.mission);
                       }}
                     >
-                      Combat report
+                      Tactical combat report
                     </button>
-                    {/* CRPLAY, Watch Combat replay button: beside each Combat report button. */}
-                    <button
-                      type="button"
-                      className="btn btn-plain"
-                      data-testid={`visualize-${mission.mission}`}
-                      onClick={() => {
-                        props.onVisualize(mission.mission);
-                      }}
-                    >
-                      Watch Combat replay
-                    </button>
+                    <WatchFight report={combat} testId={`watch-${mission.mission}`} />
                   </span>
                 )}
               </div>
-              {/* The second line: the Agents on its side, the Agents Killed, the Enemies dead, and the experience. */}
+              {/* The second line: the Agents who fought, those of them Killed, and the Enemies dead or Incapacitated. */}
               <div className="report-mission-facts">
-                <span className="figure">
-                  {combat === undefined ? '-' : groupDigits(combat.agents.length)} Agents
-                </span>
+                <span className="figure">{groupDigits(agents.length)} Agents</span>
                 <span className={mission.killed.length > 0 ? 'tone-bad' : 'muted'}>
                   {mission.killed.length === 0
                     ? 'none killed'
@@ -539,13 +416,37 @@ function Sections(props: {
                 <span className="figure">
                   Enemies dead {groupDigits(dead)} / {groupDigits(enemies.length)}
                 </span>
-                <span className="figure" data-testid={`exp-${mission.mission}`}>
-                  +{groupDigits(experience)} exp
-                </span>
+                {incapacitated === 0 ? null : (
+                  <span className="figure">Enemies Incapacitated {groupDigits(incapacitated)}</span>
+                )}
               </div>
             </div>
           );
         })}
+      </Section>
+
+      {/* TRVIEW, New levels: whoever reached a new level, those who reached the same one together; a name opens the
+          Agent details as a Follow. */}
+      <Section
+        title="New levels"
+        count={levels.reduce((sum, { agents }) => sum + agents.length, 0)}
+        testId="report-new-levels"
+      >
+        {levels.map(({ text, agents }) => (
+          <div key={text} className="report-item report-new-level">
+            <span className="tone-good">{text}</span>
+            <span>
+              {agents.map((id, place) => (
+                <span key={id}>
+                  {place === 0 ? '' : ', '}
+                  <TableLink target={{ kind: 'agent', agent: id }} onShow={onOpen} testId={`new-level-${id}`}>
+                    {agentNameOf(names, id)}
+                  </TableLink>
+                </span>
+              ))}
+            </span>
+          </div>
+        ))}
       </Section>
 
       {/* TRVIEW, Sections: Consequences, Equipment, and Leads discovered name each source Mission as a heading,
@@ -653,329 +554,5 @@ function Sections(props: {
         </Section>
       )}
     </>
-  );
-}
-
-/**
- * VIS, Tables: the fixed widths of the participants table, the Combat log, and the Combat ratings table, each column
- * wide enough for the widest value of its quantity, its Digit grouping commas included, e.g. "1,234 → 1,234" in
- * Skill, "123 → 123/123" in Health, "123 → 123" in Armor, "123 → 123" and the warning triangle in Exh., "+1,234" in
- * Exp, "99.9% (1,234 vs 1,234)" in Hit chance, and "Miss (by 100.0%)" in Hit; a participant, an attacker, and a defender hold an Agent name of 30
- * characters. The participants table is at most 1068 px in all, the width of the Detail view, so that it fits its pane
- * in the Reference window; to fit, it leaves each participant's weapon damage to the tooltip of its name and its base
- * skill to the tooltip of its Skill. The Result of the Combat log, its column of free text, takes the width left.
- */
-const PARTICIPANT_WIDTHS = [
-  PARTICIPANT_COLUMN_WIDTH,
-  '140px',
-  '140px',
-  '104px',
-  '120px',
-  '60px',
-  '60px',
-  '76px',
-  '112px',
-];
-/** TRVIEW, Combat report: the tooltip of Result, its numbers named in words, e.g. "Damage 7 · Armor 25 → 18 · Health 30 → 30". */
-function resultTitle(row: ReturnType<typeof combatLogRow>): string | undefined {
-  if (row.result === null) {
-    return undefined;
-  }
-  const armor = row.result.armor === null ? '' : ` · Armor ${row.result.armor}`;
-  const decisive = row.decisive === null ? '' : ` · ${row.decisive}`;
-  return `Damage ${row.result.damage}${armor} · Health ${row.result.health}${decisive}`;
-}
-
-/**
- * TRVIEW, Combat report: the Attacker column holds the participant's name and, after it, the Out of Ammo icon, 26 px
- * more than the Defender column; Hit chance holds the hit chance alone, its A and D in its tooltip; Result, whose
- * numbers stand after icons rather than words, takes the rest.
- */
-const LOG_WIDTHS = [
-  '64px',
-  `${Number.parseInt(PARTICIPANT_COLUMN_WIDTH, 10) + 26}px`,
-  PARTICIPANT_COLUMN_WIDTH,
-  '96px',
-  '120px',
-  '254px',
-];
-
-/**
- * TRVIEW, Combat report: the Exp of one participant. A survivor shows its Mission experience as one total in Positive,
- * e.g. "+43", never split into its parts; a Killed Agent its combat experience struck through in Text muted, because it
- * was never added; an Enemy nothing.
- */
-function Experience(props: {
-  who: CombatReport['participants'][number];
-  growth: readonly MissionGrowthRecord[];
-}) {
-  const { who } = props;
-  if (who.side !== 'agent' || who.combatExperience === null) {
-    return null;
-  }
-  const gained = props.growth.find((item) => item.agent === who.id);
-  if (gained === undefined) {
-    return <s className="muted">+{groupDigits(who.combatExperience)}</s>;
-  }
-  return <span className="tone-good">+{groupDigits(gained.missionExperience)}</span>;
-}
-
-function CombatReportDetails(props: {
-  combat: CombatReport;
-  /** The Mission growth of this Combat's Mission, from the Turn report. */
-  growth: readonly MissionGrowthRecord[];
-  /** How the participants table and the Combat log name a participant: an Agent by Instance ID, an Enemy by Enemy label. */
-  nameOf: (id: string) => string;
-  levels: ExhaustionLevels;
-  logOpen: boolean;
-  onToggleLog: (open: boolean) => void;
-  /** The `name` of an Item or AmmoType, and of the Fallback Weapon. */
-  itemName: (id: string) => string;
-  fallbackWeaponName: string;
-  /** GUI, Links in tables: opens an Agent's details, as a Follow. */
-  onOpen: (target: ReportTarget) => void;
-}) {
-  const { combat } = props;
-  const sideOf = (id: string) => combat.participants.find((who) => who.id === id)?.side ?? 'enemy';
-  /** GUI, Links in tables: an Agent's name is a link to its Agent details; an Enemy's label is plain text. */
-  const named = (id: string, testId: string) =>
-    sideOf(id) === 'agent' ? (
-      <TableLink target={{ kind: 'agent', agent: id }} onShow={props.onOpen} testId={testId}>
-        {props.nameOf(id)}
-      </TableLink>
-    ) : (
-      props.nameOf(id)
-    );
-  const group = (side: 'agent' | 'enemy') => combat.participants.filter((who) => who.side === side);
-  return (
-    <div className="stack" data-testid="combat-report">
-      <section className="pane">
-        <div className="pane-head">
-          <h3 className="pane-title">Participants</h3>
-          <span className="muted">start → final</span>
-        </div>
-        <Grid widths={PARTICIPANT_WIDTHS} testId="combat-participants">
-          <thead>
-            <tr>
-              <th>Participant</th>
-              <th className="num" title="Effective skill">
-                Skill
-              </th>
-              <th className="num">Health</th>
-              <th className="num">Armor</th>
-              <th className="num" title="Exhaustion">
-                Exh.
-              </th>
-              <th className="num">Dealt</th>
-              <th className="num">Taken</th>
-              {/* The header says "Exp" alone, because the "+" of each value already says that it was gained. */}
-              <th className="num" title="Experience gained">
-                Exp
-              </th>
-              <th>Condition</th>
-            </tr>
-          </thead>
-          {(['agent', 'enemy'] as const).map((side) => (
-            <tbody key={side}>
-              <tr className="group-row">
-                <th scope="rowgroup" colSpan={PARTICIPANT_WIDTHS.length} className="label">
-                  {side === 'agent' ? 'Agents' : 'Enemies'}
-                </th>
-              </tr>
-              {group(side).map((who) => {
-                // TRVIEW, Combat report: the participant's name and its final condition are in Danger when it is dead
-                // and in Warning when it is Incapacitated, on both sides alike; its other values keep their colours.
-                const condition = finalCondition(who.side, who.final.condition);
-                return (
-                  <tr key={who.id} data-testid={`participant-${who.id}`}>
-                    {/* VIS, Tables: the weapon damage, which does not change in a Combat, moves one step away, into
-                        the tooltip of the participant's name, so that the table fits its pane. */}
-                    <th
-                      scope="row"
-                      className={`participant-name${condition.tone === null ? '' : ` ${condition.tone}`}`}
-                      title={`Weapon damage ${groupDigits(who.start.weaponDamage)}`}
-                      data-testid={`participant-name-${who.id}`}
-                    >
-                      {named(who.id, `participant-link-${who.id}`)}
-                    </th>
-                    {/* VIS, Tables: the base skill moves one step away, into the tooltip of the effective skill, so
-                        that the table fits its pane with an Agent name of 30 characters. */}
-                    <td
-                      className="num"
-                      title={`Base skill ${wholeText(who.start.skillHundredths)}`}
-                      data-testid={`skill-${who.id}`}
-                    >
-                      {groupDigits(who.start.effectiveSkill)} → {groupDigits(who.final.effectiveSkill)}
-                    </td>
-                    <td className="num">
-                      {wholeText(who.start.currentHealthHundredths)} →{' '}
-                      {/* VIS, Agent condition: an Agent's values take their condition colours; an Enemy's do not. */}
-                      {who.side === 'agent' ? (
-                        <span
-                          style={{
-                            color: healthColor(who.final.currentHealthHundredths / 100, who.start.maxHealth),
-                          }}
-                        >
-                          {wholeText(who.final.currentHealthHundredths)}
-                        </span>
-                      ) : (
-                        wholeText(who.final.currentHealthHundredths)
-                      )}
-                      /{groupDigits(who.start.maxHealth)}
-                    </td>
-                    <td className="num" data-testid={`armor-${who.id}`}>
-                      {armorText(who)}
-                    </td>
-                    <td className="num">
-                      {groupDigits(who.start.exhaustion)} →{' '}
-                      {who.side === 'agent' ? (
-                        <Exhaustion value={who.final.exhaustion} levels={props.levels} />
-                      ) : (
-                        groupDigits(who.final.exhaustion)
-                      )}
-                    </td>
-                    {/* GUI, Decimal quantities shown: health removed from an Agent, a Decimal quantity, rounds down. */}
-                    <td className="num">{wholeText(who.damageDealtHundredths)}</td>
-                    <td className="num">{wholeText(who.damageTakenHundredths)}</td>
-                    <td className="num" data-testid={`exp-${who.id}`}>
-                      <Experience who={who} growth={props.growth} />
-                    </td>
-                    <td className={condition.tone ?? undefined} data-testid={`condition-${who.id}`}>
-                      {condition.text}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          ))}
-        </Grid>
-        {/* TRVIEW, Combat report: the Ammo line, each AmmoType's rounds at Combat start and at Combat end. */}
-        {combat.ammo.length === 0 ? null : (
-          <p className="small secondary" data-testid="combat-ammo">
-            <span className="label">Ammo</span>{' '}
-            {combat.ammo
-              .map(
-                (item) =>
-                  `${props.itemName(item.ammoType)} ${groupDigits(item.start)} → ${groupDigits(item.end)}`,
-              )
-              .join(' · ')}
-          </p>
-        )}
-      </section>
-      <section className="pane">
-        <h3 className="pane-title">Combat ratings</h3>
-        {/* VIS, Tables: one row per Combat round, so that a long Combat makes the table taller, never wider. */}
-        <Grid widths={['120px', '96px', '96px']} testId="combat-ratings">
-          <thead>
-            <tr>
-              <th>Round</th>
-              <th className="num">Agents</th>
-              <th className="num">Enemies</th>
-            </tr>
-          </thead>
-          <tbody>
-            {combat.ratings.map((rating) => (
-              <tr key={rating.round}>
-                <th scope="row">{rating.round === 0 ? 'Start' : `Round ${groupDigits(rating.round)}`}</th>
-                <td className="num">{groupDigits(rating.agents)}</td>
-                <td className="num">{groupDigits(rating.enemies)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Grid>
-      </section>
-      <section className="pane">
-        <details
-          open={props.logOpen}
-          onToggle={(event) => {
-            props.onToggleLog(event.currentTarget.open);
-          }}
-        >
-          {/* The toggle names the Combat log and, after a space, the number of its attacks in Text muted. */}
-          <summary data-testid="combat-log-toggle">
-            Combat log{' '}
-            <span className="muted">
-              ({groupDigits(combat.log.length)} {combat.log.length === 1 ? 'attack' : 'attacks'})
-            </span>
-          </summary>
-          <Grid widths={LOG_WIDTHS} className="log" testId="combat-log">
-            <thead>
-              <tr>
-                <th className="num">Round</th>
-                <th>Attacker</th>
-                <th>Defender</th>
-                <th className="num">Hit chance</th>
-                <th>Hit</th>
-                <th>Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {combat.log.map((attack, index) => {
-                // TRVIEW, Combat log colours: the row by the attacker's side, the outcome by whom it favours.
-                const row = combatLogRow(attack, sideOf);
-                return (
-                  <tr key={index} className={`log-${row.tint}`} data-testid={`combat-log-row-${index}`}>
-                    <td className="num">{groupDigits(attack.round)}</td>
-                    <td className="participant-name">
-                      {named(attack.attacker, `combat-log-attacker-${index}`)}
-                      {/* TRVIEW, Combat report: the Out of Ammo icon after an attacker that fought with the Fallback
-                          Weapon, its tooltip naming the Fallback Weapon and the AmmoType that ran out. */}
-                      {attack.outOfAmmo === null ? null : (
-                        <>
-                          {' '}
-                          <OutOfAmmoIcon
-                            title={`${props.fallbackWeaponName}, out of ${props.itemName(attack.outOfAmmo)}`}
-                            testId={`combat-log-out-of-ammo-${index}`}
-                          />
-                        </>
-                      )}
-                    </td>
-                    <td className="participant-name">
-                      {named(attack.defender, `combat-log-defender-${index}`)}
-                    </td>
-                    {/* TRVIEW, Combat report: the hit chance alone, its A and D in its tooltip. */}
-                    <td
-                      className="num"
-                      title={`A ${groupDigits(attack.a)} vs D ${groupDigits(attack.d)}`}
-                      data-testid={`combat-log-hit-chance-${index}`}
-                    >
-                      {hitChanceText(attack.hitChance)}
-                    </td>
-                    <td className={`log-outcome ${row.tone === 'muted' ? 'muted' : `tone-${row.tone}`}`}>
-                      {row.hit}
-                    </td>
-                    <td
-                      className={`log-outcome ${row.tone === 'muted' ? 'muted' : `tone-${row.tone}`}`}
-                      title={resultTitle(row)}
-                    >
-                      {/* TRVIEW, Combat report: each number of Result after its icon, e.g. "⚔ 15 · 🛡 8 → 0 · ♥ 31 → 23". */}
-                      {row.result === null ? null : (
-                        <span className="log-result">
-                          <SwordIcon title="Damage" /> {row.result.damage}
-                          {row.result.armor === null ? null : (
-                            <>
-                              {' · '}
-                              <ArmorIcon title="Armor" /> {row.result.armor}
-                            </>
-                          )}
-                          {' · '}
-                          <HealthIcon title="Health" /> {row.result.health}
-                        </span>
-                      )}
-                      {row.decisive === null ? null : (
-                        <>
-                          {' · '}
-                          <strong>{row.decisive}</strong>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Grid>
-        </details>
-      </section>
-    </div>
   );
 }

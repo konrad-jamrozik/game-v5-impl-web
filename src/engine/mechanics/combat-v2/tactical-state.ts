@@ -16,7 +16,7 @@ import {
   tacticalDetectionParametersOfValue,
   tacticalStrainParametersOfValue,
   type CombatParametersGdr,
-  type CombatantArchetypeGdr,
+  type CombatantArchetype,
   type TacticalAiParametersGdr,
   type TacticalCombatParametersGdr,
   type TacticalDetectionParametersGdr,
@@ -1107,7 +1107,7 @@ export interface TacticalCombatantSetup {
  * `terror`, the Weapon, the Armor, and the Explosives of the archetype, unhurt and rested.
  */
 export const combatantOfArchetype = (
-  archetype: CombatantArchetypeGdr,
+  archetype: CombatantArchetype,
   name: string,
   level = archetype.level,
 ): TacticalCombatantSetup => ({

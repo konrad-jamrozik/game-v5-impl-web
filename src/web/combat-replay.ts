@@ -89,8 +89,9 @@ export interface ReplaySource {
   readonly shotOfWeapon: (weapon: string) => ShotKind | undefined;
   /** COMBAT, Ammo in a Combat: the Fallback Weapon, which an Agent attacks with once its Ammo has run out. */
   readonly fallbackWeapon: string | null;
-  /** GUI, Ranks: every Rank GDR of the Game build. */
+  /** GUI, Ranks: every Rank GDR of the Game build, and the base skill that a level of theirs stands for. */
   readonly ranks: readonly RankThreshold[];
+  readonly skillPerLevel: number;
   /** What the positions are derived from, so that one Combat always looks the same: the Mission's Instance ID. */
   readonly seed: string;
 }
@@ -398,8 +399,12 @@ export function buildReplay(report: CombatReport, source: ReplaySource): Replay 
         baseSkillHundredths: who.start.skillHundredths,
         weaponDamage: who.start.weaponDamage,
         startCombatRating: who.start.combatRating ?? null,
-        // GUI, Ranks: an Enemy's shape says how strong its kind is, so it has no Rank insignia.
-        rank: side === 'agent' ? rankInsignia(who.start.skillHundredths, source.ranks) : null,
+        // GUI, Ranks: an Enemy's shape says how strong its kind is, so it has no Rank insignia. An Agent of the Combat
+        // simulator has a base skill and no Attributes; it counts as the level that has as much in a Combat rating.
+        rank:
+          side === 'agent'
+            ? rankInsignia(who.start.skillHundredths / source.skillPerLevel, source.ranks)
+            : null,
         look: side === 'enemy' ? enemyLook(source.enemyOrder(id)) : null,
       });
     });

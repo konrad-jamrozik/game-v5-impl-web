@@ -2,7 +2,7 @@
  * TURN, Prologue: a Campaign created with the Prologue value 1 begins already under way. Whatever the Campaign seed, it
  * has no Campaign ending and holds a Killed Agent, a Recovering Agent, an Agent in Training, an Agent on an Active
  * Investigation, at least 12 Serving Agents of at least three Ranks, Serving Agents that wear at least three Weapons and
- * two Armors, two Serving Agents below their effective max health, tired Agents above each exhaustion threshold, a
+ * two Armors, two Serving Agents with Health lost, tired Agents above each exhaustion threshold, a
  * Storage with Weapons of two kinds, an Armor, and Ammo, a Completed Investigation, an Active Mission site, at least 15
  * Mission sites in a final state, of which 8 Won, 3 Lost, one of them Retreated and one Wiped, and 3 Expired, and a
  * bought Upgrade. The History holds the Prologue's Turns like any others, and the Campaign plays on, saves, and loads
@@ -13,8 +13,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PLAYER_ACTIONS } from '../../src/engine/actions/actions.ts';
 import { createGameRules } from '../../src/engine/game-rules.ts';
-import { exhaustionOf } from '../../src/engine/mechanics/agents/agents.ts';
-import { isServing, type CampaignState } from '../../src/engine/state/types.ts';
+import { averageLevelOf, exhaustionOf } from '../../src/engine/mechanics/agents/agents.ts';
+import { isServing, type AgentState, type CampaignState } from '../../src/engine/state/types.ts';
 import { bootstrapGdrCatalog } from '../../src/gdr/index.ts';
 import { inspect, ok, startEngine } from '../helpers/engine.ts';
 
@@ -35,10 +35,9 @@ function create(seed: string): CampaignState {
   return rules.createCampaign({ configuration: prologuePreset().values, seed });
 }
 
-/** GUI, Ranks: the Rank whose `min_base_skill` the base skill, rounded down, reaches; the GDRs list the highest first. */
-function rankOf(skillHundredths: number): string | undefined {
-  return gdrs.ranks.find((rank) => Math.floor(skillHundredths / 100) >= rank.minBaseSkill)?.id;
-}
+/** GUI, Ranks: the Rank whose `min_level` the Average level of an Agent reaches; the GDRs list the highest first. */
+const rankOf = (agent: AgentState): string | undefined =>
+  gdrs.ranks.find((rank) => averageLevelOf(agent, gdrs) >= rank.minLevel)?.id;
 
 /** The guarantees of TURN, Prologue that the World state does not hold, by name. */
 function unmet(state: CampaignState): string[] {
@@ -51,7 +50,8 @@ function unmet(state: CampaignState): string[] {
     .flatMap((entry) => entry.report.missions)
     .filter((mission) => mission.result === 'Lost');
   const storage = Object.entries(world.agency.state.storage).filter(([, count]) => count > 0);
-  const { exhaustionWorkStartMax, exhaustionWorkLimit, exhaustionIncapacitation } = gdrs.agentParameters;
+  const { exhaustionWorkStartMax, exhaustionWorkLimit } = gdrs.agentParameters;
+  const { collapseExhaustion } = gdrs.tacticalStrainParameters;
   const tired = (low: number, high: number) =>
     serving.some((agent) => exhaustionOf(agent.state) > low && exhaustionOf(agent.state) <= high);
   const checks: [string, boolean][] = [
@@ -70,15 +70,14 @@ function unmet(state: CampaignState): string[] {
       }),
     ],
     ['12 Serving Agents', serving.length >= 12],
-    ['three Ranks', new Set(serving.map((agent) => rankOf(agent.state.skillHundredths))).size >= 3],
+    ['three Ranks', new Set(serving.map((agent) => rankOf(agent.state))).size >= 3],
     ['three Weapons worn', new Set(serving.map((agent) => agent.state.weapon)).size >= 3],
     ['two Armors worn', new Set(serving.map((agent) => agent.state.armor)).size >= 2],
-    // Current health below effective max health is health lost above 0.
     ['two wounded Agents', serving.filter((agent) => agent.state.healthLostHundredths > 0).length >= 2],
     // Each threshold has an Agent of its own, whose exhaustion is above it and not above the next.
     ['an Agent above exhaustion_work_start_max', tired(exhaustionWorkStartMax, exhaustionWorkLimit)],
-    ['an Agent above exhaustion_work_limit', tired(exhaustionWorkLimit, exhaustionIncapacitation)],
-    ['an Agent above exhaustion_incapacitation', tired(exhaustionIncapacitation, Infinity)],
+    ['an Agent above exhaustion_work_limit', tired(exhaustionWorkLimit, collapseExhaustion)],
+    ['an Agent above collapse_exhaustion', tired(collapseExhaustion, Infinity)],
     ['Weapons of two kinds in Storage', storage.filter(([id]) => gdrs.weapons.has(id)).length >= 2],
     ['an Armor in Storage', storage.some(([id]) => gdrs.armors.has(id))],
     ['Ammo in Storage', storage.some(([id]) => gdrs.ammoTypes.has(id))],

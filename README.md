@@ -117,16 +117,16 @@ Google Fonts, in a dark theme only.
   and a footer with the Autopilot controls, collapsed to one row until expanded, and the Music control, which
   collapses to its Track title.
 - **Detail views.** One at a time, opened and closed from the Side panel or with `Esc`:
-  - Operations: Missions (Mission sites, their Enemies and Consequences, and deploying a team), Leads (the Discovered
-    Leads in groups, the selected Lead with its Progress bar, and its Investigation's team), Agents (a sortable table
-    of the Serving Agents built with TanStack Table, with Hire, the Assignment buttons, Dismiss, and each Agent's
-    details), and Armory (the same Agents with their Combat rating, Weapon, and Armor, and the Equipment picker).
+  - Operations: Missions (Mission sites with their Enemies, Consequences, and Combat map from above, and the Deploy table,
+    in which a team is picked and equipped), Leads (the Discovered Leads in groups, the selected Lead with its Progress
+    bar, and its Investigation's team), and Agents (over the whole screen: the Agent table and the Equip table, each also
+    as a grid, with Hire, the Assignment buttons, Dismiss, the Equipment picker, each Agent's details, and the Memorial).
   - Base: Storage (the Items and Ammo the agency owns, and selling them), Upgrades (one card per Upgrade with what one
     more purchase changes), and Acquisitions (buying Items and Ammo).
-  - Records: Turn report (what the last Advance turn did, with each Combat report and its Combat log), History (the
-    Turn by Turn table, whose Missions link to their Mission sites), Charts (Panic, money, Serving Agents, and
-    funding), and Compendium (the Player-visible Guide, Mechanics, and Subject articles by category, with a search
-    field, links between articles, and a Data sheet for each subject).
+  - Records: Turn report (what the last Advance turn did, with each Tactical combat report and a link to watch the Tactical
+    combat), History (the Turn by Turn table, whose Missions link to their Mission sites), Charts (Panic, money, Serving
+    Agents, and funding), and Compendium (the Player-visible Guide, Mechanics, and Subject articles by category, with a
+    search field, links between articles, a Data sheet for each subject, and a page for each Attribute).
 - **Autopilot controls.** Choose an Autopilot AI and engage it for One action or This Turn's actions, neither of which
   advances the Turn, or for a number of Turns; show its progress and a Stop button, and, when the engagement ends, a
   line that says why, until Autopilot is engaged again or the World state changes.
@@ -151,13 +151,13 @@ assigned, `` ` `` open the Developer drawer, `?` list the shortcuts.
 through the web UI in Chromium, and writes one PNG per screen and state, e.g. `main-menu.png` or
 `missions-view-concluded.png`, to the Spec repo's `docs/images/screens/`, which the screen specifications show. The
 option `--out <dir>` writes them elsewhere. The script removes the PNG files there that it no longer writes. It takes
-a few minutes, writes outside this repository, and is neither a test nor part of `npm run check`.
+about a minute, writes outside this repository, and is neither a test nor part of `npm run check`.
 
 The pictures are generated: never edit one by hand, and run the script again whenever the UI changes. When a picture
 and the game disagree, the game is right. The script keeps them deterministic, so two runs write the same files: a
 fixed window of 1408 × 784, the Reference window of Visual Design, a fixed clock and fixed random values in the page, reduced motion, which keeps the globe
-still, no CSS animations or transitions, and every font and image loaded before each picture. Where play alone would
-take long, the scenario uses Dev mode, e.g. Random outcome overrides under which one Agent is Killed for the Memorial.
+still, no CSS animations or transitions, and every font and image loaded before each picture. The Campaign starts from
+the `showcase` preset, whose Prologue hands it over already under way, e.g. with an Agent Killed for the Memorial.
 
 ## Pictures of Combat maps
 
@@ -199,6 +199,18 @@ the Simulators dialog of the Main menu. `npm run ai:flag` without anything else 
 `--folder <folder>` names. With `--cut-out` it writes the moment as the draft of a Tactical AI test, and with `--fight`
 it also says what comes of that draft on the seeds of a Test run.
 
+## Fights of Missions
+
+`npm run missions:fight` fights the Tactical combats of Missions many times over with made-up teams, headless and side by
+side, and tells how they end: how many are Won, how long they take, and whom each side loses. So one sees what a team can
+take on, and whether a Mission site is as hard as its Combat rating says. The comment at the top of the script explains
+its options.
+
+```sh
+npm run missions:fight -- --sites raid_safehouse --agents 8,12 --missions 0,5 --weapon rifle   # teams of 8 and of 12
+npm run missions:fight -- --rating 150,300                                                     # every kind of Mission site
+```
+
 ## The terminal CLI
 
 One command per line; `help` lists them. The CLI follows Command-Line Interface, and the code settles what that
@@ -214,11 +226,12 @@ Measured with `node scripts/measure.ts` on the development machine:
 
 | Campaign                                                   | Turns | Advance turn                    | Largest Campaign save |
 | ---------------------------------------------------------- | ----- | ------------------------------- | --------------------- |
-| A Campaign of the Basic Autopilot AI, 200 Turns played     | 201   | median 5.9 ms, max 55 ms a Turn | 680 KiB               |
-| Stress Campaign with 300 Agents added by a cheat operation | 301   | median 4.7 ms, max 89 ms        | 669 KiB               |
+| A Campaign of the Basic Autopilot AI, until its end        | 137   | median 8.2 ms, max 60 ms a Turn | 550 KiB               |
+| Stress Campaign with 300 Agents added by a cheat operation | 113   | median 8.3 ms, max 20 ms        | 772 KiB               |
 
 The Save size limit is 100 MiB. Under CTEST, Limits, the script plays at most 2 Campaigns of the Basic Autopilot AI,
-each of at most 200 Turns, and measures no balance.
+each of at most 200 Turns, and measures no balance. Its Missions end at once, without their Tactical combats, whose time
+`npm run perf:tactical` measures.
 
 ## Credits
 

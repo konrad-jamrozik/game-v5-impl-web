@@ -1,7 +1,7 @@
 /**
  * GUI, Warning on deploying tired Agents: before a `deployAgents` Player action whose team includes an Agent with
- * exhaustion of 20 or more, the GUI warns the Player, naming each such Agent with its exhaustion and effective skill,
- * and asks to confirm. It is a warning, not a block.
+ * exhaustion of 20 or more, the GUI warns the Player, naming each such Agent with their exhaustion, and asks to
+ * confirm. It is a warning, not a block.
  */
 import type { CurrentLiveWorldStateView } from '../engine/index.ts';
 import { groupDigits } from './format.ts';
@@ -24,11 +24,8 @@ export function tiredDeploymentMessage(
   }
   return [
     `${tired.length === 1 ? 'An Agent' : `${groupDigits(tired.length)} Agents`} of this team ${tired.length === 1 ? 'is' : 'are'} ` +
-      'tired, and so will fight worse and drop out of the Combat sooner:',
-    ...tired.map(
-      (agent) =>
-        `- ${agent.name}: exhaustion ${groupDigits(agent.exhaustion)}, effective skill ${groupDigits(agent.effectiveSkill)}`,
-    ),
+      'tired, and so will hold out for less long in the Tactical combat:',
+    ...tired.map((agent) => `- ${agent.name}: exhaustion ${groupDigits(agent.exhaustion)}`),
   ].join('\n');
 }
 

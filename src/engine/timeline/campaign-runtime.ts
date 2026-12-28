@@ -115,11 +115,8 @@ export interface SavedCampaign<S extends ShellState> {
   readonly stamps: readonly string[];
   /** The Timeline pointer: the number of Timeline entries that are not Undone actions. */
   readonly position: number;
-  /**
-   * The Campaign configuration in force; absent in a Campaign save written before it was kept, whose Campaign
-   * configuration is then that of its saved World state.
-   */
-  readonly configuration?: Readonly<Record<string, number>>;
+  /** The Campaign configuration in force. */
+  readonly configuration: Readonly<Record<string, number>>;
 }
 
 export function toSaved<S extends ShellState>(campaign: CampaignRuntime<S>): SavedCampaign<S> {
@@ -160,8 +157,7 @@ export function fromSaved<S extends ShellState>(
     states.push(next);
     state = next;
   }
-  const current = states[saved.position];
-  if (current === undefined) {
+  if (states[saved.position] === undefined) {
     throw new EngineDefect('The Timeline pointer of a Campaign save is beyond its Timeline');
   }
   return {
@@ -172,6 +168,6 @@ export function fromSaved<S extends ShellState>(
     entries: [...saved.entries],
     stamps: [...saved.stamps],
     position: saved.position,
-    configuration: saved.configuration ?? current.configuration,
+    configuration: saved.configuration,
   };
 }

@@ -11,6 +11,7 @@ import {
   type Result,
 } from '../../src/engine/index.ts';
 import type { RawGdrFile } from '../../src/gdr/index.ts';
+import { decidedAtOnce } from './fights.ts';
 
 export function ok<T>(result: Result<T>): T {
   if (!result.ok) {
@@ -32,12 +33,14 @@ export interface TestEngine {
 
 let counter = 0;
 
+/** An engine whose Missions end as `decidedAtOnce` has it, or, with `realFights`, as their Tactical combats do. */
 export async function startEngine(
   options: {
     storage?: MemoryStorage;
     autopilotAis?: AutopilotAi[];
     gdrFiles?: readonly RawGdrFile[];
     saveSizeLimitBytes?: number;
+    realFights?: boolean;
   } = {},
 ): Promise<TestEngine> {
   const storage = options.storage ?? new MemoryStorage();
@@ -53,6 +56,12 @@ export async function startEngine(
         ...(options.saveSizeLimitBytes === undefined
           ? {}
           : { saveSizeLimitBytes: options.saveSizeLimitBytes }),
+        ...(options.realFights === true
+          ? {}
+          : {
+              fightTacticalCombats: (setupSeeds) =>
+                Promise.resolve(setupSeeds.map((setupSeed) => decidedAtOnce(setupSeed))),
+            }),
       },
       {
         autopilotAis: options.autopilotAis ?? [createBasicAutopilotAi()],

@@ -108,21 +108,14 @@ describe('LIFE: examples', () => {
     expectOk(await h.core.createCampaign(CONTROLLER));
     const { saveId } = expectOk(await h.core.save(CONTROLLER));
     expect((await list(h)).map((save) => save.rejectedByGameBuild)).toEqual([false, false]);
-    const header = h.storage.saves.get(saveId)!.header;
-    h.storage.overwriteHeader(saveId, { ...header, gameBuild: 'other-build', format: SAVE_FORMAT + 1 });
-    const saves = await list(h);
-    expect(saves.find((save) => save.saveId === saveId)?.rejectedByGameBuild).toBe(true);
-    expect(saves.filter((save) => save.rejectedByGameBuild)).toHaveLength(1);
-  });
-
-  it('A header that records no Save format counts as Save format 18', async () => {
-    const h = await startHarness();
-    expectOk(await h.core.createCampaign(CONTROLLER));
-    const { saveId } = expectOk(await h.core.save(CONTROLLER));
     const { format: _format, ...unrecorded } = h.storage.saves.get(saveId)!.header;
-    h.storage.overwriteHeader(saveId, { ...unrecorded, gameBuild: 'other-build' });
-    const rejected = (await list(h)).find((save) => save.saveId === saveId)?.rejectedByGameBuild;
-    expect(rejected).toBe(SAVE_FORMAT !== 18);
+    // Headers did not record a Save format before Save format 18, so one that records none is of an earlier one.
+    for (const header of [{ ...unrecorded, format: SAVE_FORMAT + 1 }, unrecorded]) {
+      h.storage.overwriteHeader(saveId, { ...header, gameBuild: 'other-build' });
+      const saves = await list(h);
+      expect(saves.find((save) => save.saveId === saveId)?.rejectedByGameBuild).toBe(true);
+      expect(saves.filter((save) => save.rejectedByGameBuild)).toHaveLength(1);
+    }
   });
 
   it('create, load, and close disable Dev mode; a failed create changes nothing', async () => {
@@ -274,21 +267,6 @@ describe('SAVES: examples', () => {
     const missing = await h.core.load(CONTROLLER, 'no-such-save');
     expect(!missing.ok && missing.error.code).toBe('unreadable_campaign_save');
     expect(!missing.ok && missing.error.message).toContain('no-such-save');
-  });
-
-  it('A Campaign save written with Autopilot memory and without a Campaign configuration still loads', async () => {
-    const h = await startHarness();
-    expectOk(await h.core.createCampaign(CONTROLLER, { seed: 'old' }));
-    expectOk(await h.act('gain', { amount: 3 }));
-    const saved = h.state();
-    const { saveId } = expectOk(await h.core.save(CONTROLLER));
-    // The layout of the earlier Game build: Autopilot memory beside the Timeline, and no Campaign configuration.
-    const body = JSON.parse(h.storage.saves.get(saveId)!.body) as Record<string, unknown>;
-    delete body['configuration'];
-    h.storage.overwriteBody(saveId, JSON.stringify({ ...body, memoryBase: null, memoryWrites: [] }));
-    expectOk(await h.core.createCampaign(CONTROLLER, { seed: 'other' }));
-    expectOk(await h.core.load(CONTROLLER, saveId));
-    expect(h.state()).toEqual(saved);
   });
 
   it('Saving again replaces an equal Campaign save', async () => {

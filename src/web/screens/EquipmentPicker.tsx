@@ -6,7 +6,9 @@
  */
 import { createPortal } from 'react-dom';
 import type { AgentView, CurrentLiveWorldStateView, EquipmentItemView } from '../../engine/index.ts';
+import { weightText } from '../agent-figures.ts';
 import { groupDigits } from '../format.ts';
+import { armoryOf } from '../equip-grid.ts';
 import { compareValues } from '../table-sort.ts';
 import { actAfterPaint, notify, theEngine } from '../store.ts';
 import { AmmoWarning, ArmorIcon, SwordIcon } from './equipment-icons.tsx';
@@ -16,6 +18,7 @@ interface Option {
   readonly id: string;
   readonly name: string;
   readonly stat: number;
+  readonly weightHundredths: number;
   readonly worn: boolean;
   readonly available: number | null;
   /** MVIEW, Deploy table: how many Agents the Deploy table does not show wear it; null outside it. */
@@ -84,10 +87,12 @@ function optionsOf(
   const ammoOf = (id: string | null) =>
     id === null ? null : (view.items.find((item) => item.id === id) ?? null);
   const wornId = kind === 'weapon' ? agent.weapon : agent.armor;
+  const { weights } = armoryOf(view, []);
   const worn: Option = {
     id: wornId,
     name: kind === 'weapon' ? agent.weaponName : agent.armorName,
-    stat: kind === 'weapon' ? agent.baseWeaponDamage : agent.baseArmor,
+    stat: kind === 'weapon' ? agent.weaponDamage : agent.armorPoints,
+    weightHundredths: weights.get(wornId) ?? 0,
     worn: true,
     available: null,
     onOthers: null,
@@ -105,6 +110,7 @@ function optionsOf(
       id: item.id,
       name: item.name,
       stat: item.stat ?? 0,
+      weightHundredths: item.weightHundredths,
       worn: false,
       available: item.available,
       onOthers: shown === undefined ? null : donorsOf(item.id, kind, state, shown).length,
@@ -119,6 +125,7 @@ function optionsOf(
             id: fallbackId,
             name: kind === 'weapon' ? view.fallbackWeaponName : view.fallbackArmorName,
             stat: kind === 'weapon' ? view.fallbackWeaponDamage : view.fallbackArmorValue,
+            weightHundredths: weights.get(fallbackId) ?? 0,
             worn: false,
             available: null,
             onOthers: null,
@@ -135,7 +142,7 @@ export function EquipmentText(props: { agent: AgentView; kind: 'weapon' | 'armor
     <>
       {kind === 'weapon' ? agent.weaponName : agent.armorName}{' '}
       <span className="figure">
-        {groupDigits(kind === 'weapon' ? agent.baseWeaponDamage : agent.baseArmor)}
+        {groupDigits(kind === 'weapon' ? agent.weaponDamage : agent.armorPoints)}
       </span>
       {kind === 'weapon' ? <SwordIcon /> : <ArmorIcon />}
       {kind === 'weapon' && agent.ammoShort ? <AmmoWarning title="Ammo short" /> : null}
@@ -163,6 +170,11 @@ export function EquipmentPicker(props: {
 }) {
   const { open, root, list, placement, toggle, close } = useDropdown();
   const options = open ? optionsOf(props.agent, props.kind, props.state, props.shown) : [];
+  /** AVIEW, Load: what the Agent would carry with an option in place of what they wear. */
+  const loadWith = (option: Option): number =>
+    props.agent.loadHundredths -
+    (options.find(({ worn }) => worn)?.weightHundredths ?? 0) +
+    option.weightHundredths;
   const repeat = lastChosen[props.kind];
   return (
     <span className="equipment-picker" ref={root}>
@@ -231,6 +243,15 @@ export function EquipmentPicker(props: {
                   <span className="figure">
                     {groupDigits(option.stat)}
                     {props.kind === 'weapon' ? <SwordIcon /> : <ArmorIcon />}
+                  </span>
+                  <span
+                    className={`figure${
+                      loadWith(option) > props.agent.carryingCapacityHundredths
+                        ? ' tone-warning'
+                        : ' secondary'
+                    }`}
+                  >
+                    {weightText(option.weightHundredths)} kg
                   </span>
                   <span className="secondary">
                     {props.kind === 'weapon'

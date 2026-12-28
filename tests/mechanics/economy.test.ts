@@ -1,9 +1,9 @@
 /** Tests, from the former Acceptance examples, of ECON (Economy and Upgrades). */
 import { describe, expect, it } from 'vite-plus/test';
-import { exhaustionOf } from '../../src/engine/mechanics/agents/agents.ts';
-import { contractingContribution, fundingAfter, income } from '../../src/engine/mechanics/economy/economy.ts';
+import { allAt } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { fundingAfter } from '../../src/engine/mechanics/economy/economy.ts';
 import { createGameRules } from '../../src/engine/game-rules.ts';
-import type { CampaignState } from '../../src/engine/state/types.ts';
+import type { AgentState, CampaignState } from '../../src/engine/state/types.ts';
 import {
   currentLiveWorldStateView,
   currentRetiredWorldStateView,
@@ -12,7 +12,6 @@ import {
 import {
   act,
   addMissionSite,
-  catalogWith,
   advance,
   agent,
   agentIds,
@@ -29,22 +28,28 @@ import {
   winning,
   withAgents,
   units,
-  setCurrentHealth,
-  effectiveValuesOf,
+  setHealthLeft,
+  setLevel,
   useExampleCatalog,
 } from '../helpers/game.ts';
 
-// The EconomyParameters, Upgrades, and the other values of the examples, e.g. `contracting_skill_scale` 200, are
+// The EconomyParameters, Upgrades, and the other values of the examples, e.g. `contracting_income_per_level` 15, are
 // Fixture values; see EXAMPLE_VALUES. What a test expects is derived from them by the rule it checks.
 useExampleCatalog({ legacy: true });
 const { economy } = gdrs;
 const upgrade = (id: string) => gdrs.upgrades.find((item) => item.id === id)!;
-/** The whole Increment of a Cap Upgrade or of the Weapon damage or Armor Upgrade. */
+/** The whole Increment of a Cap Upgrade. */
 const increment = (id: string) => upgrade(id).incrementHundredths / 100;
-/** An Agent's base weapon damage: that of the Weapon of the AgentArchetype. */
-const agentWeaponDamage = () => gdrs.weapons.get(gdrs.agentArchetype.weapon)!.damage;
-/** The contribution of an Agent of effective skill 100 on Contracting: exactly `contracting_income_per_agent`. */
+/** What a rested Recruit on Contracting brings: exactly `contracting_income_per_agent`. */
 const contracting = economy.contractingIncomePerAgent;
+/** Makes an Agent Killed, without the Mission that would. */
+const kill = (dead: AgentState) => {
+  dead.status = 'Killed';
+  dead.turnTerminated = 1;
+  dead.killedBy = { enemy: 'enemy-1', missionSite: 'mission-site-1' };
+  setHealthLeft(dead, 0);
+  dead.assignment = null;
+};
 
 const agency = (state: CampaignState) => currentLiveWorldStateView(state, gdrs).agency;
 const series = (state: CampaignState) => {
@@ -81,7 +86,6 @@ describe('ECON: examples', () => {
     expect(series(state)).toEqual({ start: [500], end: [] });
     // TURN, Prologue: a Campaign created without a Prologue keeps the value 0.
     expect(state.configuration).toEqual({ startingMoney: 500, startingFunding: 20, prologue: 0 });
-    expect(agents(state).every((a) => a.state.baseWeaponDamage === agentWeaponDamage())).toBe(true);
     const rules = createGameRules(gdrs);
     const starting = rules.configurationValues.find((value) => value.key === 'startingMoney')!;
     expect(starting.adjustable).toBe(false);
@@ -90,13 +94,12 @@ describe('ECON: examples', () => {
   });
 
   it('The first three Advance turns', () => {
-    // Funding 20 and money 500 are newCampaign's Fixture values; every Agent has effective skill 100, so each on
+    // Funding 20 and money 500 are newCampaign's Fixture values; every Agent is a rested Recruit, so each on
     // Contracting earns exactly `contracting_income_per_agent`.
     const upkeep = economy.upkeepPerAgent;
     let state = newCampaign();
     const [a1, a2, a3] = agentIds(state) as [string, string, string];
     const roster = agentIds(state).length;
-    const skill = agent(state, a3).state.skillHundredths;
     state = act(state, 'assignAgents', { agents: [a1, a2], assignment: 'Contracting' });
     state = act(state, 'assignAgents', { agents: [a3], assignment: 'Training' });
     // Under AGENT, Transit rule, a3 moves within base and is At assignment at once.
@@ -128,9 +131,8 @@ describe('ECON: examples', () => {
       },
       upkeep: { servingAgents: roster + 1, upkeep: (roster + 1) * upkeep, moneyAfter: turn3 },
     });
-    expect(agent(state, a3).state.skillHundredths).toBe(
-      skill + 2 * gdrs.agentParameters.trainingSkillGainPerTurnHundredths,
-    );
+    // Two Turns of Training: 20 of the 337.5 Attribute points from level 3 to level 4.
+    expect(units(agent(state, a3).state).level).toBe(3.05);
 
     // a5 is In transit to Contracting and a1 to Standby, so only a2 earns in the next Advance turn.
     state = act(state, 'assignAgents', { agents: [a5], assignment: 'Contracting' });
@@ -151,25 +153,23 @@ describe('ECON: examples', () => {
     expect(agency(state).projectedIncome).toBe(20 + 2 * contracting);
   });
 
-  it('Contracting income and effective skill', () => {
+  it('Contracting income: the exact Work contributions, whose sum is rounded once', () => {
     let state = setMoney(newCampaign(), 500, 20);
-    const [c1, c2, c3, a4] = agentIds(state) as [string, string, string, string];
+    const [c1, c2, c3] = agentIds(state) as [string, string, string];
     state = setAssignment(state, [c1, c2, c3], 'Contracting');
     state = tweak(state, (world) => {
       world.agents[c1]!.state.exactExhaustionHundredths = 1000;
       world.agents[c2]!.state.exactExhaustionHundredths = 4700;
-      world.agents[c3]!.state.skillHundredths = 15000;
+      setLevel(world.agents[c3]!.state, 5);
       world.agents[c3]!.state.exactExhaustionHundredths = 6900;
     });
     const view = currentLiveWorldStateView(state, gdrs);
-    expect(view.agents.slice(0, 3).map((a) => a.effectiveSkill)).toEqual([100, 83, 91]);
-    // With contracting_skill_scale 200: 30 × (1 − 17 / 200) = 27.45 and 30 × (1 − 9 / 200) = 28.65.
-    expect(contractingContribution(83, gdrs.economy).toString()).toBe('549/20');
-    expect(contractingContribution(91, gdrs.economy).toString()).toBe('573/20');
-    // 20 + round down(30 + 27.45 + 28.65) = 106; rounding each contribution on its own would give 105.
-    expect(agency(state).projectedIncome).toBe(106);
+    expect(view.agents.slice(0, 3).map((a) => a.workCapacity)).toEqual([100, 83, 61]);
+    // c2 brings 83% of 30, i.e. 24.9, and c3, 2 levels above a Recruit, 61% of 30 + 2 × 15, i.e. 36.6.
+    // 20 + round down(30 + 24.9 + 36.6) = 111; rounding each Work contribution on its own would give 110.
+    expect(agency(state).projectedIncome).toBe(111);
     state = advance(state);
-    expect(state.world.history.turnReport!.income).toMatchObject({ contractingAgents: 3, income: 106 });
+    expect(state.world.history.turnReport!.income).toMatchObject({ contractingAgents: 3, income: 111 });
     expect([c1, c2, c3].map((id) => agent(state, id).state.exactExhaustionHundredths / 100)).toEqual([
       11, 48, 70,
     ]);
@@ -177,13 +177,8 @@ describe('ECON: examples', () => {
       assignment: { kind: 'Standby' },
       status: 'InTransit',
     });
-    // 20 + round down(30 + 30 × (1 − 18 / 200)) = 20 + round down(57.3) = 77.
-    expect(agency(state).projectedIncome).toBe(77);
-    // e.g. effective skill 100, 83, and 150 give round down(94.95) = 94.
-    expect(income(0, [100, 83, 150], gdrs.economy)).toBe(94);
-    // An Agent with effective skill 0 still contributes 1 − 100 / 200, i.e. half.
-    expect(contractingContribution(0, gdrs.economy).toString()).toBe('15');
-    void a4;
+    // c2 now brings 82% of 30: 20 + round down(30 + 24.6) = 74.
+    expect(agency(state).projectedIncome).toBe(74);
   });
 
   it('Upkeep counts every Serving Agent', () => {
@@ -203,17 +198,10 @@ describe('ECON: examples', () => {
     state = setAssignment(state, [a5], 'Contracting');
     state = setAssignment(state, [a6], 'Standby', 'InTransit');
     state = tweak(state, (world) => {
-      setCurrentHealth(world.agents[a4]!.state, 2000);
+      setHealthLeft(world.agents[a4]!.state, 20);
       world.agents[a4]!.state.assignment = { kind: 'Recovery' };
       world.agents[a4]!.state.status = 'Recovering';
-      world.agents[a7]!.state.status = 'Killed';
-      world.agents[a7]!.state.turnTerminated = 1;
-      world.agents[a7]!.state.finalMaxHealth = world.agents[a7]!.state.baseHealth;
-      world.agents[a7]!.state.finalWeaponDamage = world.agents[a7]!.state.baseWeaponDamage;
-      world.agents[a7]!.state.finalArmor = world.agents[a7]!.state.baseArmor;
-      world.agents[a7]!.state.killedBy = { enemy: 'enemy-1', missionSite: 'mission-site-1' };
-      setCurrentHealth(world.agents[a7]!.state, 0);
-      world.agents[a7]!.state.assignment = null;
+      kill(world.agents[a7]!.state);
     });
     state = act(state, 'dismissAgents', { agents: [a8] });
     const site = addMissionSite(state, 'raid_hq');
@@ -222,7 +210,7 @@ describe('ECON: examples', () => {
     // arrived.
     const upkeep = economy.upkeepPerAgent;
     expect(agency(state)).toMatchObject({ projectedIncome: 20 + contracting, projectedUpkeep: 6 * upkeep });
-    state = advance(state, losing(state, site.site));
+    state = advance(state, losing(site.site));
     expect(state.world.history.turnReport).toMatchObject({
       income: { contractingAgents: 1, moneyAfter: 300 + 20 + contracting },
       upkeep: { servingAgents: 6, moneyAfter: 300 + 20 + contracting - 6 * upkeep },
@@ -266,7 +254,7 @@ describe('ECON: examples', () => {
     const site = addMissionSite(newCampaign(), 'foil_sabotage');
     const team = agentIds(site.state);
     let state = act(site.state, 'deployAgents', { missionSite: site.site, agents: team });
-    state = advance(state, winning(state, site.site));
+    state = advance(state, winning(site.site));
     expect(state.world.history.turnReport!.income.funding).toBe(20);
     expect(funding(state)).toBe(20 + reward.funding);
     expect(money(state)).toBe(500 + 20 - team.length * economy.upkeepPerAgent + reward.money);
@@ -287,15 +275,7 @@ describe('ECON: examples', () => {
     let state = withAgents(setMoney(newCampaign(), upgrade('agent_cap').price + (added + 1) * hire), cap + 1);
     const ids = agentIds(state);
     state = tweak(state, (world) => {
-      const dead = world.agents[ids[cap]!]!.state;
-      dead.status = 'Killed';
-      dead.turnTerminated = 1;
-      dead.finalMaxHealth = dead.baseHealth;
-      dead.finalWeaponDamage = dead.baseWeaponDamage;
-      dead.finalArmor = dead.baseArmor;
-      dead.killedBy = { enemy: 'enemy-1', missionSite: 'mission-site-1' };
-      setCurrentHealth(dead, 0);
-      dead.assignment = null;
+      kill(world.agents[ids[cap]!]!.state);
       world.agents[ids[0]!]!.state.status = 'InTransit';
     });
     // The Killed Agent does not count, and the Agent In transit does: the Serving Agents are exactly at the cap.
@@ -356,17 +336,7 @@ describe('ECON: examples', () => {
     const [a1, a2, a3, a4, a5, a6] = agentIds(state) as [string, string, string, string, string, string];
     state = setAssignment(state, [a3], 'Standby', 'InTransit');
     state = setAssignment(state, [a4], 'Contracting');
-    state = tweak(state, (world) => {
-      const dead = world.agents[a6]!.state;
-      dead.status = 'Killed';
-      dead.turnTerminated = 1;
-      dead.finalMaxHealth = dead.baseHealth;
-      dead.finalWeaponDamage = dead.baseWeaponDamage;
-      dead.finalArmor = dead.baseArmor;
-      dead.killedBy = { enemy: 'enemy-1', missionSite: 'mission-site-1' };
-      setCurrentHealth(dead, 0);
-      dead.assignment = null;
-    });
+    state = tweak(state, (world) => kill(world.agents[a6]!.state));
     const site = addMissionSite(state, 'apprehend_member');
     state = act(site.state, 'deployAgents', { missionSite: site.site, agents: [a5] });
     // Five Serving Agents: every Agent but the Killed a6.
@@ -445,126 +415,45 @@ describe('ECON: examples', () => {
     expectRejected(state, 'purchaseUpgrade', { upgrade: 'training_cap' }, 'not_enough_money');
   });
 
-  it('Max health and Rate Upgrades', () => {
-    // No Upgrade is a Max health Upgrade, so this example adds one (GDRS, Economy and Upgrades GDRs).
-    const withMaxHealth = catalogWith((raw) => {
-      const file = raw.files.find((item) => item.gdrs.some((gdr) => gdr['type'] === 'Upgrade'))!;
-      raw.add(file.path, {
-        id: 'max_health',
-        type: 'Upgrade',
-        name: 'Max health',
-        price: 500,
-        effect: 'agent_max_health',
-        increment: 1,
-      });
-    });
-    // Money for the Max health Upgrade, one hire, and one of each Rate Upgrade.
-    const rates = ['exhaustion_recovery', 'health_recovery', 'training_skill_gain'] as const;
-    const [exhaustionPrice, healthPrice, trainingPrice] = rates.map((id) => upgrade(id).price) as [
-      number,
-      number,
-      number,
-    ];
-    const ratePrices = exhaustionPrice + healthPrice + trainingPrice;
-    const start = 500 + economy.hireCost + ratePrices;
-    let state = withAgents(setMoney(newCampaign({ catalog: withMaxHealth }), start), 4, withMaxHealth);
-    const [a1, a2, a3, a4] = agentIds(state) as [string, string, string, string];
+  it('Rate Upgrades', () => {
+    // Each rate is its parameter plus the Increment of each acquisition.
+    const bought = ['exhaustion_recovery', 'health_recovery', 'training_gain', 'training_gain'];
+    const price = bought.reduce((sum, id) => sum + upgrade(id).price, 0);
+    let state = setMoney(newCampaign(), price);
+    const [a1, a2, a3] = agentIds(state) as [string, string, string];
     state = setAssignment(state, [a3], 'Training');
     state = tweak(state, (world) => {
       world.agents[a1]!.state.exactExhaustionHundredths = 1200;
       const recovering = world.agents[a2]!.state;
-      setCurrentHealth(recovering, 2000);
+      setHealthLeft(recovering, 20);
       recovering.exactExhaustionHundredths = 800;
       recovering.assignment = { kind: 'Recovery' };
       recovering.status = 'Recovering';
-      const dead = world.agents[a4]!.state;
-      dead.status = 'Killed';
-      dead.turnTerminated = 1;
-      dead.finalMaxHealth = dead.baseHealth;
-      dead.finalWeaponDamage = dead.baseWeaponDamage;
-      dead.finalArmor = dead.baseArmor;
-      dead.killedBy = { enemy: 'enemy-1', missionSite: 'mission-site-1' };
-      setCurrentHealth(dead, 0);
-      dead.exactExhaustionHundredths = 4000;
-      dead.assignment = null;
     });
-    const health = (s: CampaignState, id: string) => {
-      const { currentHealth, maxHealth } = effectiveValuesOf(s, id, withMaxHealth);
-      return [currentHealth, maxHealth];
-    };
-    const beforePurchase = state;
-
-    state = act(state, 'purchaseUpgrade', { upgrade: 'max_health' }, 'player', withMaxHealth);
-    expect(money(state)).toBe(start - 500);
-    expect([a1, a2, a3, a4].map((id) => health(state, id))).toEqual([
-      [31, 31],
-      [21, 31],
-      [31, 31],
-      [0, 30],
-    ]);
-    // AGENT, Effective max health and current health: the purchase rewrites no Agent value.
-    expect(agents(state)).toEqual(agents(beforePurchase));
-    state = act(state, 'hireAgents', { count: 1 }, 'player', withMaxHealth);
-    expect(money(state)).toBe(ratePrices);
-    const a5 = agentIds(state).at(-1)!;
-    expect(agent(state, a5).state).toMatchObject({
-      status: 'InTransit',
-      healthLostHundredths: 0,
-      baseHealth: gdrs.agentArchetype.baseHealth,
+    expect(agency(state)).toMatchObject({
+      exhaustionRecoveryHundredths: 500,
+      healthRecoveryPctHundredths: 200,
+      trainingPoints: 10,
     });
-    expect(health(state, a5)).toEqual([31, 31]);
     const before = state;
-    state = act(state, 'purchaseUpgrade', { upgrade: 'exhaustion_recovery' }, 'player', withMaxHealth);
-    // ECON, Rate Upgrades: each rate is its parameter plus the Increment of each acquisition, held in hundredths,
-    // e.g. 5 + 1 × 1 = 6.00, 2 + 1 × 1 = 3.00, and 1 + 0.5 × 1 = 1.50 with the values of the example.
-    const rateOf = (id: (typeof rates)[number]) => upgrade(id).incrementHundredths;
-    const recovery = gdrs.recoveryParameters;
-    expect(agency(state)).toMatchObject({
-      money: healthPrice + trainingPrice,
-      exhaustionRecoveryHundredths:
-        recovery.exhaustionRecoveryPerTurnHundredths + rateOf('exhaustion_recovery'),
-    });
-    state = act(state, 'purchaseUpgrade', { upgrade: 'health_recovery' }, 'player', withMaxHealth);
-    expect(agency(state)).toMatchObject({
-      money: trainingPrice,
-      healthRecoveryPctHundredths: recovery.healthRecoveryPctPerTurnHundredths + rateOf('health_recovery'),
-    });
-    state = act(state, 'purchaseUpgrade', { upgrade: 'training_skill_gain' }, 'player', withMaxHealth);
+    for (const id of bought) {
+      state = act(state, 'purchaseUpgrade', { upgrade: id });
+    }
     expect(agency(state)).toMatchObject({
       money: 0,
-      trainingSkillGainHundredths:
-        gdrs.agentParameters.trainingSkillGainPerTurnHundredths + rateOf('training_skill_gain'),
+      exhaustionRecoveryHundredths: 600,
+      healthRecoveryPctHundredths: 300,
+      trainingPoints: 14,
     });
     expect(agents(state)).toEqual(agents(before));
 
-    // Money for Upkeep, so that the Campaign goes on to the next Advance turn; it changes no Agent value.
-    state = act(state, 'addMoney', { amount: 1000 }, 'developer', withMaxHealth);
-    state = advance(state, {}, withMaxHealth);
-    // a3 gains 1.50 to 101.50; a1 loses 6 Exact exhaustion to 6, exhaustion 6; a2 loses 6 to 2, exhaustion 2, and
-    // regains round up to hundredths(3 × 31 / 100) = 0.93, to 21.93 of 31.
-    expect(agent(state, a3).state.skillHundredths).toBe(10150);
-    expect(agent(state, a1).state.exactExhaustionHundredths).toBe(600);
-    expect(exhaustionOf(agent(state, a1).state)).toBe(6);
-    expect(units(agent(state, a2).state, 1)).toMatchObject({
-      exactExhaustionHundredths: 200,
-      currentHealthHundredths: 2193,
-      baseHealth: gdrs.agentArchetype.baseHealth,
-    });
-    expect(health(state, a2)).toEqual([21.93, 31]);
-    expect(exhaustionOf(agent(state, a2).state)).toBe(2);
-    state = advance(state, {}, withMaxHealth);
-    // In the next Advance turn a1 falls to Exact exhaustion 0, where without the Upgrade it would be 1.
-    expect(agent(state, a1).state.exactExhaustionHundredths).toBe(0);
-    // AGENT, Service record: an Agent dismissed now keeps its effective max health as its Final max health, and a
-    // later purchase changes it no more.
-    state = act(state, 'dismissAgents', { agents: [a1] }, 'player', withMaxHealth);
-    expect(agent(state, a1).state.finalMaxHealth).toBe(31);
-    state = act(state, 'addMoney', { amount: 500 }, 'developer', withMaxHealth);
-    state = act(state, 'purchaseUpgrade', { upgrade: 'max_health' }, 'player', withMaxHealth);
-    expect([a1, a3].map((id) => health(state, id))).toEqual([
-      [31, 31],
-      [32, 32],
-    ]);
+    // Money for Upkeep, so that the Campaign goes on to the next Advance turn; it changes no Agent.
+    state = act(state, 'addMoney', { amount: 1000 }, 'developer');
+    state = advance(state);
+    // a1 recovers 6 of 12 exhaustion, and a2 6 of 8 and 3% of the 30 of their most Health; a3 gains 14 points.
+    expect(units(agent(state, a1).state).exhaustion).toBe(6);
+    expect(units(agent(state, a2).state)).toMatchObject({ exhaustion: 2, health: 20.9 });
+    expect(agent(state, a3).state.attributePoints).toEqual(allAt(475 + 14));
   });
 
   it('Purchase rejections and exact affordability', () => {
@@ -606,17 +495,17 @@ describe('ECON: examples', () => {
 
   it('GDR validation', () => {
     expectDefective((raw) => (raw.get('training_cap')['effect'] = 'agent_morale'));
-    // ECON, Upgrade effects: no Upgrade raises weapon damage or armor any more.
-    expectDefective((raw) => (raw.get('training_cap')['effect'] = 'agent_weapon_damage'));
+    // ECON, Upgrade effects: no Upgrade raises what an Agent is or wears, e.g. their most Health.
+    expectDefective((raw) => (raw.get('training_cap')['effect'] = 'agent_max_health'));
     expectDefective((raw) => delete raw.get('transport_cap')['increment']);
     // ECON, Upgrade: max_acquisitions is a whole number of at least 1.
     expectDefective((raw) => (raw.get('agent_cap')['max_acquisitions'] = 0));
     expectDefective((raw) => (raw.get('agent_cap')['max_acquisitions'] = 2.5));
     expectDefective((raw) => (raw.get('training_cap')['price'] = -1));
     expectDefective((raw) => (raw.get('economy')['hire_cost'] = { $decimal: '12.5' }));
-    // ECON, EconomyParameters: contracting_skill_scale is a whole number of at least 100.
-    expectDefective((raw) => (raw.get('economy')['contracting_skill_scale'] = 99));
-    expectDefective((raw) => delete raw.get('economy')['contracting_skill_scale']);
+    // ECON, EconomyParameters: contracting_income_per_level is a whole number of at least 0.
+    expectDefective((raw) => (raw.get('economy')['contracting_income_per_level'] = -1));
+    expectDefective((raw) => delete raw.get('economy')['contracting_income_per_level']);
     expectDefective((raw) =>
       raw.add('economy-and-upgrades/economy_parameters.yaml', { ...raw.get('economy'), id: 'economy_two' }),
     );

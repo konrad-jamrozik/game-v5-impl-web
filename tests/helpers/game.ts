@@ -3,18 +3,13 @@ import { produce } from 'immer';
 import { expect } from 'vite-plus/test';
 import { advanceTurnOf, applyActionTo } from '../../src/engine/game-rules.ts';
 import {
-  agentCombatantValues,
-  agentCurrentHealthHundredths,
-  effectiveMaxHealth,
-  effectiveArmor,
-  effectiveWeaponDamage,
+  averageLevelOf,
   exhaustionOf,
-  setAgentCurrentHealth,
-  type AgentUpgradeBonus,
-  type CombatantValues,
+  healthOfAgent,
+  mostHealthOfAgent,
 } from '../../src/engine/mechanics/agents/agents.ts';
-import { agentUpgradeBonus } from '../../src/engine/mechanics/economy/economy.ts';
-import { damageBounds, type Combatant } from '../../src/engine/mechanics/combat/combat.ts';
+import { allAt, pointsOfLevel } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import type { Combatant } from '../../src/engine/mechanics/combat/combat.ts';
 import { discoverLeads } from '../../src/engine/mechanics/leads/leads.ts';
 import { createMissionSite } from '../../src/engine/mechanics/missions/missions.ts';
 import { injectedRandom, seededRandom, type Random } from '../../src/engine/random.ts';
@@ -33,6 +28,7 @@ import {
 import { newInstanceId, type ProcessingOrder } from '../../src/engine/turn/advance.ts';
 import { RAW_GDR_FILES, buildGdrCatalog, type GdrCatalog, type RawGdrFile } from '../../src/gdr/index.ts';
 import { must, seedRng } from '../../src/kernel/index.ts';
+import { ending, type Fate, type Fight } from './fights.ts';
 
 /** The FactionArchetypes that the test Game build of the acceptance examples leaves out. */
 const LEFT_OUT_FACTIONS = new Set(['exalt', 'black_lotus']);
@@ -249,10 +245,11 @@ export function useLegacyCatalog(): void {
 /**
  * The Retunable values that the Mechanics tests built on the former Acceptance examples, and the worked examples of
  * the Mechanics specifications, were worked out on, set as Fixture values by GDR identifier (TESTVAL, Expected
- * values): every value of the AgentParameters, CombatParameters, RecoveryParameters, EconomyParameters,
- * EndingParameters, and InvestigationParameters, the AgentArchetype, every Upgrade, the Weapons and Armors of the
- * Agents and of the Enemies the tests fight, those EnemyArchetypes, and the operation countdowns and weights of the
- * two FactionActivityLevels the tests drive. A test whose file uses `useExampleCatalog` expects what follows from
+ * values): every value of the AgentParameters, AttributeParameters, CombatParameters, RecoveryParameters,
+ * EconomyParameters, EndingParameters, and InvestigationParameters, what the TacticalCombatParameters say of Health,
+ * the AgentArchetype, every Upgrade, the Weapons and Armors of the Agents and of the Enemies the tests fight, those
+ * EnemyArchetypes, and the operation countdowns and weights of the two FactionActivityLevels the tests drive. A test
+ * whose file uses `useExampleCatalog` expects what follows from
  * these values, so that a retune of the Game build changes none of it. Each value is in raw GDR form, as
  * `scripts/build-gdr.ts` writes it.
  */
@@ -261,18 +258,15 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
     initial_roster_size: 4,
     exhaustion_incapacitation: 100,
     exhaustion_free_points: 30,
-    skill_penalty_pct_per_exhaustion: 1,
+    exhaustion_penalty_pct: 1,
     exhaustion_per_attack: 1,
     exhaustion_per_defense: 1,
     exhaustion_per_mission: 5,
     exhaustion_per_pct_killed: 1,
-    training_skill_gain_per_turn: 1,
-    experience_per_attack_hit: 4,
-    experience_per_attack_miss: 2,
-    experience_per_defense_hit: 1,
-    experience_per_defense_miss: 2,
-    experience_per_mission_survived: [30, 25, 20, 15],
+    training_points_per_turn: 10,
   },
+  attribute_parameters: { level_cost: 100, level_cost_growth: { $decimal: '1.5' }, mission_points: 200 },
+  tactical_combat_parameters: { health_per_level: 10, incapacitated_health_share: { $decimal: '0.1' } },
   combat_parameters: {
     weapon_damage_range: { $decimal: '0.5' },
     retreat_below_agent_rating_fraction: { $decimal: '0.5' },
@@ -287,28 +281,37 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
     rating_agent_skill_gini_penalty: { $decimal: '0' },
     rating_exhaustion_free_points: 70,
     rating_exhaustion_span: 30,
+    rating_points_per_level: 20,
   },
   recovery: { health_recovery_pct_per_turn: 2, exhaustion_recovery_per_turn: 5 },
   economy: {
     hire_cost: 50,
     upkeep_per_agent: 10,
     contracting_income_per_agent: 30,
-    contracting_skill_scale: 200,
+    contracting_income_per_level: 15,
     base_agent_cap: 20,
     base_transport_cap: 8,
     base_training_cap: 10,
   },
   endings: { defeat_at_panic_pct: 100 },
   investigation_parameters: {
+    progress_per_agent: 1,
+    progress_per_level: 1,
     team_efficiency_exponent: { $decimal: '0.8' },
     required_progress_max_pct: 150,
     assessment_threshold_pct: 25,
   },
-  field_agent: { base_skill: 100, base_health: 30, weapon: 'combat_pistol', armor: 'standard_uniform' },
+  field_agent: {
+    level: 3,
+    base_skill: 100,
+    base_health: 30,
+    weapon: 'combat_pistol',
+    armor: 'standard_uniform',
+  },
   agent_cap: { price: 2000, effect: 'agent_cap', increment: 20 },
   transport_cap: { price: 1500, effect: 'transport_cap', increment: 8 },
   training_cap: { price: 1000, effect: 'training_cap', increment: 10 },
-  training_skill_gain: { price: 1000, effect: 'training_skill_gain', increment: { $decimal: '0.5' } },
+  training_gain: { price: 1000, effect: 'training_gain', increment: 2 },
   exhaustion_recovery: { price: 1000, effect: 'exhaustion_recovery', increment: 1 },
   health_recovery: { price: 1000, effect: 'health_recovery', increment: 1 },
   basic_pistol: { base_weapon_damage: 8 },
@@ -319,9 +322,9 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
   basic_clothing: { base_armor: 0 },
   ballistic_vest: { base_armor: 20 },
   battle_suit: { base_armor: 50 },
-  initiate: { base_skill: 40, base_health: 20, weapon: 'basic_pistol', armor: 'basic_clothing' },
-  soldier: { base_skill: 120, base_health: 30, weapon: 'rifle', armor: 'ballistic_vest' },
-  commander: { base_skill: 300, base_health: 40, weapon: 'laser_pistol', armor: 'battle_suit' },
+  initiate: { level: 2, base_skill: 40, base_health: 20, weapon: 'basic_pistol', armor: 'basic_clothing' },
+  soldier: { level: 5, base_skill: 120, base_health: 30, weapon: 'rifle', armor: 'ballistic_vest' },
+  commander: { level: 9, base_skill: 300, base_health: 40, weapon: 'laser_pistol', armor: 'battle_suit' },
   faint: {
     operation_every_turns: [10, 20],
     operation_level_weights: {
@@ -385,7 +388,11 @@ export function useExampleCatalog(options: { legacy?: boolean } = {}): void {
   gdrs = buildGdrCatalog(baseFiles);
 }
 
-export type Injected = Record<string, (number | boolean | string)[]>;
+/**
+ * What a test decides of an Advance turn: the values of named random outcomes, and under `fight.<Mission site>` how the
+ * Tactical combat of the Mission there ends, as `winning`, `losing`, and `retreating` give it.
+ */
+export type Injected = Record<string, (number | boolean | string)[] | Fight>;
 
 /**
  * A new Campaign from the preset `standard`, with Red Dawn's countdowns set so that nothing happens by itself, and,
@@ -554,30 +561,37 @@ export function expectRejected(
   expect(isRejection(result) ? result.reason : 'accepted').toBe(reason);
 }
 
-/**
- * A random source that takes each named outcome from `injected` and every other outcome from the seed, except that a
- * Combat target outcome the test does not fix takes the first candidate, i.e. the earliest in the fixed order, so
- * that a scripted Combat does not depend on the order in which an Advance turn processes its Missions.
- */
+/** A random source that takes each named outcome from `injected` and every other outcome from the seed. */
 export function randomFor(state: CampaignState, injected: Injected = {}): Random & { used: string[] } {
-  const seeded = seededRandom(seedRng(`fallback ${state.world.current.turn}`), []);
-  return injectedRandom(injected, {
-    ...seeded,
-    weighted(outcome, entries) {
-      const first = entries.find(([, weight]) => weight > 0);
-      return outcome.startsWith('combat.target.') && first ? first[0] : seeded.weighted(outcome, entries);
-    },
-  });
+  const outcomes = Object.fromEntries(
+    Object.entries(injected).flatMap(([name, value]) =>
+      typeof value === 'function' ? [] : [[name, value] as const],
+    ),
+  );
+  return injectedRandom(outcomes, seededRandom(seedRng(`fallback ${state.world.current.turn}`), []));
 }
 
-/** Commits Advance turn with injected named random outcomes and checks every invariant of the result. */
+/**
+ * Commits Advance turn with what a test decides of it, and checks every invariant of the result. A Tactical combat that
+ * the test leaves open is Won, and no Agent is hurt.
+ */
 export function advance(
   state: CampaignState,
   injected: Injected = {},
   catalog: GdrCatalog = gdrs,
   order?: ProcessingOrder,
 ): CampaignState {
-  const next = advanceTurnOf(state, catalog, randomFor(state, injected), order);
+  const next = advanceTurnOf(state, catalog, {
+    random: randomFor(state, injected),
+    fought: (fight) => {
+      const decided = injected[`fight.${fight.site.id}`];
+      return {
+        setupSeed: null,
+        result: (typeof decided === 'function' ? decided : ending('Won'))(fight, catalog),
+      };
+    },
+    ...(order === undefined ? {} : { order }),
+  });
   if (isRejection(next)) {
     throw new Error(`Expected Advance turn to be accepted: ${next.message}`);
   }
@@ -711,11 +725,7 @@ export function addMissionSite(
       origin,
       targetFaction: faction.id,
       turn: Math.max(1, world.turn - 1),
-      enemyArchetypes: catalog.enemyArchetypes,
-      weapons: catalog.weapons,
-      armors: catalog.armors,
-      combat: catalog.combatParameters,
-      agentParameters: catalog.agentParameters,
+      gdrs: catalog,
     });
     site.state.turnsUntilExpiration = options.turnsUntilExpiration ?? archetype.expiresInTurns;
     world.missionSites[site.id] = site;
@@ -738,117 +748,58 @@ export function missionAt(state: CampaignState, site: string): string {
   return found.id;
 }
 
-/** Injected outcomes that make every attack of the given Combatants a hit for the highest damage, or a miss. */
-export function allHit(ids: readonly string[], damage: number, attacks = 400): Injected {
-  const injected: Injected = {};
-  for (const id of ids) {
-    injected[`combat.hit.${id}`] = new Array<boolean>(attacks).fill(true);
-    injected[`combat.damage.${id}`] = new Array<number>(attacks).fill(damage);
-  }
-  return injected;
+/**
+ * The Mission at a Mission site is Won: every Enemy is dead, and no Agent is hurt but as `fates` say, by the Instance ID
+ * of each Agent or Enemy.
+ */
+export const winning = (site: string, fates: Readonly<Record<string, Fate>> = {}): Injected => ({
+  [`fight.${site}`]: ending('Won', fates),
+});
+
+/** The Mission at a Mission site is Lost by Wiped: every Agent is dead, but as `fates` say, and no Enemy is hurt. */
+export const losing = (site: string, fates: Readonly<Record<string, Fate>> = {}): Injected => ({
+  [`fight.${site}`]: ending('Wiped', fates),
+});
+
+/** The Mission at a Mission site is Lost by Retreated: nobody is hurt but as `fates` say. */
+export const retreating = (site: string, fates: Readonly<Record<string, Fate>> = {}): Injected => ({
+  [`fight.${site}`]: ending('Retreated', fates),
+});
+
+/** What an Agent has left of their Health, in points. */
+export const healthLeft = (agent: AgentState, catalog: GdrCatalog = gdrs): number =>
+  healthOfAgent(agent, catalog) / 100;
+
+/** Leaves an Agent as many points of their Health as given, by the Health lost that comes to. */
+export function setHealthLeft(agent: AgentState, points: number, catalog: GdrCatalog = gdrs): void {
+  agent.healthLostHundredths = mostHealthOfAgent(agent, catalog) - Math.round(points * 100);
 }
 
-export function allMiss(ids: readonly string[], attacks = 400): Injected {
-  const injected: Injected = {};
-  for (const id of ids) {
-    injected[`combat.hit.${id}`] = new Array<boolean>(attacks).fill(false);
-  }
-  return injected;
-}
-
-/** Every attack of each given Combatant hits for the highest damage its weapon damage allows. */
-function hitHardest(state: CampaignState, ids: readonly string[]): Injected {
-  const world = state.world.current;
-  const injected: Injected = {};
-  for (const id of ids) {
-    const agent = world.agents[id];
-    const weaponDamage =
-      agent !== undefined
-        ? effectiveWeaponDamage(agent.state)
-        : (world.enemies[id]?.state.baseWeaponDamage ?? 1);
-    Object.assign(injected, allHit([id], damageBounds(weaponDamage, gdrs.combatParameters).hi));
-  }
-  return injected;
-}
-
-/** Injected outcomes that make the Agents of a Mission win: every Agent hits hard and every Enemy misses. */
-export function winning(state: CampaignState, site: string): Injected {
-  const world = state.world.current;
-  const enemies = world.missionSites[site]?.state.enemies ?? [];
-  return { ...hitHardest(state, Object.keys(world.agents)), ...allMiss(enemies) };
-}
-
-/** Injected outcomes that make the Agents of a Mission lose: every Agent misses and every Enemy hits hard. */
-export function losing(state: CampaignState, site: string): Injected {
-  const world = state.world.current;
-  const enemies = world.missionSites[site]?.state.enemies ?? [];
-  return { ...allMiss(Object.keys(world.agents)), ...hitHardest(state, enemies) };
-}
-
-/** The Upgrade bonus of a Campaign without any Max health Upgrade, or with the given one. */
-export function bonusOf(maxHealth = 0): AgentUpgradeBonus {
-  return { maxHealth };
+/** Gives an Agent a level, e.g. 5.2, in each of the twelve Attributes, with the least Attribute points that give it. */
+export function setLevel(agent: AgentState, level: number, catalog: GdrCatalog = gdrs): void {
+  const points = Math.ceil(pointsOfLevel(catalog.attributeParameters, Math.round(level * 100)));
+  agent.attributePoints = allAt(points);
 }
 
 /**
- * An Agent's effective weapon damage, effective max health, and effective armor in a Campaign state, with its Upgrade
- * bonus.
+ * The state of an Agent with what follows from it in units: their Average level as `level`, e.g. 5.2, the Health they
+ * have left as `health`, and the whole `exhaustion` that their Exact exhaustion rounds up to.
  */
-export function effectiveValuesOf(
-  state: CampaignState,
-  id: string,
+export function units(
+  state: AgentState,
   catalog: GdrCatalog = gdrs,
-): { weaponDamage: number; maxHealth: number; currentHealth: number; armor: number } {
-  const world = state.world.current;
-  const bonus = agentUpgradeBonus(catalog.upgrades, world.agency.state.acquisitions);
-  const found = agent(state, id).state;
-  return {
-    weaponDamage: effectiveWeaponDamage(found),
-    armor: effectiveArmor(found),
-    maxHealth: effectiveMaxHealth(found, bonus),
-    currentHealth: agentCurrentHealthHundredths(found, bonus) / 100,
-  };
-}
-
-/** An Agent's current health in hundredths: its effective max health less its health lost. */
-export function currentHealthOf(agent: AgentState, maxHealthBonus = 0): number {
-  return agentCurrentHealthHundredths(agent, bonusOf(maxHealthBonus));
-}
-
-/** Sets an Agent's current health, in hundredths, by storing the health lost it leaves. */
-export function setCurrentHealth(agent: AgentState, hundredths: number, maxHealthBonus = 0): void {
-  setAgentCurrentHealth(agent, hundredths, bonusOf(maxHealthBonus));
-}
-
-/** An Agent's values as effective skill and Training growth read them; see AGENT, Effective skill. */
-export function valuesOf(agent: AgentState, maxHealthBonus = 0): CombatantValues {
-  return agentCombatantValues(agent, bonusOf(maxHealthBonus));
-}
-
-/**
- * An Agent's or a Combat's Combatant state with its base skill, current health, and exhaustion also in units, e.g.
- * `skill: 101.1` for 10110 hundredths and the whole `exhaustion` its Exact exhaustion rounds up to, for comparing with
- * the values the specifications write. An Agent's current health, also in hundredths, is derived from its health lost
- * with the given Upgrade bonus of max health.
- */
-export function units<S extends { skillHundredths: number; exactExhaustionHundredths: number }>(
-  state: S & ({ currentHealthHundredths: number } | AgentState),
-  maxHealthBonus = 0,
-): S & { currentHealthHundredths: number; skill: number; currentHealth: number; exhaustion: number } {
-  const currentHealthHundredths =
-    'healthLostHundredths' in state ? currentHealthOf(state, maxHealthBonus) : state.currentHealthHundredths;
+): AgentState & { level: number; health: number; exhaustion: number } {
   return {
     ...state,
-    currentHealthHundredths,
-    skill: state.skillHundredths / 100,
-    currentHealth: currentHealthHundredths / 100,
+    level: averageLevelOf(state, catalog) / 100,
+    health: healthLeft(state, catalog),
     exhaustion: exhaustionOf(state),
   };
 }
 
 /**
  * A Combatant for testing a Combat on its own: a `field_agent` unless values are given. The values are in units,
- * e.g. current health 22, and are held in hundredths, as an Agent holds them.
+ * e.g. current health 22, and are held in hundredths.
  */
 export function combatAgent(
   id: string,

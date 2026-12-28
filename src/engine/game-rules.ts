@@ -9,13 +9,17 @@ import {
   detachedCombatBatch,
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
-import { builtInCombatMaps } from './mechanics/combat-v2/map.ts';
+import {
+  fightMission,
+  missionFights,
+  setupSeedOfMission,
+  tacticalBuildOf,
+} from './mechanics/missions/mission-fight.ts';
 import { aimSpreads, hitCounts, shotPicture, volleys } from './mechanics/combat-v2/shooting.ts';
 import {
   advanceTacticalCombat,
   applyTacticalInput,
   startTacticalCombat,
-  tacticalContentOf,
   tacticalOutlook,
   tacticalPath,
   bodyVoxelsOf,
@@ -33,7 +37,7 @@ import {
 import { issue, type TacticalCombatState } from './mechanics/combat-v2/tactical-state.ts';
 import { isRejection, type Rejection } from './result.ts';
 import { checkGameAction } from './actions/actions.ts';
-import { advanceTurnOf, applyActionTo } from './play.ts';
+import { advanceTurnOf, applyActionTo, checkAdvanceTurn } from './play.ts';
 import { playPrologue } from './prologue/prologue.ts';
 import type { ConfigurationValueDescriptor, GameRules } from './rules.ts';
 import { createCampaignState } from './state/create.ts';
@@ -100,10 +104,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
-  // TCOMBAT and TAI: what a Tactical combat reads of the Game build.
-  const tactical = tacticalContentOf(gdrs);
-  // TCOMBAT, CombatMap: built once, so that a CombatMap that is not a valid Combat map is reported when the game starts.
-  const combatMaps = builtInCombatMaps(gdrs, tactical.pieces);
+  // TCOMBAT and TAI: what a Tactical combat reads of the Game build, formed now, so that a CombatMap that is not a valid
+  // Combat map is reported when the game starts.
+  const { content: tactical, maps: combatMaps } = tacticalBuildOf(gdrs);
   // TCOMBAT, Tactical combat in the Session API: a state is handed out frozen, so that it comes back with no copy and
   // no check.
   const handedOut = (value: TacticalCombatState | Rejection): TacticalCombatState | Rejection =>
@@ -141,7 +144,17 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
     setupOf: (state) => state.setup ?? null,
     applyAction: (state, record) => applyActionTo(state, record, gdrs),
     checkAction: (state, record) => checkGameAction(state.world.current, record, gdrs),
-    advanceTurn: (state) => advanceTurnOf(state, gdrs),
+    checkAdvanceTurn,
+    missionCombats: ({ world }) =>
+      missionFights(world.current).map((fight) => ({
+        mission: fight.mission.id,
+        setupSeed: setupSeedOfMission(world.current, fight, gdrs),
+      })),
+    fightTacticalCombat: (setupSeed) => fightMission(setupSeed, gdrs),
+    advanceTurn(state, fought) {
+      const byMission = new Map(fought.map((combat) => [combat.mission, combat]));
+      return advanceTurnOf(state, gdrs, { fought: ({ mission }) => byMission.get(mission.id) });
+    },
     checkInvariants: (state) => checkInvariants(state, gdrs),
     isEnded: (state) => state.world.current.ending !== null,
 
@@ -227,13 +240,13 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       throw new Error(`There is no developer query ${query}`);
     },
-    developerTool(state, tool, args) {
+    developerTool(_state, tool, args) {
       if (tool === 'fightCombat') {
-        return detachedCombat(state.world.current, gdrs, args);
+        return detachedCombat(gdrs, args);
       }
       if (tool === 'fightCombatBatch') {
         const { setup, count, stop } = (args ?? {}) as { setup?: unknown; count?: unknown; stop?: unknown };
-        return detachedCombatBatch(state.world.current, gdrs, setup, count, stop);
+        return detachedCombatBatch(gdrs, setup, count, stop);
       }
       throw new Error(`There is no developer tool ${tool}`);
     },
@@ -242,7 +255,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         return combatSimulatorContentView(gdrs);
       }
       if (tool === 'fightCombat') {
-        return detachedCombat(null, gdrs, args);
+        return detachedCombat(gdrs, args);
       }
       if (tool === 'rateSides') {
         return detachedCombatRatings(gdrs, args);

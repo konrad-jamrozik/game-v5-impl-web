@@ -1,9 +1,7 @@
 /** MISSION, Glossary, Mission site properties, and Turn report: Deployable Agents, Creation Combat ratings, and the
- * Combat ratings a History entry keeps for the Combat strength chart of CVIEW. */
+ * Combat ratings a History entry keeps for the chart of Combat ratings of CVIEW. */
 import { describe, expect, it } from 'vite-plus/test';
-import { agentCombatantState, combatRating } from '../../src/engine/mechanics/combat/combat.ts';
-import { agentUpgradeBonus } from '../../src/engine/mechanics/economy/economy.ts';
-import { isDeployableAgent } from '../../src/engine/mechanics/missions/missions.ts';
+import { agentsCombatRating, isDeployableAgent } from '../../src/engine/mechanics/missions/missions.ts';
 import {
   currentLiveWorldStateView,
   currentRetiredWorldStateView,
@@ -43,14 +41,11 @@ describe('MISSION: Deployable Agents and Combat ratings', () => {
     assigned = setAssignment(assigned, [contracting], 'Contracting');
     const state = tweak(assigned, (world) => {
       world.agents[recovering]!.state.healthLostHundredths = 100;
-      // Exhaustion at exhaustion_incapacitation meets the incapacitation condition.
+      // Somebody whose exhaustion is at collapse_exhaustion would be Incapacitated as soon as a Tactical combat starts.
       world.agents[tired]!.state.exactExhaustionHundredths =
-        gdrs.agentParameters.exhaustionIncapacitation * 100;
+        gdrs.tacticalStrainParameters.collapseExhaustion * 100;
     });
-    const world = state.world.current;
-    const bonus = agentUpgradeBonus(gdrs.upgrades, world.agency.state.acquisitions);
-    const deployable = (id: string) =>
-      isDeployableAgent(agent(state, id).state, bonus, gdrs.combatParameters, gdrs.agentParameters);
+    const deployable = (id: string) => isDeployableAgent(agent(state, id).state, gdrs);
     expect([standby, training, recovering, contracting, tired].map(deployable)).toEqual([
       true,
       true,
@@ -90,16 +85,11 @@ describe('MISSION: Deployable Agents and Combat ratings', () => {
     const start = newCampaign({ money: 500 });
     const { state: withSite, site } = addMissionSite(start, 'apprehend_member');
     const team = agentIds(withSite).slice(0, 3);
-    const rateOf = (state: typeof withSite, ids: readonly string[]) => {
-      const world = state.world.current;
-      const bonus = agentUpgradeBonus(gdrs.upgrades, world.agency.state.acquisitions);
-      return combatRating(
-        ids.map((id) => agentCombatantState(agent(state, id).state, bonus)),
-        gdrs.combatParameters,
-        gdrs.agentParameters,
-        'agents',
+    const rateOf = (state: typeof withSite, ids: readonly string[]) =>
+      agentsCombatRating(
+        ids.map((id) => agent(state, id).state),
+        gdrs,
       );
-    };
 
     // Every Agent of a new Campaign is on Standby and Deployable.
     const before = historyView(withSite, gdrs).openEntry.turnEnd;
@@ -113,12 +103,12 @@ describe('MISSION: Deployable Agents and Combat ratings', () => {
     expect(open.servingCombatRating).toBe(before.servingCombatRating);
     expect(open.deployableCombatRating).toBe(rateOf(deployed, rest));
 
-    const ended = historyView(advance(deployed, winning(deployed, site)), gdrs).entries.at(-1)!;
+    const ended = historyView(advance(deployed, winning(site)), gdrs).entries.at(-1)!;
     expect(ended.turnEnd.servingCombatRating).toBe(open.servingCombatRating);
     expect(ended.turnEnd.deployableCombatRating).toBe(open.deployableCombatRating);
   });
 
-  it('a Mission site keeps its Creation Combat rating after a Combat changes its Enemies', () => {
+  it('a Mission site keeps its Creation Combat rating after the Tactical combat there changes its Enemies', () => {
     const start = newCampaign();
     const { state, site } = addMissionSite(start, 'apprehend_member');
     const created = currentLiveWorldStateView(state, gdrs).missionSites.find((item) => item.id === site)!;
@@ -126,7 +116,7 @@ describe('MISSION: Deployable Agents and Combat ratings', () => {
     expect(created.creationCombatRating).toBeGreaterThan(0);
 
     const deployed = act(state, 'deployAgents', { missionSite: site, agents: agentIds(state).slice(0, 4) });
-    const after = advance(deployed, winning(deployed, site));
+    const after = advance(deployed, winning(site));
     const retired = currentRetiredWorldStateView(after, gdrs).missionSites.find((item) => item.id === site)!;
     expect(retired.creationCombatRating).toBe(created.creationCombatRating);
     expect(retired.enemiesCombatRating).toBeLessThan(created.creationCombatRating);

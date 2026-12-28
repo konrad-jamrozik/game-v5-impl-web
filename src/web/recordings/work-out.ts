@@ -137,7 +137,7 @@ export function workedOut(
 
 /**
  * Whether the present Game build fights the Tactical combat of a Tactical recording as it was recorded, by the marks that
- * `workedOut` gives for the times of `timesOf`.
+ * `workedOut` gives for the times of `timesOf`. A mark that the Tactical recording does not hold decides nothing.
  */
 export const isAsRecorded = (
   recording: TacticalRecording,
@@ -145,7 +145,7 @@ export const isAsRecorded = (
 ): boolean =>
   time === recording.time &&
   outcome === recording.outcome &&
-  marksOf(recording).every((mark, place) => mark === marks[place]);
+  marksOf(recording).every((mark, place) => mark === '' || mark === marks[place]);
 
 /** The times of the marks that a Tactical recording holds: those of its Flags, and the time up to which it was fought. */
 export const timesOf = ({ flags, time }: TacticalRecording): readonly number[] => [

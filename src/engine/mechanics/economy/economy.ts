@@ -2,7 +2,7 @@
  * ECON (Economy and Upgrades): the Agency caps, income, upkeep, funding changes, and Upgrade effects. Every function
  * receives only the values it needs.
  */
-import { q, ratio, roundDown, type Rational } from '../../../kernel/index.ts';
+import { q, roundDown, type Rational } from '../../../kernel/index.ts';
 import type {
   AgentParametersGdr,
   EconomyParametersGdr,
@@ -11,7 +11,6 @@ import type {
   UpgradeGdr,
 } from '../../../gdr/index.ts';
 import { isServing, type AgentState } from '../../state/types.ts';
-import type { AgentUpgradeBonus } from '../agents/agents.ts';
 
 type Acquisitions = Readonly<Record<string, number>>;
 
@@ -51,19 +50,6 @@ export function wholeBonus(
   return effectTotalHundredths(effect, upgrades, acquisitions) / 100;
 }
 
-/**
- * ECON, Upgrade effects: the Upgrade bonus of agent_max_health, which the effective max health of every Serving Agent
- * adds.
- */
-export function agentUpgradeBonus(
-  upgrades: readonly UpgradeGdr[],
-  acquisitions: Acquisitions,
-): AgentUpgradeBonus {
-  return {
-    maxHealth: wholeBonus('agent_max_health', upgrades, acquisitions),
-  };
-}
-
 /** ECON, Agency caps: cap = base + Σ increment × acquisitions over the Upgrades of the cap's effect. */
 export function agencyCaps(
   economy: EconomyParametersGdr,
@@ -85,9 +71,11 @@ export function contractingCap(economy: EconomyParametersGdr, unlocked: boolean,
   return unlocked ? economy.baseContractingCap + growth : 0;
 }
 
-/** The rates a Rate Upgrade raises, each a Decimal quantity held in hundredths; see ECON, Rate Upgrades. */
+/** The rates a Rate Upgrade raises; see ECON, Rate Upgrades. */
 export interface UpgradedRates {
-  readonly trainingSkillGainHundredths: number;
+  /** AGENT, Training gain: Attribute points for each Attribute, a whole number. */
+  readonly trainingPoints: number;
+  /** A Decimal quantity held in hundredths. */
   readonly exhaustionRecoveryHundredths: number;
   /** The health recovery percentage, a Decimal quantity of percent. */
   readonly healthRecoveryPctHundredths: number;
@@ -95,7 +83,7 @@ export interface UpgradedRates {
 
 /** ECON, Rate Upgrades: each rate = its GDR starting value + the Upgrade bonus of its effect. */
 export function upgradedRates(
-  agentParameters: Pick<AgentParametersGdr, 'trainingSkillGainPerTurnHundredths'>,
+  agentParameters: Pick<AgentParametersGdr, 'trainingPointsPerTurn'>,
   recoveryParameters: Pick<
     RecoveryParametersGdr,
     'exhaustionRecoveryPerTurnHundredths' | 'healthRecoveryPctPerTurnHundredths'
@@ -104,9 +92,8 @@ export function upgradedRates(
   acquisitions: Acquisitions,
 ): UpgradedRates {
   return {
-    trainingSkillGainHundredths:
-      agentParameters.trainingSkillGainPerTurnHundredths +
-      effectTotalHundredths('training_skill_gain', upgrades, acquisitions),
+    trainingPoints:
+      agentParameters.trainingPointsPerTurn + wholeBonus('training_gain', upgrades, acquisitions),
     exhaustionRecoveryHundredths:
       recoveryParameters.exhaustionRecoveryPerTurnHundredths +
       effectTotalHundredths('exhaustion_recovery', upgrades, acquisitions),
@@ -144,33 +131,18 @@ export function contractingAtAssignment<T extends AgentLike>(agents: readonly T[
   );
 }
 
-/** ECON, Agency income: the constant of the contribution rule, not a GDR value. */
-export const CONTRACTING_REFERENCE_SKILL = 100;
+/** ECON, Agency income: what an Agent on Contracting brings, in money, as their Work contribution (AGENT) reads it. */
+export const contractingWork = (economy: EconomyParametersGdr): { perAgent: number; perLevel: number } => ({
+  perAgent: economy.contractingIncomePerAgent,
+  perLevel: economy.contractingIncomePerLevel,
+});
 
 /**
- * ECON, Agency income: contribution of one Agent =
- * contracting_income_per_agent × (1 + (effective skill − 100) / contracting_skill_scale).
- */
-export function contractingContribution(effectiveSkill: number, economy: EconomyParametersGdr): Rational {
-  return q(economy.contractingIncomePerAgent).mul(
-    q(1).add(ratio(effectiveSkill - CONTRACTING_REFERENCE_SKILL, economy.contractingSkillScale)),
-  );
-}
-
-/**
- * ECON, Agency income: income = funding + round down( sum of the contributions of the Agents in C ). Each
+ * ECON, Agency income: income = funding + round down( sum of the Work contributions of the Agents in C ). Each
  * contribution is exact and the sum is rounded once.
  */
-export function income(
-  funding: number,
-  contractingEffectiveSkills: readonly number[],
-  economy: EconomyParametersGdr,
-): number {
-  let sum = q(0);
-  for (const skill of contractingEffectiveSkills) {
-    sum = sum.add(contractingContribution(skill, economy));
-  }
-  return funding + roundDown(sum);
+export function income(funding: number, contributions: readonly Rational[]): number {
+  return funding + roundDown(contributions.reduce((sum, contribution) => sum.add(contribution), q(0)));
 }
 
 /** ECON, Upkeep: upkeep = upkeep_per_agent × S. */

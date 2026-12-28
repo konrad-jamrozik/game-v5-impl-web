@@ -37,6 +37,7 @@
     "ai:flag": "node scripts/ai-flag.ts",
     "ai:same": "node scripts/ai-same.ts",
     "ai:test:draw": "node scripts/ai-test-draw.ts",
+    "missions:fight": "node scripts/mission-fights.ts",
     "perf:tactical": "node scripts/perf-tactical.ts",
     "perf:versus": "node scripts/perf-versus.ts",
     "perf:browser": "node scripts/perf-browser.ts",
@@ -44,7 +45,6 @@
     "perf:report": "node scripts/perf-report.ts"
   },
   "dependencies": {
-    "@tanstack/react-table": "8.21.3",
     "immer": "11.2.10",
     "react": "19.3.1",
     "react-dom": "19.3.1",

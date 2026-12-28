@@ -140,6 +140,14 @@ export const testRules: GameRules<TestState> = {
     });
   },
 
+  checkAdvanceTurn: (state) =>
+    state.world.current.ended ? reject('campaign_ended', 'The Campaign has ended.', 'campaign_ended') : null,
+  // The test game has no Missions.
+  missionCombats: () => [],
+  fightTacticalCombat() {
+    throw new Error('The test game fights no Tactical combat');
+  },
+
   checkInvariants(state) {
     return state.world.current.money < 0 ? ['money is negative'] : [];
   },

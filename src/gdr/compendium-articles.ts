@@ -3,13 +3,15 @@
  * Placeholder of its templated texts by the value of the GDR property it names. A Placeholder shows a value of the
  * Game build, never of Campaign state, so it is replaced once, when the catalog is built.
  */
-import type {
-  ArticleCategory,
-  ArticleTemplate,
-  CatalogCompendiumArticle,
-  CompendiumArticleGdr,
-  Condition,
-  TemplatePart,
+import {
+  ATTRIBUTES,
+  type ArticleCategory,
+  type ArticleTemplate,
+  type Attribute,
+  type CatalogCompendiumArticle,
+  type CompendiumArticleGdr,
+  type Condition,
+  type TemplatePart,
 } from './types.ts';
 import { groupDigitString } from '../kernel/index.ts';
 
@@ -31,8 +33,13 @@ const PROPERTIES = [
   'see_also',
   'listed_under',
   'section',
+  'attribute',
   'visible_when',
 ];
+
+/** COMP, CompendiumArticle, `attribute`: how an article names an Attribute, e.g. `shooting_accuracy`. */
+const authoredName = (attribute: Attribute): string =>
+  attribute.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
 /**
  * COMPV, Article sections: the `section` names the Compendium View accepts for a Mechanics article, in the order it
@@ -45,7 +52,7 @@ export const MECHANICS_SECTIONS = ['Campaign', 'Leads and Missions'] as const;
  * by that Type, in the order it lists them. Such an article with a `section` that is none of them is a data defect.
  */
 export const LISTED_UNDER_SECTIONS: Readonly<Record<string, readonly string[]>> = {
-  AgentArchetype: ['Agent mechanics', 'Assignments'],
+  AgentArchetype: ['Agent mechanics', 'Attributes', 'Assignments'],
 };
 
 /** COMP, Displayed title: two texts are equal ignoring case exactly when they are equal in lower case. */
@@ -203,6 +210,12 @@ export function parseCompendiumArticle(
   ) {
     problems.push(`Section is valid (${section} is not a section of the Compendium View)`);
   }
+  // COMP, CompendiumArticle: `attribute`, only for a Mechanics article, names one of the twelve; that no two articles
+  // name the same one is checked across the Game build.
+  const attribute = ATTRIBUTES.find((item) => authoredName(item) === raw['attribute']) ?? null;
+  if (raw['attribute'] !== undefined && (category !== 'mechanics' || attribute === null)) {
+    problems.push('Attribute is valid');
+  }
   // Visibility Condition is valid: a valid Condition of the Condition kind `lead_completed` only. That the
   // Lead it names exists is checked across the Game build.
   let visibleWhen: Condition | null = null;
@@ -228,6 +241,7 @@ export function parseCompendiumArticle(
       seeAlso,
       listedUnder,
       section,
+      attribute,
       visibleWhen,
     },
   };
@@ -363,6 +377,10 @@ const PLACEHOLDER_SOURCES: Readonly<
   AmmoType: { properties: 'every', subjectOnly: false },
   EquipmentParameters: { properties: 'every', subjectOnly: false },
   CombatParameters: { properties: 'every', subjectOnly: false },
+  AttributeParameters: { properties: 'every', subjectOnly: false },
+  TacticalCombatParameters: { properties: 'every', subjectOnly: false },
+  TacticalDetectionParameters: { properties: 'every', subjectOnly: false },
+  TacticalStrainParameters: { properties: 'every', subjectOnly: false },
   EconomyParameters: { properties: 'every', subjectOnly: false },
   Upgrade: { properties: 'every', subjectOnly: false },
   InvestigationParameters: { properties: 'every', subjectOnly: false },
@@ -503,6 +521,7 @@ export function validateCompendiumArticles(
   const articleIds = new Set(articles.map((article) => article.id));
   const titles = new Set<string>();
   const subjects = new Set<string>();
+  const attributes = new Set<Attribute>();
   const terms = new Set<string>();
   // COMP, CompendiumArticle: the Types that the subject of some Subject article has, which `listed_under` may name, and
   // the topic `combat`, which it may name instead.
@@ -546,6 +565,13 @@ export function validateCompendiumArticles(
       }
       subjects.add(article.subject);
     }
+    // One article per Attribute.
+    if (article.attribute !== null) {
+      if (attributes.has(article.attribute)) {
+        report(`One article per Attribute (${authoredName(article.attribute)})`);
+      }
+      attributes.add(article.attribute);
+    }
     // COMP, Displayed title: unique displayed titles, ignoring case.
     if (title !== '') {
       if (titles.has(ignoringCase(title))) {
@@ -587,6 +613,7 @@ export function validateCompendiumArticles(
       seeAlso: article.seeAlso,
       listedUnder: article.listedUnder,
       section: article.section,
+      attribute: article.attribute,
       visibleWhen: article.visibleWhen,
     };
   });

@@ -1,6 +1,7 @@
 /**
  * Tests of CSIM2, Combatant archetypes, on the module that decides the tab without a browser: the values changed for a
- * whole kind of Combatant, and Copy as GDR text, which copies `combatant_archetypes.yaml` with them in it.
+ * whole kind of Combatant, and Copy as GDR text, which copies `agent_archetypes.yaml` and `enemy_archetypes.yaml` with
+ * them in them.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
@@ -38,7 +39,7 @@ describe('CSIM2: Combatant archetypes', () => {
     expect(withoutArchetypeEdits(changed, first!.id)).toEqual(NO_ARCHETYPE_EDITS);
   });
 
-  it('a field takes only a value that a CombatantArchetype permits', () => {
+  it('a field takes only a value that a Combatant archetype permits', () => {
     expect(
       ['0', '5.2', '5.25', '100', '100.01', '5.255', '-1', '', 'fast'].map((text) =>
         archetypeValueOfText('level', text),
@@ -49,26 +50,30 @@ describe('CSIM2: Combatant archetypes', () => {
 
   it('drops what is kept of a Combatant archetype that the Game build no longer has, and what is now its own value', async () => {
     const archetypes = await archetypesOfBuild();
-    const [first] = archetypes;
+    const agent = archetypes.find((archetype) => archetype.side === 'agents')!;
+    const enemy = archetypes.find((archetype) => archetype.side === 'enemies')!;
     const kept = keptArchetypeEdits(archetypes, {
       gone_archetype: { level: 120 },
-      [first!.id]: { level: first!.level, terror: first!.terror + 1 },
+      [agent.id]: { terror: 1 },
+      [enemy.id]: { level: enemy.level, terror: enemy.terror + 1 },
     });
-    expect(kept).toEqual({ [first!.id]: { terror: first!.terror + 1 } });
+    expect(kept).toEqual({ [enemy.id]: { terror: enemy.terror + 1 } });
   });
 
-  it('Copy as GDR text copies the GDR file after a line naming it, with the changed values in it', async () => {
+  it('Copy as GDR text copies each GDR file after a line naming it, with the changed values in it', async () => {
     const archetypes = await archetypesOfBuild();
-    const path = 'attributes/combatant_archetypes.yaml';
-    const gdrs = authored(path) as Record<string, unknown>[];
+    const paths = ['agents/agent_archetypes.yaml', 'combat/enemy_archetypes.yaml'];
     const unchanged = filesOf(archetypesCopyText(archetypes, NO_ARCHETYPE_EDITS));
-    expect([...unchanged.keys()]).toEqual([path]);
-    expect(documentsOf(unchanged.get(path) ?? '')).toEqual(gdrs);
+    expect([...unchanged.keys()]).toEqual(paths);
 
-    const edits = { [archetypes[0]!.id]: { level: 640, terror: 12 } };
-    const changed = filesOf(archetypesCopyText(archetypes, edits));
-    expect(documentsOf(changed.get(path) ?? '')).toEqual(
-      gdrs.map((gdr) => (gdr['id'] === archetypes[0]!.id ? { ...gdr, level: 6.4, terror: 12 } : gdr)),
-    );
+    const enemy = archetypes.find((archetype) => archetype.side === 'enemies')!;
+    const changed = filesOf(archetypesCopyText(archetypes, { [enemy.id]: { level: 640, terror: 12 } }));
+    for (const path of paths) {
+      const gdrs = authored(path) as Record<string, unknown>[];
+      expect(documentsOf(unchanged.get(path) ?? '')).toEqual(gdrs);
+      expect(documentsOf(changed.get(path) ?? '')).toEqual(
+        gdrs.map((gdr) => (gdr['id'] === enemy.id ? { ...gdr, level: 6.4, terror: 12 } : gdr)),
+      );
+    }
   });
 });

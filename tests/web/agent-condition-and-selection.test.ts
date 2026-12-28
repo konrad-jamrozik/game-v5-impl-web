@@ -10,7 +10,7 @@ import {
   setAssignment,
   tweak,
   withAgents,
-  setCurrentHealth,
+  setHealthLeft,
 } from '../helpers/game.ts';
 
 describe('VIS: Agent condition', () => {
@@ -25,8 +25,8 @@ describe('VIS: Agent condition', () => {
   });
 
   // The colours themselves are checked by looking (TFOCUS, Where tests pay, Presentation by looking); the rule is
-  // that the colour follows the share of effective max health alone, and changes smoothly along it.
-  it('colours current health on a smooth scale over its share of effective max health', () => {
+  // that the colour follows the share of the Health of an Agent that is left alone, and changes smoothly along it.
+  it('colours the Health left on a smooth scale over its share of the Health of the Agent', () => {
     for (const [health, max] of [
       [30, 30],
       [27, 30],
@@ -51,7 +51,7 @@ describe('AVIEW: Assignment filters and Blocked by', () => {
     world.agents[a3]!.state.exactExhaustionHundredths = 5200;
     world.agents[a5]!.state.assignment = { kind: 'Recovery' };
     world.agents[a5]!.state.status = 'Recovering';
-    setCurrentHealth(world.agents[a5]!.state, 1000);
+    setHealthLeft(world.agents[a5]!.state, 10);
   });
   const agents = currentLiveWorldStateView(state, gdrs).agents;
   const view = (id: string) => agents.find((agent) => agent.id === id)!;

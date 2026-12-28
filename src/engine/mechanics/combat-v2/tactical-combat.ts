@@ -12,7 +12,7 @@ import {
   weaponHandlingsOfValues,
   type ArmorGdr,
   type AttributeParametersGdr,
-  type CombatantArchetypeGdr,
+  type CombatantArchetype,
   type GdrCatalog,
   type TacticalCombatTeamGdr,
 } from '../../../gdr/index.ts';
@@ -182,7 +182,7 @@ export interface TacticalContent extends TacticalBuild {
   /** ATTR, AttributeParameters: by which a Mission raises the level of an Agent. */
   readonly attributes: AttributeParametersGdr;
   /** ATTR, CombatantArchetype and TacticalCombatTeam: each in their authored order. */
-  readonly archetypes: readonly CombatantArchetypeGdr[];
+  readonly archetypes: readonly CombatantArchetype[];
   readonly teams: readonly TacticalCombatTeamGdr[];
   /** TCOMBAT, WeaponHandling: the Weapon handlings, in their authored order. */
   readonly handlings: readonly WeaponHandling[];

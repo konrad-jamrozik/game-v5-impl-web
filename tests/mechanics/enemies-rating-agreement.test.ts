@@ -22,11 +22,7 @@ describe('REUSE: Combat ratings of Enemies', () => {
         origin: { kind: 'Investigation', investigation: 'investigation-1' },
         targetFaction: 'faction-1',
         turn: 1,
-        enemyArchetypes: catalog.enemyArchetypes,
-        weapons: catalog.weapons,
-        armors: catalog.armors,
-        combat: catalog.combatParameters,
-        agentParameters: catalog.agentParameters,
+        gdrs: catalog,
       });
       const reported = data.missionSiteArchetypes.find(
         (item) => item.id === archetype.id,

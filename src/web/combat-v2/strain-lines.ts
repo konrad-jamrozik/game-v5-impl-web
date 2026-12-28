@@ -14,7 +14,7 @@ import {
   type TacticalCombatant,
   type TacticalStrain,
 } from '../../engine/index.ts';
-import { ATTRIBUTE_NOTES, levelLine } from './archetypes.ts';
+import { ATTRIBUTE_NOTES, levelLine } from '../attributes.ts';
 import { ableToFight, hundredthsText, tileName, wholeTimeUnits } from './combat-model.ts';
 import { stunShare } from './held-back.ts';
 

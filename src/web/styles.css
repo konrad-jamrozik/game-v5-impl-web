@@ -33,6 +33,11 @@
   --investigation: #a77bdb;
   /* VIS, Colours: Special, a Special event of the Turn summary. */
   --special: #5cc8b4;
+  /* VIS, Colours: the levels of an Attribute: Untrained below 4, Trained from 4, Elite from 8, and Legend from 10. */
+  --level-untrained: #a89c86;
+  --level-trained: #23a889;
+  --level-elite: #4aa3df;
+  --level-legend: #f07015;
   /* VIS, Colours: Tutorial gold, what teaches the Player (TUTOR), and nothing else. */
   --tutorial: #f2c14e;
   /* VIS, Colours: the five Enemy colours, which tell the Enemies of the Combat replay apart, from the weakest shape to
@@ -259,9 +264,15 @@ code {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.1em;
+  text-decoration: none;
   text-transform: uppercase;
   cursor: pointer;
   white-space: nowrap;
+}
+
+/* TRVIEW, Watching the Tactical combat of a Mission: a link that looks like a button, its mark before its text. */
+.watch-fight {
+  gap: 8px;
 }
 
 .btn:hover:not(:disabled) {
@@ -549,53 +560,344 @@ th.check.sortable {
 }
 
 /* VIS, Tables: rows with selection checkboxes are selected by click, Shift-click, and drag, never by text selection. */
-.agents-grid tbody tr,
 .pick-grid tbody tr {
   cursor: pointer;
   user-select: none;
 }
 
-.agents-grid tbody tr:hover,
 .pick-grid tbody tr:hover {
   background: var(--raised);
 }
 
-.agents-grid tbody tr.row-selected,
 .pick-grid tbody tr.row-selected {
   background: var(--raised);
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-/* A labelled group of controls. */
-.control-group {
+/* GUI, Attributes; VIS, Colours: the colours of the levels, one for each range of them. */
+.level-untrained {
+  color: var(--level-untrained);
+}
+
+.level-trained {
+  color: var(--level-trained);
+}
+
+.level-elite {
+  color: var(--level-elite);
+}
+
+.level-legend {
+  color: var(--level-legend);
+}
+
+/* GUI, Attributes: a level that stands out from the Average level of its person. */
+.level-standout {
+  font-weight: 700;
+}
+
+/* VIS, Attribute icons: drawn in lines, as tall as the text beside them. */
+.attribute-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* GUI, Attributes, Standout Attribute: before a name, its icon or as much empty room, so that every name starts at one
+   place. */
+.standout-icon {
+  display: inline-block;
+  width: 22px;
+}
+
+/* GUI, Attributes: the twelve levels of a person in one line, each after its abbreviation. */
+.level-line {
+  display: inline-flex;
+  gap: 15px;
+}
+
+.level-line-name {
+  margin-right: 5px;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* AVIEW, Tables of Agents: the Detail view does not scroll down; the table takes the whole height that the rows of
+   controls above it leave and scrolls on its own, so that its headers stay in view. */
+.detail-body:has(> .agents-column) {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  overflow: hidden;
 }
 
-/* VIS, Alignment, Labelled groups: the Label stands before its controls on their line, centred on the row's centre
-   line, never above them. */
-.control-group.control-row {
-  flex-direction: row;
+.agents-column,
+.equip-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* AVIEW, Ordering Agents: what the table lists at the left, and what the selected Agents are ordered at the right, in one row that
+   never wraps, so that selecting Agents never moves the table. */
+.agents-orders {
+  display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.control-row > .label {
   white-space: nowrap;
-}
-
-/* VIS, Detail views and navigation, Rows of controls: the row filters of the Agents View take one row of their own
-   under the title's row, on their Control backdrop, as wide as they are. */
-.agents-filters {
-  width: fit-content;
-  max-width: 100%;
-  margin-bottom: 8px;
-  padding: 6px 10px;
 }
 
 .agents-row-filters .chip {
   white-space: nowrap;
+}
+
+.agents-orders > .control-backdrop {
+  padding: 0;
+  background: none;
+}
+
+.agents-orders .chip {
+  height: 36px;
+}
+
+.agents-order-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* AVIEW, Ordering Agents: how many Agents are selected, over the Combat rating that they have together. */
+.selection-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  height: 36px;
+  margin-left: auto;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.selection-figures .combat-rating .figure {
+  font-size: 14px;
+}
+
+/* AVIEW, Tables of Agents: tighter than every other table, so that every column fits the Reference window. A level
+   stands beside another one only 14 px apart, so each group of Attributes starts after a gap. */
+.agent-table-scroll {
+  scrollbar-gutter: stable;
+}
+
+.agent-table th,
+.agent-table td {
+  height: 36px;
+  padding: 0 4px;
+}
+
+.agent-table td,
+.agent-table td .figure,
+.agent-table td .id-link,
+.agent-table td .equipment-cell,
+.agent-table td .rank-text {
+  font-size: 13px;
+}
+
+.agent-table td.num {
+  font-family: var(--font-figure);
+  word-spacing: normal;
+}
+
+.agent-table .check {
+  padding: 0 0 0 6px;
+}
+
+.agent-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+.agent-table thead th {
+  position: static;
+  height: 30px;
+  border-bottom: 0;
+  background: none;
+  letter-spacing: 0.06em;
+}
+
+/* VIS, Tables: the abbreviation of an Attribute fits its narrow column together with the sort arrow. */
+.agent-table .sort-mark {
+  margin-left: 2px;
+}
+
+.agent-table .agent-table-groups th {
+  height: 24px;
+}
+
+/* GUI, Attributes: the name of a group over a line as wide as its columns. */
+.agent-table thead .agent-table-group {
+  position: relative;
+  padding: 0 0 0 14px;
+  color: var(--text-secondary);
+}
+
+.agent-table-group::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  left: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* MVIEW, Deploy table: the two rows that compare the team with the Enemies. */
+.agent-table .agent-table-sum td {
+  height: 32px;
+  border-top: 1px solid var(--divider);
+  border-bottom: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* AVIEW, Tables of Agents: the line above a table, or above a grid, of the Agent under the pointer. It takes its place
+   whether or not it shows somebody, so that nothing below it ever moves. */
+.agent-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  height: 36px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--control-backdrop);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* AVIEW, Agent details: who the Agent is and what they are worth, on one line with the button that shows the Stats. */
+.agent-details {
+  gap: 20px;
+}
+
+.agent-details-head {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 36px;
+}
+
+.agent-details-head .agent-details-stats {
+  margin-left: auto;
+}
+
+/* AVIEW, Agent details: the three groups of Attributes side by side, and the facts under them in the same columns. */
+.agent-sheet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 44px;
+}
+
+.agent-sheet-title {
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+}
+
+.agent-sheet-facts {
+  padding-top: 18px;
+  border-top: 1px solid var(--divider);
+}
+
+.agent-sheet-facts .pairs {
+  font-size: 15px;
+}
+
+/* AVIEW, Agent details: an Attribute as its word, in the colour of its level, over a bar with a part for each level. */
+.attribute-sheet {
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--divider);
+}
+
+.attribute-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.attribute-sheet-head .attribute-icon {
+  margin-right: 7px;
+}
+
+.attribute-sheet-head > .figure {
+  color: var(--text);
+}
+
+.attribute-sheet-word {
+  margin: 1px 0 6px;
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.level-bar {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.level-bar > span {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--border);
+}
+
+.level-bar > span > span {
+  display: block;
+  height: 100%;
+  background: currentcolor;
+}
+
+.attribute-sheet-note {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.attribute-sheet-stats {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.attribute-sheet-stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.attribute-sheet-stats dd {
+  margin: 0;
+  color: var(--text);
+  text-align: right;
 }
 
 /* AVIEW, Equip grid, and MVIEW, Deploy grid: in the title rows of the Equip and Deploy views the Table and Grid switch
@@ -603,160 +905,70 @@ th.check.sortable {
 .chips.layout-switch-stacked {
   display: grid;
   grid-template-columns: auto;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 2px;
 }
 
-/* AVIEW, Row filters, and Equip table: the row under the title row holds the Hide checkboxes at its left and the
-   Equip button and Memorial at its right. */
-.agents-second-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 8px;
-}
-
-/* AVIEW, Agent table: the Detail view does not scroll down; the table takes the whole height under the title row and
-   scrolls on its own, so that its header row, sticky at its top, stays in view. */
-.detail-body:has(> .agents-column) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden auto;
-}
-
-/* AVIEW, Agent table: the Agent table and, at its right, the column of controls, top to bottom; together they stand
-   at the Detail view's left edge, and are centred only on a screen wider than the Reference window (see below). */
-.agents-column {
-  display: flex;
-  flex: 1;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 16px;
-  width: fit-content;
-  min-height: 0;
-}
-
-.agents-column > .agents-scroll {
-  flex: none;
-}
-
-/* The column of controls follows the table on screen; it comes first in the document, so that the keyboard reaches
-   the controls before the rows. */
-.agents-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  order: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.agents-controls .agents-second-row {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 8px;
-  margin-bottom: 0;
-}
-
-.agents-controls .agents-filters {
-  width: auto;
-  margin-bottom: 0;
-}
-
-.agents-controls .hide-checks {
-  flex-direction: column;
-  gap: 6px;
-  margin-left: 0;
-}
-
-.agents-controls .toolbar.agents-toolbar {
-  flex-direction: column;
-  align-items: flex-start;
-  padding-bottom: 0;
-}
-
-.agents-controls .control-group.control-row {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-/* The buttons of Assign to share one width, so that their Assignment filters stand one under another. */
-.agents-controls .control-group .actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.agents-controls .button-pair {
-  display: flex;
-}
-
-.agents-controls .button-pair > .btn:first-child {
-  flex: 1;
-}
-
-.agents-controls .selection-figures {
-  flex-direction: column;
-  gap: 0;
-}
-
-/* AVIEW, Agent table: only on a screen wider than the Reference window, i.e. a window wider than 1,408 px with the
-   Screen limit off, the tables of Agents stand centred, the Agent table together with its column of controls. */
-@media (min-width: 1409px) {
-  html:not(.screen-limited) .agents-column {
-    margin-inline: auto;
-  }
-
-  html:not(.screen-limited) .equip-grid,
-  html:not(.screen-limited) .memorial-grid {
-    margin-inline: auto;
-  }
-
-  html:not(.screen-limited) .memorial-grid {
-    max-width: 1368px;
-  }
-}
-
-/* The table's frame keeps the room of its scrollbar whether or not it scrolls, so that the column, and the table in
-   it, never moves when a filter makes the table scroll. */
-.agents-scroll {
-  scrollbar-gutter: stable;
-}
-
-/* The toolbar never wraps, so that selecting Agents never moves the table down. */
-.toolbar.agents-toolbar {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-
-/* AVIEW, Agent grid: in place of the Agent table, at the left of the column of controls, as tall as the Detail view
-   lets it be; its two columns scroll down on their own. Eleven Agent badges stand in a row of each column. */
+/* AVIEW, Agent grid: in place of the Agent table, as tall as the rows above it leave; its two columns scroll down on
+   their own. */
 .agent-grid {
   position: relative;
   display: flex;
-  flex: none;
+  flex: 1;
   flex-direction: column;
-  gap: 6px;
-  width: 912px;
+  gap: 8px;
   min-height: 0;
 }
 
-/* AVIEW, Agent badges: the line under the title row that names what the pointer rests on. */
+/* AVIEW, Agent grid, Line: what the pointer rests on, in up to two rows, and at its right end what the badges tell. It
+   keeps the height of two rows, so that the badges under the pointer never move. */
 .agent-grid-line {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 14px;
-  height: 26px;
+  gap: 18px;
+  height: 52px;
   padding: 0 10px;
-  overflow: hidden;
   border-radius: var(--radius);
   background: var(--control-backdrop);
   font-size: 14px;
+  line-height: 22px;
   white-space: nowrap;
+}
+
+.agent-grid-line-text {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.agent-lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-lines-row {
+  display: flex;
+  gap: 16px;
+}
+
+/* AVIEW, Shade by, and MVIEW, Deploy grid, Order by: the value that the badges tell. */
+.badge-value {
+  flex: none;
+  margin: 0;
+}
+
+.badge-value select {
+  height: 32px;
+}
+
+.deploy-order {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
 }
 
 .agent-grid-columns {
@@ -868,8 +1080,8 @@ th.check.sortable {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 52px;
+  min-height: 52px;
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -878,20 +1090,20 @@ th.check.sortable {
 
 .agent-grid-slot {
   display: block;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   opacity: 0.7;
 }
 
-/* AVIEW, Agent badges: a 36 px square without text, tinted by effective skill, with the exhaustion bar along its
-   bottom edge. */
+/* AVIEW, Agent badges: a 44 px square without text, tinted by the value that the badges tell, with the exhaustion bar
+   along its bottom edge. */
 .agent-badge {
   position: relative;
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   overflow: hidden;
   border-radius: var(--radius);
   background: var(--badge-fill, var(--raised));
@@ -1041,8 +1253,8 @@ th.check.sortable {
   display: grid;
   grid-template-columns: repeat(auto-fill, 60px);
   gap: 8px 4px;
-  /* The first badge, 36 px wide in its 60 px column, starts where the text above it starts. */
-  margin-left: -12px;
+  /* The first badge, 44 px wide in its 60 px column, starts where the text above it starts. */
+  margin-left: -8px;
 }
 
 .help-note-figure .help-note-step {
@@ -1057,7 +1269,7 @@ th.check.sortable {
 /* AVIEW, Equip grid: the Weapons of its Help note are named, so their columns are wider and their names wrap. */
 .help-note-figure .help-note-steps.help-note-steps-wide {
   grid-template-columns: repeat(auto-fill, 76px);
-  margin-left: -18px;
+  margin-left: -14px;
 }
 
 .help-note-figure .help-note-steps-wide .help-note-step {
@@ -1090,10 +1302,10 @@ th.check.sortable {
   padding-bottom: 8px;
 }
 
-/* AVIEW, Equip grid: a 40 px Equip badge, its exhaustion bar 4 px. */
+/* AVIEW, Equip grid: a 48 px Equip badge, its bar 4 px. */
 .agent-badge.equip-badge {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   cursor: pointer;
 }
 
@@ -1103,8 +1315,8 @@ th.check.sortable {
 }
 
 .equip-grid-slot {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
 }
 
 /* MVIEW, Deploy grid: 52 px Equip badges, their drawing kept clear of the bar along the left edge. */
@@ -1145,7 +1357,7 @@ th.check.sortable {
 }
 
 .equip-grid-cluster {
-  min-height: 48px;
+  min-height: 56px;
 }
 
 /* AVIEW, Equip grid: the pointer on an Item rack outlines the Equip badge of every Agent that wears its Item. */
@@ -1175,21 +1387,8 @@ th.check.sortable {
   z-index: 1;
 }
 
-/* AVIEW, Equip grid, and MVIEW, Deploy grid: the Table and Grid switch on its Control backdrop. */
-.equip-view-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-}
-
-.equip-view-controls > .control-backdrop.chips {
-  padding: 0;
-  background: none;
-}
-
 .layout-switch-stacked .chip {
-  height: 22px;
+  height: 17px;
   padding: 0 4px;
   font-size: 11px;
   letter-spacing: 0.04em;
@@ -1301,59 +1500,6 @@ th.check.sortable {
   box-shadow: 0 8px 20px rgb(0 0 0 / 80%);
 }
 
-.toolbar.agents-toolbar > * {
-  flex-shrink: 0;
-}
-
-.agents-second-row > .agents-filters,
-.detail-lead > .agents-filters {
-  margin-bottom: 0;
-}
-
-/* AVIEW, Equip table: condensed, its text a step smaller, 13 px, and its cells tighter, so that every column fits
-   the Reference window without scrolling sideways. */
-.equip-grid th,
-.equip-grid td {
-  padding: 4px 6px;
-}
-
-.equip-grid td,
-.equip-grid td .figure,
-.equip-grid td .equipment-cell,
-.equip-grid td .rank-text {
-  font-size: 13px;
-}
-
-/* AVIEW, Equip table: it fills the body of the Agents View covering the whole screen, and scrolls down. */
-.equip-view {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.equip-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.toolbar.agents-toolbar {
-  align-items: center;
-}
-
-/* VIS, Alignment: text in a row of controls is centred on the row's centre line. */
-.toolbar.agents-toolbar > span {
-  line-height: 36px;
-}
-
-/* AVIEW, Header: the number of selected Agents, then their Combat rating. */
-.selection-figures {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 16px;
-}
-
 /* AVIEW, Row filters: the Hide checkboxes after the row filters, on their line, each label 8 px right of its box. */
 .hide-checks {
   display: flex;
@@ -1387,31 +1533,51 @@ th.check.sortable {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 14px;
-  line-height: 16px;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 17px;
+}
+
+.deploy-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .deploy-title > .secondary {
-  font-size: 12px;
+  font-size: 13px;
 }
 
-/* MVIEW, Deploy table: the Hide checkboxes one above the other, and the Transport places above the Combat rating. */
+/* AVIEW, Tables of Agents, and MVIEW, Deploy table, Deploy table: the Hide checkboxes one above the other, together as tall as the controls
+   beside them. */
 .stacked-checks {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 2px;
 }
 
-/* MVIEW, Deploy table: the Transport places above the Combat rating, each sharing its cell with an unseen copy of its
-   widest value, "Transport 99 / 99" and a Combat rating of 999,999 with a share of 9,999%, so that the box keeps its
-   width and the controls after it stay still (VIS, Alignment, Controls stay still). */
+.stacked-checks .hide-check {
+  height: 17px;
+  margin: 0;
+  line-height: 17px;
+}
+
+.stacked-checks .hide-check > input {
+  width: 14px;
+  height: 14px;
+}
+
+/* MVIEW, Deploy table: the Combat rating of the team above its size and the Transport places, each line sharing its cell
+   with an unseen copy of its widest values, so that the box keeps its width and the controls after it stay still (VIS,
+   Alignment, Controls stay still). */
 .deploy-team-figures {
   display: grid;
   grid-template-columns: max-content;
+  grid-template-rows: 19px 17px;
   align-items: center;
-  row-gap: 4px;
   font-size: 13px;
+  line-height: 17px;
 }
 
 .deploy-team-figures > :nth-child(odd) {
@@ -1426,7 +1592,12 @@ th.check.sortable {
   visibility: hidden;
 }
 
-/* MVIEW, Deployment: the deployment part stands under the Enemies of the selected Mission site, set apart by a line,
+.deploy-places {
+  display: flex;
+  gap: 16px;
+}
+
+/* MVIEW, Deployment: the deployment part stands under the Consequences of the selected Mission site, set apart by a line,
    as wide as what it holds, so that each count stays near its label. Its Deploy and Agents buttons stand in a column
    at the right of the three best teams rather than under them, so that it fits the Reference window without
    scrolling. */
@@ -1438,16 +1609,26 @@ th.check.sortable {
   border-top: 1px solid var(--divider);
 }
 
-/* MVIEW, Selected Mission site: the Enemies stand at the right of its details and Consequences, their heading level
-   with the first detail, so that the pane needs less height. */
+/* MVIEW, Selected Mission site: the Enemies and the Combat map stand at the right of its details, its Consequences, and
+   its deployment part, their heading level with the first detail, so that the pane needs less height. */
 .site-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 0 48px;
+  gap: 16px 48px;
 }
 
-.site-summary > .enemies-block > .pane-sub:first-child {
+.site-there {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.site-there > .enemies-block {
+  width: auto;
+}
+
+.site-there > div > .pane-sub:first-child {
   margin-top: 0;
 }
 
@@ -1541,21 +1722,7 @@ th.check.sortable {
   cursor: pointer;
 }
 
-/* AVIEW, Memorial; VIS, Tables: Mission site, the Memorial's one column without a fixed width, takes what the others
-   leave of the whole screen the Memorial covers, at least 114 px, i.e. 1182 px for the table in all, and, on a screen
-   wider than the Reference window, at most 300 px, i.e. 1368 px, so that the table stands centred. */
-.memorial-grid {
-  width: 100%;
-  min-width: 1182px;
-}
-
-.memorial-grid td {
-  vertical-align: top;
-}
-
-.row-busy td,
-.row-enemy th,
-.row-enemy td {
+.row-busy td {
   color: var(--text-muted);
 }
 
@@ -2311,6 +2478,26 @@ th.check.sortable {
   padding: 0 18px;
 }
 
+/* MISSION, Mission resolution: each Tactical combat that the Turn waits for takes a row, its values in columns. */
+.mission-fights {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 10px 18px;
+  align-items: center;
+  padding-bottom: 18px;
+}
+
+.mission-fight {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.mission-fight > .figure {
+  justify-self: end;
+}
+
 /* VIS, Dialogs: a confirmation stands over every other view, the Tutorial bubble included, and under the Window
    check only; its body keeps the line breaks of its text, e.g. one line per tired Agent. */
 .confirm-scrim {
@@ -2485,7 +2672,7 @@ th.check.sortable {
   text-overflow: ellipsis;
 }
 
-/* TSUM, Summary events, Mission: the title, and at its right end the Watch Combat replay button. */
+/* TSUM, Summary events, Mission: the title, and at its right end the link to watch the Tactical combat. */
 .summary-title-row {
   display: flex;
   align-items: center;
@@ -2498,7 +2685,7 @@ th.check.sortable {
   min-width: 0;
 }
 
-.summary-replay {
+.summary-watch {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -2511,7 +2698,7 @@ th.check.sortable {
   font-size: 16px;
 }
 
-.summary-replay:hover {
+.summary-watch:hover {
   background: var(--accent-fill);
 }
 
@@ -3070,18 +3257,6 @@ th.check.sortable {
   list-style: none;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 14px;
-}
-
-.toolbar-gap {
-  width: 8px;
-}
-
 .chips {
   display: flex;
   gap: 8px;
@@ -3208,42 +3383,13 @@ summary {
   color: var(--text-muted);
 }
 
-.grid.log td {
-  font-size: 13px;
-  padding: 4px 10px;
-}
-
-/* VIS, Tables: the Combat report names its participants in the 13 px Figure style, as the Equip table names its
-   Agents, so that its columns hold an Agent name of 30 characters at a known width. */
+/* VIS, Tables: the Tactical combat report names its Combatants in the 13 px Figure style, so that its column holds an
+   Agent name of 30 characters at a known width. */
 .grid th.participant-name,
 .grid td.participant-name {
   font-family: var(--font-figure);
   word-spacing: normal;
   font-size: 13px;
-}
-
-/* TRVIEW, Combat log colours: a row is filled by its attacker's side; the other values of the row are in Text, and
-   the outcome is coloured by whom it favours. */
-.grid.log tr.log-agent td {
-  background: var(--agent-attack-tint);
-  color: var(--text);
-}
-
-.grid.log tr.log-enemy td {
-  background: var(--enemy-attack-tint);
-  color: var(--text);
-}
-
-.grid.log tr td.log-outcome.tone-good {
-  color: var(--positive);
-}
-
-.grid.log tr td.log-outcome.tone-bad {
-  color: var(--danger);
-}
-
-.grid.log tr td.log-outcome.muted {
-  color: var(--text-muted);
 }
 
 /* MVIEW, Combat ratings: the Label "Combat rating" followed by the value in the Figure style and Accent text. The
@@ -3276,13 +3422,102 @@ summary {
 
 /* MVIEW, Selected Mission site: one line per EnemyArchetype under the Enemies heading. */
 .enemy-lines {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0 24px;
   border-top: 1px solid var(--border);
   padding: 4px 8px 0;
 }
 
 .enemy-line {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   font-size: 14px;
   line-height: 1.9;
+}
+
+.enemy-line > :not(:first-child) {
+  text-align: right;
+}
+
+/* MVIEW, Combat map from above: the picture fills its box, whose shape is that of the Combat map, and what is drawn over
+   it uses the Tiles of the Combat map as its measure. */
+.map-from-above {
+  position: relative;
+  width: 100%;
+}
+
+.map-from-above > canvas,
+.map-from-above > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* MVIEW, Selected Mission site: its Combat map under its Enemies, a button that shows it larger. */
+.site-map {
+  width: 300px;
+}
+
+.site-map-picture {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: 14px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-map-picture:hover {
+  border-color: var(--accent);
+}
+
+.site-map-name {
+  display: block;
+  padding: 4px 8px 5px;
+  background: var(--control-backdrop);
+}
+
+/* MVIEW, Combat map from above: as wide as the screen lets it be, or as the height left beside its title and its key lets
+   a picture of that shape be. */
+.dialog.combat-map-dialog {
+  width: min(100%, calc((var(--screen-h) - 170px) * var(--map-shape) + 36px));
+  max-width: none;
+}
+
+.combat-map-dialog .dialog-head {
+  padding-right: 62px;
+}
+
+.combat-map-dialog .dialog-head h2 {
+  line-height: 36px;
+}
+
+.combat-map-dialog .dialog-body {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.map-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.map-key-colour {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius);
 }
 
 .deploy-figures {
@@ -3300,11 +3535,18 @@ summary {
   gap: 8px;
 }
 
+/* The end of that box, so that the Tutorial bubble covers nothing of the share in the low title row. */
+.bubble-room {
+  width: 1px;
+  height: 1px;
+}
+
 .combat-rating-row {
   margin-top: 6px;
 }
 
-/* TRVIEW, Combat report: a pane heading with a note on its right, and the group rows of the participants table. */
+/* TRVIEW, Tactical combat report: a pane heading with a note on its right, and the group rows of its table, each with the
+   Combat rating of its side. */
 .pane-head {
   display: flex;
   justify-content: space-between;
@@ -3315,6 +3557,12 @@ summary {
 .grid .group-row th {
   padding-top: 10px;
   text-align: left;
+}
+
+.group-row-line {
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
 }
 
 /* VIS, Charts */
@@ -4579,6 +4827,13 @@ label:has(> input[type='checkbox']:disabled) {
   height: 36px;
 }
 
+/* VIS, Alignment: a group of controls in the title row is as tall as each of them, so that all stand on one line. */
+.detail-actions > .control-backdrop,
+.detail-lead > .control-backdrop {
+  padding: 0;
+  background: none;
+}
+
 /* AVIEW, Equip table, and STVIEW, Equip button: the link to the other place stands level with the Back control. MVIEW,
    Equipping the team: so does the Deploy button, whatever the height of the controls before it. */
 .detail-actions:has(> .title-row-link),
@@ -5026,6 +5281,55 @@ label:has(> input[type='checkbox']:disabled) {
   overflow-wrap: anywhere;
 }
 
+/* COMPV, Articles about an Attribute: a row for each level, with a column for each Stat near the words. */
+.level-table {
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.level-table th {
+  width: 126px;
+  padding: 0 0 6px 16px;
+  font-weight: 400;
+  color: var(--text-muted);
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.level-table th > span {
+  display: block;
+  font-size: 12px;
+  white-space: normal;
+}
+
+.level-table td {
+  padding: 3px 0 3px 16px;
+  border-top: 1px solid var(--raised);
+  text-align: right;
+}
+
+.level-table th:first-child,
+.level-table td:nth-child(2) {
+  text-align: left;
+}
+
+.level-table th:first-child {
+  padding-left: 0;
+}
+
+.level-table td:first-child {
+  width: 18px;
+  padding-left: 0;
+}
+
+.level-table td:nth-child(2) {
+  width: 170px;
+  white-space: nowrap;
+}
+
 /* COMPV, Subject data sheets, Items: each item of a list on a line of its own. */
 .sheet-item {
   display: block;
@@ -5320,8 +5624,15 @@ label:has(> input[type='checkbox']:disabled) {
   text-align: left;
 }
 
+/* TRVIEW, New levels: what was reached, then whoever reached it, in as many lines as their names take. */
+.report-new-level {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 12px;
+}
+
 /* TRVIEW, Sections, Missions: an item of two lines. The first holds the Mission site title, the outcome, and, at its
-   right end, the Combat report and Visualize buttons; the second the facts of the Combat. */
+   right end, what opens the Tactical combat report and what shows the Tactical combat; the second the facts of it. */
 .report-mission {
   display: flex;
   flex-direction: column;
@@ -5407,7 +5718,7 @@ label:has(> input[type='checkbox']:disabled) {
   background: var(--background);
   box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
   column-gap: 20px;
-  grid-template-columns: repeat(4, max-content);
+  grid-template-columns: repeat(5, max-content);
 }
 
 .equipment-options > button {
@@ -8149,7 +8460,6 @@ label:has(> input[type='checkbox']:disabled) {
    scrolls, so that nothing in it moves sideways when the scrollbar appears or goes. */
 .situation,
 .table-scroll,
-.equip-scroll,
 .dialog-body,
 .summary-details,
 .special-event-details,
@@ -8669,6 +8979,13 @@ label:has(> input[type='checkbox']:disabled) {
   min-width: 160px;
 }
 
+/* The level of the Shooting accuracy and, under it, its word, together in the column of the controls. */
+.ssim-level {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
 .ssim-postures {
   display: grid;
   gap: 6px;
@@ -8811,7 +9128,7 @@ label:has(> input[type='checkbox']:disabled) {
 
 .ssim-spread-slider {
   flex: 1;
-  min-width: 56px;
+  min-width: 48px;
 }
 
 .ssim-hand-spread-field {
@@ -8821,7 +9138,8 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .ssim-hand-spread-field input {
-  width: 76px;
+  width: 60px;
+  padding: 0 5px;
 }
 
 .ssim-values-heading {

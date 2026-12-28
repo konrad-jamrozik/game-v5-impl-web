@@ -91,13 +91,14 @@ export interface ChartEntry {
 /** The part of the Open History entry that the Agency charts read. */
 export type ChartOpenEntry = Pick<OpenHistoryEntry, 'turn' | 'turnStart' | 'turnEnd'>;
 
-/** The part of a Mission site that the Combat strength chart reads. */
+/** The part of a Mission site that the chart of Combat ratings reads. */
 export type ChartSite = Pick<MissionSiteView, 'id' | 'turnCreated' | 'creationCombatRating'>;
 
-/** GUI, Ranks: the part of a Rank GDR that the skill bands read. */
+/** GUI, Ranks: the part of a Rank GDR that the Rank bands read. */
 export interface BandRank {
   readonly name: string;
-  readonly minBaseSkill: number;
+  /** The least Average level of an Agent of the Rank, in hundredths. */
+  readonly minLevel: number;
 }
 
 /** Everything the five Agency charts are read from. */
@@ -305,39 +306,46 @@ export function activityBars(entries: readonly ChartEntry[], open: ChartOpenEntr
 }
 
 /**
- * CVIEW, Agency charts, Agents by base skill: the Serving Agents of each Turn-end state, by base skill rounded down, in
- * the bands of the Ranks: one band for each Rank up to below the next, the highest open-ended, each named by its range
- * and the Rank's `name` in parentheses, e.g. "100–149 (Rookie)" and "750+ (Commander)", from the band of the lowest
- * Rank up to the highest that holds an Agent in any Turn shown. An Agent whose base skill reaches no Rank counts in the
- * band of the lowest. On top of the bands, the Agents Killed by the Advance turn that ended the Turn before.
+ * CVIEW, Agency charts, Agents by Rank: the Serving Agents of each Turn-end state, by Average level, in the bands of
+ * the Ranks: one band for each Rank up to below the next, the highest open-ended, each named by its whole levels and
+ * the Rank's `name` in parentheses, e.g. "0–3 (Rookie)", "4 (Junior Agent)", and "12+ (High Commander)", from the band
+ * of the lowest Rank up to the highest that holds an Agent in any Turn shown. An Agent whose Average level reaches no
+ * Rank counts in the band of the lowest. On top of the bands, the Agents Killed by the Advance turn that ended the Turn
+ * before.
  */
-export function skillBands(
+export function rankBands(
   entries: readonly ChartEntry[],
   open: ChartOpenEntry | null,
   ranks: readonly BandRank[],
 ): { series: Series[]; bars: Bar[] } {
   const ends = turnEnds(entries, open);
-  const ordered = [...ranks].sort((a, b) => a.minBaseSkill - b.minBaseSkill);
+  const ordered = [...ranks].sort((a, b) => a.minLevel - b.minLevel);
   // Without a Rank GDR, a single band holds every Agent.
-  const starts: { name: string | null; minBaseSkill: number }[] =
-    ordered.length === 0 ? [{ name: null, minBaseSkill: 0 }] : ordered;
-  const bandOf = (skill: number) => {
+  const starts: { name: string | null; minLevel: number }[] =
+    ordered.length === 0 ? [{ name: null, minLevel: 0 }] : ordered;
+  const bandOf = (level: number) => {
     let band = 0;
     starts.forEach((start, index) => {
-      if (skill >= start.minBaseSkill) {
+      if (level >= start.minLevel) {
         band = index;
       }
     });
     return band;
   };
-  const highest = Math.max(0, ...ends.flatMap(({ summary }) => summary.baseSkills.map(bandOf)));
+  const highest = Math.max(0, ...ends.flatMap(({ summary }) => summary.averageLevels.map(bandOf)));
   const count = highest + 1;
+  const wholeLevel = (level: number) => Math.floor(level / 100);
   const series: Series[] = starts.slice(0, count).map((start, band) => {
     const next = starts[band + 1];
+    const first = wholeLevel(start.minLevel);
+    // The last whole level that an Agent of this band can have, e.g. 3 below a Rank that starts at 4.
+    const last = next === undefined ? null : wholeLevel(next.minLevel - 1);
     const range =
-      next === undefined
-        ? `${groupDigits(start.minBaseSkill)}+`
-        : `${groupDigits(start.minBaseSkill)}–${groupDigits(next.minBaseSkill - 1)}`;
+      last === null
+        ? `${groupDigits(first)}+`
+        : last <= first
+          ? groupDigits(first)
+          : `${groupDigits(first)}–${groupDigits(last)}`;
     return {
       name: start.name === null ? range : `${range} (${start.name})`,
       color: BAND_COLORS[Math.min(band, BAND_COLORS.length - 1)] ?? '#F4EFE6',
@@ -352,8 +360,8 @@ export function skillBands(
   );
   const bars = ends.map(({ turn, summary }) => {
     const above = Array.from({ length: count }, () => 0);
-    for (const skill of summary.baseSkills) {
-      const band = bandOf(skill);
+    for (const level of summary.averageLevels) {
+      const band = bandOf(level);
       above[band] = (above[band] ?? 0) + 1;
     }
     return { turn, above: [...above, killedAfter.get(turn - 1) ?? 0], below: [] };
@@ -361,11 +369,11 @@ export function skillBands(
   return { series: [...series, KILLED_SERIES], bars };
 }
 
-/** VIS, Chart series colours: the three lines over the Agents by base skill chart. */
+/** VIS, Chart series colours: the three lines over the Agents by Rank chart. */
 const WORN_COLORS = { recovering: '#FF4D4D', aboveWorkLimit: '#FF9A2E', aboveFreePoints: '#FFE14D' } as const;
 
 /**
- * CVIEW, Agency charts, Agents by base skill: the lines over the bars, of the Serving Agents of each Turn-end
+ * CVIEW, Agency charts, Agents by Rank: the lines over the bars, of the Serving Agents of each Turn-end
  * state that are recovering, whose exhaustion is above `exhaustion_work_limit`, and whose exhaustion is above
  * `exhaustion_free_points`, named with those thresholds, e.g. "Exhaustion > 70" and "Exhaustion > 30".
  */
@@ -393,14 +401,14 @@ function creationCount(id: string): number {
 }
 
 /**
- * CVIEW, Agency charts, Combat strength: for each Turn, a bar of the Combat rating of the Deployable Agents and of the
+ * CVIEW, Agency charts, Combat ratings: for each Turn, a bar of the Combat rating of the Deployable Agents and of the
  * other Serving Agents in its Turn-end state, and lines of the Creation Combat rating of the last Mission site created
  * and of the mean, rounded down, of the last five, over the Mission sites that exist in that Turn-end state, in their
  * creation order. A Mission site exists in the Turn-end state of every Turn after the one whose Advance turn created
  * it, i.e. of every Turn later than its Turn created, since only an Advance turn creates one. A Turn in which no
  * Mission site exists has no point. `sites` holds every Mission site, live and Retired.
  */
-export function combatStrength(
+export function ratingsOverTime(
   entries: readonly ChartEntry[],
   open: ChartOpenEntry | null,
   sites: readonly ChartSite[],
@@ -514,14 +522,14 @@ export function assetLines(
 export function agencyCharts(input: AgencyChartsInput): AgencyChart[] {
   const { entries, open, moneyAtStartOfTurn } = input;
   const flow = moneyFlow(entries, moneyAtStartOfTurn, input.capUpgrades);
-  const skills = skillBands(entries, open, input.ranks);
-  // CVIEW, Agency charts, Agents by base skill: the thresholds of its exhaustion lines come from AgentParameters.
+  const bands = rankBands(entries, open, input.ranks);
+  // CVIEW, Agency charts, Agents by Rank: the thresholds of its exhaustion lines come from AgentParameters.
   const worn = wornLines(entries, open, {
     workLimit: input.agentParameters['exhaustionWorkLimit'] ?? 70,
     freePoints: input.agentParameters['exhaustionFreePoints'] ?? 30,
   });
   const assets = assetLines(entries, open, moneyAtStartOfTurn);
-  const strength = combatStrength(entries, open, input.sites);
+  const strength = ratingsOverTime(entries, open, input.sites);
   return [
     {
       key: 'agent-activity-chart',
@@ -559,15 +567,15 @@ export function agencyCharts(input: AgencyChartsInput): AgencyChart[] {
       total: false,
     },
     {
-      key: 'skill-chart',
-      title: 'Agents by base skill · end of Turn',
-      barSeries: skills.series,
-      bars: skills.bars,
+      key: 'rank-chart',
+      title: 'Agents by Rank · end of Turn',
+      barSeries: bands.series,
+      bars: bands.bars,
       lines: worn,
       total: true,
     },
     {
-      key: 'combat-strength-chart',
+      key: 'combat-ratings-chart',
       title: 'Combat ratings · end of Turn',
       barSeries: COMBAT_BAR_SERIES,
       bars: strength.bars,

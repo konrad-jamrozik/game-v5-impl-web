@@ -64,6 +64,27 @@ export function steadyStatsOf(rules: LevelRules, values: StatValues): SteadyStat
   };
 }
 
+/** TSTRAIN, Load: the Carrying capacity that a Strength gives, in hundredths of a kilogram. */
+export const carryingCapacityOf = (
+  strain: Pick<TacticalStrainRules, 'carryingCapacity'>,
+  strength: number,
+): number => Math.round((strain.carryingCapacity * strength) / 100);
+
+/** TSTRAIN, Load: the weight of a Weapon, of the points of an armor, and of Explosives, in hundredths of a kilogram. */
+export function weightOf(
+  armorWeight: number,
+  weaponWeight: number,
+  armorPoints: number,
+  explosives: Readonly<Record<string, number>>,
+  weights: ReadonlyMap<string, { readonly weight: number }>,
+): number {
+  let weight = weaponWeight + armorWeight * armorPoints;
+  for (const [id, count] of Object.entries(explosives)) {
+    weight += (weights.get(id)?.weight ?? 0) * count;
+  }
+  return weight;
+}
+
 /** The Stats of somebody once their Health is another than it was. */
 export const woundedStats = (rules: LevelRules, stats: Stats, values: StatValues): Stats => ({
   ...stats,
@@ -89,7 +110,7 @@ export function statsOf(
   return {
     ...steadyStatsOf(rules, values),
     mostHealth: mostHealthOf(rules, attributes.toughness),
-    carryingCapacity: per(strain.carryingCapacity, attributes.strength),
+    carryingCapacity: carryingCapacityOf(strain, attributes.strength),
     throwRange: throwRangeOf(rules, attributes.strength),
     standardPace: standardPaceOf(rules, attributes.speed),
     energyCapacity: per(strain.energyCapacity, attributes.endurance),

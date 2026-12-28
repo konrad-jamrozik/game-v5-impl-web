@@ -1,4 +1,7 @@
-/** CRPLAY: what the Combat replay shows of a Combat report, and how its playback steps through the Combat log. */
+/**
+ * CRPLAY: what the Combat replay shows of the Combat report of a Detached Combat, and how its playback steps through the
+ * Combat log.
+ */
 import { describe, expect, it } from 'vite-plus/test';
 import type { CombatReport } from '../../src/engine/index.ts';
 import {
@@ -58,7 +61,6 @@ function participant(id: string, side: 'agent' | 'enemy', skill: number, armor =
     },
     damageDealtHundredths: 0,
     damageTakenHundredths: 0,
-    combatExperience: side === 'agent' ? 0 : null,
   };
 }
 
@@ -91,7 +93,6 @@ function attack(round: number, attacker: string, defender: string, extra: Partia
  */
 function report(): CombatReport {
   return {
-    mission: 'mission-7',
     outcome: 'Won',
     rounds: 2,
     agents: ['agent-1', 'agent-2'],
@@ -147,40 +148,31 @@ const source: ReplaySource = {
           : undefined,
   fallbackWeapon: 'knife',
   ranks: [
-    { name: 'Rank I', abbreviation: 'R I', minBaseSkill: 0, mark: null, count: null },
-    { name: 'Rank II', abbreviation: 'R II', minBaseSkill: 100, mark: 'chevron', count: 1 },
-    { name: 'Rank III', abbreviation: 'R III', minBaseSkill: 300, mark: 'star', count: 1 },
+    { name: 'Rank I', abbreviation: 'R I', minLevel: 0, mark: null, count: null },
+    { name: 'Rank II', abbreviation: 'R II', minLevel: 500, mark: 'chevron', count: 1 },
+    { name: 'Rank III', abbreviation: 'R III', minLevel: 750, mark: 'star', count: 1 },
   ],
-  seed: 'mission-7',
+  skillPerLevel: 20,
+  seed: 'seed-7',
 };
 
 describe('GUI: Ranks, and CRPLAY: Rank on the Battlefield', () => {
-  // The Ranks in any order: the highest one reached wins.
-  const thresholds = [
-    { name: 'Rank III', abbreviation: 'R III', minBaseSkill: 350, mark: 'bar', count: 1 },
-    { name: 'Rank I', abbreviation: 'R I', minBaseSkill: 0, mark: null, count: null },
-    { name: 'Rank II', abbreviation: 'R II', minBaseSkill: 150, mark: 'chevron', count: 1 },
-    { name: 'Rank IV', abbreviation: 'R IV', minBaseSkill: 1000, mark: 'star', count: 3 },
-  ] as const;
-
-  it('takes the Rank from base skill rounded down', () => {
-    expect(rankOf(0, thresholds)).toEqual({ name: 'Rank I', abbreviation: 'R I', insignia: null });
-    expect(rankOf(14999, thresholds)).toEqual({ name: 'Rank I', abbreviation: 'R I', insignia: null });
-    expect(rankOf(15000, thresholds)).toEqual({
+  it('gives the Rank of the highest least Average level reached, whose Rank insignia is drawn if it has one', () => {
+    // The Ranks in any order.
+    const ranks = [
+      { name: 'Rank III', abbreviation: 'R III', minLevel: 500, mark: 'bar', count: 1 },
+      { name: 'Rank I', abbreviation: 'R I', minLevel: 100, mark: null, count: null },
+      { name: 'Rank II', abbreviation: 'R II', minLevel: 400, mark: 'chevron', count: 2 },
+    ] as const;
+    expect(rankOf(99, ranks)).toBeNull();
+    expect(rankOf(399, ranks)).toEqual({ name: 'Rank I', abbreviation: 'R I', insignia: null });
+    expect(rankOf(400, ranks)).toEqual({
       name: 'Rank II',
       abbreviation: 'R II',
-      insignia: { kind: 'chevron', count: 1 },
+      insignia: { kind: 'chevron', count: 2 },
     });
-    expect(rankOf(50000, [])).toBeNull();
-  });
-
-  it('draws the Rank insignia of the Rank, and none for a Rank without one', () => {
-    expect(rankInsignia(14999, thresholds)).toBeNull();
-    expect(rankInsignia(15000, thresholds)).toEqual({ kind: 'chevron', count: 1 });
-    expect(rankInsignia(34999, thresholds)).toEqual({ kind: 'chevron', count: 1 });
-    expect(rankInsignia(35000, thresholds)).toEqual({ kind: 'bar', count: 1 });
-    expect(rankInsignia(100000, thresholds)).toEqual({ kind: 'star', count: 3 });
-    expect(rankInsignia(50000, [])).toBeNull();
+    expect(rankInsignia(1300, ranks)).toEqual({ kind: 'bar', count: 1 });
+    expect(rankInsignia(399, ranks)).toBeNull();
   });
 });
 
@@ -212,10 +204,11 @@ describe('CRPLAY: Figures', () => {
       { shape: 'triangle', colour: 'yellow', chevrons: 0 },
       { shape: 'square', colour: 'amber', chevrons: 1 },
     ]);
-    // An Enemy has no Rank insignia, however skilled, e.g. ENEMY-2 at a base skill past the star threshold.
+    // An Agent has the Rank of the level that their base skill counts as, e.g. AGENT-2 that of 150 / 20 = 7.5. An Enemy
+    // has no Rank insignia, however skilled, e.g. ENEMY-2 at a base skill of 300.
     expect(replay.figures.map((figure) => figure.rank?.kind ?? null)).toEqual([
       'chevron',
-      'chevron',
+      'star',
       null,
       null,
     ]);

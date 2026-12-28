@@ -28,6 +28,7 @@ import {
   type TurnReport,
   type TutorialBubbleView,
 } from '../engine/index.ts';
+import { fightTacticalCombats } from './missions/mission-fights.ts';
 import { canReveal, revealInEffect } from './reveal.ts';
 
 export interface Notice {
@@ -363,6 +364,8 @@ export async function boot(storage: GameStorage): Promise<void> {
       newId: () => crypto.randomUUID(),
       randomNumbers: (count) => Array.from(crypto.getRandomValues(new Uint32Array(count))),
       yieldToHost: () => new Promise((resolve) => setTimeout(resolve, 0)),
+      // MISSION, Mission resolution: without Web Workers, e.g. in a test, the engine fights the Tactical combats itself.
+      ...(typeof Worker === 'undefined' ? {} : { fightTacticalCombats }),
     },
     { autopilotAis: [...AUTOPILOT_AIS] },
   );

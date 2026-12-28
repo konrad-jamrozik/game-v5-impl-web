@@ -1,8 +1,8 @@
 /**
  * Tests of PAPI, Action results: what a successful gameplay action returns, applied to both World state query results
  * from before it, is exactly what both queries return after it. A Campaign played by the Basic Autopilot AI makes every
- * kind of Player action it makes, e.g. hiring many Agents at once, buying Upgrades that change every Agent's effective
- * values, deploying, and investigating; each one is checked against the queries.
+ * kind of Player action it makes, e.g. hiring many Agents at once, buying an Upgrade by which every Agent recovers Health
+ * faster, deploying, and investigating; each one is checked against the queries.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { createBasicAutopilotAi } from '../../src/ai/index.ts';

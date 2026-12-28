@@ -20,8 +20,9 @@ import {
   type Rejection,
   type Result,
 } from '../result.ts';
+import type { TacticalCombatResult } from '../mechanics/combat-v2/combat-result.ts';
 import { probeEnd, probeStart, probing } from '../mechanics/combat-v2/probes.ts';
-import type { ActionRecord, GameRules, ShellState } from '../rules.ts';
+import type { ActionRecord, FoughtMissionCombat, GameRules, ShellState } from '../rules.ts';
 import {
   SAVE_FORMAT,
   SAVE_SIZE_LIMIT_BYTES,
@@ -123,6 +124,12 @@ export interface EngineEnvironment {
   now?(): number;
   /** Overrides the Save size limit; for tests only. */
   saveSizeLimitBytes?: number;
+  /**
+   * MISSION, Mission resolution: fights the Tactical combats of these Tactical setup seeds to their ends and gives their
+   * Results in the same order, e.g. side by side in Web Workers. Each depends on nothing but its Tactical setup seed and
+   * the Game build. Without it, the engine fights them one after the other itself.
+   */
+  fightTacticalCombats?(setupSeeds: readonly string[]): Promise<readonly TacticalCombatResult[]>;
 }
 
 interface Engagement {
@@ -1738,7 +1745,7 @@ export class EngineCore<S extends ShellState> {
       // A check without making the next state, when the Game rules offer one, gives the same rejection.
       const next =
         name === 'advanceTurn'
-          ? this.rules.advanceTurn(state)
+          ? this.rules.checkAdvanceTurn(state)
           : this.rules.checkAction !== undefined
             ? this.rules.checkAction(state, record)
             : this.rules.applyAction(state, record);
@@ -1809,20 +1816,9 @@ export class EngineCore<S extends ShellState> {
       }
       const campaign = this.requireCampaign();
       const state = this.present(campaign);
-      let next: S | Rejection;
-      try {
-        next = this.rules.advanceTurn(state);
-        if (!isRejection(next)) {
-          const violations = this.rules.checkInvariants(next);
-          if (violations.length > 0) {
-            throw new EngineDefect(violations.join('; '));
-          }
-        }
-      } catch (error) {
-        return this.defectResult(error);
-      }
-      if (isRejection(next)) {
-        return fail(next.code, next.message, next.reason);
+      const rejection = this.rules.checkAdvanceTurn(state);
+      if (rejection !== null) {
+        return fail(rejection.code, rejection.message, rejection.reason);
       }
       // AUTO, Autopilot limits: under `singleAction` and `turnActions` the engine withholds an Advance turn that it
       // would commit, changes nothing, and ends the Autopilot engagement with the reason Advance turn withheld.
@@ -1834,6 +1830,21 @@ export class EngineCore<S extends ShellState> {
       ) {
         await this.endEngagement(engagement, 'advanceTurnWithheld');
         return ok({ committed: false, withheld: true }, [...engagement.disengagementFailures]);
+      }
+      let next: S | Rejection;
+      try {
+        next = this.rules.advanceTurn(state, await this.foughtCombats(state));
+        if (!isRejection(next)) {
+          const violations = this.rules.checkInvariants(next);
+          if (violations.length > 0) {
+            throw new EngineDefect(violations.join('; '));
+          }
+        }
+      } catch (error) {
+        return this.defectResult(error);
+      }
+      if (isRejection(next)) {
+        return fail(next.code, next.message, next.reason);
       }
       await this.removeAbandonedAutosaves(campaign);
       const endedTurn = state.world.current.turn;
@@ -1860,6 +1871,30 @@ export class EngineCore<S extends ShellState> {
       await this.afterCommit(principal, true, failures);
       this.changed();
       return ok({ committed: true }, failures);
+    });
+  }
+
+  /**
+   * MISSION, Mission resolution: the Tactical combats that Advance turn needs, each fought to its end, by the host where
+   * it can, e.g. in Web Workers, and otherwise here, one after the other. The World state cannot change meanwhile,
+   * because every operation that changes it waits for this one.
+   */
+  private async foughtCombats(state: S): Promise<readonly FoughtMissionCombat[]> {
+    const combats = this.rules.missionCombats(state);
+    if (combats.length === 0) {
+      return [];
+    }
+    const setupSeeds = combats.map((combat) => combat.setupSeed);
+    const results =
+      this.env.fightTacticalCombats === undefined
+        ? setupSeeds.map((setupSeed) => this.rules.fightTacticalCombat(setupSeed))
+        : await this.env.fightTacticalCombats(setupSeeds);
+    return combats.map((combat, index) => {
+      const result = results[index];
+      if (result === undefined) {
+        throw new EngineDefect(`The Tactical combat of ${combat.mission} was not fought`);
+      }
+      return { ...combat, result };
     });
   }
 

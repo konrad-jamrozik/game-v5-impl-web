@@ -8,6 +8,7 @@ import { createCli } from '../../src/cli/cli.ts';
 import { FileStorage } from '../../src/cli/file-storage.ts';
 import { MemoryStorage, createEngine, type Engine, type GameStorage } from '../../src/engine/index.ts';
 import { ok } from '../helpers/engine.ts';
+import { decidedAtOnce } from '../helpers/fights.ts';
 
 let dir = '';
 
@@ -29,6 +30,8 @@ async function start(storage: GameStorage): Promise<Engine> {
         return `id-${counter}`;
       },
       randomNumbers: (count) => Array.from({ length: count }, (_, index) => index + 1),
+      fightTacticalCombats: (setupSeeds) =>
+        Promise.resolve(setupSeeds.map((setupSeed) => decidedAtOnce(setupSeed))),
     },
     { autopilotAis: [...AUTOPILOT_AIS] },
   );
@@ -218,9 +221,10 @@ describe('Terminal CLI', () => {
 
   it('fights a Detached Combat from a setup given as JSON, only in Dev mode', async () => {
     const engine = await start(new MemoryStorage());
-    const fight =
-      'fight {"agents":[{"kind":"explicit","baseSkill":100,"currentHealth":30,"effectiveMaxHealth":30,' +
-      '"exhaustion":0,"effectiveWeaponDamage":10}],"enemies":{"missionSiteArchetype":"raid_outpost"},"seed":"1"}';
+    // The setup that the usage of the command gives as its example.
+    const [help] = await run(engine, ['fight']);
+    const usage = parse(help).error.message as string;
+    const fight = usage.slice(usage.indexOf('e.g. ') + 'e.g. '.length);
     const lines = await run(engine, [
       'new s',
       fight,

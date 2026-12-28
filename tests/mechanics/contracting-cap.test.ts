@@ -180,7 +180,7 @@ describe('ECON: Contracting cap', () => {
         'player',
         catalog,
       );
-      const after = advance(deployed, winning(deployed, site.site), catalog);
+      const after = advance(deployed, winning(site.site), catalog);
       return {
         state: after,
         rises: after.world.history.turnReport!.missions.map((m) => m.contractingCapRise),

@@ -16,8 +16,6 @@ import {
   agent,
   agentIds,
   agents,
-  allHit,
-  allMiss,
   catalogWith,
   combatAgent,
   combatEnemyWith,
@@ -25,6 +23,7 @@ import {
   expectRejected,
   funding,
   gdrs,
+  losing,
   missionAt,
   newCampaign,
   onlyFaction,
@@ -33,7 +32,7 @@ import {
   winning,
   withAgents,
   units,
-  setCurrentHealth,
+  setHealthLeft,
   useExampleCatalog,
 } from '../helpers/game.ts';
 
@@ -90,7 +89,7 @@ describe('AGENT: gaps', () => {
     invalid(state, (world) => (world.agents[a2]!.state.status = 'InTransit'));
     invalid(state, (world) => {
       world.agents[a2]!.state.status = 'Killed';
-      setCurrentHealth(world.agents[a2]!.state, 0);
+      setHealthLeft(world.agents[a2]!.state, 0);
     });
   });
 });
@@ -256,54 +255,13 @@ describe('ECON and MISSION: gaps', () => {
     let state = withAgents(newCampaign({ money: 5000 }), gdrs.economy.baseAgentCap);
     const ids = agentIds(state);
     state = tweak(state, (world) => {
-      setCurrentHealth(world.agents[ids[0]!]!.state, 1000);
+      setHealthLeft(world.agents[ids[0]!]!.state, 10);
       world.agents[ids[0]!]!.state.assignment = { kind: 'Recovery' };
       world.agents[ids[0]!]!.state.status = 'Recovering';
     });
     const site = addMissionSite(state, 'apprehend_member');
     state = act(site.state, 'deployAgents', { missionSite: site.site, agents: ids.slice(1, 3) });
     expectRejected(state, 'hireAgents', { count: 1 }, 'agent_cap');
-  });
-
-  it('COMBAT, Combat inputs: a Combat reads the effective weapon damage and effective max health of an Agent', () => {
-    // No Bootstrap Upgrade is a Max health Upgrade, so the `health_recovery` Upgrade is made one here: an Upgrade's
-    // effect is decided only by its `effect` (ECON, Upgrades). EQUIP, Equipping Agents: a rifle from Storage gives the
-    // Agent its weapon damage.
-    const catalog = catalogWith((raw) => {
-      raw.get('health_recovery')['effect'] = 'agent_max_health';
-      raw.get('health_recovery')['increment'] = 1;
-    });
-    let state = newCampaign({ money: 5000, catalog });
-    state = act(state, 'purchaseUpgrade', { upgrade: 'health_recovery' }, 'player', catalog);
-    const [a1] = agentIds(state) as [string];
-    state = tweak(state, (world) => {
-      world.agency.state.storage['rifle'] = 1;
-      world.agency.state.storage['rifle_ammo'] = 100;
-    });
-    state = act(state, 'equipAgent', { agent: a1, equipment: 'rifle' }, 'player', catalog);
-    const site = addMissionSite(state, 'apprehend_member');
-    state = act(site.state, 'deployAgents', { missionSite: site.site, agents: [a1] }, 'player', catalog);
-    state = advance(state, winning(state, site.site), catalog);
-    const participant = state.world.history.turnReport!.combatReports[0]!.participants.find(
-      (item) => item.id === a1,
-    )!;
-    // The rifle gives its base weapon damage, and the Upgrade made a Max health Upgrade here its Increment to the base
-    // health.
-    const incrementOf = (id: string) =>
-      catalog.upgrades.find((item) => item.id === id)!.incrementHundredths / 100;
-    const weaponDamage = catalog.weapons.get('rifle')!.damage;
-    const maxHealth = agent(state, a1).state.baseHealth + incrementOf('health_recovery');
-    expect(participant.start).toMatchObject({
-      weaponDamage,
-      maxHealth,
-      currentHealthHundredths: maxHealth * 100,
-    });
-    // The hardest hit of the effective weapon damage, above the highest that the issued pistol allows.
-    const hits = state.world.history.turnReport!.combatReports[0]!.log.filter((item) => item.attacker === a1);
-    expect(hits[0]!.damage).toBe(damageBounds(weaponDamage, gdrs.combatParameters).hi);
-    expect(hits[0]!.damage).toBeGreaterThan(
-      damageBounds(gdrs.weapons.get(gdrs.agentArchetype.weapon)!.damage, gdrs.combatParameters).hi,
-    );
   });
 
   it('Structure of a Deployed Mission site: an Expired Mission site with Turns until expiration 1 is invalid', () => {
@@ -319,12 +277,7 @@ describe('ECON and MISSION: gaps', () => {
     const lost = addMissionSite(won.state, 'foil_sabotage');
     state = act(lost.state, 'deployAgents', { missionSite: won.site, agents: ids.slice(0, 7) });
     state = act(state, 'deployAgents', { missionSite: lost.site, agents: ids.slice(7, 8) });
-    const lostEnemies = state.world.current.missionSites[lost.site]!.state.enemies;
-    state = advance(state, {
-      ...winning(state, won.site),
-      ...allMiss([ids[7]!]),
-      ...allHit(lostEnemies, 15),
-    });
+    state = advance(state, { ...winning(won.site), ...losing(lost.site) });
     expect(state.world.history.turnReport!.missions.map((m) => m.result)).toEqual(['Won', 'Lost']);
     expect(funding(state)).toBe(4);
   });
@@ -347,27 +300,27 @@ describe('RECOVER: gaps', () => {
     });
     const site = addMissionSite(state, 'apprehend_member');
     state = act(site.state, 'deployAgents', { missionSite: site.site, agents: [deployed] });
-    const enemies = state.world.current.missionSites[site.site]!.state.enemies;
-    state = advance(state, { ...allMiss([deployed, ...enemies]) });
+    state = advance(state);
     // The Investigation completed, after which c4's work added 1: In transit at the Agent recovery step.
     expect(units(agent(state, c4).state)).toMatchObject({
       exhaustion: 15,
       assignment: { kind: 'Standby' },
       status: 'InTransit',
     });
-    expect(agent(state, deployed).state.exactExhaustionHundredths / 100).toBeGreaterThanOrEqual(14);
+    // The Mission added its Mission exhaustion of 5.
+    expect(units(agent(state, deployed).state)).toMatchObject({ exhaustion: 19, status: 'InTransit' });
   });
 
-  it('Recovery with current health already at base health', () => {
+  it('Recovery of an Agent with no Health lost', () => {
     let state = setAssignment(newCampaign(), [agentIds(newCampaign())[0]!], 'Recovery');
     const [f1] = agentIds(state) as [string];
     state = tweak(state, (world) => (world.agents[f1]!.state.exactExhaustionHundredths = 1200));
     expect(currentLiveWorldStateView(state, gdrs).agents[0]!.recoveryTurnsRemaining).toBe(0);
     state = advance(state);
-    // It returns to Standby at once, still recovering its exhaustion in the same Agent recovery step.
+    // They return to Standby at once, and their exhaustion still recovers in the same Agent recovery step.
     const recovery = gdrs.recoveryParameters.exhaustionRecoveryPerTurnHundredths;
-    expect(units(agent(state, f1).state)).toMatchObject({
-      currentHealth: agent(state, f1).state.baseHealth,
+    expect(agent(state, f1).state).toMatchObject({
+      healthLostHundredths: 0,
       exactExhaustionHundredths: Math.max(0, 1200 - recovery),
       assignment: { kind: 'Standby' },
       status: 'AtAssignment',
@@ -394,7 +347,7 @@ describe('INVSTG and LEAD: gaps', () => {
     const i11 = Object.keys(state.world.current.investigations)[0]!;
     state = tweak(state, (world) => {
       world.agents[a7]!.state.status = 'AtAssignment';
-      setCurrentHealth(world.agents[a3]!.state, 500);
+      setHealthLeft(world.agents[a3]!.state, 5);
       world.agents[a3]!.state.assignment = { kind: 'Recovery' };
       world.agents[a3]!.state.status = 'Recovering';
     });
@@ -407,7 +360,7 @@ describe('INVSTG and LEAD: gaps', () => {
       expectRejected(state, 'startInvestigation', { lead, agents: list }, reason, 'player', catalog);
     reject([], 'agents_empty');
     reject([a1, a1], 'agents_duplicate');
-    // a1 is on Contracting, an Away Assignment, which it can leave only for Standby.
+    // a1 is on Contracting, an Away Assignment, which they can leave only for Standby.
     reject([a1], 'agents_not_in_base');
     // AGENT, Transit rule, No orders in transit: a2 must arrive first.
     reject([a2], 'agents_cannot_be_ordered');

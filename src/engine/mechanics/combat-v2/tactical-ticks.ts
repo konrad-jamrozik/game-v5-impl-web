@@ -14,6 +14,7 @@ import { hypot, ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom, type Random } from '../../random.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import {
+  ratedOf,
   rateSide,
   damageBounds,
   damageEffects,
@@ -464,32 +465,27 @@ function givenAway(
   return shown;
 }
 
-/** TAI, Retreat of the Agents' side: how much skill (COMBAT, Combat rating) a level of Shooting accuracy counts for. */
-const SKILL_OF_LEVEL = 20;
-
 /**
  * TAI, Retreat of the Agents' side: the Combat rating (COMBAT, Combat rating) of a side of a Tactical combat as it
- * stands, i.e. of its Combatants Able to fight: the effective skill of each is what their Shooting accuracy counts for
- * times what is left of their Health, Round down.
+ * stands, i.e. of its Combatants Able to fight.
  */
 export function ratingOf(sim: Sim, side: Side): number {
   return rateSide(
     sim.units
       .filter((unit) => unit.able && !unit.standIn && unit.c.side === side)
-      .map(({ c }) => {
-        const skillHundredths = SKILL_OF_LEVEL * c.attributes.shootingAccuracy;
-        return {
-          effectiveSkill: Math.floor((skillHundredths * c.healthHundredths) / (100 * c.mostHealthHundredths)),
-          state: {
-            skillHundredths,
-            currentHealthHundredths: c.healthHundredths,
-            maxHealth: Math.max(1, Math.round(c.mostHealthHundredths / 100)),
+      .map(({ c }) =>
+        ratedOf(
+          {
+            shootingAccuracy: c.attributes.shootingAccuracy,
+            healthHundredths: c.healthHundredths,
+            mostHealthHundredths: c.mostHealthHundredths,
             exactExhaustionHundredths: c.exhaustionHundredths,
             weaponDamage: c.weaponDamage,
             armor: c.effectiveArmor,
           },
-        };
-      }),
+          sim.build.combatParameters,
+        ),
+      ),
     sim.build.combatParameters,
     side,
   );

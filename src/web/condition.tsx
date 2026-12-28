@@ -1,4 +1,5 @@
 /** VIS, Agent condition: the coloured exhaustion and current health values; the scales are in condition-scale.ts. */
+import type { ReactNode } from 'react';
 import { exhaustionTone, healthColor, type ExhaustionLevels } from './condition-scale.ts';
 import { groupDigits, wholeText } from './format.ts';
 
@@ -20,25 +21,28 @@ export function WarningTriangle() {
   );
 }
 
-/** An Agent's exhaustion, coloured under VIS, Agent condition. */
-export function Exhaustion(props: { value: number; levels: ExhaustionLevels }) {
+/** An Agent's exhaustion, coloured under VIS, Agent condition; `children` where it reads otherwise than as a whole number. */
+export function Exhaustion(props: { value: number; levels: ExhaustionLevels; children?: ReactNode }) {
   const { tone, triangle } = exhaustionTone(props.value, props.levels);
   return (
-    <span className={`condition ${tone}`}>
+    <span className={`condition figure ${tone}`}>
       {triangle ? <WarningTriangle /> : null}
-      {groupDigits(props.value)}
+      {props.children ?? groupDigits(props.value)}
     </span>
   );
 }
 
 /**
- * An Agent's current health, a Decimal quantity in hundredths, against its effective max health, coloured under VIS, Agent
- * condition from the exact share and rounded down under GUI, Decimal quantities shown, e.g. "29/30" for 29.40.
+ * The Health an Agent has left against their Health, both in hundredths, coloured under VIS, Agent condition from the
+ * exact share and rounded down under GUI, Decimal quantities shown, e.g. "29/36" for 29.40 of 36.42.
  */
-export function Health(props: { currentHundredths: number; base: number }) {
+export function Health(props: { leftHundredths: number; mostHundredths: number }) {
   return (
-    <span className="condition" style={{ color: healthColor(props.currentHundredths / 100, props.base) }}>
-      {wholeText(props.currentHundredths)}/{groupDigits(props.base)}
+    <span
+      className="condition figure"
+      style={{ color: healthColor(props.leftHundredths, props.mostHundredths) }}
+    >
+      {wholeText(props.leftHundredths)}/{wholeText(props.mostHundredths)}
     </span>
   );
 }

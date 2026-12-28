@@ -25,10 +25,12 @@ import {
   type BasicAiThresholds,
 } from './tuning.ts';
 
-/** The Combat rating of some Enemies and how many they are. */
+/** The Combat rating of some Enemies, how many they are, and how many Agents may go against them. */
 export interface Opposition {
   readonly combatRating: number;
   readonly enemies: number;
+  /** MISSION, Glossary, Team limit. */
+  readonly teamLimit: number;
   /** The MissionSiteArchetype they stand at. */
   readonly archetype: string;
 }
@@ -72,6 +74,7 @@ export function threat(
 const opposition = (archetype: GameDataView['missionSiteArchetypes'][number]): Opposition => ({
   combatRating: archetype.enemiesCombatRating,
   enemies: archetype.enemies.reduce((sum, entry) => sum + entry.count, 0),
+  teamLimit: archetype.teamLimit,
   archetype: archetype.id,
 });
 
@@ -137,12 +140,19 @@ export interface Plan {
   readonly threat: Opposition | null;
   readonly rungs: ReadonlyMap<string, Opposition>;
   readonly won: ReadonlyMap<string, ReadonlySet<string>>;
-  /** The Strike goal, as a Combat rating, and the Enemies it is set by. */
-  readonly goal: { readonly combatRating: number; readonly enemies: number } | null;
+  /** The Strike goal, as a Combat rating, the Enemies it is set by, and how many Agents may go against them. */
+  readonly goal: {
+    readonly combatRating: number;
+    readonly enemies: number;
+    readonly teamLimit: number;
+  } | null;
   /** Eligible Agents in Agent order, rested and in the kit of the Equipping plan. */
   readonly eligible: readonly { readonly agent: AgentView; readonly member: RatedMember }[];
   readonly strike: readonly AgentView[];
-  /** BASICAI, Glossary, Strike team size: the Agents the Strike goal asks for, at most the Transport cap. */
+  /**
+   * BASICAI, Glossary, Strike team size: the Agents the Strike goal asks for, at most the Transport cap and the Team
+   * limit.
+   */
   readonly strikeWanted: number;
   readonly strikeIds: ReadonlySet<string>;
   readonly strikeRating: number;
@@ -150,18 +160,20 @@ export interface Plan {
   readonly gap: boolean;
 }
 
-/** The Agent rested, in the kit a plan gives it. */
+/** The Agent rested, in the kit a plan gives them. */
 export function plannedMember(
   agent: AgentView,
   plan: EquipmentPlan,
   data: CurrentLiveWorldStateView,
+  rating: RatingParameters,
 ): RatedMember {
   const kit = plan.kit.get(agent.id);
   const equipment = data.agency.equipment;
   return restedMember(
     agent,
-    kit === undefined ? agent.baseWeaponDamage : statOf(equipment, kit.weapon),
-    kit === undefined ? agent.effectiveArmor : statOf(equipment, kit.armor),
+    kit === undefined ? agent.weaponDamage : statOf(equipment, kit.weapon),
+    kit === undefined ? agent.armorPoints : statOf(equipment, kit.armor),
+    rating,
   );
 }
 
@@ -185,21 +197,24 @@ export function makePlan(
     .filter((item): item is Opposition => item !== null && item !== undefined)
     .sort((a, b) => b.combatRating - a.combatRating)[0];
   // BASICAI, Glossary, Strike team size: the Agents needed for the more numerous Enemies of the Threat and of the
-  // weakest Next rung, whichever of the two sets the Strike goal's Combat rating.
+  // weakest Next rung, whichever of the two sets the Strike goal's Combat rating, and the larger of their Team limits.
   const enemies = Math.max(found?.enemies ?? 0, weakest?.enemies ?? 0);
+  const teamLimit = Math.max(found?.teamLimit ?? 0, weakest?.teamLimit ?? 0);
   const goal =
     setter === undefined
       ? null
-      : { combatRating: Math.ceil((setter.combatRating * t.combatMarginPct) / 100), enemies };
+      : { combatRating: Math.ceil((setter.combatRating * t.combatMarginPct) / 100), enemies, teamLimit };
   const eligible = order
     .filter((agent) => agent.assignment?.kind !== 'Investigation')
-    .map((agent) => ({ agent, member: plannedMember(agent, storage, live) }));
-  // BASICAI, Glossary, Strike team: the first Eligible Agents, as few as reach the Strike goal, at most the Transport
-  // cap; the Strike team size is that many, or the Transport cap when even it falls short. The Strike team is never
-  // more than the Roster size less the Contracting cap and one Investigation team, so that the Agency keeps its income.
-  const most = Math.min(live.agency.transportCap, eligible.length);
+    .map((agent) => ({ agent, member: plannedMember(agent, storage, live, rating) }));
+  // BASICAI, Glossary, Strike team: the first Eligible Agents, as few as reach the Strike goal, at most as many as may
+  // go together, by the Transport cap and the Team limit; the Strike team size is that many, or as many as may go when
+  // even they fall short. The Strike team is never more than the Roster size less the Contracting cap and one
+  // Investigation team, so that the Agency keeps its income.
+  const places = Math.min(live.agency.transportCap, goal?.teamLimit ?? Infinity);
+  const most = Math.min(places, eligible.length);
   const needed = goal === null ? 1 : agentsNeeded(goal.enemies, t.enemiesPerAgent);
-  let wanted = live.agency.transportCap;
+  let wanted = places;
   let sum = 0;
   for (const [index, item] of eligible.slice(0, most).entries()) {
     const k = index + 1;
@@ -247,8 +262,8 @@ export function makePlan(
 }
 
 /**
- * BASICAI, Choosing Leads: whether the Strike team, as its Rested rating stands with the whole Transport cap, would be a
- * Winning team for the Enemies of a MissionSiteArchetype.
+ * BASICAI, Choosing Leads: whether the Strike team, as its Rested rating stands with everyone who may go, by the
+ * Transport cap and the Team limit, would be a Winning team for the Enemies of a MissionSiteArchetype.
  */
 export function strikeCanWin(
   plan: Plan,
@@ -262,7 +277,7 @@ export function strikeCanWin(
   if (archetype === undefined) {
     return false;
   }
-  const team = plan.eligible.slice(0, live.agency.transportCap);
+  const team = plan.eligible.slice(0, Math.min(live.agency.transportCap, archetype.teamLimit));
   const enemies = archetype.enemies.reduce((sum, entry) => sum + entry.count, 0);
   if (team.length < agentsNeeded(enemies, t.enemiesPerAgent)) {
     return false;

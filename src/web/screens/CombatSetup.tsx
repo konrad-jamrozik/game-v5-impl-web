@@ -12,9 +12,10 @@ import {
   SIDES,
   SIDE_NAMES,
   type CombatMode,
-  type CombatantArchetypeGdr,
+  type CombatantArchetype,
   type Side,
 } from '../../engine/index.ts';
+import { levelText } from '../attributes.ts';
 import {
   ARCHETYPE_COLUMNS,
   NO_ARCHETYPE_EDITS,
@@ -24,8 +25,8 @@ import {
   archetypeValueOfText,
   archetypeValueText,
   archetypesCopyText,
+  hasArchetypeValue,
   editedValue,
-  levelText,
   permittedLine,
   withArchetypeEdit,
   withoutArchetypeEdits,
@@ -369,7 +370,7 @@ function TeamSide(props: {
  * that is no permitted value is outlined in Warning, and the field does not take it but goes back to the value it had.
  */
 function ArchetypeField(props: {
-  archetype: CombatantArchetypeGdr;
+  archetype: CombatantArchetype;
   column: ArchetypeColumn;
   edits: ArchetypeEdits;
   onEdits: (edits: ArchetypeEdits) => void;
@@ -450,7 +451,7 @@ export function ArchetypesTab(props: {
         <Button
           testId="archetypes-copy-gdr"
           sound="select"
-          tooltip="combatant_archetypes.yaml with the changed values"
+          tooltip="agent_archetypes.yaml and enemy_archetypes.yaml with the changed values"
           onClick={() => {
             void navigator.clipboard?.writeText(archetypesCopyText(content.archetypes, edits)).then(() => {
               setCopied(true);
@@ -493,12 +494,14 @@ export function ArchetypesTab(props: {
                     </th>
                     {ARCHETYPE_COLUMNS.map((column) => (
                       <td key={column.value}>
-                        <ArchetypeField
-                          archetype={archetype}
-                          column={column}
-                          edits={edits}
-                          onEdits={change}
-                        />
+                        {hasArchetypeValue(archetype, column.value) ? (
+                          <ArchetypeField
+                            archetype={archetype}
+                            column={column}
+                            edits={edits}
+                            onEdits={change}
+                          />
+                        ) : null}
                       </td>
                     ))}
                     <td>

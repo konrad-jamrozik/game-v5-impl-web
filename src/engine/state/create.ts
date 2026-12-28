@@ -65,6 +65,7 @@ export function createCampaignState(
       turn: world.turn,
       initialRoster: true,
       archetype: gdrs.agentArchetype,
+      attributeParameters: gdrs.attributeParameters,
       weapon,
       armor,
       name: drawAgentName({

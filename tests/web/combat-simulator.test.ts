@@ -3,7 +3,7 @@
  * Current campaign: `session.combatSimulator`; COMBAT, DetachedCombatTeam.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import type { CombatSimulatorContent } from '../../src/engine/index.ts';
+import type { CombatSimulatorContent, DetachedCombatSetup } from '../../src/engine/index.ts';
 import { buildReplay } from '../../src/web/combat-replay.ts';
 import {
   FIRST_SEED,
@@ -12,7 +12,6 @@ import {
   enemyRowsOfSite,
   newAgentRow,
   replaySourceOf,
-  reportOf,
   seedFrom,
   defaultSetup,
   encodeSetup,
@@ -145,25 +144,16 @@ describe('COMBAT: Detached Combat without a Current campaign', () => {
     );
   });
 
-  it('rejects an entry that names an Agent or an Enemy by Instance ID', async () => {
+  it('takes nobody by their Instance ID, and fights no Combat of nobody', async () => {
     const { engine } = await startEngine();
-    const one = {
-      kind: 'explicit' as const,
-      baseSkill: 100,
-      currentHealth: 30,
-      effectiveMaxHealth: 30,
-      exhaustion: 0,
-      effectiveWeaponDamage: 10,
-    };
-    const fight = (setup: Parameters<typeof engine.session.combatSimulator.fightCombat>[0]) =>
-      engine.session.combatSimulator.fightCombat(setup);
-    expect(errorCode(fight({ agents: [{ kind: 'agent', id: 'agent-1' }], enemies: [], seed: 's' }))).toBe(
-      'rejected',
-    );
-    expect(errorCode(fight({ agents: [one], enemies: [{ kind: 'enemy', id: 'enemy-1' }], seed: 's' }))).toBe(
-      'rejected',
-    );
-    expect(errorCode(fight({ agents: [], enemies: [], seed: 's' }))).toBe('rejected');
+    const fight = (agents: unknown, enemies: unknown) =>
+      errorCode(
+        engine.session.combatSimulator.fightCombat({ agents, enemies, seed: 's' } as DetachedCombatSetup),
+      );
+    const { agents } = setupOf([newAgentRow(await content())], [], 's');
+    expect(fight([{ kind: 'agent', id: 'agent-1' }], [])).toBe('invalid_input');
+    expect(fight(agents, [{ kind: 'enemy', id: 'enemy-1' }])).toBe('invalid_input');
+    expect(fight([], [])).toBe('rejected');
   });
 
   it('records the Combat rating of each participant at Combat start in the Combat report', async () => {
@@ -213,14 +203,16 @@ describe('CSIM: Teams', () => {
   it("fills the Enemies' side with the Enemies a new Mission site would have, as newly created", async () => {
     const got = await content();
     const rows = enemyRowsOfSite(got, 'apprehend_member');
-    expect(rows.map((row) => row.archetype)).toEqual(['initiate', 'initiate', 'operative']);
-    expect(rows[2]?.values).toEqual({
-      baseSkill: '60',
-      currentHealth: '25',
-      maxHealth: '25',
+    const site = got.missionSiteArchetypes.find((item) => item.id === 'apprehend_member')!;
+    expect(rows.map((row) => row.archetype)).toEqual(site.enemies);
+    const archetype = got.enemyArchetypes.find((item) => item.id === site.enemies.at(-1))!;
+    expect(rows.at(-1)?.values).toEqual({
+      baseSkill: String(archetype.skill),
+      currentHealth: String(archetype.baseHealth),
+      maxHealth: String(archetype.baseHealth),
       exhaustion: '0',
-      weaponDamage: '10',
-      armor: '0',
+      weaponDamage: String(got.weapons.find((weapon) => weapon.id === archetype.weapon)?.damage),
+      armor: String(got.armors.find((armor) => armor.id === archetype.armor)?.armor),
     });
   });
 
@@ -285,7 +277,7 @@ describe('CSIM: Fighting the Combat', () => {
     expect(source.enemyOrder('enemy#1')).toBe(got.enemyArchetypes.findIndex((item) => item.id === 'soldier'));
 
     const fought = ok(engine.session.combatSimulator.fightCombat(setupOf(agents, enemies, 'looks')));
-    const replay = buildReplay(reportOf(fought.combatReport), source);
+    const replay = buildReplay(fought.combatReport, source);
     const shotsOf = (name: string) =>
       new Set(
         replay.attacks

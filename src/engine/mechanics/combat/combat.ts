@@ -1,13 +1,14 @@
 /**
  * COMBAT: how one Combat is fought. A Combat is a function of its two sides, their current values, the GDR values,
- * and its named random outcomes, and of nothing else; see COMBAT, Combat inputs and outputs.
+ * and its named random outcomes, and of nothing else; see COMBAT, Combat inputs and outputs. No Mission is fought this
+ * way: each is a Tactical combat (TCOMBAT). A Combat is one that the Combat simulator (CSIM) fights, whose Combatants
+ * have a base skill of their own in place of the twelve Attributes (ATTR). The Combat rating of a side, which a Mission
+ * is weighed up by, is here as well.
  *
  * COMBAT, Fighting a Combat, and REUSE, Shared implementation: `fight` is the one implementation of Fighting a Combat,
  * and building the Combat report is an option of it (COMBAT, Fighting a Combat, Recording). `fightCombat` calls it with
- * the option on and `fightCombatSummary` with it off; they differ in nothing else. Exactly three callers have a Combat
- * fought: the Mission resolution step (TURN, `applyAdvanceTurn`), which builds its inputs from the World state and
- * applies its outputs, and `developer.tools.fightCombat(setup)`, both with the Combat report; and
- * `developer.tools.fightCombatBatch(setup, count)`, without it. The two Developer tools (`detached-combat.ts`) build
+ * the option on and `fightCombatSummary` with it off; they differ in nothing else. `fightCombat(setup)` has a Combat
+ * fought with the Combat report, and `fightCombatBatch(setup, count)` without it (`detached-combat.ts`). Both build
  * their inputs from their setup, derive their random outcomes from the Detached seed, and return their outputs.
  */
 import {
@@ -25,31 +26,17 @@ import {
 import type { AgentParametersGdr, CombatParametersGdr } from '../../../gdr/index.ts';
 import type { Random } from '../../random.ts';
 import type {
-  AgentState,
   AttackRecord,
   CombatOutcome,
   CombatParticipantReport,
   CombatReport,
   CombatantCondition,
-  EnemyState,
 } from '../../state/types.ts';
-import {
-  agentCombatantValues,
-  clampExhaustion,
-  effectiveArmor,
-  effectiveSkill,
-  effectiveWeaponDamage,
-  enemyCombatantValues,
-  exhaustionOf,
-  type AgentUpgradeBonus,
-} from '../agents/agents.ts';
+import { clampExhaustion, exhaustionOf, workCapacity } from '../agents/exhaustion.ts';
 
 /**
- * The values of a Combatant that a Combat reads and changes, in the form of an Agent: base skill, current
- * health, and Exact exhaustion in hundredths, under NUMBERS, Decimal quantities, with the effective values. An Agent's
- * current health and Exact exhaustion are written back to its health lost and Exact exhaustion after the Combat; an
- * Enemy's whole values are multiplied by 100 before the Combat and divided back after it, which is exact because
- * every change a Combat makes is a whole number of points.
+ * The values of a Combatant that a Combat reads and changes: base skill, current health, and Exact exhaustion in
+ * hundredths, under NUMBERS, Decimal quantities, with the effective values.
  */
 export interface CombatantState {
   readonly skillHundredths: number;
@@ -82,23 +69,33 @@ export interface Combatant {
 }
 
 /**
- * COMBAT, Combat inputs and outputs, item 3: an Agent's current values as a Combat reads them, with its effective max
- * health, current health, effective weapon damage, and effective armor.
+ * COMBAT, Effective skill:
+ * penalty factor = max(0, 100 − p × max(0, exhaustion − f))
+ * effective skill = round down( skill × current health × penalty factor / (effective max health × 100) )
  */
-export function agentCombatantState(agent: AgentState, bonus: AgentUpgradeBonus): CombatantState {
-  return {
-    ...agentCombatantValues(agent, bonus),
-    weaponDamage: effectiveWeaponDamage(agent),
-    armor: effectiveArmor(agent),
-  };
-}
-
-/**
- * COMBAT, Combat inputs and outputs, item 3: an Enemy's current values in the hundredths form of an Agent; its whole
- * values are written back after the Combat. Its effective armor is its base armor.
- */
-export function enemyCombatantState(enemy: EnemyState): CombatantState {
-  return { ...enemyCombatantValues(enemy), weaponDamage: enemy.baseWeaponDamage, armor: enemy.baseArmor };
+export function effectiveSkill(
+  combatant: Pick<
+    CombatantState,
+    'skillHundredths' | 'currentHealthHundredths' | 'maxHealth' | 'exactExhaustionHundredths'
+  >,
+  parameters: AgentParametersGdr,
+): number {
+  // In hundredths: skill × current health × penalty / (effective max health × 100) = s × h × penalty / (m × 10^6).
+  // The whole-number form is exact while its products stay in the safe-integer range; past it, Rational takes over.
+  const penalty = workCapacity(exhaustionOf(combatant), parameters);
+  const fast = floorDivSafe(
+    combatant.skillHundredths * combatant.currentHealthHundredths * penalty,
+    combatant.maxHealth * 1_000_000,
+  );
+  if (fast !== null) {
+    return fast;
+  }
+  return roundDown(
+    fromHundredths(combatant.skillHundredths)
+      .mul(fromHundredths(combatant.currentHealthHundredths))
+      .mul(penalty)
+      .div(combatant.maxHealth * 100),
+  );
 }
 
 /** COMBAT, Combat inputs and outputs: every input of a Combat other than its random outcomes. */
@@ -118,12 +115,6 @@ export interface CombatInputs {
   readonly fallbackWeaponDamage?: number;
 }
 
-/**
- * COMBAT, Combat report: every fact of the Combat report but the Mission, which influences nothing in the Combat and
- * which the Mission resolution step supplies.
- */
-export type FoughtCombatReport = Omit<CombatReport, 'mission'>;
-
 /** COMBAT, Combat summary: how a Combat ended, which fighting it always produces. */
 export interface CombatSummary {
   readonly outcome: CombatOutcome;
@@ -134,7 +125,7 @@ export interface CombatSummary {
 /** COMBAT, Combat inputs and outputs: the outputs of a Combat fought with its Combat report. */
 export interface CombatOutputs {
   readonly summary: CombatSummary;
-  readonly report: FoughtCombatReport;
+  readonly report: CombatReport;
   /** The final values of the Agents' side, in its fixed order: the changed current health and Exact exhaustion. */
   readonly agents: readonly CombatantState[];
   /** The final values of the Enemies' side, in its fixed order. */
@@ -172,21 +163,6 @@ export function isAbleToFight(
   );
 }
 
-/** COMBAT, Combat rating: the base Combat rating of a side, the sum of the effective skill of its Combatants able to fight. */
-export function baseCombatRating(
-  side: readonly CombatantState[],
-  combat: CombatParametersGdr,
-  agentParameters: AgentParametersGdr,
-): number {
-  let total = 0;
-  for (const combatant of side) {
-    if (isAbleToFight(combatant, combat, agentParameters)) {
-      total += effectiveSkill(combatant, agentParameters);
-    }
-  }
-  return total;
-}
-
 /**
  * COMBAT, Combat rating: the rating factor of a Combatant, half the sum of its attack term, effective weapon damage /
  * rating_base_weapon_damage, its health term, effective max health / rating_base_health, and its armor term, effective
@@ -218,6 +194,42 @@ export function exhaustionFactor(combatant: CombatantState, combat: CombatParame
 export interface RatedCombatant {
   readonly effectiveSkill: number;
   readonly state: CombatantState;
+}
+
+/** COMBAT, Combat rating: what the Combat rating of a side reads of a person of it who is Able to fight. */
+export interface RatedPerson {
+  /** ATTR: their level of Shooting accuracy, in hundredths. */
+  readonly shootingAccuracy: number;
+  readonly healthHundredths: number;
+  readonly mostHealthHundredths: number;
+  readonly exactExhaustionHundredths: number;
+  readonly weaponDamage: number;
+  /** Of what they wear, before any of it was shot away. */
+  readonly armor: number;
+}
+
+/**
+ * COMBAT, Combat rating: a person who has the twelve Attributes, as the Combat rating of their side reads them: their
+ * effective skill is what their Shooting accuracy counts for times what is left of their Health, Round down.
+ */
+export function ratedOf(
+  person: RatedPerson,
+  combat: Pick<CombatParametersGdr, 'ratingPointsPerLevel'>,
+): RatedCombatant {
+  const skillHundredths = combat.ratingPointsPerLevel * person.shootingAccuracy;
+  return {
+    effectiveSkill: Math.floor(
+      (skillHundredths * person.healthHundredths) / (100 * person.mostHealthHundredths),
+    ),
+    state: {
+      skillHundredths,
+      currentHealthHundredths: person.healthHundredths,
+      maxHealth: Math.max(1, Math.round(person.mostHealthHundredths / 100)),
+      exactExhaustionHundredths: person.exactExhaustionHundredths,
+      weaponDamage: person.weaponDamage,
+      armor: person.armor,
+    },
+  };
 }
 
 /** COMBAT, Combat rating: which side a Combat rating rates, which decides its Team Combat rating adjustment. */
@@ -578,16 +590,13 @@ interface Fighter {
   currentArmor: number;
   damageDealtHundredths: number;
   damageTakenHundredths: number;
-  /** COMBAT, Combat experience: counted for an Agent only. */
-  combatExperience: number;
   readonly report: CombatParticipantReport;
 }
 
 /**
  * COMBAT, Fighting a Combat: fights one Combat to its end, from its inputs and the random source of its random
  * outcomes, and returns its outputs, with its Combat report. It changes nothing it is given: applying the outputs
- * belongs to the caller, e.g. writing back the final current health and exhaustion, and recording an Agent whose final
- * condition is dead as Killed.
+ * belongs to the caller.
  */
 export function fightCombat(input: CombatInputs, random: Random): CombatOutputs {
   return must(fight(input, random, true).outputs, 'the outputs of a Combat fought with its Combat report');
@@ -639,7 +648,6 @@ function fight(
       currentArmor: combatant.state.armor,
       damageDealtHundredths: 0,
       damageTakenHundredths: 0,
-      combatExperience: 0,
       report: {
         id: combatant.id,
         side,
@@ -668,7 +676,6 @@ function fight(
         },
         damageDealtHundredths: 0,
         damageTakenHundredths: 0,
-        combatExperience: side === 'agent' ? 0 : null,
       },
     };
   };
@@ -808,17 +815,7 @@ function fight(
     refresh(defender);
     attacker.damageDealtHundredths += healthRemovedHundredths;
     defender.damageTakenHundredths += healthRemovedHundredths;
-    // COMBAT, Combat experience: every attack counts for an Agent attacker or defender, whatever it removed.
-    if (attacker.side === 'agent') {
-      attacker.combatExperience += hit
-        ? agentParameters.experiencePerAttackHit
-        : agentParameters.experiencePerAttackMiss;
-    }
-    if (defender.side === 'agent') {
-      defender.combatExperience += hit
-        ? agentParameters.experiencePerDefenseHit
-        : agentParameters.experiencePerDefenseMiss;
-    }
+
     const defenderIncapacitated = evaluate(defender);
     const attackerIncapacitated = evaluate(attacker);
     if (spentAmmo !== null) {
@@ -932,7 +929,6 @@ function fight(
       },
       damageDealtHundredths: fighter.damageDealtHundredths,
       damageTakenHundredths: fighter.damageTakenHundredths,
-      combatExperience: fighter.side === 'agent' ? fighter.combatExperience : null,
     };
   };
 

@@ -182,11 +182,11 @@ export function HelpNote(props: {
                   <div className="help-note-column" data-testid={`${props.testId}-symbols`}>
                     <div className="tutorial-note-title">{props.symbolsTitle}</div>
                     {props.symbols.map((item) => (
-                      <p key={item.heading} className="tutorial-note-text help-note-symbol">
+                      <div key={item.heading} className="tutorial-note-text help-note-symbol">
                         <span className={item.accent ? 'help-note-icon tone-accent' : 'help-note-icon'}>
                           {item.symbol === null ? null : <SymbolIcon symbol={item.symbol} />}
                         </span>
-                        <span>
+                        <div>
                           <strong>{item.heading}:</strong> {item.text}
                           {item.steps === undefined || item.symbol === null ? null : (
                             <span className="help-note-steps">
@@ -202,10 +202,10 @@ export function HelpNote(props: {
                             </span>
                           )}
                           {item.figure === undefined ? null : (
-                            <span className="help-note-figure">{item.figure}</span>
+                            <div className="help-note-figure">{item.figure}</div>
                           )}
-                        </span>
-                      </p>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>

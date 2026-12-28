@@ -188,6 +188,7 @@ describe('TUTOR: Tutorials in the Compendium', () => {
     subjectType: null,
     listedUnder: null,
     section: 'Campaign',
+    attribute: null,
     subjectOrder: null,
     subjectLead: null,
     body: [],

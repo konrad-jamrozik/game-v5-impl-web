@@ -1,12 +1,14 @@
 /**
  * VIS, Tables: each column is wide enough for the widest value of its quantity, its Digit grouping commas included,
- * e.g. "1,234" for a skill or a Combat rating, so that a veteran Agent's row late in a long Campaign is never cut
- * short; each header holds its label with its sort arrow; and a table fits its view in the Reference window. Only a
+ * e.g. "13.0" for a level or "1,234" for a Combat rating, so that a veteran Agent's row late in a long Campaign is never
+ * cut short; each header holds its label with its sort arrow; and a table fits its view in the Reference window. Only a
  * browser lays a table out, so this is a browser test. It gives a Campaign of the showcase preset large values, walks
  * the views that show them, and looks at every table cell. For a widest value the Campaign does not reach, e.g. a Turn
  * of four digits or the longest Enemy label, it also lays out a copy of a row holding that value.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { ATTRIBUTE_ABBREVIATIONS } from '../src/engine/index.ts';
+import { openView } from './open-view.ts';
 
 /** VIS, Reference window. */
 test.use({ viewport: { width: 1408, height: 784 } });
@@ -15,11 +17,10 @@ const id = (page: Page, testId: string) => page.getByTestId(testId);
 const view = (page: Page, viewId: string) => id(page, `view-${viewId}`);
 
 /**
- * Runs in the page: rewrites every Campaign save so that its Turn-start state holds large values: a base skill of four
- * digits for every Agent, i.e. 9,999 for one Serving Agent in three, with exhaustion 999, and 9,000 for another, whose
- * Combat rating then has four digits too; a health, a weapon damage, and an armor of 999 for the rest; 999 experience
- * and Enemies killed for every Agent; money of eight digits; and Storage counts of five. The saves hold no Player
- * action after the Turn start, so the state loads exactly so.
+ * Runs in the page: rewrites every Campaign save so that its Turn-start state holds large values: of the Serving Agents,
+ * an exhaustion of 999 for one in three, and for another level 13 in every Attribute, with the Weapon and the Armor of
+ * the longest names; 999 Enemies killed for every Agent; money of eight digits; and Storage counts of five. The saves
+ * hold no Player action after the Turn start, so the state loads exactly so.
  */
 async function enlargeValues(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -69,20 +70,19 @@ async function enlargeValues(page: Page): Promise<void> {
       let serving = 0;
       for (const agent of Object.values(current.agents)) {
         const state = agent.state;
-        state['skillHundredths'] = 999_900;
-        state['experience'] = 999;
         state['enemiesKilled'] = 999;
-        // AGENT, Service record: a Terminated Agent keeps its final values.
-        if (state['finalMaxHealth'] === null) {
+        // AGENT, Service record: a Terminated Agent has no Current assignment.
+        if (state['assignment'] !== null) {
           if (serving % 3 === 0) {
             state['exactExhaustionHundredths'] = 99_900;
           } else if (serving % 3 === 1) {
-            state['skillHundredths'] = 100;
-            state['baseHealth'] = 999;
-            state['baseWeaponDamage'] = 999;
-            state['baseArmor'] = 999;
-          } else {
-            state['skillHundredths'] = 900_000;
+            // ATTR, Attribute points: level 13 takes 200 × (1.5^13 − 1) of them.
+            const points = state['attributePoints'] as Record<string, number>;
+            state['attributePoints'] = Object.fromEntries(
+              Object.keys(points).map((attribute) => [attribute, 38_800]),
+            );
+            state['weapon'] = 'augmented_laser_rifle';
+            state['armor'] = 'reinforced_ballistic_vest';
           }
           serving += 1;
         }
@@ -97,8 +97,8 @@ async function enlargeValues(page: Page): Promise<void> {
 
 /** What a table may cut short, and the widest values to lay out in it, by its name. */
 interface TableRules {
-  /** The header of the table's one column of free text, which VIS, Tables lets cut a value short. */
-  readonly freeText?: string;
+  /** The headers of the columns in which VIS, Tables lets a value be cut short, e.g. a long Agent name. */
+  readonly cuts?: readonly string[];
   /** The widest value of a column, by its header, or by "#" and its index for a table without headers. */
   readonly widest?: Readonly<Record<string, string>>;
   /**
@@ -155,7 +155,9 @@ function tableProblems(rules: Record<string, TableRules>): { problems: string[];
     if (holder !== null && box.width > holder.clientWidth + 0.5) {
       problems.push(`${name} is ${Math.round(box.width)} px wide in a box of ${holder.clientWidth} px`);
     }
-    const headers = [...table.querySelectorAll('thead tr:first-child th')].map((th) =>
+    // The headers of the columns stand in the last row of headers, under the names of groups of columns.
+    const heads = [...table.querySelectorAll('thead tr')].filter((row) => row.querySelector('th') !== null);
+    const headers = [...(heads.at(-1)?.children ?? [])].map((th) =>
       (th.textContent ?? '').replace(/[▲▼]/g, '').trim(),
     );
     const columnName = (column: number) => headers[column] ?? `#${column}`;
@@ -164,12 +166,14 @@ function tableProblems(rules: Record<string, TableRules>): { problems: string[];
       for (const cell of row.children) {
         const header = columnName(column);
         column += (cell as HTMLTableCellElement).colSpan;
-        if ((cell as HTMLTableCellElement).colSpan > 1 || rule.freeText === header) {
+        if ((cell as HTMLTableCellElement).colSpan > 1 || rule.cuts?.includes(header) === true) {
           continue;
         }
         const text = (cell.textContent ?? '').trim();
         if (isCut(cell) || text.endsWith('…')) {
-          problems.push(`${name}, ${header}: "${text}" is cut short`);
+          problems.push(
+            `${name}, ${header}: "${text}" is cut short, ${cell.scrollWidth} px in ${cell.clientWidth} px`,
+          );
         }
       }
     }
@@ -215,23 +219,38 @@ function tableProblems(rules: Record<string, TableRules>): { problems: string[];
   return { problems, seen };
 }
 
-/** Four digits with their comma, the widest skill, Combat rating, and Turn. */
+/** Four digits with their comma, the widest Combat rating, Damage dealt, and Turn. */
 const FOUR = '1,234';
+/** The widest level: two digits and a decimal. */
+const LEVEL = '13.0';
+/** The columns of the twelve Attributes in the tables of Agents, each headed by the abbreviation of its Attribute. */
+const LEVELS = Object.fromEntries(Object.values(ATTRIBUTE_ABBREVIATIONS).map((name) => [name, LEVEL]));
 
 /**
- * VIS, Tables: the free-text column and the widest values of each table. A Combat rating, a skill, an experience, and
- * a Turn take four digits, and an experience gained four after its sign; an exhaustion, a health, an armor, a damage,
- * and a count of Missions or Enemies killed three; an Enemy the longest Enemy label with a two-digit number. Money takes eight digits and
- * a change of money six; a Storage count five, and a price four, as the dearest Item's does.
+ * VIS, Tables: the columns of each table that may cut a value short, and its widest values. A Combat rating, a Damage
+ * dealt or taken, and a Turn take four digits; an exhaustion, a Health, an armor, and a count of Missions or Enemies killed
+ * three; an Enemy the longest Enemy label with a two-digit number. Money takes eight digits and a change of money six; a
+ * Storage count five, and a price four, as the dearest Item's does. AVIEW, Tables of Agents: an Agent name shows 25 of its
+ * characters.
  */
 const RULES: Record<string, TableRules> = {
-  'agents-grid': { widest: { CR: FOUR, Health: '123/123', 'Exh.': '123' } },
-  'memorial-grid': {
-    freeText: 'Mission site',
+  'agents-grid': {
+    cuts: ['Agent'],
     widest: {
-      Base: FOUR,
-      'Exp.': FOUR,
-      Ended: FOUR,
+      Missions: '123',
+      Level: LEVEL,
+      CR: FOUR,
+      Health: '123/123',
+      'Exh.': '123',
+      ...LEVELS,
+      Assignment: 'Recovery · 123 T left ▾',
+    },
+  },
+  'memorial-grid': {
+    cuts: ['Agent', 'Mission site'],
+    widest: {
+      Level: LEVEL,
+      Ended: `T${FOUR}`,
       Cause: 'Killed by high-commander-12',
       Missions: '123',
       Turns: FOUR,
@@ -249,25 +268,27 @@ const RULES: Record<string, TableRules> = {
       Value: FOUR,
     },
   },
+  // The Equip table and the Deploy table.
   'equip-grid': {
+    cuts: ['Agent'],
     widest: {
+      Missions: '123',
       CR: FOUR,
-      'Equip.': `+${FOUR}`,
-      Skill: FOUR,
-      Base: FOUR,
-      'Exp.': FOUR,
       Health: '123/123',
       'Exh.': '123',
+      ...LEVELS,
+      'Load, kg': '123.4/123',
+      Assignment: 'Recovery · 123 T left ▾',
     },
   },
-  'current-team': { widest: { Skill: FOUR } },
-  'agents-to-add': { widest: { Skill: FOUR, 'Exh.': '123' } },
-  'concluded-agents': { widest: { Skill: `${FOUR} → ${FOUR}`, Health: '123 → 123' } },
+  'current-team': { widest: { Level: LEVEL } },
+  'agents-to-add': { widest: { Level: LEVEL, 'Exh.': '123' } },
+  'concluded-agents': { widest: { Level: LEVEL, Health: '123 → 123', Condition: 'Incapacitated' } },
   'concluded-enemies': {
-    widest: { Enemy: 'high-commander-12', Skill: `${FOUR} → ${FOUR}`, Health: '123 → 123' },
+    widest: { Enemy: 'high-commander-12', Level: LEVEL, Health: '123 → 123', Condition: 'Incapacitated' },
   },
   'history-table': {
-    freeText: 'Events',
+    cuts: ['Events'],
     widest: {
       Turn: FOUR,
       Money: '12,345,678',
@@ -277,29 +298,18 @@ const RULES: Record<string, TableRules> = {
       Panic: '100.00%',
     },
   },
-  // VIS, Tables: a participant, an attacker, or a defender is an Agent name of 30 characters or an Enemy label.
-  'combat-participants': {
+  // TRVIEW, Tactical combat report: a Combatant is an Agent name of 30 characters or an Enemy label.
+  combatants: {
+    cuts: ['New levels'],
     widest: {
-      Participant: 'W'.repeat(30),
-      Skill: `${FOUR} → ${FOUR}`,
+      Combatant: 'W'.repeat(30),
+      Level: LEVEL,
       Health: '123 → 123/123',
       Armor: '123 → 123',
       'Exh.': '123 → 123',
-      Dealt: '123',
-      Taken: '123',
-      Exp: `+${FOUR}`,
+      Dealt: FOUR,
+      Taken: FOUR,
       Condition: 'Incapacitated',
-    },
-  },
-  'combat-ratings': { widest: { Agents: FOUR, Enemies: FOUR } },
-  'combat-log': {
-    freeText: 'Result',
-    widest: {
-      // TRVIEW, Combat report: "⊘" after the name holds the room of the Out of Ammo icon.
-      Attacker: `${'W'.repeat(30)} ⊘`,
-      Defender: 'W'.repeat(30),
-      'Hit chance': '99.9%',
-      Hit: 'Miss (by 100.0%)',
     },
   },
   'campaign-*': { widest: { '#0': 'Furthest progress Autosave', '#1': `T${FOUR} A123` } },
@@ -321,17 +331,6 @@ async function expectWhole(page: Page, screen: string): Promise<void> {
     looked.add(name);
   }
   expect.soft(problems, `the tables of ${screen}`).toEqual([]);
-}
-
-/** Opens a Detail view from the Side panel unless it is open, closing a view that leaves the Side panel out first. */
-async function open(page: Page, viewId: string): Promise<void> {
-  if ((await view(page, viewId).count()) === 0) {
-    if ((await view(page, 'compendium').count()) > 0 || (await view(page, 'storage').count()) > 0) {
-      await page.keyboard.press('Escape');
-    }
-    await id(page, `nav-${viewId}`).click();
-  }
-  await expect(view(page, viewId)).toBeVisible();
 }
 
 /** VIS, Tables: sorts the table by each of its column headers in turn and looks at it each time, its arrow shown. */
@@ -362,7 +361,7 @@ test('no table cuts the widest values short, and every table fits its view', asy
   await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
   await expect(id(page, 'money')).toHaveText('12,345,678');
 
-  await open(page, 'agents');
+  await openView(page, 'agents');
   await expectWhole(page, 'the Agents View');
   await sortByEach(page, 'agents-sort-', 'the Agents View');
   await id(page, 'open-memorial').click();
@@ -384,29 +383,27 @@ test('no table cuts the widest values short, and every table fits its view', asy
   await expect(id(page, 'participation-grid')).toBeVisible();
   await expectWhole(page, 'the Agent details');
 
-  await open(page, 'storage');
+  await openView(page, 'storage');
   await expectWhole(page, 'the Storage View');
-  await open(page, 'agents');
+  await openView(page, 'agents');
   await id(page, 'open-equip').click();
   await expect(id(page, 'equip-view')).toBeVisible();
   await expectWhole(page, 'the Equip table');
   await sortByEach(page, 'equip-sort-', 'the Equip table');
-  await page.keyboard.press('Escape');
-  await expect(id(page, 'equip-view')).toHaveCount(0);
 
-  await open(page, 'leads');
+  await openView(page, 'leads');
   await expectWhole(page, 'the Leads View');
   await sortByEach(page, 'team-sort-', 'the Leads View');
-  await open(page, 'missions');
+  await openView(page, 'missions');
   await expectWhole(page, 'the Missions View');
   await id(page, 'missions-concluded').click();
   await expectWhole(page, 'the Missions View with a Concluded Mission site');
   await id(page, 'missions-concluded').click();
-  await open(page, 'history');
+  await openView(page, 'history');
   await expectWhole(page, 'the History View');
 
-  // One Turn played with Agents of four-digit skills, for a Combat report of them.
-  await open(page, 'missions');
+  // One Turn played with Agents of level 13, whom the Deploy table lists first, for a Tactical combat report of them.
+  await openView(page, 'missions');
   // MVIEW, Deployment: the Deploy button opens the Deploy table, where the team is picked and deployed.
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   const team: string[] = [];
@@ -420,6 +417,7 @@ test('no table cuts the widest values short, and every table fits its view', asy
     await id(page, `deploy-pick-${agent}`).check();
   }
   await expectWhole(page, 'the Deploy table with a team picked');
+  await sortByEach(page, 'equip-sort-', 'the Deploy table');
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
   await id(page, 'team-deploy').click();
@@ -431,11 +429,10 @@ test('no table cuts the widest values short, and every table fits its view', asy
   await expectWhole(page, 'the Turn summary');
   await id(page, 'turn-summary-report').click();
   await expectWhole(page, 'the Turn Report View');
-  await view(page, 'report').locator('[data-testid^="combat-"]').first().click();
-  await id(page, 'combat-log-toggle').click();
-  await expect(id(page, 'combat-log')).toBeVisible();
-  await expectWhole(page, 'the Combat report');
-  await open(page, 'history');
+  await view(page, 'report').locator('[data-testid^="combat-mission-"]').first().click();
+  await expect(id(page, 'combatants')).toBeVisible();
+  await expectWhole(page, 'the Tactical combat report');
+  await openView(page, 'history');
   await expectWhole(page, 'the History View after a Turn');
 
   await id(page, 'to-menu').click();

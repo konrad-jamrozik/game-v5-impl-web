@@ -1,7 +1,6 @@
 /** RECOVER (Agent Recovery): the Health recovery rate, Recovery turns remaining, and the recovery of one Agent. */
 import { fromHundredths, percentOf, roundUp, roundUpToHundredths } from '../../../kernel/index.ts';
 import type { AgentState } from '../../state/types.ts';
-import { effectiveMaxHealth, type AgentUpgradeBonus, type CombatantValues } from '../agents/agents.ts';
 import type { UpgradedRates } from '../economy/economy.ts';
 
 /** The rates the Agent recovery step reads: RecoveryParameters raised by Rate Upgrades; see ECON, Rate Upgrades. */
@@ -11,24 +10,28 @@ export type RecoveryRates = Pick<
 >;
 
 /**
- * RECOVER, Health recovery: Health recovery rate = round up to hundredths( p × effective max health / 100 ), where p
- * is the health recovery percentage, a Decimal quantity in hundredths. The result is in hundredths, and it is both
- * what the engine API reports and what each recovery adds; see NUMBERS, Decimal quantities.
+ * RECOVER, Health recovery: Health recovery rate = round up to hundredths( p × most Health / 100 ), where p is the
+ * health recovery percentage, a Decimal quantity in hundredths, as the most Health is. The result is in hundredths, and
+ * it is both what the engine API reports and what each recovery adds; see NUMBERS, Decimal quantities.
  */
-export function healthRecoveryRateHundredths(maxHealth: number, healthRecoveryPctHundredths: number): number {
-  return roundUpToHundredths(percentOf(fromHundredths(healthRecoveryPctHundredths), maxHealth));
+export function healthRecoveryRateHundredths(
+  mostHealthHundredths: number,
+  healthRecoveryPctHundredths: number,
+): number {
+  return roundUpToHundredths(
+    percentOf(fromHundredths(healthRecoveryPctHundredths), fromHundredths(mostHealthHundredths)),
+  );
 }
 
-/**
- * RECOVER: Recovery turns remaining = round up( (effective max health − current health) / Health recovery rate ).
- */
+/** RECOVER: Recovery turns remaining = round up( Health lost / Health recovery rate ). */
 export function recoveryTurnsRemaining(
-  agent: Pick<CombatantValues, 'maxHealth' | 'currentHealthHundredths'>,
+  healthLostHundredths: number,
+  mostHealthHundredths: number,
   healthRecoveryPctHundredths: number,
 ): number {
   return roundUp(
-    fromHundredths(agent.maxHealth * 100 - agent.currentHealthHundredths).div(
-      fromHundredths(healthRecoveryRateHundredths(agent.maxHealth, healthRecoveryPctHundredths)),
+    fromHundredths(healthLostHundredths).div(
+      fromHundredths(healthRecoveryRateHundredths(mostHealthHundredths, healthRecoveryPctHundredths)),
     ),
   );
 }
@@ -37,16 +40,12 @@ export function recoveryTurnsRemaining(
  * The recovery of one Agent in the Agent recovery step. The Current assignment that decides eligibility is the one
  * at the start of the step, so an Agent that leaves Recovery recovers exhaustion exactly once.
  */
-export function recoverAgent(agent: AgentState, rates: RecoveryRates, bonus: AgentUpgradeBonus): void {
+export function recoverAgent(agent: AgentState, rates: RecoveryRates, mostHealthHundredths: number): void {
   const onRecovery = agent.assignment?.kind === 'Recovery';
   if (onRecovery) {
-    // AGENT, Effective max health and current health: raising current health by the Health recovery rate lowers
-    // health lost by it, and the clamp at effective max health is a clamp of health lost at 0. No rounding occurs:
-    // every term is a Decimal quantity, and the comparison with effective max health is exact.
-    const rate = healthRecoveryRateHundredths(
-      effectiveMaxHealth(agent, bonus),
-      rates.healthRecoveryPctHundredths,
-    );
+    // AGENT, Health: the Health recovery rate takes from the Health lost, which stops at 0. No rounding occurs: every
+    // term is a Decimal quantity.
+    const rate = healthRecoveryRateHundredths(mostHealthHundredths, rates.healthRecoveryPctHundredths);
     agent.healthLostHundredths = Math.max(0, agent.healthLostHundredths - rate);
   }
   // RECOVER, Exhaustion recovery: only this rule reads and lowers Exact exhaustion by an amount that need not be whole.
