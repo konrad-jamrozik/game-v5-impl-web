@@ -20,7 +20,7 @@ import {
   type TilePosition,
   type VoxelPoint,
 } from '../../engine/index.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import type { ShotKind } from '../shots.ts';
 import type { BlastEffect, BlastHarm, FlameTile, ScorchedTile } from './blast-effects.ts';
 import type { Mat3 } from './figure-kit.ts';
 import type { FigureBuild } from './figure-parts.ts';

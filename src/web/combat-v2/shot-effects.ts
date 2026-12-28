@@ -1,15 +1,16 @@
 /**
- * CSIM2, Combatants on the Map view, Fire: what a shot of a Tactical combat looks like on the Map view: the flash at the
- * muzzle and the light it throws, the round with its streak or the beam, the sparks of a hit and the shake of its
- * target, the puff of dust where a Piece or the ground stopped it, and the smoke. Every part is a function of the shot and of the time of the Tactical combat alone, in Time
- * Units, so that a shot always looks the same, a paused Tactical combat holds it still, and the slider of the replay
- * moves it forward and back. Nothing here reads a clock or a browser.
+ * CSIM2, Combatants on the Map view, Fire: what a shot of a Tactical combat looks like on the Map view: the flash at
+ * the muzzle and the light it throws, the round with its streak or the beam, the sparks of a hit and the shake of its
+ * target, the puff of dust where a Piece or the ground stopped it, and the smoke. Every part is a function of the shot
+ * and of the time of the Tactical combat alone, in Time Units, so that a shot always looks the same, a paused Tactical
+ * combat holds it still, and the slider of the replay moves it forward and back. Nothing here reads a clock or a
+ * browser.
  *
- * Which shot is kinetic and which is an energy shot, and how much each Weapon shows, is what the Combat replay holds
- * for the `shot` of a Weapon (CRPLAY, Shots): a cell of its Battlefield counts as a Tile here, which is 1 metre.
+ * Which shot is kinetic and which is an energy shot, and how much each Weapon shows, is what the Quick combat replay
+ * holds for the `shot` of a Weapon (CRPLAY, Shots): a cell of its Battlefield counts as a Tile here, which is 1 metre.
  */
-import { hash, shotGain, shotLook, type ShotLook } from '../combat-replay-shots.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import { hash, shotGain, shotLook, type ShotLook } from '../shots.ts';
+import type { ShotKind } from '../shots.ts';
 import type { FloorPoint, ScenePoint } from './combat-view.ts';
 
 /** One shot as the Map view draws it: one shot of a Fire of a Tactical combat. */
@@ -109,7 +110,7 @@ export const SHOT_EFFECT_TIME = Math.max(
 export const SHAKE_REACH = 0.07;
 const SHAKE_PERIOD = 0.9;
 
-/** VIS, Colours: the Design tokens a shot glows in, as the shots of the Combat replay do. */
+/** VIS, Colours: the Design tokens a shot glows in, as the shots of the Quick combat replay do. */
 export type EffectColour = 'muzzle' | 'tracer' | 'tracerRed' | 'beam' | 'beamFringe';
 
 /** Which part of a shot something drawn belongs to. */
@@ -210,7 +211,7 @@ function travelled(line: ShotLine, age: number): number {
  */
 const ROUND_WIDTH = 0.05;
 const SMALL_ROUND = 0.5;
-/** A beam is this wide beside the width the Combat replay holds for its shot. */
+/** A beam is this wide beside the width the Quick combat replay holds for its shot. */
 const BEAM_WIDTH = 0.6;
 /** A hit shows this far in front of where the shot ended, toward the shooter, so that the figure hit does not hide it. */
 const IMPACT_OUT = 0.2;
@@ -404,7 +405,8 @@ function energyParts(parts: EffectParts, shot: ShotEffect, look: Energy, age: nu
   const { muzzle } = shot;
   const width = look.width * gain * BEAM_WIDTH;
 
-  // The beam is there at once, from the muzzle to where the shot ends: a white core in Beam, and a halo for the strongest.
+  // The beam is there at once, from the muzzle to where the shot ends: a white core in Beam, and a halo for the
+  // strongest.
   if (age < SHOT_TIMES.beamHold + SHOT_TIMES.beamFade) {
     const glow = age < SHOT_TIMES.beamHold ? 1 : (1 - (age - SHOT_TIMES.beamHold) / SHOT_TIMES.beamFade) ** 2;
     const end = plus(muzzle, line.toward, line.reach);

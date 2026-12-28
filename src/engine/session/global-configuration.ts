@@ -130,6 +130,14 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'The ID of an Autopilot AI, or empty text for none',
     isPermitted: (value): value is SettingValue => typeof value === 'string',
   },
+  // CSCR, Autopilot settings: whether the Missions of the Turns that Autopilot ends are fought as Quick combats.
+  {
+    setting: 'autopilotQuickCombats',
+    name: 'Autopilot Quick combats',
+    gameBuildDefault: false,
+    permitted: 'true or false',
+    isPermitted: (value): value is SettingValue => typeof value === 'boolean',
+  },
   // GUI, Developer tools: whether the GUI keeps Dev mode enabled, and whether Reveal hidden content is on.
   {
     setting: 'devModeOn',
@@ -145,23 +153,23 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
-  // CSIM, Opening the Combat simulator: whether the Main menu shows the Combat simulator button.
+  // CSIM, Opening the Quick combat simulator: whether the Main menu shows the Quick combat simulator button.
   {
     setting: 'combatSimulatorShown',
-    name: 'Combat simulator shown',
+    name: 'Quick combat simulator shown',
     gameBuildDefault: true,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
-  // CSIM, Teams: the setup of the Combat simulator as JSON, or empty text for the Game build default. Whether its rows
-  // name only Weapons, Armors, and EnemyArchetypes of the Game build is checked where the setup is read.
+  // CSIM, Teams: the setup of the Quick combat simulator, or empty text for the Game build default. Whether its rows name
+  // only what the Game build has is checked where the setup is read.
   {
     setting: 'combatSimulatorSetup',
-    name: 'Combat simulator setup',
+    name: 'Quick combat simulator setup',
     gameBuildDefault: '',
     permitted:
-      'A JSON object of the rows, the presets, and the Detached seed, or empty text for the Game build default',
-    isPermitted: (value): value is SettingValue => value === '' || isJsonSetup(value),
+      'A JSON object of the teams, the Combat map, and the seed, or empty text for the Game build default',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
   // CSIM2, Opening the Combat simulator V2: whether the Main menu shows the Combat simulator V2 button, while the
   // setting Dev mode on is on.
@@ -259,10 +267,10 @@ export const SETTINGS: readonly SettingDescriptor[] = [
       'A JSON object of tuned values, each an opacity percentage and an image path, by BackgroundArtwork ID',
     isPermitted: (value): value is SettingValue => isJsonTuning(value),
   },
-  // CRPLAY, Options: whether the Options of the Combat replay are shown.
+  // CRPLAY, Options: whether the Options of the Quick combat replay are shown.
   {
     setting: 'combatReplayOptionsShown',
-    name: 'Combat replay Options shown',
+    name: 'Quick combat replay Options shown',
     gameBuildDefault: false,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
@@ -270,7 +278,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
   // CRPLAY, Options, Attacker mark: whether each attack begins with the ring around its attacker.
   {
     setting: 'combatReplayAttackerMark',
-    name: 'Combat replay Attacker mark',
+    name: 'Quick combat replay Attacker mark',
     gameBuildDefault: true,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
@@ -348,21 +356,6 @@ function isJsonProgress(value: unknown): boolean {
 function isJsonObject(value: unknown): boolean {
   const parsed = parsedJson(value);
   return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
-}
-
-function isJsonSetup(value: unknown): boolean {
-  const parsed = parsedJson(value);
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return false;
-  }
-  const { team, site, seed, agents, enemies } = parsed as Record<string, unknown>;
-  return (
-    typeof team === 'string' &&
-    typeof site === 'string' &&
-    typeof seed === 'string' &&
-    Array.isArray(agents) &&
-    Array.isArray(enemies)
-  );
 }
 
 function isJsonTuning(value: unknown): boolean {

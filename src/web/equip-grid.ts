@@ -1,7 +1,7 @@
 /**
- * AVIEW, Equip grid, and MVIEW, Deploy grid: what the Equip grid shows and does, apart from drawing it. Each Agent is an
- * Equip badge, the Item racks list what can be put on, and a drop of an Item rack makes one `equipAgents` Player action
- * for as many Agents as the count lasts. Pure functions, so that they are tested without a browser.
+ * AVIEW, Equip grid, and MVIEW, Deploy grid: what the Equip grid shows and does, apart from drawing it. Each Agent is
+ * an Equip badge, the Item racks list what can be put on, and a drop of an Item rack makes one `equipAgents` Player
+ * action for as many Agents as the count lasts. Pure functions, so that they are tested without a browser.
  */
 import type {
   AgentView,
@@ -297,9 +297,9 @@ export interface WeaponGlyph {
 }
 
 /**
- * AVIEW, Equip grid, Weapon glyph: a Weapon's kind as its `shot` draws it in the Combat replay: a blade is a knife, the
- * pistol shots a pistol, the rifle shots a rifle, and the machine gun, the submachine gun, and the shotgun each have a
- * silhouette of their own; the energy shots are lasers, and the sighted and focused shots augmented.
+ * AVIEW, Equip grid, Weapon glyph: a Weapon's kind as its `shot` draws it in the Quick combat replay: a blade is a
+ * knife, the pistol shots a pistol, the rifle shots a rifle, and the machine gun, the submachine gun, and the shotgun
+ * each have a silhouette of their own; the energy shots are lasers, and the sighted and focused shots augmented.
  */
 export function weaponGlyph(shot: GameDataView['weapons'][number]['shot']): WeaponGlyph {
   switch (shot) {
@@ -438,8 +438,8 @@ class Fitting {
 
   /**
    * The entries of one `equipAgents`: the Weapons and Armors in the order they were put on, then one for each Agent and
-   * Explosive of which they carry another number than before, those that put some back first, so that Storage holds what
-   * the others take.
+   * Explosive of which they carry another number than before, those that put some back first, so that Storage holds
+   * what the others take.
    */
   get changes(): readonly EquipChange[] {
     const carried = this.armory.agents.flatMap((agent) => {
@@ -639,12 +639,12 @@ export function teamFirst(agents: readonly string[], team: readonly string[]): s
 export type Fitted = Pick<AgentView, 'id' | 'averageLevel' | 'loadHundredths' | 'carryingCapacityHundredths'>;
 
 /**
- * AVIEW, Equip table, Best kit: each of the Agents, from the highest Average level down and then by Instance ID, puts on
- * the Weapon of the highest `rating_factor`, i.e. the one that raises a Combat rating most, and then the Armor of the
- * highest `base_armor` that Storage holds or one of the `donors` wears, each only when it beats what they wear. Then
- * they take one more Explosive each in turn, until none is left or they carry as many as they may: one of the kinds
- * they have fewest of, the dearest of those first. Nothing brings a Load above the Carrying capacity. One plan for one
- * `equipAgents`.
+ * AVIEW, Equip table, Best kit: each of the Agents, from the highest Average level down and then by Instance ID, puts
+ * on the Weapon of the highest `rating_factor`, i.e. the one that raises a Combat rating most, and then the Armor of
+ * the highest `base_armor` that Storage holds or one of the `donors` wears, each only when it beats what they wear.
+ * Then they take one more Explosive each in turn, until none is left or they carry as many as they may: one of the
+ * kinds they have fewest of, the dearest of those first. Nothing brings a Load above the Carrying capacity. One plan
+ * for one `equipAgents`.
  */
 export function planBestKit(armory: Armory, agents: readonly Fitted[], donors: readonly string[]): EquipPlan {
   const fitting = new Fitting(armory);
@@ -779,9 +779,9 @@ function fallbackRack(kind: ItemKind, equipment: EquipmentView): ItemRack {
 
 /**
  * AVIEW, Equip grid: the Item racks of each kind: every Weapon whose count in Storage is at least 1 or that an Agent
- * wears, from the highest `base_weapon_damage` down, then the Fallback Weapon; the Armors likewise; and the Explosives in
- * the order of the Game build, then the one that takes them off, none while there is no Explosive. MVIEW, Deploy grid:
- * with `team`, each counts what the Agents outside the team have on them too.
+ * wears, from the highest `base_weapon_damage` down, then the Fallback Weapon; the Armors likewise; and the Explosives
+ * in the order of the Game build, then the one that takes them off, none while there is no Explosive. MVIEW, Deploy
+ * grid: with `team`, each counts what the Agents outside the team have on them too.
  */
 export function itemRacks(
   equipment: EquipmentView,

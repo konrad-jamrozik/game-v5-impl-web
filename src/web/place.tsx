@@ -4,7 +4,7 @@
  */
 import { createContext, useContext, useState, type Dispatch, type SetStateAction } from 'react';
 
-/** The memo key under which a Detail view names what it shows one step away, e.g. "Combat report". */
+/** The memo key under which a Detail view names what it shows one step away, e.g. "Tactical combat report". */
 export const PLACE_NAME_KEY = '@name';
 
 export interface PlaceContextValue {

@@ -6,14 +6,9 @@ const site = {
   id: 'mission-site-75',
   name: 'Raid outpost',
   enemies: [
-    { id: 'enemy-301', archetype: 'soldier', archetypeAbbreviation: 'sold', archetypeName: 'Soldier' },
-    { id: 'enemy-302', archetype: 'soldier', archetypeAbbreviation: 'sold', archetypeName: 'Soldier' },
-    {
-      id: 'enemy-303',
-      archetype: 'high_commander',
-      archetypeAbbreviation: 'hcmd',
-      archetypeName: 'High commander',
-    },
+    { id: 'enemy-301', archetype: 'soldier', archetypeName: 'Soldier' },
+    { id: 'enemy-302', archetype: 'soldier', archetypeName: 'Soldier' },
+    { id: 'enemy-303', archetype: 'high_commander', archetypeName: 'High commander' },
   ],
 };
 

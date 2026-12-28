@@ -55,10 +55,16 @@ export function finalState(lifecycle: string, mission: HistoryMission | null): F
 
 /**
  * TRVIEW, Sections, Missions: how a Mission went and how long its Tactical combat took, e.g. "Won in 85 TU"; of a Lost one
- * also the outcome of its Tactical combat, e.g. "Lost · Retreated in 120 TU".
+ * also the outcome of its Tactical combat, e.g. "Lost · Retreated in 120 TU"; and where a Quick combat was fought in place
+ * of that, it says so, e.g. "Won in 300 TU · Quick combat".
  */
-export function missionResultText({ outcome, time }: Pick<TacticalCombatReport, 'outcome' | 'time'>): string {
-  return `${outcome === 'Won' ? 'Won' : `Lost · ${outcome}`} in ${groupDigits(Math.floor(time / TIME_UNIT))} TU`;
+export function missionResultText({
+  outcome,
+  time,
+  quick,
+}: Pick<TacticalCombatReport, 'outcome' | 'time' | 'quick'>): string {
+  const went = outcome === 'Won' ? 'Won' : `Lost · ${outcome}`;
+  return `${went} in ${groupDigits(Math.floor(time / TIME_UNIT))} TU${quick === true ? ' · Quick combat' : ''}`;
 }
 
 /** The CSS class of a FinalState's tone. */

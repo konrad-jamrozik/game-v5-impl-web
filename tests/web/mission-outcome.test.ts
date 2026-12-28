@@ -64,9 +64,11 @@ describe('MVIEW, Final state', () => {
     expect(finalState('Active', null)).toBeNull();
   });
 
-  it('tells in the Turn report also how long the Tactical combat took, in whole Time Units', () => {
+  it('tells in the Turn report also how long the fight took, in whole Time Units, and whether it was a Quick combat', () => {
     expect(missionResultText({ outcome: 'Won', time: 85 * TIME_UNIT + 9 })).toBe('Won in 85 TU');
-    expect(missionResultText({ outcome: 'Wiped', time: 1200 * TIME_UNIT })).toBe('Lost · Wiped in 1,200 TU');
+    expect(missionResultText({ outcome: 'Wiped', time: 1200 * TIME_UNIT, quick: true })).toBe(
+      'Lost · Wiped in 1,200 TU · Quick combat',
+    );
   });
 });
 

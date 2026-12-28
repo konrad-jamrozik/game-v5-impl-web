@@ -1,8 +1,8 @@
 /**
  * CSCR, Autopilot controls and Autopilot settings: the Player sets up Autopilot once rather than in every Session or
- * Campaign. Whether the controls are shown, whether they are expanded, the chosen Autopilot AI, and the number of
- * Turns are Global configuration settings, so loading a Campaign save, Timeline navigation, creating a Campaign,
- * returning to the Main menu, and starting a new Session change none of them.
+ * Campaign. Whether the controls are shown, whether they are expanded, the chosen Autopilot AI, the number of Turns,
+ * and whether its Missions are Quick combats are Global configuration settings, so loading a Campaign save, Timeline
+ * navigation, creating a Campaign, returning to the Main menu, and starting a new Session change none of them.
  */
 
 /** CSCR, Autopilot settings: the effective Autopilot settings, from the Global configuration report. */
@@ -12,6 +12,8 @@ export interface AutopilotSettings {
   readonly expanded: boolean;
   /** The chosen Autopilot AI, or null before the Player chose one. */
   readonly aiId: string | null;
+  /** MISSION, Quick combat of a Mission: whether the Missions of the Turns that it ends are fought as Quick combats. */
+  readonly quickCombats: boolean;
 }
 
 /** CSCR, Autopilot settings: the effective Autopilot settings, from the Global configuration report. */
@@ -26,6 +28,7 @@ export function autopilotSettings(
     turns: typeof turns === 'number' ? turns : 10,
     expanded: find('autopilotControlsExpanded') === true,
     aiId: typeof aiId === 'string' && aiId !== '' ? aiId : null,
+    quickCombats: find('autopilotQuickCombats') === true,
   };
 }
 

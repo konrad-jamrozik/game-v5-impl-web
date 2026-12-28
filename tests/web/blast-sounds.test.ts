@@ -1,6 +1,6 @@
 /**
  * Tests of SOUNDS, Tactical combat Sounds, for Explosives: which Sounds an Explosive plays and when, what is heard as
- * the time of a Tactical combat moves on, and that the limits on Combat replay Sounds hold for them.
+ * the time of a Tactical combat moves on, and that the limits on Quick combat replay Sounds hold for them.
  */
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import {
@@ -94,7 +94,7 @@ describe('SOUNDS: Tactical combat Sounds, the Sounds of an Explosive', () => {
     expect(flames(1)).toEqual([19]);
   });
 
-  it('names only Sounds of the Sound set, which are played as the Combat replay Sounds are', () => {
+  it('names only Sounds of the Sound set, which are played as the Quick combat replay Sounds are', () => {
     for (const delivery of ['thrown', 'launched', 'set'] as const) {
       for (const look of ['frag', 'incendiary', 'rocket', 'charge', 'flash'] as const) {
         const all = { delivery, look, broke: ['wood', 'metal', 'glass'], fell: true, burns: 70 } as const;
@@ -246,7 +246,7 @@ class FakeAudio {
   }
 }
 
-describe('SOUNDS: Tactical combat Sounds, Explosives under the limits on Combat replay Sounds', () => {
+describe('SOUNDS: Tactical combat Sounds, Explosives under the limits on Quick combat replay Sounds', () => {
   const browser = globalThis as { Audio?: unknown };
 
   afterEach(() => {

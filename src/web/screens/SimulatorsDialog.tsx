@@ -12,7 +12,7 @@ import { Button, CloseControl } from '../ui.tsx';
 import { RecordingsList } from './RecordingsList.tsx';
 
 const TEST_IDS: Readonly<Record<Simulator, string>> = {
-  combatSimulator: 'open-combat-simulator',
+  quickCombatSimulator: 'open-quick-combat-simulator',
   combatSimulatorV2: 'open-combat-simulator-v2',
   shootingSimulator: 'open-shooting-simulator',
   tacticsSimulator: 'open-tactics-simulator',

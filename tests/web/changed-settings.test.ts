@@ -32,6 +32,9 @@ describe('GUI: Changed settings', () => {
       'Autopilot Autosave limit: 0 (default 5)',
     );
     expect(changedSettingLine(stored('screenLimit', true))).toBe('Screen limit: on (default off)');
+    expect(changedSettingLine(stored('autopilotQuickCombats', true))).toBe(
+      'Autopilot Quick combats: on (default off)',
+    );
     expect(changedSettingLine(stored('combatSimulatorV2Shown', true))).toBe(
       'Combat simulator V2: shown (default hidden)',
     );
@@ -56,6 +59,7 @@ describe('GUI: Changed settings', () => {
       'autopilotTurns',
       'autopilotControlsExpanded',
       'autopilotAi',
+      'autopilotQuickCombats',
       'devModeOn',
       'revealHiddenContentOn',
       'combatSimulatorShown',

@@ -32,6 +32,7 @@ const SET_ELSEWHERE = new Set([
   'autopilotTurns',
   'autopilotControlsExpanded',
   'autopilotAi',
+  'autopilotQuickCombats',
   'devModeOn',
   'revealHiddenContentOn',
   'combatSimulatorSetup',
@@ -60,9 +61,9 @@ const SET_ELSEWHERE = new Set([
 /** The label of the checkbox of a setting that is on or off; VIS, Screen limit names the Screen limit's. */
 const CHECKBOX_LABELS: Readonly<Record<string, string>> = {
   screenLimit: SCREEN_LIMIT_LABEL,
-  // CSCR, Autopilot settings, and CSIM, Opening the Combat simulator: the checkboxes their Set by columns name.
+  // CSCR, Autopilot settings, and CSIM, Opening the Quick combat simulator: the checkboxes their Set by columns name.
   autopilotControlsShown: 'Show Autopilot controls',
-  combatSimulatorShown: 'Show Combat simulator on the Main menu',
+  combatSimulatorShown: 'Show Quick combat simulator on the Main menu',
 };
 
 /**

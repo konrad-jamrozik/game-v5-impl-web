@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { SIDES, type Side } from '../../engine/index.ts';
 import { combatMapCalled } from '../combat-maps.ts';
-import type { EnemyLook } from '../combat-replay.ts';
+import type { EnemyLook } from '../enemy-look.ts';
 import { groupDigits } from '../format.ts';
 import { MissionSiteTitleView } from '../mission-site-title.tsx';
 import { isOut, type CombatantLook } from '../missions/fight-look.ts';

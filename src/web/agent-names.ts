@@ -1,12 +1,12 @@
 /**
- * GUI, Agent shown by name: the GUI shows every Agent by its Agent name, and only beside a figure of the Combat replay
- * by its last name alone, or its first name when its last name is empty. Pure presentation; no gameplay rule.
+ * GUI, Agent shown by name: the GUI shows every Agent by its Agent name, and only beside a figure of the Quick combat
+ * replay by its last name alone, or its first name when its last name is empty. Pure presentation; no gameplay rule.
  */
 import type { AgentView } from '../engine/index.ts';
 
 type Named = Pick<AgentView, 'id' | 'name' | 'firstName' | 'lastName'>;
 
-/** The name an Agent shows beside a figure of the Combat replay: its last name, or its first name when it has none. */
+/** The name an Agent shows beside a figure of the Quick combat replay: their last name, or else their first name. */
 export function agentShortName(agent: Pick<AgentView, 'firstName' | 'lastName'>): string {
   return agent.lastName === '' ? agent.firstName : agent.lastName;
 }

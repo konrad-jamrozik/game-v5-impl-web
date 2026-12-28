@@ -63,13 +63,8 @@ import {
 import type { GlobalConfigurationReport, SettingValue } from './session/global-configuration.ts';
 import type { CampaignState, TurnReport } from './state/types.ts';
 import type { InitiativeOperationLevelsView, RevealedCompendiumView } from './views/views.ts';
-import type {
-  DetachedCombatBatchResult,
-  DetachedCombatBatchStop,
-  DetachedCombatRatings,
-  DetachedCombatResult,
-  DetachedCombatSetup,
-} from './mechanics/combat/detached-combat.ts';
+import type { QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
+import type { QuickCombatReport, QuickCombatTotals } from './mechanics/quick-combat/quick-combat-report.ts';
 import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import {
@@ -467,25 +462,20 @@ export {
   type PieceVoxels,
 } from './mechanics/combat-v2/pieces.ts';
 export type {
-  DetachedAgentEntry,
-  DetachedCombatBatchResult,
-  DetachedCombatBatchStop,
-  DetachedCombatParticipant,
-  DetachedCombatRatings,
-  DetachedCombatResult,
-  DetachedCombatSetup,
-  DetachedEnemyEntry,
-  DetachedExplicitEntry,
-} from './mechanics/combat/detached-combat.ts';
-
+  QuickAttack,
+  QuickChange,
+  QuickHarm,
+  QuickRecord,
+  QuickRound,
+  QuickSetup,
+  QuickState,
+} from './mechanics/quick-combat/quick-combat.ts';
 export {
-  decodeCombatSetupSeed,
-  encodeCombatSetupSeed,
-  isCombatSetupSeedText,
-  setupOfCombatSetup,
-  type CombatSetup,
-  type SetupCombatant,
-} from './mechanics/combat/combat-setup-seed.ts';
+  QUICK_COMBATS_MOST,
+  type QuickCombatReport,
+  type QuickCombatTotals,
+  type QuickCombatant,
+} from './mechanics/quick-combat/quick-combat-report.ts';
 export type {
   InitiativeOperationLevelEntry,
   InitiativeOperationLevelsView,
@@ -615,17 +605,37 @@ export interface Engine {
     };
     readonly autopilot: {
       listAutopilotAis(): Result<{ autopilotAiId: string; name: string }[]>;
-      engage(autopilotAiId: string, limit: AutopilotLimit): Promise<Result<{ engagementId: string }>>;
+      /**
+       * `options.quickCombats` has the Missions of the Turns that it ends fought as Quick combats (MISSION, Quick combat
+       * of a Mission) in place of Tactical combats; without it they are Tactical combats.
+       */
+      engage(
+        autopilotAiId: string,
+        limit: AutopilotLimit,
+        options?: { readonly quickCombats?: boolean },
+      ): Promise<Result<{ engagementId: string }>>;
       getStatus(engagementId: string): Result<AutopilotStatus>;
       disengage(engagementId: string): Promise<Result<DisengagementResult>>;
       /** Resolves when the Autopilot engagement has ended. */
       whenDisengaged(engagementId: string): Promise<Result<DisengagementResult>>;
     };
-    /** COMBAT, Detached Combat without a Current campaign: what the Combat simulator (CSIM) reads and fights. */
+    /**
+     * TCOMBAT, Tactical combat in the Session API, and QCOMBAT: what the simulators read and fight.
+     */
     readonly combatSimulator: {
       getContent(): Result<CombatSimulatorContent>;
-      fightCombat(setup: DetachedCombatSetup): Result<DetachedCombatResult>;
-      rateSides(setup: DetachedCombatSetup): Result<DetachedCombatRatings>;
+      /**
+       * QCOMBAT: fights one Quick combat, from a Tactical setup seed or from who fights on the ground of which Combat
+       * map with which seed, and returns all that a replay of it shows.
+       */
+      fightQuickCombat(setup: string | QuickSetup): Result<QuickCombatReport>;
+      /**
+       * Fights `count` of them, at most `QUICK_COMBATS_MOST`, number `i` with the seed `<seed>#<i>`, and returns how
+       * they ended.
+       */
+      fightQuickCombats(setup: string | QuickSetup, count: number): Result<QuickCombatTotals>;
+      /** COMBAT, Combat rating: that of each side before the fight, the Enemies' on the ground of the Combat map. */
+      rateSides(setup: string | QuickSetup): Result<Readonly<Record<Side, number>>>;
       /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
       getCombatMaps(): Result<readonly CombatMap[]>;
       /**
@@ -882,23 +892,9 @@ export interface Engine {
     };
     /** DEV, Developer tools: run one part of the Game rules on inputs the caller supplies; they change nothing. */
     readonly tools: {
-      /**
-       * COMBAT, Detached Combat: fights one Combat on the setup's Combatants and GDR values, with random outcomes
-       * derived from its Detached seed alone, by the same procedure as the Mission resolution step, and returns its
-       * Combat report and each participant's final values. It changes no Campaign state.
-       */
-      fightCombat(setup: DetachedCombatSetup): Result<DetachedCombatResult>;
-      /**
-       * COMBAT, Batch of Detached Combats: fights `count` Detached Combats on one setup, Combat `i` with the Detached
-       * seed `<seed>#<i>`, each with the Combat report turned off, and returns each Combat's summary in order and the
-       * totals over the batch. `fightCombat` with the Detached seed `<seed>#<i>` shows Combat `i` in full. With `stop`, the batch ends after the Combat at which the number Won reaches `stop.won` or
-       * the number not Won reaches `stop.notWon`. It changes no Campaign state.
-       */
-      fightCombatBatch(
-        setup: DetachedCombatSetup,
-        count: number,
-        stop?: DetachedCombatBatchStop,
-      ): Result<DetachedCombatBatchResult>;
+      /** QCOMBAT: as `session.combatSimulator` fights them. */
+      fightQuickCombat(setup: string | QuickSetup): Result<QuickCombatReport>;
+      fightQuickCombats(setup: string | QuickSetup, count: number): Result<QuickCombatTotals>;
     };
   };
   /** Calls the listener after anything a query could report has changed. Returns a function that stops it. */
@@ -1332,7 +1328,7 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
       },
       autopilot: {
         listAutopilotAis: () => core.listAutopilotAis(CONTROLLER),
-        engage: (autopilotAiId, limit) => core.engage(CONTROLLER, autopilotAiId, limit),
+        engage: (autopilotAiId, limit, options) => core.engage(CONTROLLER, autopilotAiId, limit, options),
         getStatus: (engagementId) => core.getAutopilotStatus(CONTROLLER, engagementId),
         disengage: (engagementId) => core.disengage(CONTROLLER, engagementId),
         whenDisengaged: (engagementId) => core.whenDisengaged(CONTROLLER, engagementId),
@@ -1340,10 +1336,15 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
       combatSimulator: {
         getContent: () =>
           core.combatSimulatorTool(CONTROLLER, 'getContent', null) as Result<CombatSimulatorContent>,
-        fightCombat: (setup) =>
-          core.combatSimulatorTool(CONTROLLER, 'fightCombat', setup) as Result<DetachedCombatResult>,
+        fightQuickCombat: (setup) =>
+          core.combatSimulatorTool(CONTROLLER, 'fightQuickCombat', setup) as Result<QuickCombatReport>,
+        fightQuickCombats: (setup, count) =>
+          core.combatSimulatorTool(CONTROLLER, 'fightQuickCombats', {
+            setup,
+            count,
+          }) as Result<QuickCombatTotals>,
         rateSides: (setup) =>
-          core.combatSimulatorTool(CONTROLLER, 'rateSides', setup) as Result<DetachedCombatRatings>,
+          core.combatSimulatorTool(CONTROLLER, 'rateSides', setup) as Result<Record<Side, number>>,
         getCombatMaps: () =>
           core.combatSimulatorTool(CONTROLLER, 'getCombatMaps', null) as Result<readonly CombatMap[]>,
         getWeaponHandlings: () =>
@@ -1528,14 +1529,10 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           developerAction('overrideRandomOutcome', { outcome, value }),
       },
       tools: {
-        fightCombat: (setup) =>
-          core.developerTool(CONTROLLER, 'fightCombat', setup) as Result<DetachedCombatResult>,
-        fightCombatBatch: (setup, count, stop) =>
-          core.developerTool(CONTROLLER, 'fightCombatBatch', {
-            setup,
-            count,
-            stop,
-          }) as Result<DetachedCombatBatchResult>,
+        fightQuickCombat: (setup) =>
+          core.developerTool(CONTROLLER, 'fightQuickCombat', setup) as Result<QuickCombatReport>,
+        fightQuickCombats: (setup, count) =>
+          core.developerTool(CONTROLLER, 'fightQuickCombats', { setup, count }) as Result<QuickCombatTotals>,
       },
     },
     subscribe: (listener) => core.subscribe(listener),

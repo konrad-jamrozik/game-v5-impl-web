@@ -33,7 +33,8 @@ import {
   type RatingRules,
 } from '../src/engine/mechanics/combat/combat-rating.ts';
 import { must } from '../src/kernel/index.ts';
-import { agentOf, enemiesAt } from './mission-fights-fight.ts';
+import { errorsOf, solved } from './equations.ts';
+import { agentOf, enemiesAt } from './mission-fight-setup.ts';
 import { fightsIn } from './sample-fights.ts';
 
 const GROUPS = ['level', 'weapon', 'explosive', 'ground', 'exhaustion'] as const;
@@ -209,30 +210,6 @@ function oddsOf(trial: Trial): number[] {
 /** The natural logarithm of how likely what became of a fight was. */
 const logOf = (won: boolean, odds: number): number => -Math.log1p(Math.exp(won ? -odds : odds));
 
-/** Solves a system of linear equations by Gauss and Jordan. */
-function solved(matrix: readonly (readonly number[])[], right: Vector): number[] {
-  const size = right.length;
-  const rows = matrix.map((row, place) => [...row, right[place] as number]);
-  for (let column = 0; column < size; column += 1) {
-    let pivot = column;
-    for (let row = column + 1; row < size; row += 1) {
-      if (Math.abs(rows[row]![column]!) > Math.abs(rows[pivot]![column]!)) {
-        pivot = row;
-      }
-    }
-    [rows[column], rows[pivot]] = [rows[pivot]!, rows[column]!];
-    for (let row = 0; row < size; row += 1) {
-      const factor = rows[row]![column]! / rows[column]![column]!;
-      if (row !== column && factor !== 0) {
-        for (let cell = column; cell <= size; cell += 1) {
-          rows[row]![cell]! -= factor * rows[column]![cell]!;
-        }
-      }
-    }
-  }
-  return rows.map((row, place) => row[size]! / row[place]!);
-}
-
 interface Fit {
   readonly at: Vector;
   /** The standard error of each value. */
@@ -297,15 +274,7 @@ function fitted(measured: readonly Value[], use: readonly number[]): Fit {
     at = next;
     worth = better;
   }
-  const errors = measured.map((_, place) =>
-    Math.sqrt(
-      solved(
-        bend,
-        measured.map((__, other) => Number(place === other)),
-      )[place]!,
-    ),
-  );
-  return { at, errors };
+  return { at, errors: errorsOf(bend) };
 }
 
 const all = fights.map((_, index) => index);

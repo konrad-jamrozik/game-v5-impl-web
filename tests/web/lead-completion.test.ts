@@ -69,15 +69,22 @@ describe('LVIEW: Selected Lead', () => {
 
 describe('CSCR: Autopilot controls', () => {
   it('take every Autopilot setting from Global configuration, collapsed with no Autopilot AI chosen by default', () => {
-    expect(autopilotSettings([])).toEqual({ shown: false, turns: 10, expanded: false, aiId: null });
+    expect(autopilotSettings([])).toEqual({
+      shown: false,
+      turns: 10,
+      expanded: false,
+      aiId: null,
+      quickCombats: false,
+    });
     expect(
       autopilotSettings([
         { setting: 'autopilotControlsShown', effectiveValue: true },
         { setting: 'autopilotTurns', effectiveValue: 100 },
         { setting: 'autopilotControlsExpanded', effectiveValue: true },
         { setting: 'autopilotAi', effectiveValue: 'second' },
+        { setting: 'autopilotQuickCombats', effectiveValue: true },
       ]),
-    ).toEqual({ shown: true, turns: 100, expanded: true, aiId: 'second' });
+    ).toEqual({ shown: true, turns: 100, expanded: true, aiId: 'second', quickCombats: true });
     expect(autopilotSettings([{ setting: 'autopilotAi', effectiveValue: '' }]).aiId).toBeNull();
   });
 

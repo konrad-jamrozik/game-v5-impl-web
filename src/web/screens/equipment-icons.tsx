@@ -1,7 +1,6 @@
 /**
- * VIS, Icons: the Damage icon, a sword, the Armor icon, a shield, and the Health icon, a heart, as outlines in the colour
- * of the text they mark; the Out of Ammo icon; and the Ammo short warning. With a `title`, the pointer resting on an
- * icon shows its name.
+ * VIS, Icons: the Damage icon, a sword, and the Armor icon, a shield, as outlines in the colour of the text they mark;
+ * and the Ammo short warning. With a `title`, the pointer resting on an icon shows its name.
  */
 
 function Title(props: { title: string | undefined }) {
@@ -48,58 +47,6 @@ export function ArmorIcon(props: { title?: string }) {
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-    </svg>
-  );
-}
-
-/** VIS, Icons: the Health icon, a heart. */
-export function HealthIcon(props: { title?: string }) {
-  return (
-    <svg
-      className="eq-icon"
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      role="img"
-      aria-label={props.title ?? 'health'}
-    >
-      <Title title={props.title} />
-      <path
-        d="M8 13.6 2.9 8.7C1.4 7.2 1.5 4.8 3.1 3.6 4.6 2.5 6.7 2.8 8 4.3c1.3-1.5 3.4-1.8 4.9-.7 1.6 1.2 1.7 3.6.2 5.1z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/**
- * VIS, Icons: the Out of Ammo icon, an empty cartridge struck through, in Warning, with the Fallback Weapon and the
- * AmmoType that ran out in its tooltip.
- */
-export function OutOfAmmoIcon(props: { title: string; testId?: string }) {
-  return (
-    <svg
-      className="eq-icon eq-warn"
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      role="img"
-      aria-label={props.title}
-      data-testid={props.testId}
-    >
-      <title>{props.title}</title>
-      <path
-        d="M6 6.2C6 4.2 7 2.6 8 1.8c1 .8 2 2.4 2 4.4V14H6z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <path d="M6 7h4" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M2.5 13.5 13.5 2.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }

@@ -9,7 +9,7 @@ import {
   mostHealthOfAgent,
 } from '../../src/engine/mechanics/agents/agents.ts';
 import { allAt, pointsOfLevel } from '../../src/engine/mechanics/combat-v2/attributes.ts';
-import type { Combatant } from '../../src/engine/mechanics/combat/combat.ts';
+
 import { discoverLeads } from '../../src/engine/mechanics/leads/leads.ts';
 import { createMissionSite } from '../../src/engine/mechanics/missions/missions.ts';
 import { injectedRandom, seededRandom, type Random } from '../../src/engine/random.ts';
@@ -263,11 +263,8 @@ export function useLegacyCatalog(): void {
 export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   agent_parameters: {
     initial_roster_size: 4,
-    exhaustion_incapacitation: 100,
     exhaustion_free_points: 30,
     exhaustion_penalty_pct: 1,
-    exhaustion_per_attack: 1,
-    exhaustion_per_defense: 1,
     exhaustion_per_mission: 5,
     exhaustion_per_pct_killed: 1,
     training_points_per_turn: 10,
@@ -278,17 +275,6 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
     weapon_damage_range: { $decimal: '0.5' },
     retreat_below_agent_rating_fraction: { $decimal: '0.5' },
     retreat_at_enemy_to_agent_rating: { $decimal: '0.8' },
-    incapacitation_skill_fraction: { $decimal: '0.1' },
-    target_base_weight: 100,
-    target_preferred_hit_chance: { $decimal: '0.8' },
-    rating_base_health: 30,
-    rating_base_armor: 20,
-    rating_base_weapon_damage: 10,
-    rating_team_size_exponent: { $decimal: '1.2' },
-    rating_agent_skill_gini_penalty: { $decimal: '0' },
-    rating_exhaustion_free_points: 70,
-    rating_exhaustion_span: 30,
-    rating_points_per_level: 20,
   },
   // Only Shooting accuracy counts, so that the Combat ratings of a test can be worked out by hand.
   combat_rating_parameters: {
@@ -322,13 +308,7 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
     required_progress_max_pct: 150,
     assessment_threshold_pct: 25,
   },
-  field_agent: {
-    level: 3,
-    base_skill: 100,
-    base_health: 30,
-    weapon: 'combat_pistol',
-    armor: 'standard_uniform',
-  },
+  field_agent: { level: 3, weapon: 'combat_pistol', armor: 'standard_uniform' },
   agent_cap: { price: 2000, effect: 'agent_cap', increment: 20 },
   transport_cap: { price: 1500, effect: 'transport_cap', increment: 8 },
   training_cap: { price: 1000, effect: 'training_cap', increment: 10 },
@@ -345,9 +325,9 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
   basic_clothing: { base_armor: 0 },
   ballistic_vest: { base_armor: 20 },
   battle_suit: { base_armor: 50 },
-  initiate: { level: 2, base_skill: 40, base_health: 20, weapon: 'basic_pistol', armor: 'basic_clothing' },
-  soldier: { level: 5, base_skill: 120, base_health: 30, weapon: 'rifle', armor: 'ballistic_vest' },
-  commander: { level: 9, base_skill: 300, base_health: 40, weapon: 'laser_pistol', armor: 'battle_suit' },
+  initiate: { level: 2, weapon: 'basic_pistol', armor: 'basic_clothing' },
+  soldier: { level: 5, weapon: 'rifle', armor: 'ballistic_vest' },
+  commander: { level: 9, weapon: 'laser_pistol', armor: 'battle_suit' },
   faint: {
     operation_every_turns: [10, 20],
     operation_level_weights: {
@@ -818,76 +798,6 @@ export function units(
     level: averageLevelOf(state, catalog) / 100,
     health: healthLeft(state, catalog),
     exhaustion: exhaustionOf(state),
-  };
-}
-
-/**
- * A Combatant for testing a Combat on its own: a `field_agent` unless values are given. The values are in units,
- * e.g. current health 22, and are held in hundredths.
- */
-export function combatAgent(
-  id: string,
-  values: Partial<{
-    skill: number;
-    currentHealth: number;
-    exhaustion: number;
-    weaponDamage: number;
-    armor: number;
-  }> = {},
-): Combatant {
-  const v = { skill: 100, currentHealth: 30, exhaustion: 0, weaponDamage: 10, armor: 0, ...values };
-  return {
-    id,
-    state: {
-      skillHundredths: Math.round(v.skill * 100),
-      currentHealthHundredths: Math.round(v.currentHealth * 100),
-      maxHealth: 30,
-      exactExhaustionHundredths: Math.round(v.exhaustion * 100),
-      weaponDamage: v.weaponDamage,
-      armor: v.armor,
-    },
-  };
-}
-
-/**
- * A newly created Enemy with the given Fixture values, for testing a Combat on its own: its base health is both its
- * current health and its max health, and its base weapon damage and base armor are its weapon damage and armor.
- */
-export function combatEnemyWith(
-  id: string,
-  values: { skill: number; health: number; weaponDamage: number; armor: number },
-): Combatant {
-  return {
-    id,
-    state: {
-      skillHundredths: values.skill * 100,
-      currentHealthHundredths: values.health * 100,
-      maxHealth: values.health,
-      exactExhaustionHundredths: 0,
-      weaponDamage: values.weaponDamage,
-      armor: values.armor,
-    },
-  };
-}
-
-/** A newly created Enemy of the given EnemyArchetype, for testing a Combat on its own. */
-export function combatEnemy(id: string, archetypeId: string, catalog: GdrCatalog = gdrs): Combatant {
-  const archetype = catalog.enemyArchetypes.get(archetypeId);
-  const weapon = archetype ? catalog.weapons.get(archetype.weapon) : undefined;
-  const armor = archetype ? catalog.armors.get(archetype.armor) : undefined;
-  if (!archetype || !weapon || !armor) {
-    throw new Error(`No EnemyArchetype ${archetypeId}`);
-  }
-  return {
-    id,
-    state: {
-      skillHundredths: archetype.skill * 100,
-      currentHealthHundredths: archetype.baseHealth * 100,
-      maxHealth: archetype.baseHealth,
-      exactExhaustionHundredths: 0,
-      weaponDamage: weapon.damage,
-      armor: armor.armor,
-    },
   };
 }
 

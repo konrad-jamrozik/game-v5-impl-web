@@ -301,12 +301,12 @@ test('CSCR, Status bar values: no value after the money moves when the money cha
   expect(after.x).toBe(before.x);
 });
 
-test('GUI, Settings panel: on the Main menu, the Combat simulator shown setting is set without Dev mode', async ({
+test('GUI, Settings panel: on the Main menu, the Quick combat simulator shown setting is set without Dev mode', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(id(page, 'new-campaign')).toBeVisible();
-  // CSIM, Opening the Combat simulator: an ordinary setting, on by default, which Dev mode does not gate. MENU,
+  // CSIM, Opening the Quick combat simulator: an ordinary setting, on by default, which Dev mode does not gate. MENU,
   // Layout: while the Simulators dialog offers it, the Simulators button stands.
   await expect(id(page, 'open-simulators')).toBeVisible();
   await id(page, 'open-settings').click();
@@ -315,7 +315,7 @@ test('GUI, Settings panel: on the Main menu, the Combat simulator shown setting 
   await expect(id(page, 'setting-combatSimulatorShown')).not.toBeChecked();
   // VIS, Inputs: a row whose input is one checkbox names its setting only by the checkbox's label.
   const row = page.locator('.settings-row', { has: id(page, 'setting-combatSimulatorShown') });
-  await expect(row).toHaveText('Show Combat simulator on the Main menu');
+  await expect(row).toHaveText('Show Quick combat simulator on the Main menu');
   // GUI, Settings panel, Other settings: the rows of settings that are on or off come before those with a number.
   const shapes = await page
     .locator('.settings-row')
@@ -1023,6 +1023,31 @@ test('TRVIEW, Watching the Tactical combat of a Mission, and MISSION, Redoing a 
   await expect(page.locator('[data-testid^="redo-summary-"]')).toBeVisible();
 });
 
+test('CSCR, Autopilot settings, and TRVIEW, Watching the Quick combat of a Mission: with Quick combats on, Autopilot fights a Mission so, and the Turn report says it and shows it', async ({
+  page,
+}) => {
+  await campaignWithMission(page, 'quick-mission');
+  await showStatusBar(page);
+  const turn = Number(await id(page, 'turn').innerText());
+  await showAutopilotControls(page);
+  await id(page, 'autopilot-toggle').click();
+  await id(page, 'autopilot-quick-combats').click();
+  await expect(id(page, 'autopilot-quick-combats')).toBeChecked();
+  await id(page, 'autopilot-turns').fill('1');
+  await id(page, 'autopilot-many').click();
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1), { timeout: 60_000 });
+  await expect(id(page, 'autopilot-active')).toHaveCount(0);
+  await id(page, 'turn-summary-report').click();
+  await page.locator('[data-testid^="combat-mission-"]').click();
+  await expect(id(page, 'view-report')).toContainText('· Quick combat');
+  await id(page, 'watch-shown-mission').click();
+  await expect(id(page, 'combat-replay')).toBeVisible();
+  await expect(id(page, 'sim-replay-outcome')).toHaveText(/\S/);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'combat-replay')).toHaveCount(0);
+  await expect(id(page, 'watch-shown-mission')).toBeVisible();
+});
+
 test('VIS, Tables: a table keeps its header row in view while its rows scroll, on its own or with its view', async ({
   page,
 }) => {
@@ -1400,9 +1425,9 @@ test('CSIM2, Opening the Combat simulator V2: the developer tools show its butto
   const close = await id(page, 'menu-close').boundingBox();
   expect(close!.y).toBe(simulators!.y);
   expect(simulators!.y).toBeLessThan(title!.y + title!.height);
-  // MENU, Simulators: the Simulators dialog offers the Combat simulator V2 after the Combat simulator.
+  // MENU, Simulators: the Simulators dialog offers the Combat simulator V2 after the Quick combat simulator.
   await id(page, 'open-simulators').click();
-  await expect(id(page, 'open-combat-simulator')).toBeVisible();
+  await expect(id(page, 'open-quick-combat-simulator')).toBeVisible();
   await expect(id(page, 'open-combat-simulator-v2')).toHaveText('Combat simulator V2');
   await id(page, 'open-combat-simulator-v2').click();
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();

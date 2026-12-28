@@ -48,7 +48,7 @@ import {
   type TilePosition,
   type VoxelPoint,
 } from '../../engine/index.ts';
-import { seedFrom } from '../combat-simulator.ts';
+import { newSeed } from '../combat-v2/combat-model.ts';
 import { lookButtonLabel, nextLook } from '../combat-simulator-v2.ts';
 import {
   NO_READINGS,
@@ -77,7 +77,7 @@ import { landsAfter } from '../combat-v2/shot-effects.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { outlinedBody } from '../combat-v2/body-outlines.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import type { ShotKind } from '../shots.ts';
 import { sliderFill } from '../slider.ts';
 import { playReplaySound, playSound } from '../sound-player.ts';
 import { SOUND, shotSoundName } from '../sounds.ts';
@@ -647,7 +647,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
 
   // SSIM, Fire mode: the Seed field opens at a seed chosen at random, and is kept by no setting; each press is counted
   // from 1 for the seed it was made with.
-  const [seed, setSeed] = useState(() => seedFrom(Math.random()));
+  const [seed, setSeed] = useState(() => newSeed(Math.random(), ''));
   const presses = useRef({ seed: '', count: 0 });
   const [lastPress, setLastPress] = useState<string | null>(null);
   const [fireFailure, setFireFailure] = useState<string | null>(null);
@@ -1402,7 +1402,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                   seed={seed}
                   onSeed={setSeed}
                   onNewSeed={() => {
-                    setSeed(seedFrom(Math.random()));
+                    setSeed(newSeed(Math.random(), seed));
                   }}
                   lastPress={lastPress}
                   failure={fireFailure}

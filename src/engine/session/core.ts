@@ -143,6 +143,8 @@ interface Engagement {
   readonly id: string;
   readonly ai: AutopilotAiRunner;
   readonly limit: AutopilotLimit;
+  /** MISSION, Quick combat of a Mission: whether the Missions of the Turns that it ends are Quick combats. */
+  readonly quickCombats: boolean;
   playerActions: number;
   turnAdvancements: number;
   /** The Player actions committed since this Autopilot engagement began or last advanced the Turn. */
@@ -1656,12 +1658,7 @@ export class EngineCore<S extends ShellState> {
   }
 
   /**
-   * DEV, Developer tools: a `developer.tools` operation the rules supply, e.g. `fightCombat`. It has the access of
-   * Developer API, reads the Current world state, and changes no Campaign state: no Timeline entry, no autosave, and
-   * no random outcome of the Current campaign.
-   */
-  /**
-   * COMBAT, Detached Combat without a Current campaign: a `session.combatSimulator` operation, available to the
+   * TCOMBAT, Tactical combat in the Session API, and QCOMBAT: a `session.combatSimulator` operation, available to the
    * Session controller with or without a Current campaign and whatever the Dev mode setting is.
    */
   combatSimulatorTool(principal: Principal, tool: string, args: unknown): Result<unknown> {
@@ -1685,6 +1682,11 @@ export class EngineCore<S extends ShellState> {
     }
   }
 
+  /**
+   * DEV, Developer tools: a `developer.tools` operation the rules supply, e.g. `fightQuickCombat`. It has the access of
+   * Developer API, reads the Current world state, and changes no Campaign state: no Timeline entry, no autosave, and
+   * no random outcome of the Current campaign.
+   */
   developerTool(principal: Principal, tool: string, args: unknown): Result<unknown> {
     const denied = this.checkDeveloper(principal);
     if (denied) {
@@ -1860,7 +1862,7 @@ export class EngineCore<S extends ShellState> {
       }
       let next: S | Rejection;
       try {
-        next = this.turnAfter(state, await this.foughtOut(combats));
+        next = this.turnAfter(state, await this.foughtOut(combats, engagement?.quickCombats));
       } catch (error) {
         return this.defectResult(error);
       }
@@ -1940,14 +1942,23 @@ export class EngineCore<S extends ShellState> {
   /**
    * MISSION, Mission resolution: the same, each fought to its end, by the host where it can, e.g. in Web Workers, and
    * otherwise here, one after the other. The World state cannot change meanwhile, because every operation that changes
-   * it waits for this one.
+   * it waits for this one. `quickly` has a Quick combat fought in place of each (MISSION, Quick combat of a Mission),
+   * which takes too little time for a Web Worker to be worth it.
    */
   private async foughtOut(
     needed: ReadonlyMap<string, PlayedMissionCombat>,
+    quickly = false,
   ): Promise<readonly FoughtMissionCombat[]> {
     const combats = [...needed.values()];
     if (combats.length === 0) {
       return [];
+    }
+    if (quickly) {
+      return combats.map((combat) => ({
+        ...combat,
+        result: this.rules.fightQuickCombat(combat.setupSeed),
+        quick: true,
+      }));
     }
     const setupSeeds = combats.map((combat) => combat.setupSeed);
     const results =
@@ -2107,10 +2118,12 @@ export class EngineCore<S extends ShellState> {
     return null;
   }
 
+  /** MISSION, Quick combat of a Mission: `options.quickCombats` has those of the Turns that it ends fought so. */
   engage(
     principal: Principal,
     autopilotAiId: string,
     limit: unknown,
+    options: { readonly quickCombats?: boolean } = {},
   ): Promise<Result<{ engagementId: string }>> {
     return this.runExclusive(async () => {
       const denied = this.checkSession(principal, { needsCampaign: true, duringAutopilot: false });
@@ -2143,6 +2156,7 @@ export class EngineCore<S extends ShellState> {
         id: this.env.newId(),
         ai,
         limit: parsed,
+        quickCombats: options.quickCombats === true,
         playerActions: 0,
         turnAdvancements: 0,
         actionsThisTurn: 0,

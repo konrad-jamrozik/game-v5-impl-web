@@ -20,7 +20,7 @@ import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { ratingRulesOf } from '../combat/combat-rating.ts';
-import { hundredthsOf } from '../combat/detached-combat.ts';
+
 import { LEVEL_MAX, TERROR_MAX, levelFactor, mostHealthOf } from './attributes.ts';
 import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
 import {
@@ -360,7 +360,16 @@ type Supplied = Pick<
  */
 const VALUE_MAX = 1_000_000_000;
 
-function suppliedOf(
+/** A non-negative number with at most two digits after the decimal point, in hundredths; null otherwise. */
+function hundredthsOf(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return null;
+  }
+  const hundredths = Math.round(value * 100);
+  return Number.isSafeInteger(hundredths) && Math.abs(hundredths - value * 100) < 1e-6 ? hundredths : null;
+}
+
+export function suppliedOf(
   value: unknown,
   side: Side,
   room: number,

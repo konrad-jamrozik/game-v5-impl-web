@@ -8,7 +8,7 @@
  * East is +x, south is +z, and up is +y, in metres, as in `combat-view.ts`.
  */
 import type { BlastLook, Delivery, PieceRubble, TilePosition } from '../../engine/index.ts';
-import { hash } from '../combat-replay-shots.ts';
+import { hash } from '../shots.ts';
 import type { FloorPoint, ScenePoint, Solid } from './combat-view.ts';
 import type { Box } from './map-model.ts';
 import { FLASH_LEAST, SHOT_TIMES, type ShotHarm } from './shot-effects.ts';

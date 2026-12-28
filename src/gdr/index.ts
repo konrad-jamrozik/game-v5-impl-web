@@ -4,7 +4,6 @@ import type { GdrCatalog } from './types.ts';
 
 export {
   buildGdrCatalog,
-  COMBAT_GDR_VALUE_NAMES,
   COMBATANT_ARCHETYPES_FILES,
   combatantArchetypesGdrFile,
   LEVEL_MAX,
@@ -26,7 +25,6 @@ export {
   tacticalStrainParametersGdrFile,
   tacticalStrainParametersOfValue,
   weaponHandlingsOfValues,
-  withCombatGdrValues,
   type RawGdrFile,
 } from './catalog.ts';
 export { RAW_GDR_FILES };

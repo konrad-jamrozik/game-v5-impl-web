@@ -3,9 +3,7 @@
  * tested. Each test names the Spec ID and the section it checks.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { damageBounds, fightCombat } from '../../src/engine/mechanics/combat/combat.ts';
 import { eliminateFaction } from '../../src/engine/mechanics/factions/factions.ts';
-import { injectedRandom } from '../../src/engine/random.ts';
 import { checkInvariants } from '../../src/engine/state/invariants.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
 import { currentLiveWorldStateView, currentRetiredWorldStateView } from '../../src/engine/views/views.ts';
@@ -17,8 +15,6 @@ import {
   agentIds,
   agents,
   catalogWith,
-  combatAgent,
-  combatEnemyWith,
   expectDefective,
   expectRejected,
   funding,
@@ -158,70 +154,6 @@ describe('DOM: former Acceptance examples B and D', () => {
       const faction = onlyFaction(state);
       w.factions[faction.id] = { ...faction, archetype: 'unknown_archetype' };
     });
-  });
-});
-
-describe('COMBAT: gaps', () => {
-  /** An Initiate of the examples of COMBAT, as Fixture values. */
-  const initiate = (id: string) => combatEnemyWith(id, { skill: 40, health: 20, weaponDamage: 8, armor: 0 });
-  const fight = (
-    agentsSide: ReturnType<typeof combatAgent>[],
-    enemies: ReturnType<typeof combatAgent>[],
-    injected: Record<string, (number | boolean)[]>,
-    catalog = gdrs,
-  ) =>
-    fightCombat(
-      {
-        agents: agentsSide,
-        enemies,
-        combat: catalog.combatParameters,
-        agentParameters: catalog.agentParameters,
-      },
-      injectedRandom(injected),
-    ).report;
-
-  it('Edge cases: Damage of 0 removes no current health but still raises exhaustion', () => {
-    const catalog = catalogWith((raw) => (raw.get('combat_parameters')['weapon_damage_range'] = 1));
-    expect(damageBounds(10, catalog.combatParameters)).toEqual({ lo: 0, hi: 20 });
-    const enemy = initiate('e1');
-    const report = fight(
-      [combatAgent('a1')],
-      [enemy],
-      {
-        'combat.hit.a1': [true, ...new Array<boolean>(300).fill(false)],
-        'combat.damage.a1': [0],
-        'combat.hit.e1': new Array<boolean>(300).fill(false),
-      },
-      catalog,
-    );
-    expect(report.log[0]).toMatchObject({
-      hit: true,
-      damage: 0,
-      healthRemovedHundredths: 0,
-      defenderAfter: { currentHealthHundredths: 2000, exhaustion: 1 },
-    });
-  });
-
-  it('Edge cases: Enemy already dead at Combat start is not able to fight and not Incapacitated', () => {
-    const dead = initiate('e1');
-    dead.state.currentHealthHundredths = 0;
-    const report = fight([combatAgent('a1')], [dead], {});
-    expect(report).toMatchObject({ outcome: 'Won', rounds: 0 });
-    expect(report.participants[1]).toMatchObject({
-      start: { incapacitated: false },
-      final: { condition: 'dead' },
-    });
-  });
-
-  it('Damage bounds: an injected damage outcome below the range is outside the range', () => {
-    // a1's weapon damage is 10; one less than the lowest damage it allows.
-    const { lo } = damageBounds(10, gdrs.combatParameters);
-    expect(() =>
-      fight([combatAgent('a1', { weaponDamage: 10 })], [initiate('e1')], {
-        'combat.hit.a1': [true],
-        'combat.damage.a1': [lo - 1],
-      }),
-    ).toThrow();
   });
 });
 

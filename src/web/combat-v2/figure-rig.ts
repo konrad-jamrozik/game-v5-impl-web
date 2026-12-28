@@ -22,7 +22,7 @@
  * reads the page.
  */
 import { BODY_HEIGHTS, type StepType } from '../../engine/index.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import type { ShotKind } from '../shots.ts';
 import { explosiveShapes, type BlastShape } from './blast-effects.ts';
 import type { FigureLimp, FigurePose, FigureRelease, ScenePoint } from './combat-view.ts';
 import {

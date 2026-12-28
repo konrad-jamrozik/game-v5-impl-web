@@ -16,6 +16,9 @@
  * - `--mode simultaneous`: the Combat mode.
  * - `--share 0.4,2.5`: between which shares of the Enemies' Combat rating that of the team is drawn. A fight tells most
  *   where its outcome is open, so draw the shares about the one at which half of the fights are Won.
+ * - `--course`: keeps the course of each fight as well, i.e. what each side did in each Combat round; see
+ *   `fight-course.ts`. `quick-fit.ts` reads it.
+ * - `--quick`: fights Quick combats in place of Tactical combats, e.g. with `--again <file>` those of the same Missions.
  * - `--again <file>`: fights the Missions of that file once more in place of drawn ones, with the same teams and the
  *   same randomness, and tells how often both came out alike. It shows what a change of a rule does to them. `--sites`
  *   and `--fights` then say how many of them, those of the lowest places first.
@@ -35,7 +38,7 @@ import {
   type AlikeAgents,
   type MissionFightJob,
   type MissionFightResult,
-} from './mission-fights-fight.ts';
+} from './mission-fight-setup.ts';
 import { FIGHT_THREADS, sideBySide } from './side-by-side.ts';
 
 /** One line of the file. */
@@ -186,6 +189,8 @@ if (import.meta.main) {
       mode: { type: 'string', default: 'simultaneous' },
       share: { type: 'string', default: '0.4,2.5' },
       again: { type: 'string' },
+      course: { type: 'boolean', default: false },
+      quick: { type: 'boolean', default: false },
     },
   });
   const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
@@ -195,6 +200,10 @@ if (import.meta.main) {
   }
   const shares = values.share.split(',').map(Number) as [number, number];
   const from = Number(values.from);
+  const asked = {
+    ...(values.course ? { withCourse: true } : {}),
+    ...(values.quick ? { quick: true } : {}),
+  };
   const wanted = (values.sites ?? gdrs.missionSiteArchetypes.map(({ id }) => id).join(','))
     .split(',')
     .map((each): [string, number] => {
@@ -218,6 +227,7 @@ if (import.meta.main) {
             enemiesWithoutExplosives: false,
             mode,
             seed: String(place + 1),
+            ...asked,
           }))
       : before
           .filter((fight) => fight.site === site && fight.mode === mode && fight.place >= from)
@@ -231,6 +241,7 @@ if (import.meta.main) {
             enemiesWithoutExplosives,
             mode,
             seed,
+            ...asked,
           }));
   const jobs = wanted
     .flatMap(([site, fights]) =>

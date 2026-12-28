@@ -150,6 +150,9 @@ export const testRules: GameRules<TestState> = {
   fightTacticalCombat() {
     throw new Error('The test game fights no Tactical combat');
   },
+  fightQuickCombat() {
+    throw new Error('The test game fights no Quick combat');
+  },
 
   checkInvariants(state) {
     return state.world.current.money < 0 ? ['money is negative'] : [];

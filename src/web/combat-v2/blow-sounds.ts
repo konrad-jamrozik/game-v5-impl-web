@@ -1,8 +1,8 @@
 /**
  * SOUNDS, Tactical combat Sounds: which Sound each Blow of a Tactical combat plays as it runs, or as its replay plays.
- * A Blow is heard as it takes effect. The limits on Combat replay Sounds hold here as well, and by the same code: one
- * Sound of a Sound name at one moment, at most 6 at the same time, and the shift in pitch, which follows from the place
- * of the Blow in the Tactical log.
+ * A Blow is heard as it takes effect. The limits on Quick combat replay Sounds hold here as well, and by the same code:
+ * one Sound of a Sound name at one moment, at most 6 at the same time, and the shift in pitch, which follows from the
+ * place of the Blow in the Tactical log.
  */
 import { TIME_UNIT, type TacticalCombatState } from '../../engine/index.ts';
 import { playReplaySound } from '../sound-player.ts';
@@ -29,8 +29,8 @@ export function blowSoundsBetween(state: TacticalCombatState, from: number, to: 
 
 /**
  * SOUNDS, Tactical combat Sounds: plays the Sounds of the Blows of a Tactical combat as its time moves on from `from`
- * to `to` while it runs or its replay plays. Each is played as a Combat replay Sound is, so that at most 6 of them and
- * of those play at the same time, each at the pitch of its Blow.
+ * to `to` while it runs or its replay plays. Each is played as a Quick combat replay Sound is, so that at most 6 of
+ * them and of those play at the same time, each at the pitch of its Blow.
  */
 export function playBlowSounds(
   state: TacticalCombatState,

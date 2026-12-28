@@ -258,7 +258,7 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expectFits(page, 'the Tactical combat report');
 });
 
-test('the Main menu and the Combat simulator fit the Reference window', async ({ page }) => {
+test('the Main menu and the Quick combat simulator fit the Reference window', async ({ page }) => {
   await page.goto('/');
   await expect(id(page, 'new-campaign')).toBeVisible();
   // MENU, Layout: the title, the browser tab's title, and no Music control; MENU, New Campaign: the fields under
@@ -287,26 +287,29 @@ test('the Main menu and the Combat simulator fit the Reference window', async ({
   await id(page, 'advanced-options').click();
   await expect(id(page, 'preset-select')).toBeVisible();
   await expectFits(page, 'the Main menu with its Advanced options unfolded');
-  await page.goto('/?combat-simulator');
+  await page.goto('/?quick-combat-simulator');
   await expect(id(page, 'combat-simulator')).toBeVisible();
-  await expectFits(page, 'the Combat simulator');
-  // CSIM, Teams: the Enemies' side stands to the right of the Agents' side.
-  const agentsBox = await id(page, 'sim-agents').boundingBox();
-  const enemiesBox = await id(page, 'sim-enemies').boundingBox();
-  expect(enemiesBox!.x).toBeGreaterThanOrEqual(agentsBox!.x + agentsBox!.width);
-  // CSIM, Fighting the Combat, New seed: it changes the seed and fights nothing.
+  // CSIM, New seed: it changes the seed and fights nothing.
+  const seed = await id(page, 'sim-seed').inputValue();
   await id(page, 'sim-new-seed').click();
-  await expect(id(page, 'sim-seed')).not.toHaveValue('combat-simulator');
+  await expect(id(page, 'sim-seed')).not.toHaveValue(seed);
   await expect(id(page, 'combat-replay')).toHaveCount(0);
-  // CSIM, Layout: the Combat replay covers the Teams pane, and its close control shows the Teams pane again.
+  // CSIM, Teams: the Mission with the most Enemies brings its Combat map. CSIM, Odds: the outcomes of many fights.
+  const map = await id(page, 'sim-map').inputValue();
+  await id(page, 'combat-team-enemies').selectOption('defend_against_hq_assault');
+  await expect(id(page, 'sim-map')).not.toHaveValue(map);
+  await id(page, 'sim-fight-many').click();
+  await expect(id(page, 'sim-odds')).toContainText('of 100');
+  await expectFits(page, 'the Quick combat simulator');
+  // CSIM, Layout: the Quick combat replay covers the teams, and its close control shows them again.
   await id(page, 'sim-fight').click();
   await expect(id(page, 'combat-replay')).toBeVisible();
   await expect(id(page, 'sim-fight')).toHaveCount(0);
-  // CSIM, Fighting the Combat: the title row gives the Combat outcome.
+  // CRPLAY, Attack being played: the title row gives the Combat outcome.
   await expect(id(page, 'sim-replay-outcome')).toHaveText(/\S/);
-  await expectFits(page, 'the Combat replay of the Combat simulator');
+  await expectFits(page, 'the Quick combat replay');
   await id(page, 'replay-options').click();
-  await expectFits(page, 'the Combat replay of the Combat simulator with its options shown');
+  await expectFits(page, 'the Quick combat replay with its options shown');
   await page.keyboard.press('Escape');
   await expect(id(page, 'sim-fight')).toBeVisible();
 });

@@ -73,8 +73,8 @@ export interface AgentView {
   readonly armorName: string;
   readonly armorPoints: number;
   /**
-   * EQUIP, Equipping Agents: how many of each Explosive they carry, by its identifier, in the order of the GDRs, without
-   * those of which they carry none.
+   * EQUIP, Equipping Agents: how many of each Explosive they carry, by its identifier, in the order of the GDRs,
+   * without those of which they carry none.
    */
   readonly explosives: Readonly<Record<string, number>>;
   /** TSTRAIN, Load: the weight that the Agent carries, and their Carrying capacity, in hundredths of a kilogram. */
@@ -93,8 +93,8 @@ export interface AgentView {
   /** AGENT, Agent statuses: whether the Agent is Away; false for a Terminated Agent. A Derived value. */
   readonly away: boolean;
   /**
-   * TCOMBAT, Combatants out of the fight: whether the Agent is alive and would be Able to fight if a Tactical combat began
-   * now; `deployAgents` rejects an Agent for whom it is false (MISSION, Deploying Agents).
+   * TCOMBAT, Combatants out of the fight: whether the Agent is alive and would be Able to fight if a Tactical combat
+   * began now; `deployAgents` rejects an Agent for whom it is false (MISSION, Deploying Agents).
    */
   readonly ableToFight: boolean;
   /**
@@ -138,8 +138,6 @@ export interface EnemyView {
   readonly id: string;
   readonly archetype: string;
   readonly archetypeName: string;
-  /** COMBAT, EnemyArchetype: the `abbreviation` of their EnemyArchetype, e.g. `init`. */
-  readonly archetypeAbbreviation: string;
   readonly missionSite: string;
   /** ATTR: their level in each of the twelve Attributes, in hundredths. */
   readonly level: number;
@@ -536,55 +534,26 @@ export interface AvailableActionsView {
 }
 
 /**
- * COMBAT, Detached Combat without a Current campaign: what `session.combatSimulator.getContent()` returns, i.e. what
- * a setup is built from.
+ * TCOMBAT, Tactical combat in the Session API: what `session.combatSimulator.getContent()` returns, i.e. what the
+ * simulators read of the Game build where there is no Current campaign.
  */
 export interface CombatSimulatorContent {
-  /** COMBAT: the values that a Combat reads of an Agent as newly hired. */
-  readonly agentArchetype: {
-    readonly id: string;
-    readonly name: string;
-    readonly skill: number;
-    readonly baseHealth: number;
-    readonly weapon: string;
-    readonly armor: string;
-  };
   readonly weapons: GameDataView['weapons'];
-  /** COMBAT, Fallback Weapon: the `fallback_weapon` of CombatParameters. */
-  readonly fallbackWeapon: string;
   readonly armors: GameDataView['armors'];
-  readonly ammoTypes: GameDataView['ammoTypes'];
-  /** COMBAT: the values that a Combat reads of an Enemy of each EnemyArchetype. */
+  readonly ranks: GameDataView['ranks'];
   readonly enemyArchetypes: readonly {
     readonly id: string;
     readonly name: string;
     readonly abbreviation: string;
-    readonly skill: number;
-    readonly baseHealth: number;
-    readonly weapon: string;
-    readonly armor: string;
+    /** ATTR: their level in each of the twelve Attributes, in hundredths. */
+    readonly level: number;
   }[];
-  readonly ranks: GameDataView['ranks'];
-  /** COMBAT, Combat rating: the skill that a level counts as, by which an Agent of explicit values has a Rank. */
-  readonly skillPerLevel: number;
-  /** Every MissionSiteArchetype, with the EnemyArchetype of each Enemy a new Mission site of it would have, in creation order. */
+  /** Every MissionSiteArchetype, with its Combat map and how many Enemies of which EnemyArchetypes it has. */
   readonly missionSiteArchetypes: readonly {
     readonly id: string;
     readonly name: string;
-    readonly enemies: readonly string[];
-  }[];
-  /** COMBAT, DetachedCombatTeam: every one, in its authored order. */
-  readonly teams: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly agents: readonly {
-      readonly count: number;
-      readonly baseSkill: number;
-      readonly maxHealth: number;
-      readonly exhaustion: number;
-      readonly weapon: string;
-      readonly armor: string;
-    }[];
+    readonly combatMap: string;
+    readonly enemies: readonly { readonly archetype: string; readonly count: number }[];
   }[];
 }
 
@@ -637,11 +606,11 @@ export interface GameDataView {
     readonly id: string;
     readonly name: string;
     readonly damage: number;
-    /** COMBAT, Damage outcome: the inclusive bounds of the damage of a hit for a weapon damage equal to `damage`. */
+    /** COMBAT, Damage: the inclusive bounds of the damage of a hit for a weapon damage equal to `damage`. */
     readonly damageOfAHit: { readonly min: number; readonly max: number };
     readonly price: number | null;
     readonly ammoType: string | null;
-    /** Display content: how an attack with it looks and sounds, which the Combat replay draws. */
+    /** Display content: how an attack with it looks and sounds, which the Quick combat replay draws. */
     readonly shot: WeaponShot;
     /** COMBAT, Combat rating: its `rating_factor`, in hundredths. */
     readonly ratingFactorHundredths: number;

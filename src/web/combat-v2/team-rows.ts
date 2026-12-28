@@ -444,20 +444,13 @@ export function combatantNames(
 const numberOf = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text));
 
 /**
- * CSIM2, Setup, Place: the setup that `startTacticalCombat` starts a Tactical combat of: the rows on a Combat map, each
- * Combatant with what its Combatant archetype gives and what its row sets in place of that. The Combatant archetypes of
- * `content` are those that the Combatant archetypes tab holds, i.e. with every value changed there.
+ * CSIM2, Setup, Teams: the Combatants of both sides as the rows give them, each with what their Combatant archetype gives
+ * and what their row sets in place of that.
  */
-export function tacticalSetupOf(
+export function combatantsOfTeams(
   content: SetupContent,
-  map: CombatMap,
   teams: TeamsSetup,
-  fight: {
-    readonly seed: string;
-    readonly plainView?: boolean;
-    readonly mode?: CombatMode;
-  },
-): TacticalCombatSetup {
+): Readonly<Record<Side, readonly TacticalCombatantSetup[]>> {
   const names = combatantNames(content, teams);
   const combatantsOf = (side: Side): readonly TacticalCombatantSetup[] =>
     teams[side].rows.map((row, index) => ({
@@ -476,12 +469,27 @@ export function tacticalSetupOf(
           .filter(([, count]) => count > 0),
       ),
     }));
-  return {
-    map,
-    agents: combatantsOf('agents'),
-    enemies: combatantsOf('enemies'),
-    seed: fight.seed,
-    ...(fight.plainView === true ? { plainView: true } : {}),
-    ...(fight.mode === undefined ? {} : { mode: fight.mode }),
-  };
+  return { agents: combatantsOf('agents'), enemies: combatantsOf('enemies') };
 }
+
+/**
+ * CSIM2, Setup, Place: the setup that `startTacticalCombat` starts a Tactical combat of: the rows on a Combat map. The
+ * Combatant archetypes of `content` are those that the Combatant archetypes tab holds, i.e. with every value changed
+ * there.
+ */
+export const tacticalSetupOf = (
+  content: SetupContent,
+  map: CombatMap,
+  teams: TeamsSetup,
+  fight: {
+    readonly seed: string;
+    readonly plainView?: boolean;
+    readonly mode?: CombatMode;
+  },
+): TacticalCombatSetup => ({
+  map,
+  ...combatantsOfTeams(content, teams),
+  seed: fight.seed,
+  ...(fight.plainView === true ? { plainView: true } : {}),
+  ...(fight.mode === undefined ? {} : { mode: fight.mode }),
+});

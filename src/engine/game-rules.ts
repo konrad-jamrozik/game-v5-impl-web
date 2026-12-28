@@ -6,15 +6,12 @@ import type { GdrCatalog } from '../gdr/index.ts';
 import { EngineDefect } from '../kernel/index.ts';
 import { GAME_BUILD } from './game-build.ts';
 import {
-  detachedCombat,
-  detachedCombatBatch,
-  detachedCombatRatings,
-} from './mechanics/combat/detached-combat.ts';
-import {
   autoResolvedSetupSeedOf,
   checkPlayedCombat,
   fightMission,
+  fightMissionQuickly,
   missionFights,
+  quickBuildOf,
   resultOfReport,
   setupSeedOfMission,
   tacticalBuildOf,
@@ -39,6 +36,11 @@ import {
   sightTiles,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import { issue, type TacticalCombatState } from './mechanics/combat-v2/tactical-state.ts';
+import {
+  quickCombatRatingsOf,
+  quickCombatReportOf,
+  quickCombatTotalsOf,
+} from './mechanics/quick-combat/quick-combat-report.ts';
 import { isRejection, type Rejection } from './result.ts';
 import { checkGameAction } from './actions/actions.ts';
 import { advanceTurnOf, applyActionTo, checkAdvanceTurn } from './play.ts';
@@ -111,6 +113,18 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
   // TCOMBAT and TAI: what a Tactical combat reads of the Game build, formed now, so that a CombatMap that is not a valid
   // Combat map is reported when the game starts.
   const { content: tactical, maps: combatMaps } = tacticalBuildOf(gdrs);
+  const quick = quickBuildOf(gdrs);
+  /** QCOMBAT: one Quick combat, or many of the same two sides; undefined for any other tool. */
+  const quickCombats = (tool: string, args: unknown): unknown => {
+    if (tool === 'fightQuickCombat') {
+      return quickCombatReportOf(quick, gdrs.missionSiteArchetypes, args);
+    }
+    if (tool === 'fightQuickCombats') {
+      const { setup, count } = (args ?? {}) as { setup?: unknown; count?: unknown };
+      return quickCombatTotalsOf(quick, setup, count);
+    }
+    return undefined;
+  };
   // TCOMBAT, Tactical combat in the Session API: a state is handed out frozen, so that it comes back with no copy and
   // no check.
   const handedOut = (value: TacticalCombatState | Rejection): TacticalCombatState | Rejection =>
@@ -164,6 +178,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
                 setupSeed: report.setupSeed,
                 redoable: report.redoable,
                 result: resultOfReport(report),
+                ...(report.quick === undefined ? {} : { quick: report.quick }),
               },
             ],
       ),
@@ -176,6 +191,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
     },
     checkPlayedCombat,
     fightTacticalCombat: (setupSeed) => fightMission(setupSeed, gdrs),
+    fightQuickCombat: (setupSeed) => fightMissionQuickly(setupSeed, gdrs),
     advanceTurn(state, fought) {
       const byMission = new Map(fought.map((combat) => [combat.mission, combat]));
       return advanceTurnOf(state, gdrs, { fought: ({ mission }) => byMission.get(mission.id) });
@@ -266,24 +282,22 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       throw new Error(`There is no developer query ${query}`);
     },
     developerTool(_state, tool, args) {
-      if (tool === 'fightCombat') {
-        return detachedCombat(gdrs, args);
+      const fought = quickCombats(tool, args);
+      if (fought === undefined) {
+        throw new Error(`There is no developer tool ${tool}`);
       }
-      if (tool === 'fightCombatBatch') {
-        const { setup, count, stop } = (args ?? {}) as { setup?: unknown; count?: unknown; stop?: unknown };
-        return detachedCombatBatch(gdrs, setup, count, stop);
-      }
-      throw new Error(`There is no developer tool ${tool}`);
+      return fought;
     },
     combatSimulatorTool(tool, args) {
       if (tool === 'getContent') {
         return combatSimulatorContentView(gdrs);
       }
-      if (tool === 'fightCombat') {
-        return detachedCombat(gdrs, args);
+      const fought = quickCombats(tool, args);
+      if (fought !== undefined) {
+        return fought;
       }
       if (tool === 'rateSides') {
-        return detachedCombatRatings(gdrs, args);
+        return quickCombatRatingsOf(quick, gdrs.missionSiteArchetypes, args);
       }
       if (tool === 'getCombatMaps') {
         return combatMaps;

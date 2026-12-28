@@ -1,7 +1,7 @@
 /**
  * VIS, Charts, Full screen, and CRPLAY, Whole screen: a chart's ⤢ button shows the chart alone, one step away as a
- * Follow, and its view then covers the whole screen as the Combat replay does; the Back control and Escape return.
- * The Equip table of AVIEW covers the whole screen the same way.
+ * Follow, and its view then covers the whole screen as the Quick combat replay does; the Back control and Escape
+ * return. The Equip table of AVIEW covers the whole screen the same way.
  */
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';

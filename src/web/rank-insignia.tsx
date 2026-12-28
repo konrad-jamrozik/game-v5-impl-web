@@ -1,6 +1,6 @@
 /**
- * GUI, Ranks: a Rank as the GUI shows it in text, its `name` followed by its Rank insignia, drawn as the Combat replay
- * draws it beside a figure: chevrons one above the other, bars and stars side by side.
+ * GUI, Ranks: a Rank as the GUI shows it in text, its `name` followed by its Rank insignia, drawn as the Quick combat
+ * replay draws it beside a figure: chevrons one above the other, bars and stars side by side.
  */
 import type { Rank, RankInsignia } from './rank.ts';
 

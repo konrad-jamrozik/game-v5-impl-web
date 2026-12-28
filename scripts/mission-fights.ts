@@ -14,6 +14,7 @@
  * - `--enemies-without-explosives`: to see what those of the Enemies change.
  * - `--seeds 12`: how many fights of each kind.
  * - `--mode simultaneous`: the Combat mode.
+ * - `--quick`: fights Quick combats in place of Tactical combats, thousands of them in seconds.
  * - `--json <file>`: writes every fight to a file as well.
  *
  * Each line tells of the fights of one team at one Mission site: how many ended in each Combat outcome, the median of
@@ -31,7 +32,7 @@ import {
   type Losses,
   type MissionFightJob,
   type MissionFightResult,
-} from './mission-fights-fight.ts';
+} from './mission-fight-setup.ts';
 import { FIGHT_THREADS, sideBySide } from './side-by-side.ts';
 
 const { values } = parseArgs({
@@ -47,9 +48,11 @@ const { values } = parseArgs({
     'enemies-without-explosives': { type: 'boolean', default: false },
     seeds: { type: 'string', default: '12' },
     mode: { type: 'string', default: 'simultaneous' },
+    quick: { type: 'boolean', default: false },
     json: { type: 'string' },
   },
 });
+const { quick } = values;
 const numbers = (text: string): number[] => text.split(',').map(Number);
 
 const gdrs = bootstrapGdrCatalog();
@@ -106,7 +109,7 @@ const bouts: Bout[] = sites.flatMap(({ id: site, teamLimit }) =>
 const seeds = Array.from({ length: Number(values.seeds) }, (_, place) => String(place + 1));
 const enemiesWithoutExplosives = values['enemies-without-explosives'];
 const jobs: MissionFightJob[] = bouts.flatMap(({ site, team }) =>
-  seeds.map((seed) => ({ site, team: [team], enemiesWithoutExplosives, mode, seed })),
+  seeds.map((seed) => ({ site, team: [team], enemiesWithoutExplosives, mode, seed, quick })),
 );
 
 const median = (all: readonly number[]): number =>
@@ -138,7 +141,9 @@ await sideBySide<MissionFightResult>(
         `${(median(fights.map(({ time }) => time)) / TIME_UNIT).toFixed(0)} TU; ` +
         `Agents lost ${lossesText(fights.map(({ agents }) => agents))}, ` +
         `Enemies lost ${lossesText(fights.map(({ enemies }) => enemies))}; ` +
-        `${(median(fights.map(({ took }) => took)) / 1000).toFixed(1)} s`,
+        (quick
+          ? `${median(fights.map(({ took }) => took)).toFixed(1)} ms`
+          : `${(median(fights.map(({ took }) => took)) / 1000).toFixed(1)} s`),
     );
   },
   FIGHT_THREADS,

@@ -62,21 +62,49 @@ export function ratingRulesOf(gdrs: RatingRulesGdrs): RatingRules {
   return rules;
 }
 
-/** COMBAT, Combat rating: what one person counts for, before it is rounded to a whole number. */
-export function exactRatingOf(person: RatedPerson, { parameters, ofLevel, ofItem }: RatingRules): number {
-  const { baseRating, baseLevel, baseHealth, exhaustionFreePoints, exhaustionSpan } = parameters;
+/**
+ * COMBAT, Combat rating: what somebody with these Attributes, this Weapon, and these Explosives counts for, before
+ * `ratingOfWorth` takes in the harm they can still bear and how tired they are.
+ */
+export function worthOf(
+  attributes: RatedPerson['attributes'],
+  weapon: string,
+  explosives: readonly (readonly [string, number])[],
+  { parameters, ofLevel, ofItem }: RatingRules,
+): number {
   const powerOf = (item: string): number => must(ofItem.get(item), `The rating factor of ${item}`);
-  let power = powerOf(person.weapon);
+  let power = powerOf(weapon);
   for (const attribute of ATTRIBUTES) {
-    power += (ofLevel[attribute] * (person.attributes[attribute] - baseLevel)) / 100;
+    power += (ofLevel[attribute] * (attributes[attribute] - parameters.baseLevel)) / 100;
   }
-  for (const [explosive, count] of Object.entries(person.explosives)) {
+  for (const [explosive, count] of explosives) {
     power += count * powerOf(explosive);
   }
-  const harmBorne = (person.healthHundredths / 100 + person.armorPoints) / baseHealth;
-  const tired = Math.max(0, person.exactExhaustionHundredths / 100 - exhaustionFreePoints);
-  return baseRating * exp2(power) * Math.sqrt(harmBorne) * Math.max(0, 1 - tired / exhaustionSpan);
+  return parameters.baseRating * exp2(power);
 }
+
+/** COMBAT, Combat rating: what one person counts for by their worth, before it is rounded to a whole number. */
+export function ratingOfWorth(
+  worth: number,
+  healthHundredths: number,
+  armorPoints: number,
+  exhaustionHundredths: number,
+  { parameters: { baseHealth, exhaustionFreePoints, exhaustionSpan } }: RatingRules,
+): number {
+  const harmBorne = (healthHundredths / 100 + armorPoints) / baseHealth;
+  const tired = Math.max(0, exhaustionHundredths / 100 - exhaustionFreePoints);
+  return worth * Math.sqrt(harmBorne) * Math.max(0, 1 - tired / exhaustionSpan);
+}
+
+/** COMBAT, Combat rating: what one person counts for, before it is rounded to a whole number. */
+export const exactRatingOf = (person: RatedPerson, rules: RatingRules): number =>
+  ratingOfWorth(
+    worthOf(person.attributes, person.weapon, Object.entries(person.explosives), rules),
+    person.healthHundredths,
+    person.armorPoints,
+    person.exactExhaustionHundredths,
+    rules,
+  );
 
 /** COMBAT, Combat rating: that of one person, a whole number. */
 export const ratingOfPerson = (person: RatedPerson, rules: RatingRules): number =>

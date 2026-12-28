@@ -500,25 +500,27 @@ async function captureMainMenu(page: Page): Promise<void> {
 }
 
 /**
- * The Combat simulator, in a new page opened at the address that shows it at once: its Teams pane with a team against a
- * Mission site with every kind of shot, and then, CSIM, Layout, the Combat replay, which covers the Teams pane once Fight
- * is pressed, at rest half-way through its Combat log. CRPLAY, Playback: the slider plays the attack it
- * picks, so the picture waits until that attack has been played and the Pause button is disabled again; it does not
- * depend on how long anything took.
+ * The Quick combat simulator, in a new page opened at the address that shows it at once: a team against the Enemies of a
+ * Mission that it may beat or not, with the odds of a hundred fights, and then, CSIM, Layout, the Quick combat replay,
+ * which covers the teams once Fight is pressed, at rest half-way through its Attack list. CRPLAY, Playback: the slider
+ * plays the attack it picks, so the picture waits until that attack has been played and the Pause button is disabled
+ * again; it does not depend on how long anything took.
  */
-async function captureCombatSimulator(page: Page): Promise<void> {
-  await page.goto(`${baseURL}/?combat-simulator`);
+async function captureQuickCombatSimulator(page: Page): Promise<void> {
+  await page.goto(`${baseURL}/?quick-combat-simulator`);
   await expect(id(page, 'combat-simulator')).toBeVisible();
-  await id(page, 'sim-team').selectOption('level_4_team');
-  await id(page, 'sim-site').selectOption('foil_infrastructure_attack');
-  await shootWindow(page, 'combat-simulator');
+  await id(page, 'combat-team-agents').selectOption('assault_team');
+  await id(page, 'combat-team-enemies').selectOption('defend_against_office_raid');
+  await id(page, 'sim-fight-many').click();
+  await expect(id(page, 'sim-odds')).toBeVisible();
+  await shootWindow(page, 'quick-combat-simulator');
   await id(page, 'sim-fight').click();
   await expect(id(page, 'combat-replay')).toBeVisible();
   const slider = id(page, 'replay-slider');
   const attacks = Number(await slider.getAttribute('max'));
   await slider.fill(String(Math.ceil(attacks / 2)));
   await expect(id(page, 'replay-pause')).toBeDisabled({ timeout: 10_000 });
-  await shootWindow(page, 'combat-replay');
+  await shootWindow(page, 'quick-combat-replay');
 }
 
 /**
@@ -592,7 +594,7 @@ try {
   });
   context.setDefaultTimeout(30_000);
   await context.addInitScript(fixValues, CLOCK.getTime());
-  for (const step of [capture, captureMainMenu, captureCombatSimulator, captureShootingSimulator]) {
+  for (const step of [capture, captureMainMenu, captureQuickCombatSimulator, captureShootingSimulator]) {
     const page = await context.newPage();
     try {
       await step(page);

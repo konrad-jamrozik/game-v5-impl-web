@@ -718,7 +718,7 @@ describe('COMPV: Subject data sheets', () => {
     expect(sheet?.heading).toBe('Weapon');
     const rows = rowsOf(sheet);
     expect(rows['Damage']).toBe(String(sidearm.damage));
-    // COMBAT, Damage outcome: from weapon damage × (1 − weapon_damage_range), rounded up, to weapon damage ×
+    // COMBAT, Damage: from weapon damage × (1 − weapon_damage_range), rounded up, to weapon damage ×
     // (1 + weapon_damage_range), rounded down, joined by an en dash, e.g. "5–15" for 10 and a range of 0.5.
     const range = gdrs.combatParameters.weaponDamageRange;
     const min = roundUp(q(sidearm.damage).mul(q(1).sub(range)));

@@ -1,21 +1,28 @@
-/** CRPLAY, Shots; SOUNDS, Combat replay Sounds: the moments of each shot, and what is heard as the playing passes them. */
+/** CRPLAY, Shots; SOUNDS, Quick combat replay Sounds: the moments of a shot, and what is heard as the playing passes. */
 import { describe, expect, it } from 'vite-plus/test';
-import { buildGdrCatalog } from '../../src/gdr/catalog.ts';
-import { RAW_GDR_FILES } from '../../src/gdr/generated/raw-gdrs.ts';
-import { shotFamily, type ShotKind } from '../../src/web/combat-replay.ts';
+import { bootstrapGdrCatalog } from '../../src/gdr/index.ts';
 import {
   T_HIT,
+  attackLead,
+  attackMoments,
   attackerOffset,
   heardBetween,
   missShownAt,
   outlineGlow,
-  shotGain,
-  shotLook,
   shotMoments,
+  type PlayedAttack,
   type ShotGeometry,
-} from '../../src/web/combat-replay-shots.ts';
-import { REPLAY_SOUNDS, REPLAY_SOUND_LIMIT, replaySoundName, replaySoundRate } from '../../src/web/sounds.ts';
+} from '../../src/web/quick-combat/replay-shots.ts';
+import { shotFamily, shotGain, shotLook, type ShotKind } from '../../src/web/shots.ts';
+import {
+  EXPLOSIVE_SOUNDS,
+  REPLAY_SOUNDS,
+  REPLAY_SOUND_LIMIT,
+  replaySoundName,
+  replaySoundRate,
+} from '../../src/web/sounds.ts';
 
+const gdrs = bootstrapGdrCatalog();
 const SHOTS: readonly ShotKind[] = [
   'blade',
   'light_pistol',
@@ -29,6 +36,17 @@ const SHOTS: readonly ShotKind[] = [
   'laser_rifle',
   'focused_laser_rifle',
 ];
+
+/** An attack whose shot is drawn once for each of these, which tell whether it hits. */
+const shots = (shot: ShotKind, ...volleys: readonly boolean[]): PlayedAttack => ({
+  shot,
+  volleys,
+  used: null,
+});
+const [explosive] = gdrs.explosives;
+if (explosive === undefined) {
+  throw new Error('The Game build has no Explosive.');
+}
 
 const geometry: ShotGeometry = {
   from: [100, 100],
@@ -93,7 +111,7 @@ describe('CRPLAY: Shots', () => {
       Math.min(
         ...Array.from(
           { length: 40 },
-          (_, step) => attackerOffset(geometry, shot, 0.4 + step / 200, false)[0],
+          (_, step) => attackerOffset(geometry, shots(shot, true), 0.4 + step / 200, false)[0],
         ),
       );
     expect(kick('shotgun')).toBeLessThan(kick('rifle'));
@@ -101,8 +119,8 @@ describe('CRPLAY: Shots', () => {
     expect(kick('submachine_gun')).toBeCloseTo(0, 9);
   });
 
-  it('gives every Weapon of the Game build a shot the Combat replay draws', () => {
-    for (const weapon of buildGdrCatalog(RAW_GDR_FILES).weapons.values()) {
+  it('gives every Weapon of the Game build a shot the Quick combat replay draws', () => {
+    for (const weapon of gdrs.weapons.values()) {
       expect(SHOTS).toContain(weapon.shot);
     }
   });
@@ -117,14 +135,34 @@ describe('CRPLAY: Shots', () => {
 
   it('moves the attacker of a blade to the defender and back, and kicks a rifle back when it fires', () => {
     const none = [expect.closeTo(0, 9), expect.closeTo(0, 9)];
-    expect(attackerOffset(geometry, 'blade', 0, false)).toEqual(none);
-    expect(attackerOffset(geometry, 'blade', T_HIT, false)[0]).toBeGreaterThan(200);
-    expect(attackerOffset(geometry, 'blade', 1, false)[0]).toBeCloseTo(0, 5);
-    expect(attackerOffset(geometry, 'rifle', 0.5, false)[0]).toBeLessThan(0);
-    expect(attackerOffset(geometry, 'rifle', 0.3, false)).toEqual(none);
+    const blade = shots('blade', true);
+    const rifle = shots('rifle', true);
+    expect(attackerOffset(geometry, blade, 0, false)).toEqual(none);
+    expect(attackerOffset(geometry, blade, T_HIT, false)[0]).toBeGreaterThan(200);
+    expect(attackerOffset(geometry, blade, 1, false)[0]).toBeCloseTo(0, 5);
+    expect(attackerOffset(geometry, rifle, 0.5, false)[0]).toBeLessThan(0);
+    expect(attackerOffset(geometry, rifle, 0.3, false)).toEqual(none);
     // Under reduced motion nothing recoils.
-    expect(attackerOffset(geometry, 'rifle', 0.5, true)).toEqual(none);
-    expect(attackerOffset(geometry, 'light_pistol', 0.5, false)).toEqual(none);
+    expect(attackerOffset(geometry, rifle, 0.5, true)).toEqual(none);
+    expect(attackerOffset(geometry, shots('light_pistol', true), 0.5, false)).toEqual(none);
+    // Whoever sets an Explosive goes to the target as a blade does; whoever throws one stays where they are.
+    const delivered = (delivery: typeof explosive.delivery) => ({
+      ...shots('blade', true),
+      used: { ...explosive, delivery },
+    });
+    expect(attackerOffset(geometry, delivered('set'), T_HIT, false)[0]).toBeGreaterThan(200);
+    expect(attackerOffset(geometry, delivered('thrown'), T_HIT, false)).toEqual(none);
+  });
+
+  it('gives every attack a lead before its first Sound, and a gun without brackets the latest', () => {
+    for (const shot of ['blade', 'light_pistol', 'sighted_rifle', 'machine_gun', 'laser_pistol'] as const) {
+      for (const attack of [shots(shot, true), shots(shot, false, false, true)]) {
+        const first = Math.min(...attackMoments(attack).map(({ at }) => at));
+        expect(attackLead(attack)).toBeGreaterThanOrEqual(0);
+        expect(attackLead(attack)).toBeLessThan(first);
+      }
+    }
+    expect(attackLead(shots('sighted_rifle', true))).toBeLessThan(attackLead(shots('light_pistol', true)));
   });
 
   it('outlines the defender only for a hit of the strongest energy shot, while it fades', () => {
@@ -135,7 +173,7 @@ describe('CRPLAY: Shots', () => {
   });
 });
 
-describe('SOUNDS: Combat replay Sounds', () => {
+describe('SOUNDS: Quick combat replay Sounds', () => {
   it('plays the shot Sound each time the Weapon fires: once per round of a machine gun or a submachine gun, else once', () => {
     for (const shot of SHOTS) {
       const fired = shotMoments(shot, true).filter((moment) => moment.sound.startsWith('shot-'));
@@ -190,8 +228,29 @@ describe('SOUNDS: Combat replay Sounds', () => {
     }
   });
 
+  it('plays the Sounds of every drawing of a shot, the last of them at its own time and the others before it', () => {
+    const once = attackMoments(shots('rifle', true));
+    expect(once).toEqual(shotMoments('rifle', true));
+    const thrice = attackMoments(shots('rifle', false, false, true));
+    expect(thrice.slice(-once.length)).toEqual(once);
+    const fired = thrice.filter(({ sound }) => sound === 'shot-rifle').map(({ at }) => at);
+    expect(fired).toHaveLength(3);
+    expect(fired.toSorted((a, b) => a - b)).toEqual(fired);
+    expect(fired[0]).toBeGreaterThan(0);
+  });
+
+  it('plays the release and the Blast of an Explosive, whatever the Weapon', () => {
+    for (const used of gdrs.explosives) {
+      const heard = attackMoments({ ...shots('rifle', true), used });
+      expect(heard.map(({ sound }) => sound)).toEqual([`release-${used.delivery}`, `blast-${used.blast}`]);
+      for (const { sound } of heard) {
+        expect(EXPLOSIVE_SOUNDS.has(sound), sound).toBe(true);
+      }
+    }
+  });
+
   it('is heard as the playing passes a moment, and not again after it', () => {
-    const replay = { attacks: [{ shot: 'rifle' as const, hit: true }] };
+    const replay = { attacks: [shots('rifle', true)] };
     const step = { a: 0, b: 1 };
     expect(heardBetween(replay, [{ ...step, from: 0, to: 0.4 }])).toEqual([]);
     expect(heardBetween(replay, [{ ...step, from: 0.4, to: 0.5 }])).toEqual([
@@ -205,13 +264,9 @@ describe('SOUNDS: Combat replay Sounds', () => {
 
   it('plays only one of the Sounds of one Sound name that start at the same time', () => {
     const replay = {
-      attacks: [
-        { shot: 'rifle' as const, hit: true },
-        { shot: 'rifle' as const, hit: false },
-        { shot: 'laser_rifle' as const, hit: true },
-      ],
+      attacks: [shots('rifle', true), shots('rifle', false), shots('laser_rifle', true)],
     };
-    // With Instant on, a whole phase is one step, so its attacks reach each moment together.
+    // With Instant on, a whole Phase is one step, so its attacks reach each moment together.
     const heard = heardBetween(replay, [{ a: 0, b: 3, from: 0.4, to: 0.6 }]).map((item) => item.sound);
     // The miss is that of the second attack, heard as the one of its three Sounds that attack chooses.
     expect(heard.toSorted()).toEqual([
@@ -237,8 +292,8 @@ describe('SOUNDS: Combat replay Sounds', () => {
   });
 
   it('counts the three Sounds of a kinetic miss as one Sound name among those that start together', () => {
-    const replay = { attacks: Array.from({ length: 12 }, () => ({ shot: 'rifle' as const, hit: false })) };
-    // Twelve rifles that miss in one phase played at once: the misses would choose different Sounds, yet one plays.
+    const replay = { attacks: Array.from({ length: 12 }, () => shots('rifle', false)) };
+    // Twelve rifles that miss in one Phase played at once: the misses would choose different Sounds, yet one plays.
     expect(new Set(replay.attacks.map((_, attack) => replaySoundName('miss-kinetic', attack))).size).toBe(3);
     const heard = heardBetween(replay, [{ a: 0, b: 12, from: 0.5, to: 0.6 }]);
     expect(heard).toEqual([{ sound: replaySoundName('miss-kinetic', 0), attack: 0 }]);

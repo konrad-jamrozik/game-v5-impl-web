@@ -1,0 +1,170 @@
+/** CSIM: the teams, the Combat map, and the Seed field of the Quick combat simulator, and what its Fight fights. */
+import { beforeAll, describe, expect, it } from 'vite-plus/test';
+import {
+  decodeTacticalSetupSeed,
+  encodeTacticalSetupSeed,
+  type Engine,
+  type QuickSetup,
+} from '../../src/engine/index.ts';
+import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
+import { rowsOfTeam, withRowValue, type SideSetup } from '../../src/web/combat-v2/team-rows.ts';
+import {
+  FIRST_SEED,
+  encodeSetup,
+  firstSetup,
+  foughtOf,
+  heldBySeed,
+  holdsSetupSeed,
+  keptSetup,
+  simulatorContentOf,
+  withNewSeed,
+  withSeed,
+  withSide,
+  type SimulatorContent,
+  type SimulatorSetup,
+} from '../../src/web/quick-combat/simulator.ts';
+import { ok, startEngine } from '../helpers/engine.ts';
+
+let tools: Engine['session']['combatSimulator'];
+let content: SimulatorContent;
+let first: SimulatorSetup;
+
+beforeAll(async () => {
+  ({
+    engine: {
+      session: { combatSimulator: tools },
+    },
+  } = await startEngine());
+  const got = simulatorContentOf(tools);
+  if (got === null) {
+    throw new Error('The Game build gives the Quick combat simulator nothing.');
+  }
+  content = got;
+  first = firstSetup(content);
+});
+
+const teamOf = (team: string): SideSetup => ({ team, rows: rowsOfTeam(content.setup, team) });
+/** The setup of the Enemies of a Mission, against the first team of the Agents. */
+const against = (team: string): SimulatorSetup => withSide(content, first, 'enemies', teamOf(team));
+/** The Tactical setup seed of what Fight fights. */
+const setupSeedOf = (setup: SimulatorSetup): string =>
+  ok(tools.fightQuickCombat(foughtOf(content, setup))).setupSeed;
+
+/** A Tactical setup seed whose first Agent has better aim than their other Attributes, as no row makes anybody. */
+function seedOfTrained(setup: SimulatorSetup): string {
+  const held = ok(decodeTacticalSetupSeed(setupSeedOf(setup)));
+  const [agent, ...others] = held.agents;
+  const attributes = { ...agent!.attributes, shootingAccuracy: 777 };
+  return encodeTacticalSetupSeed({ ...held, agents: [{ ...agent!, attributes }, ...others] });
+}
+
+describe('CSIM: Teams', () => {
+  it('opens with the first team of Agents against the Enemies of the first Mission, on its Combat map', () => {
+    const [mission] = ok(tools.getContent()).missionSiteArchetypes;
+    expect(first.teams.agents).toEqual(teamOf(content.setup.teams.find(({ side }) => side === 'agents')!.id));
+    expect(first.teams.enemies.team).toBe(mission!.id);
+    expect(first.teams.enemies.rows.map(({ archetype }) => archetype)).toEqual(
+      mission!.enemies.flatMap(({ archetype, count }) => Array.from({ length: count }, () => archetype)),
+    );
+    expect(first.map).toBe(mission!.combatMap);
+    expect(first.seed).toBe(FIRST_SEED);
+  });
+
+  it('brings the Combat map of a Mission along with its Enemies, and otherwise keeps the one chosen', () => {
+    const outpost = against('raid_outpost');
+    expect(outpost.map).toBe('forest_outpost');
+    const elsewhere = { ...outpost, map: 'motel' };
+    const fewer = { ...elsewhere.teams.enemies, rows: elsewhere.teams.enemies.rows.slice(1) };
+    expect(withSide(content, elsewhere, 'enemies', fewer).map).toBe('motel');
+    const agents = content.setup.teams.filter(({ side }) => side === 'agents').at(-1)!;
+    expect(withSide(content, elsewhere, 'agents', teamOf(agents.id)).map).toBe('motel');
+  });
+
+  it('keeps the setup as it was left, and opens as at first where it no longer holds', () => {
+    const inConfiguration = SETTINGS.find(({ setting }) => setting === 'combatSimulatorSetup')!;
+    const [agent, ...others] = first.teams.agents.rows;
+    const changed = withRowValue(content.setup, agent!, 'weapon', 'laser_rifle');
+    const left = {
+      ...withSide(content, against('raid_outpost'), 'agents', {
+        ...first.teams.agents,
+        rows: [changed, ...others],
+      }),
+      seed: '4711',
+    };
+    expect(inConfiguration.isPermitted(encodeSetup(left))).toBe(true);
+    expect(keptSetup(content, encodeSetup(left))).toEqual(left);
+
+    const gone = withRowValue(content.setup, agent!, 'weapon', 'no_such_weapon');
+    const withGone = withSide(content, left, 'agents', { ...first.teams.agents, rows: [gone] });
+    for (const kept of [
+      '',
+      '{not json',
+      'null',
+      encodeSetup(withGone),
+      encodeSetup({ ...left, map: 'gone' }),
+    ]) {
+      expect(keptSetup(content, kept)).toEqual(first);
+    }
+    expect(inConfiguration.isPermitted('{not json')).toBe(false);
+  });
+});
+
+describe('CSIM: Seed', () => {
+  it('fills the teams, the Combat map, and the seed from a Tactical setup seed', () => {
+    const outpost = { ...against('raid_outpost'), seed: '4711' };
+    const filled = withSeed(content, first, ` ${setupSeedOf(outpost)}\n`);
+    expect(foughtOf(content, filled)).toEqual(foughtOf(content, outpost));
+    expect(filled.seed).toBe('4711');
+    expect(holdsSetupSeed(filled)).toBe(false);
+  });
+
+  it('keeps a Tactical setup seed that no rows can hold, and Fight fights it as it is', () => {
+    const text = seedOfTrained(against('raid_outpost'));
+    const held = withSeed(content, first, text);
+    expect(held).toEqual({ ...first, seed: text });
+    expect(holdsSetupSeed(held)).toBe(true);
+    expect(heldBySeed(held.seed)).toEqual({
+      agents: first.teams.agents.rows.length,
+      enemies: against('raid_outpost').teams.enemies.rows.length,
+      map: 'forest_outpost',
+    });
+    expect(foughtOf(content, held)).toBe(text);
+    expect(setupSeedOf(held)).toBe(text);
+    // One that is damaged stays in the field as well, where it can be seen, and holds nobody.
+    const damaged = withSeed(content, first, text.slice(0, -20));
+    expect(holdsSetupSeed(damaged)).toBe(true);
+    expect(heldBySeed(damaged.seed)).toBeNull();
+    expect(tools.fightQuickCombat(foughtOf(content, damaged)).ok).toBe(false);
+  });
+
+  it('draws a new seed for the same teams, within a Tactical setup seed as well', () => {
+    const drawn = withNewSeed(first, 0.5);
+    expect(drawn).toEqual({ ...first, seed: drawn.seed });
+    expect(drawn.seed).toMatch(/^\d+$/);
+    expect(drawn.seed).not.toBe(first.seed);
+
+    const text = seedOfTrained(first);
+    const again = withNewSeed({ ...first, seed: text }, 0.5);
+    const before = ok(decodeTacticalSetupSeed(text));
+    const after = ok(decodeTacticalSetupSeed(again.seed));
+    expect(after.seed).not.toBe(before.seed);
+    expect(after).toEqual({ ...before, seed: after.seed });
+  });
+});
+
+describe('CSIM: Fighting', () => {
+  it('fights the teams on the Combat map with the seed, and rejects a field that holds no number', () => {
+    const fought = foughtOf(content, first) as QuickSetup;
+    expect(fought).toMatchObject({ map: first.map, seed: FIRST_SEED });
+    const report = ok(tools.fightQuickCombat(fought));
+    expect(report.map).toBe(first.map);
+    expect(report.combatants.map(({ side }) => side)).toEqual([
+      ...first.teams.agents.rows.map(() => 'agents'),
+      ...first.teams.enemies.rows.map(() => 'enemies'),
+    ]);
+    const [agent, ...others] = first.teams.agents.rows;
+    const blank = withRowValue(content.setup, agent!, 'exhaustion', '');
+    const unset = withSide(content, first, 'agents', { ...first.teams.agents, rows: [blank, ...others] });
+    expect(tools.fightQuickCombat(foughtOf(content, unset)).ok).toBe(false);
+  });
+});

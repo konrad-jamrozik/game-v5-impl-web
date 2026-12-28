@@ -105,17 +105,18 @@ export function keepSoundOutputOpen(open: boolean): void {
   });
 }
 
-/** The Combat replay Sounds that are playing and count among those that may play at the same time. */
+/** The Quick combat replay Sounds that are playing and count among those that may play at the same time. */
 const replaySounds = new Set<HTMLAudioElement>();
 
 /** The `blast-` Sounds that are playing, in the order in which they started. */
 const blastSounds = new Set<HTMLAudioElement>();
 
 /**
- * SOUNDS, Combat replay Sounds: plays one Sound of an attack that the Combat replay plays, at the pitch of that
- * attack, unless as many Combat replay Sounds as may play at the same time are playing already. Tactical combat
- * Sounds: each is played the same way, e.g. that of an Explosive at the pitch of its Release, and counts among them, but
- * for that of a Blast, which is always played, does not count, and where too many Blasts are playing stops the first.
+ * SOUNDS, Quick combat replay Sounds: plays one Sound of an attack that the Quick combat replay plays, at the pitch of
+ * that attack, unless as many Quick combat replay Sounds as may play at the same time are playing already. Tactical
+ * combat Sounds: each is played the same way, e.g. that of an Explosive at the pitch of its Release, and counts among
+ * them, but for that of a Blast, which is always played, does not count, and where too many Blasts are playing stops
+ * the first.
  */
 export function playReplaySound(name: string, attack: number): void {
   const url = REPLAY_SOUNDS.has(name) || TACTICAL_SOUNDS.has(name) ? URLS.get(name) : undefined;

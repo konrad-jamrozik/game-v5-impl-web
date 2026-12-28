@@ -25,7 +25,7 @@ import {
   type TacticalInput,
   type TilePosition,
 } from '../../engine/index.ts';
-import { hash } from '../combat-replay-shots.ts';
+import { hash } from '../shots.ts';
 import { levelText } from '../attributes.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
 import { TACTICAL_AI_TESTS } from './tactical-ai-tests.ts';

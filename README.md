@@ -209,6 +209,7 @@ its options.
 ```sh
 npm run missions:fight -- --sites raid_safehouse --agents 8,12 --missions 0,5 --weapon rifle   # teams of 8 and of 12
 npm run missions:fight -- --rating 80,120                                                      # every kind of Mission site
+npm run missions:fight -- --rating 80,120 --quick --seeds 1000                                 # by Quick combats, in seconds
 ```
 
 The values of the Combat rating are measured. `npm run fights:sample` fights Tactical combats of drawn teams, each
@@ -225,6 +226,26 @@ npm run fights:sample -- --out fresh.jsonl --fights 10 --from 5000     # other t
 npm run fights:sample -- --out after.jsonl --again sample.jsonl        # the same teams once more, after a change
 npm run rating:fit -- sample.jsonl --free weapon,explosive             # only the rating factors are left free
 ```
+
+The values of a Quick combat are measured as well, from what each side did in every Combat round of such fights.
+`npm run fights:sample` keeps that course with `--course`. `npm run quick:fit` reads the files, fights the same Missions
+as Quick combats, corrects the values until both kinds of fight do the same, and writes them to the content of the Spec
+repo. `npm run quick:compare` lays both kinds of fight beside each other: how they end by Mission site and by the ratio
+of the Combat ratings, how well the Quick combats foretell who wins, what they take for too little or too much, and how
+long one takes to compute. Measure anew after the same changes as for the Combat rating, and judge the values by a sample
+that `quick:fit` never read. How far the two lie apart today, and what to try next, is written in the Spec repo's
+[TODOs](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/governance/process/todos.md).
+
+```sh
+npm run fights:sample -- --out measured.jsonl --fights 40 --course              # the sample that the values are taken from
+npm run fights:sample -- --out held.jsonl --fights 20 --from 5000 --course      # another one, to judge them by
+npm run quick:fit -- measured.jsonl --out ../game-v5/content/quick-combat       # measure, and write the content
+npm run quick:compare -- held.jsonl                                             # how far apart the two kinds of fight are
+npm run quick:compare -- held.jsonl --set luck=0,boldness.agents=0.2            # with other values, before writing them
+```
+
+A sample at the large Mission sites takes hours: a fight of 80 Agents against 99 Enemies takes more than a minute, and
+twelve are fought at once.
 
 ## The terminal CLI
 

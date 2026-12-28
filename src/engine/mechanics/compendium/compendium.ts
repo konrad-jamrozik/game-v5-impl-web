@@ -171,13 +171,11 @@ export function articleVisible(
       return true;
     // No Player API value includes a Campaign configuration preset or the default-preset choice. FACTION,
     // Player-visible information: no FactionActivityLevel is Player-visible.
-    // No Player API value includes a DetachedCombatTeam either: `session.combatSimulator.getContent()` returns them.
     // Nor a CombatMap: `session.combatSimulator.getCombatMaps()` returns them. Nor a Biome:
     // `session.combatSimulator.getBiomes()` returns them.
     // Nor the TacticalCombatParameters, the TacticalAiParameters, the TacticalDetectionParameters, the
     // TacticalStrainParameters, a TacticalCombatTeam, a WeaponHandling, a PieceKind, or a PieceMaterial:
-    // `session.combatSimulator` returns them.
-    case 'DetachedCombatTeam':
+    // `session.combatSimulator` returns them. Nor the QuickCombatModel or a QuickCombatGround.
     case 'CombatMap':
     case 'Biome':
     case 'WeaponHandling':
@@ -188,6 +186,8 @@ export function articleVisible(
     case 'TacticalDetectionParameters':
     case 'TacticalStrainParameters':
     case 'TacticalCombatTeam':
+    case 'QuickCombatModel':
+    case 'QuickCombatGround':
     case 'FactionActivityLevel':
     case 'CampaignConfiguration':
     case 'ConfigurationParameters':

@@ -1,10 +1,32 @@
 /**
- * CRPLAY: the Combat replay. It plays one Combat back from its Combat report on the Battlefield, a canvas drawn with
- * the Canvas 2D API, with the attack being played, the transport buttons, the Options, and the Combat log beside it.
+ * CRPLAY: the Quick combat replay. It plays one Quick combat back from its report on the Battlefield, a canvas drawn
+ * with the Canvas 2D API, with the attack being played, the transport buttons, the Options, and the Attack list beside
+ * it.
  */
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import type { CombatReport } from '../../engine/index.ts';
-import { attackResultText, combatLogRow } from '../combat-log.ts';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import type { QuickCombatReport } from '../../engine/index.ts';
+import { levelText } from '../attributes.ts';
+import { readPalette, type FigurePalette } from '../figure-body.ts';
+import { groupDigits, wholeText } from '../format.ts';
+import {
+  attackFateText,
+  attackOddsText,
+  attackResultText,
+  attackRow,
+  outcomeOf,
+} from '../quick-combat/attack-list.ts';
+import { CopySetupSeedButton } from '../quick-combat/copy-setup-seed.tsx';
+import { drawReplay, figureAt, type DrawInput } from '../quick-combat/replay-draw.ts';
+import { replayAttackerMark, replayOptionsShown } from '../quick-combat/replay-options.ts';
+import { attackLead, heardBetween } from '../quick-combat/replay-shots.ts';
 import {
   BATTLEFIELD_COLUMNS,
   BATTLEFIELD_ROWS,
@@ -12,6 +34,8 @@ import {
   PACES,
   SPEEDS_MS,
   advance,
+  buildReplay,
+  distanceShown,
   jumpTo,
   newPlayback,
   paceSettings,
@@ -21,31 +45,28 @@ import {
   ratingsAt,
   ratingsRatioText,
   roundEnd,
+  roundShown,
   settledIndex,
   shownRange,
   ratingShareText,
-  skillShareText,
   type Pace,
   type Playback,
   type PlaybackSettings,
   type Replay,
-} from '../combat-replay.ts';
-import { drawReplay, figureAt, readPalette, type ReplayPalette } from '../combat-replay-draw.ts';
-import { groupDigits, hitChanceText, wholeText } from '../format.ts';
-import { replayAttackerMark, replayOptionsShown } from '../replay-options.ts';
+} from '../quick-combat/replay.ts';
 import { sliderFill } from '../slider.ts';
-import { heardBetween, shotLead } from '../combat-replay-shots.ts';
 import { playReplaySound, playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { Button, typingIn } from '../ui.tsx';
+import { theEngine } from '../store.ts';
+import { Button, CloseControl, typingIn } from '../ui.tsx';
 
 /**
  * CRPLAY, Rewind, Repeat, and Options buttons: the steps Repeat plays again: the four step buttons, and an attack
- * picked with the slider, a row of the Combat log, or Back one; and, after a pace button, the last step it started.
+ * picked with the slider, a row of the Attack list, or Back one; and, after a pace button, the last step it started.
  */
-type StepKind = 'turn' | 'phase' | 'round' | 'combat' | 'pick' | 'pace';
+type StepKind = 'attack' | 'phase' | 'round' | 'combat' | 'pick' | 'pace';
 
-/** CRPLAY, Repeat: a step the Player took: the attacks it played, and the Combat it was taken in. */
+/** CRPLAY, Repeat: a step the Player took: the attacks it played, and the Quick combat it was taken in. */
 interface TakenStep {
   kind: StepKind;
   from: number;
@@ -55,36 +76,36 @@ interface TakenStep {
   pace?: Pace;
 }
 
-/** CRPLAY, Options, Attacker mark: how far into each attack of a replay its shot first shows, worked out once. */
+/** CRPLAY, Options, Attacker mark: how far into each attack of a replay its first shot shows, worked out once. */
 const LEADS = new WeakMap<Replay, readonly number[]>();
 function leadsOf(replay: Replay): readonly number[] {
   let leads = LEADS.get(replay);
   if (leads === undefined) {
-    leads = replay.attacks.map((attack) => shotLead(attack.shot));
+    leads = replay.attacks.map(attackLead);
     LEADS.set(replay, leads);
   }
   return leads;
 }
 
 const STEP_NAMES: Record<Exclude<StepKind, 'pace'>, string> = {
-  turn: 'Combat turn',
+  attack: 'One attack',
   phase: 'Phase',
   round: 'Combat round',
   combat: 'Combat',
   pick: 'Picked attack',
 };
 
-/** CRPLAY, Repeat: the name its tooltip gives the last step, e.g. "Combat turn" or, after a pace, "Medium". */
+/** CRPLAY, Repeat: the name its tooltip gives the last step, e.g. "Phase" or, after a pace, "Medium". */
 const stepName = (step: TakenStep) =>
   step.kind === 'pace' ? (step.pace?.name ?? '') : STEP_NAMES[step.kind];
 
 /** CRPLAY, Options: a Speed or a Delay as the Player reads it, e.g. "1.5 s". */
 const seconds = (ms: number) => `${ms / 1000} s`;
 
-/** The longest one drawing step may take, so that a tab that slept does not skip a whole Combat. */
+/** The longest one drawing step may take, so that a tab that slept does not skip a whole Quick combat. */
 const MAX_STEP_MS = 100;
 
-/** CRPLAY, Options: the Combat replay opens with the values of the Medium pace. */
+/** CRPLAY, Options: the Quick combat replay opens with the values of the Medium pace. */
 const OPENING_PACE = PACES.find((pace) => pace.id === 'medium') ?? PACES[0];
 
 /** CRPLAY, Transport buttons: right-pointing arrows, like the keys of a tape player. */
@@ -119,7 +140,7 @@ function RewindSymbol() {
   );
 }
 
-/** CRPLAY, Back one: a left-pointing arrow before the digit 1, the mirror of the Combat turn button. */
+/** CRPLAY, Back one: a left-pointing arrow before the digit 1, the mirror of the button for one attack. */
 function BackOneSymbol() {
   return (
     <span className="replay-back-one">
@@ -131,7 +152,6 @@ function BackOneSymbol() {
   );
 }
 
-/** CRPLAY: a button that shows a symbol and no label; its name is its tooltip and its accessible name. */
 /** CRPLAY, Attack being played: the Agents' share of the two Combat ratings in Positive, the rest in Danger. */
 function RatingsPie({ share }: { share: number }) {
   const angle = share * 2 * Math.PI;
@@ -155,6 +175,7 @@ function RatingsPie({ share }: { share: number }) {
   );
 }
 
+/** CRPLAY: a button that shows a symbol and no label; its name is its tooltip and its accessible name. */
 function SymbolButton(props: {
   name: string;
   testId: string;
@@ -190,15 +211,50 @@ function SymbolButton(props: {
   );
 }
 
-export function CombatReplay(props: {
-  combat: CombatReport;
+/** CRPLAY, Figures, Name: the words a figure's tooltip ends with: what has happened to them, and how they stand. */
+function stateWords(replay: Replay, round: number, settled: number, index: number): readonly string[] {
+  const state = replay.frames[settled]?.[index];
+  const now = replay.rounds[round - 1];
+  if (state === undefined) {
+    return [];
+  }
+  if (state.condition !== 'ableToFight') {
+    return [state.condition === 'dead' ? 'dead' : state.unconscious ? 'Unconscious' : 'Incapacitated'];
+  }
+  return [
+    ...(state.ducking ? ['Ducking'] : []),
+    ...(state.unnerved ? ['Unnerved'] : []),
+    ...(now?.covered[index] === true ? ['in cover'] : []),
+    ...(now?.placeless[index] === true ? ['no place to attack from'] : []),
+  ];
+}
+
+/** CRPLAY, Figures, Name: what the tooltip of a figure tells, one line each. */
+function figureLines(replay: Replay, round: number, settled: number, index: number): readonly string[] {
+  const figure = replay.figures[index];
+  const state = replay.frames[settled]?.[index];
+  if (figure === undefined || state === undefined) {
+    return [];
+  }
+  const words = stateWords(replay, round, settled, index);
+  return [
+    `level ${levelText(figure.averageLevel)} · ${figure.weapon} · ${figure.armor}`,
+    `Health ${wholeText(state.healthHundredths)}/${wholeText(figure.mostHealthHundredths)} · armor ${groupDigits(state.armorPoints)}/${groupDigits(figure.startArmor)}`,
+    `exhaustion ${wholeText(state.exhaustionHundredths)} · CR ${ratingShareText(state.rating, figure.startRating)}`,
+    ...(words.length === 0 ? [] : [words.join(' · ')]),
+  ];
+}
+
+export function QuickCombatReplay(props: {
+  report: QuickCombatReport;
   replay: Replay;
   /** The largest armor of any Armor of the Game build, which gets the thickest rim. */
   armorScale: number;
-  /** A value that changes when another Combat is shown, which returns the playback to Combat start. */
+  /** A value that changes when another Quick combat is shown, which returns the playback to Combat start. */
   combatKey?: string | number;
 }) {
-  const { combat, replay } = props;
+  const { report, replay } = props;
+  const { outcome } = report.result;
   const total = replay.attacks.length;
   const [speedMs, setSpeedMs] = useState<number>(OPENING_PACE?.speedMs ?? 1000);
   const [delayMs, setDelayMs] = useState<number>(OPENING_PACE?.delayMs ?? 1000);
@@ -258,8 +314,10 @@ export function CombatReplay(props: {
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const logRef = useRef<HTMLDivElement>(null);
-  const paletteRef = useRef<ReplayPalette | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const paletteRef = useRef<FigurePalette | null>(null);
+  // What the Battlefield was last drawn from, by which the pointer finds the figure under it.
+  const drawn = useRef<DrawInput | null>(null);
   const frame = useRef(0);
   const lastTime = useRef(0);
   const shownKey = useRef('');
@@ -279,7 +337,7 @@ export function CombatReplay(props: {
       paletteRef.current ??= readPalette(canvas);
       if (ctx !== null) {
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        drawReplay(ctx, {
+        drawn.current = {
           replay: now.replay,
           playback,
           size: now.size,
@@ -289,7 +347,8 @@ export function CombatReplay(props: {
           attackerMark: now.attackerMark,
           armorScale: now.armorScale,
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        });
+        };
+        drawReplay(ctx, drawn.current);
       }
     }
     const [from, to] = shownRange(playback, now.replay, now.settings.instant);
@@ -301,7 +360,7 @@ export function CombatReplay(props: {
   };
 
   const loop = (time: number) => {
-    // SOUNDS, Combat replay Sounds: each moment of a shot is heard as the playing passes it.
+    // SOUNDS, Quick combat replay Sounds: each moment of an attack is heard as the playing passes it.
     const before = playback.active.map((step) => ({ step, from: step.t }));
     advance(
       playback,
@@ -349,7 +408,7 @@ export function CombatReplay(props: {
       frame.current = 0;
     };
   }, []);
-  // Every render draws: the size, a setting, or the Combat shown may have changed.
+  // Every render draws: the size, a setting, or the Quick combat shown may have changed.
   useEffect(paint);
 
   const [from, to] = shownRange(playback, replay, settings.instant);
@@ -357,27 +416,27 @@ export function CombatReplay(props: {
   const resting = playback.active.length === 0;
   const ended = playback.index >= total && resting;
   const atStart = playback.index === 0 && resting;
-  const sideOf = (id: string) => combat.participants.find((who) => who.id === id)?.side ?? 'enemy';
-  const nameOf = (id: string) => replay.figures.find((figure) => figure.id === id)?.name ?? id;
+  const nameOf = (index: number) => replay.figures[index]?.name ?? '';
 
-  // CRPLAY, Slider and Combat log: the Combat log follows the attack being played.
+  // CRPLAY, Slider and Attack list: the Attack list follows the attack being played.
   useEffect(() => {
-    const log = logRef.current;
-    const row = log?.children[to - 1];
-    if (log === null || log === undefined) {
+    const list = listRef.current;
+    const row = list?.children[to - 1];
+    if (list === null || list === undefined) {
       return;
     }
-    log.scrollTop = row instanceof HTMLElement ? row.offsetTop - log.clientHeight / 2 + 12 : 0;
+    list.scrollTop = row instanceof HTMLElement ? row.offsetTop - list.clientHeight / 2 + 12 : 0;
   }, [to]);
+  const rows = useMemo(() => replay.attacks.map((_, index) => attackRow(replay, index)), [replay]);
 
   const finished = 'Every attack has been played.';
   const step = (kind: StepKind) => {
-    // CRPLAY, Slider and Combat log: a step goes on from the attack the slider or the Combat log picked, also when it
+    // CRPLAY, Slider and Attack list: a step goes on from the attack the slider or the Attack list picked, also when it
     // is taken before the picked attack has started to play.
     // CRPLAY, Options, Steps: the Combat button plays the whole Combat, from Combat start wherever the replay stands.
     const start = kind === 'combat' ? 0 : playback.picked ? playback.target : playback.index;
     const target =
-      kind === 'turn'
+      kind === 'attack'
         ? start + 1
         : kind === 'phase'
           ? phaseEnd(replay, start)
@@ -397,8 +456,8 @@ export function CombatReplay(props: {
     playTo(playback, replay, target, true);
     refresh();
   };
-  // CRPLAY, Repeat: the last step taken in the Combat shown, which Repeat plays again from where it began. After a pace
-  // button, it is the last step that pace started, i.e. one attack or, with Instant on, a phase.
+  // CRPLAY, Repeat: the last step taken in the Quick combat shown, which Repeat plays again from where it began. After
+  // a pace button, it is the last step that pace started, i.e. one attack or, with Instant on, a Phase.
   const taken = takenStep !== null && takenStep.combatKey === props.combatKey ? takenStep : null;
   const lastStep: TakenStep | null =
     taken?.kind !== 'pace'
@@ -423,8 +482,8 @@ export function CombatReplay(props: {
       refresh();
     }
   };
-  // The R key presses Repeat, and while the Combat replay is shown no other listener hears the key, e.g. not the Redo
-  // button of the Campaign screen.
+  // The R key presses Repeat, and while the Quick combat replay is shown no other listener hears the key, e.g. not the
+  // Redo button of the Campaign screen.
   const onRepeatKey = useRef<() => void>(() => undefined);
   onRepeatKey.current = () => {
     if (lastStep !== null) {
@@ -454,8 +513,8 @@ export function CombatReplay(props: {
   }, []);
 
   /**
-   * CRPLAY, Transport buttons: a pace button plays to the end of the Combat with the values of its pace, from Combat
-   * start when the Combat replay is at the end of the Combat, and leaves the Options as they are.
+   * CRPLAY, Transport buttons: a pace button plays to the end of the Quick combat with the values of its pace, from
+   * Combat start when the replay is at the end of it, and leaves the Options as they are.
    */
   const playAt = (next: Pace) => {
     withPace(next);
@@ -477,7 +536,7 @@ export function CombatReplay(props: {
     setInstant(next.instant);
     setAimLines(next.aimLines);
   };
-  /** CRPLAY, Slider and Combat log, and Back one: plays one picked attack with the Options. */
+  /** CRPLAY, Slider and Attack list, and Back one: plays one picked attack with the Options. */
   const pick = (attack: number) => {
     withOptions();
     // CRPLAY, Repeat: a picked attack is a step Repeat plays again; Combat start is none.
@@ -488,21 +547,22 @@ export function CombatReplay(props: {
     playAttack(playback, replay, attack);
     refresh();
   };
-  // CRPLAY, Slider and Combat log: the attack picked, also in the moment before its step starts, so that the slider
+  // CRPLAY, Slider and Attack list: the attack picked, also in the moment before its step starts, so that the slider
   // does not jump back while it is dragged.
   const sliderAt = playback.picked ? playback.target : playback.index;
 
-  const shownAttack = to > from ? combat.log[to - 1] : undefined;
-  const shownSide = shownAttack === undefined ? null : sideOf(shownAttack.attacker);
-  const several = combat.log.slice(from, to);
-  const ratings = ratingsAt(combat, replay, settled);
+  const shownAttack = to > from ? replay.attacks[to - 1] : undefined;
+  const isAgents = shownAttack?.side === 'agents';
+  const several = outcomeOf(replay, from, to);
+  const ratings = ratingsAt(replay, settled);
   const share =
     ratings.agents + ratings.enemies === 0 ? 0.5 : ratings.agents / (ratings.agents + ratings.enemies);
   const cell = size / BATTLEFIELD_COLUMNS;
   const height = cell * BATTLEFIELD_ROWS;
+  const round = roundShown(replay, playback);
   const hoveredFigure = hovered === null ? undefined : replay.figures[hovered.index];
-  const hoveredValues = hovered === null ? undefined : replay.frames[settled]?.[hovered.index];
-  const shownRow = shownAttack === undefined ? null : combatLogRow(shownAttack, sideOf);
+  const shownRow = shownAttack === undefined ? undefined : rows[to - 1];
+  const fate = shownAttack === undefined ? null : attackFateText(replay, to - 1);
 
   const select = (
     id: string,
@@ -560,48 +620,29 @@ export function CombatReplay(props: {
               const box = event.currentTarget.getBoundingClientRect();
               const x = event.clientX - box.left;
               const y = event.clientY - box.top;
-              const index = figureAt(replay, size, x, y);
+              const index = drawn.current === null ? null : figureAt(drawn.current, x, y);
               setHovered(index === null ? null : { index, x, y });
             }}
             onMouseLeave={() => {
               setHovered(null);
             }}
           />
-          {hovered === null || hoveredFigure === undefined || hoveredValues === undefined ? null : (
+          {hovered === null || hoveredFigure === undefined ? null : (
             <div
               className="replay-tip small"
+              data-testid="replay-tip"
               style={
                 hovered.x > size / 2
                   ? { right: size - hovered.x + 14, top: hovered.y + 14 }
                   : { left: hovered.x + 14, top: hovered.y + 14 }
               }
             >
-              {/* CRPLAY, Figures, Name: the full Enemy label, health and armor as left of what it started with, and
-                  effective skill out of base skill. */}
               <div>{hoveredFigure.fullName}</div>
-              <div className="figure secondary">
-                health {wholeText(hoveredValues.healthHundredths)}/{groupDigits(hoveredFigure.maxHealth)} ·
-                armor {groupDigits(hoveredValues.armor)}/{groupDigits(hoveredFigure.startArmor)}
-              </div>
-              <div className="figure secondary">
-                skill {skillShareText(hoveredValues.effectiveSkill, hoveredFigure.baseSkillHundredths)} ·
-                exhaustion {groupDigits(hoveredValues.exhaustion)}
-              </div>
-              {/* CRPLAY, Figures, Name: the Combat rating at this moment out of the one at Combat start, left out for a
-                  Combat report that does not hold them. */}
-              {hoveredValues.combatRating === null || hoveredFigure.startCombatRating === null ? null : (
-                <div className="figure secondary" data-testid="replay-tip-rating">
-                  CR {ratingShareText(hoveredValues.combatRating, hoveredFigure.startCombatRating)}
+              {figureLines(replay, round, settled, hovered.index).map((line) => (
+                <div key={line} className="figure secondary">
+                  {line}
                 </div>
-              )}
-              <div className="figure secondary">
-                weapon damage {groupDigits(hoveredFigure.weaponDamage)}
-                {hoveredValues.condition === 'dead'
-                  ? ' · dead'
-                  : hoveredValues.condition === 'incapacitated'
-                    ? ' · Incapacitated'
-                    : ''}
-              </div>
+              ))}
             </div>
           )}
         </div>
@@ -625,62 +666,55 @@ export function CombatReplay(props: {
               {ended ? (
                 <>
                   Combat outcome:{' '}
-                  <span className={combat.outcome === 'Won' ? 'tone-good' : 'tone-bad'}>
-                    {combat.outcome}
-                  </span>{' '}
-                  after {groupDigits(combat.rounds)} {combat.rounds === 1 ? 'Combat round' : 'Combat rounds'}
+                  <span className={outcome === 'Won' ? 'tone-good' : 'tone-bad'}>{outcome}</span> after{' '}
+                  {roundsText(replay.rounds.length)}
                 </>
               ) : shownAttack === undefined ? (
-                'Combat start'
+                `Combat start · ${groupDigits(Math.round(distanceShown(replay, playback)))} Tiles apart`
               ) : (
-                `Combat round ${groupDigits(shownAttack.round)} · ${shownSide === 'agent' ? "Agents' phase" : "Enemies' phase"}`
+                `Combat round ${groupDigits(shownAttack.round)} · ${isAgents ? "Agents' phase" : "Enemies' phase"}`
               )}
             </span>
-            {shownAttack === undefined || shownRow === null ? (
+            {shownAttack === undefined || shownRow === undefined ? (
               <span className="muted">No attack yet</span>
-            ) : several.length > 1 ? (
+            ) : to - from > 1 ? (
               <>
                 <span>
-                  <span className={shownSide === 'agent' ? 'tone-good' : 'tone-bad'}>
-                    {shownSide === 'agent' ? 'Agents' : 'Enemies'}
+                  <span className={isAgents ? 'tone-good' : 'tone-bad'}>
+                    {isAgents ? 'Agents' : 'Enemies'}
                   </span>{' '}
                   attack together
                 </span>
                 <span className="figure secondary">
-                  {groupDigits(several.length)} attacks:{' '}
-                  {groupDigits(several.filter((attack) => attack.hit).length)} hits,{' '}
-                  {groupDigits(several.filter((attack) => !attack.hit).length)} misses
+                  {groupDigits(to - from)} attacks: {groupDigits(several.hitting)} hit,{' '}
+                  {groupDigits(to - from - several.hitting)} miss
                 </span>
-                <span className={`figure ${shownSide === 'agent' ? 'tone-good' : 'tone-bad'}`}>
-                  {groupDigits(several.reduce((sum, attack) => sum + (attack.damage ?? 0), 0))} damage
-                  {several.some((attack) => attack.defenderDead)
-                    ? ` · ${groupDigits(several.filter((attack) => attack.defenderDead).length)} dead`
-                    : ''}
+                <span className={`figure ${isAgents ? 'tone-good' : 'tone-bad'}`}>
+                  {[
+                    `${groupDigits(several.damage)} damage`,
+                    ...(several.stun === 0 ? [] : [`stun ${groupDigits(several.stun)}`]),
+                    ...(several.dead === 0 ? [] : [`${groupDigits(several.dead)} dead`]),
+                    ...(several.incapacitated === 0
+                      ? []
+                      : [`${groupDigits(several.incapacitated)} Incapacitated`]),
+                  ].join(' · ')}
                 </span>
               </>
             ) : (
               <>
                 <span>
-                  <span className={shownSide === 'agent' ? 'tone-good' : 'tone-bad'}>
-                    {nameOf(shownAttack.attacker)}
-                  </span>{' '}
-                  →{' '}
-                  <span className={shownSide === 'agent' ? 'tone-bad' : 'tone-good'}>
-                    {nameOf(shownAttack.defender)}
-                  </span>
+                  <span className={isAgents ? 'tone-good' : 'tone-bad'}>{nameOf(shownAttack.by)}</span> →{' '}
+                  <span className={isAgents ? 'tone-bad' : 'tone-good'}>{nameOf(shownAttack.target)}</span>
                 </span>
-                <span className="figure secondary">
-                  Hit chance {hitChanceText(shownAttack.hitChance)} ({groupDigits(shownAttack.a)} vs{' '}
-                  {groupDigits(shownAttack.d)})
-                </span>
+                <span className="figure secondary">{attackOddsText(replay, to - 1)}</span>
                 <span
                   className={`figure ${shownRow.tone === 'muted' ? 'muted' : `tone-${shownRow.tone}`}`}
                   data-testid="replay-result"
                 >
-                  {attackResultText(shownAttack)}
-                  {shownRow.decisive === null ? null : (
+                  {attackResultText(replay, to - 1)}
+                  {fate === null ? null : (
                     <>
-                      , <strong>{shownRow.decisive}</strong>
+                      , <strong>{fate}</strong>
                     </>
                   )}
                 </span>
@@ -703,11 +737,11 @@ export function CombatReplay(props: {
             <PauseSymbol />
           </SymbolButton>
           <SymbolButton
-            name="Combat turn: play the next attack"
-            testId="replay-turn"
+            name="Play the next attack"
+            testId="replay-attack"
             disabledReason={playback.index >= total ? finished : null}
             onClick={() => {
-              step('turn');
+              step('attack');
             }}
           >
             <span className="replay-digit">1</span>
@@ -718,7 +752,7 @@ export function CombatReplay(props: {
               name={pace.name}
               testId={`replay-${pace.id}`}
               pressed={playback.playing && !playback.picked && activePace?.id === pace.id}
-              disabledReason={total === 0 ? 'This Combat had no attack.' : null}
+              disabledReason={total === 0 ? 'This Quick combat had no attack.' : null}
               hint="Ctrl+click sets the Options to this pace without playing"
               onClick={(event) => {
                 // GUI, Glossary, Ctrl: on a Mac the Command key works in its place. With it held, a pace button only
@@ -809,14 +843,14 @@ export function CombatReplay(props: {
           </div>
           <div className="replay-settings-row">
             <Button
-              testId="replay-options-turn"
+              testId="replay-options-attack"
               sound="select"
               disabledReason={playback.index >= total ? finished : null}
               onClick={() => {
-                step('turn');
+                step('attack');
               }}
             >
-              Turn <Arrows count={1} />
+              Attack <Arrows count={1} />
             </Button>
             <Button
               testId="replay-phase"
@@ -841,7 +875,7 @@ export function CombatReplay(props: {
             <Button
               testId="replay-combat"
               sound="select"
-              disabledReason={total === 0 ? 'This Combat had no attack.' : null}
+              disabledReason={total === 0 ? 'This Quick combat had no attack.' : null}
               onClick={() => {
                 step('combat');
               }}
@@ -851,7 +885,7 @@ export function CombatReplay(props: {
           </div>
         </div>
 
-        {/* CRPLAY, Slider and Combat log. */}
+        {/* CRPLAY, Slider and Attack list. */}
         <div className="replay-slider">
           <label className="label" htmlFor="replay-slider">
             Attack{' '}
@@ -875,30 +909,103 @@ export function CombatReplay(props: {
           </span>
         </div>
 
-        <div className="replay-log" ref={logRef} data-testid="replay-log">
-          {combat.log.map((attack, index) => {
-            const row = combatLogRow(attack, sideOf);
-            return (
+        <div className="replay-list" ref={listRef} data-testid="replay-list">
+          {replay.attacks.map((attack, index) => {
+            const row = rows[index];
+            return row === undefined ? null : (
               <button
                 key={index}
                 type="button"
                 data-sound="select"
-                className={`replay-log-row log-${row.tint}${index >= from && index < to ? ' current' : ''}${index >= to ? ' ahead' : ''}`}
+                className={`replay-list-row by-${row.tint}${index >= from && index < to ? ' current' : ''}${index >= to ? ' ahead' : ''}`}
                 onClick={() => {
                   pick(index + 1);
                 }}
               >
                 <span className="figure muted">{groupDigits(attack.round)}</span>
                 <span className="figure">
-                  {nameOf(attack.attacker)} → {nameOf(attack.defender)}
+                  {nameOf(attack.by)} → {nameOf(attack.target)}
                 </span>
                 <span className={`figure ${row.tone === 'muted' ? 'muted' : `tone-${row.tone}`}`}>
-                  {attack.hit ? `−${groupDigits(attack.damage ?? 0)}` : 'miss'}
-                  {row.decisive === null ? '' : ` ${row.decisive === 'dead' ? 'dead' : 'out'}`}
+                  {row.outcome}
                 </span>
               </button>
             );
           })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+const roundsText = (rounds: number): string =>
+  `${groupDigits(rounds)} ${rounds === 1 ? 'Combat round' : 'Combat rounds'}`;
+
+/**
+ * CRPLAY, Whole screen: a Quick combat on the whole screen: a title row with who fought where and how it ended, Copy
+ * setup seed, and the close control, and the Quick combat replay under it.
+ */
+export function QuickCombatOnScreen(props: {
+  report: QuickCombatReport;
+  /** What the Quick combat was fought for, e.g. the Mission site of a Mission; none in the Quick combat simulator. */
+  title?: string;
+  combatKey?: string | number;
+  /** What the tooltip of the close control says. */
+  closeTitle: string;
+  onClose: () => void;
+}) {
+  const { report } = props;
+  const { combatSimulator } = theEngine().session;
+  const shown = useMemo(() => {
+    const content = combatSimulator.getContent();
+    const explosives = combatSimulator.getExplosives();
+    const maps = combatSimulator.getCombatMaps();
+    return content.ok && explosives.ok
+      ? {
+          replay: buildReplay(report, { ...content.value, explosives: explosives.value }),
+          armorScale: Math.max(1, ...content.value.armors.map(({ armor }) => armor)),
+          map: (maps.ok ? maps.value.find(({ id }) => id === report.map)?.name : undefined) ?? report.map,
+        }
+      : null;
+  }, [combatSimulator, report]);
+  const { outcome } = report.result;
+  const count = (side: 'agents' | 'enemies') =>
+    groupDigits(report.combatants.filter((combatant) => combatant.side === side).length);
+  return (
+    <div className="replay-whole-screen">
+      <section className="detail-view" data-testid="sim-replay-view" aria-label="Quick combat replay">
+        <header className="detail-head">
+          <div className="detail-title">
+            <h2>
+              {props.title ?? 'Quick combat replay'}
+              <span className="detail-aside">
+                {props.title === undefined ? '' : 'Quick combat · '}
+                {count('agents')} Agents vs {count('enemies')} Enemies
+                {shown === null ? '' : ` · ${shown.map}`} ·{' '}
+                <span
+                  className={outcome === 'Won' ? 'tone-good' : 'tone-bad'}
+                  data-testid="sim-replay-outcome"
+                >
+                  {outcome}
+                </span>{' '}
+                after {roundsText(report.record.rounds.length)}
+              </span>
+            </h2>
+          </div>
+          <CopySetupSeedButton seed={report.setupSeed} />
+          <CloseControl testId="sim-replay-close" title={props.closeTitle} onClose={props.onClose} />
+        </header>
+        <div className="detail-body">
+          {shown === null ? (
+            <p className="warning-text">The Quick combat replay could not read the Game build.</p>
+          ) : (
+            <QuickCombatReplay
+              report={report}
+              replay={shown.replay}
+              armorScale={shown.armorScale}
+              {...(props.combatKey === undefined ? {} : { combatKey: props.combatKey })}
+            />
+          )}
         </div>
       </section>
     </div>

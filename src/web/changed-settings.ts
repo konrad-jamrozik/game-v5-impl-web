@@ -43,15 +43,16 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     words: (value) => (value === true ? 'expanded' : 'collapsed'),
   },
   autopilotAi: { name: 'Autopilot AI', words: (value) => (value === '' ? 'first available' : String(value)) },
+  autopilotQuickCombats: { name: 'Autopilot Quick combats', words: onOff },
   devModeOn: { name: 'Dev mode', words: onOff },
   revealHiddenContentOn: { name: 'Reveal hidden content', words: onOff },
   combatSimulatorShown: {
-    name: 'Combat simulator',
+    name: 'Quick combat simulator',
     words: (value) => (value === true ? 'shown' : 'hidden'),
   },
   combatSimulatorSetup: {
-    name: 'Combat simulator setup',
-    words: (value) => (value === '' ? 'first team and site' : 'as last left'),
+    name: 'Quick combat simulator setup',
+    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
   combatSimulatorV2Shown: {
     name: 'Combat simulator V2',
@@ -83,10 +84,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
   lastTurnsCharts: { name: 'Charts on Last 100 Turns', words: (value) => chartList(value) },
   artworkTuning: { name: 'Artwork tuning', words: (value) => (value === '{}' ? 'none' : 'tuned') },
   combatReplayOptionsShown: {
-    name: 'Combat replay Options',
+    name: 'Quick combat replay Options',
     words: (value) => (value === true ? 'shown' : 'hidden'),
   },
-  combatReplayAttackerMark: { name: 'Combat replay Attacker mark', words: onOff },
+  combatReplayAttackerMark: { name: 'Quick combat replay Attacker mark', words: onOff },
   agentsHideExhausted: { name: 'Agents View Hide exhausted', words: onOff },
   agentsHideRecovering: { name: 'Agents View Hide recovering', words: onOff },
   agentsViewLayout: { name: 'Agents View layout', words: (value) => String(value) },

@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CurrentLiveWorldStateView, MissionCombat, PlayedMission } from '../../engine/index.ts';
-import { enemyLook } from '../combat-replay.ts';
+import { enemyLook } from '../enemy-look.ts';
 import { keepFought, useMissionFights } from '../missions/mission-fights.ts';
 import { watchedMission, type MissionOnScreen } from '../missions/mission-on-screen.ts';
 import { missionsAhead, titleOfMission, type MissionAhead } from '../missions/missions-ahead.ts';

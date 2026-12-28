@@ -8,7 +8,7 @@ import { combatSimulatorV2ButtonShown } from './combat-simulator-v2.ts';
 
 /** A screen that the Simulators dialog may offer. */
 export type Simulator =
-  | 'combatSimulator'
+  | 'quickCombatSimulator'
   | 'combatSimulatorV2'
   | 'shootingSimulator'
   | 'tacticsSimulator'
@@ -23,9 +23,9 @@ export interface OfferedSimulator {
 
 const SIMULATORS: readonly OfferedSimulator[] = [
   {
-    simulator: 'combatSimulator',
-    name: 'Combat simulator',
-    purpose: 'Two teams fight a Detached Combat, watched in the Combat replay.',
+    simulator: 'quickCombatSimulator',
+    name: 'Quick combat simulator',
+    purpose: 'Two teams fight a Quick combat, watched in its replay, or a hundred at once to see the odds.',
   },
   {
     simulator: 'combatSimulatorV2',
@@ -50,9 +50,10 @@ const SIMULATORS: readonly OfferedSimulator[] = [
 ];
 
 /**
- * CSIM, Opening the Combat simulator: it is shown while the Global configuration setting Combat simulator shown is on.
+ * CSIM, Opening the Quick combat simulator: it is shown while the Global configuration setting Quick combat simulator
+ * shown is on.
  */
-export function combatSimulatorShown(configuration: GlobalConfigurationReport): boolean {
+export function quickCombatSimulatorShown(configuration: GlobalConfigurationReport): boolean {
   return (
     configuration.settings.find((item) => item.setting === 'combatSimulatorShown')?.effectiveValue === true
   );
@@ -76,13 +77,21 @@ export const testSuiteShown = combatSimulatorV2ButtonShown;
  */
 export function offeredSimulators(configuration: GlobalConfigurationReport): readonly OfferedSimulator[] {
   const shown: Readonly<Record<Simulator, boolean>> = {
-    combatSimulator: combatSimulatorShown(configuration),
+    quickCombatSimulator: quickCombatSimulatorShown(configuration),
     combatSimulatorV2: combatSimulatorV2ButtonShown(configuration),
     shootingSimulator: shootingSimulatorShown(configuration),
     tacticsSimulator: tacticsSimulatorShown(configuration),
     testSuite: testSuiteShown(configuration),
   };
   return SIMULATORS.filter((item) => shown[item.simulator]);
+}
+
+/** CSIM, Opening the Quick combat simulator: the key of an address's query that opens the game at the screen. */
+export const QUICK_COMBAT_SIMULATOR_QUERY = 'quick-combat-simulator';
+
+/** Whether `search`, the query of an address with its question mark, opens the game at the Quick combat simulator. */
+export function opensAtQuickCombatSimulator(search: string): boolean {
+  return new URLSearchParams(search).has(QUICK_COMBAT_SIMULATOR_QUERY);
 }
 
 /** SSIM, Opening the Shooting simulator: the key of an address's query that opens the game at the screen. */

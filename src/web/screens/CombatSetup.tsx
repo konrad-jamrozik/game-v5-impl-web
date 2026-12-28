@@ -236,7 +236,7 @@ function TeamRow(props: {
         />
       </td>
       {content.explosives.map((explosive) => (
-        <td key={explosive.id}>
+        <td key={explosive.id} className="combat-setup-explosives">
           <input
             className={`simulator-number${setClass(isRowExplosiveSet(content, row, explosive.id))}`}
             type="number"
@@ -269,8 +269,11 @@ function TeamRow(props: {
   );
 }
 
-/** CSIM2, Setup, Teams: a side: its count, its select of teams, Add, and its rows. */
-function TeamSide(props: {
+/**
+ * CSIM2, Setup, Teams: a side: its count, its select of teams, Add, and its rows. The Quick combat simulator shows the
+ * same two sides.
+ */
+export function TeamSide(props: {
   content: SetupContent;
   side: Side;
   setup: SideSetup;
@@ -317,49 +320,51 @@ function TeamSide(props: {
         </Button>
       </header>
       {rows.length === 0 ? null : (
-        <table className="simulator-table combat-setup-table">
-          <thead>
-            <tr>
-              <th>Combatant archetype</th>
-              {missions ? <th title="How many Missions the Agent has survived">Missions</th> : null}
-              <th title="Their level in each of the twelve Attributes">Level</th>
-              <th>Weapon</th>
-              <th>Armor</th>
-              <th title="Their current Health, over the most they can have, which follows from their Toughness">
-                Health
-              </th>
-              <th title="Exhaustion">Exh.</th>
-              {content.explosives.map((explosive) => (
-                <th
-                  key={explosive.id}
-                  className="combat-setup-explosive"
-                  title={`How many of the ${explosive.name} they carry`}
-                >
-                  {explosive.name}
+        <div className="combat-setup-rows">
+          <table className="simulator-table combat-setup-table">
+            <thead>
+              <tr>
+                <th>Combatant archetype</th>
+                {missions ? <th title="How many Missions the Agent has survived">Missions</th> : null}
+                <th title="Their level in each of the twelve Attributes">Level</th>
+                <th>Weapon</th>
+                <th>Armor</th>
+                <th title="Their current Health, over the most they can have, which follows from their Toughness">
+                  Health
                 </th>
+                <th title="Exhaustion">Exh.</th>
+                {content.explosives.map((explosive) => (
+                  <th
+                    key={explosive.id}
+                    className="combat-setup-explosive"
+                    title={`How many of the ${explosive.name} they carry`}
+                  >
+                    {explosive.name.split(' ')[0]}
+                  </th>
+                ))}
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <TeamRow
+                  key={index}
+                  content={content}
+                  side={side}
+                  index={index}
+                  row={row}
+                  missions={missions}
+                  onRow={(next) => {
+                    setRows(rows.map((item, at) => (at === index ? next : item)));
+                  }}
+                  onRemove={() => {
+                    setRows(rows.filter((_, at) => at !== index));
+                  }}
+                />
               ))}
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <TeamRow
-                key={index}
-                content={content}
-                side={side}
-                index={index}
-                row={row}
-                missions={missions}
-                onRow={(next) => {
-                  setRows(rows.map((item, at) => (at === index ? next : item)));
-                }}
-                onRemove={() => {
-                  setRows(rows.filter((_, at) => at !== index));
-                }}
-              />
-            ))}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

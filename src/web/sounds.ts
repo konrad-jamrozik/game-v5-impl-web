@@ -14,7 +14,7 @@ export const SOUND = {
 export type SoundName = (typeof SOUND)[keyof typeof SOUND];
 
 /**
- * SOUNDS, Sound set: the Combat replay Sounds: `shot-` followed by a shot with a hyphen for each underscore, the
+ * SOUNDS, Sound set: the Quick combat replay Sounds: `shot-` followed by a shot with a hyphen for each underscore, the
  * three hit Sounds, and the three Sounds of a kinetic miss.
  */
 export const REPLAY_SOUNDS: ReadonlySet<string> = new Set([
@@ -39,7 +39,7 @@ export const REPLAY_SOUNDS: ReadonlySet<string> = new Set([
 
 /**
  * SOUNDS, Sound set: the Sounds of an Explosive in a Tactical combat: `release-` followed by a `delivery`, `blast-`
- * followed by a `blast`, `rubble`, and `flames`. They are played as the Combat replay Sounds are, under the same
+ * followed by a `blast`, `rubble`, and `flames`. They are played as the Quick combat replay Sounds are, under the same
  * limits, but for `isBlastSound`.
  */
 export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
@@ -79,7 +79,7 @@ export const TACTICAL_SOUNDS: ReadonlySet<string> = new Set([
   ...Object.values(BLOW_SOUND),
 ]);
 
-/** SOUNDS, Combat replay Sounds: a kinetic miss, which is heard as one of its three Sounds. */
+/** SOUNDS, Quick combat replay Sounds: a kinetic miss, which is heard as one of its three Sounds. */
 export const KINETIC_MISS = 'miss-kinetic';
 
 /** SOUNDS, Sound set: the `shot-` Sound of a shot: `shot-` followed by the shot with a hyphen for each underscore. */
@@ -87,7 +87,7 @@ export function shotSoundName(shot: string): string {
   return `shot-${shot.replaceAll('_', '-')}`;
 }
 
-/** SOUNDS, Combat replay Sounds: the Sound of a shot that lands on its target, by the kind of the shot. */
+/** SOUNDS, Quick combat replay Sounds: the Sound of a shot that lands on its target, by the kind of the shot. */
 export const HIT_SOUNDS = { blade: 'hit-blade', kinetic: 'hit-kinetic', energy: 'hit-energy' } as const;
 
 /** One Sound that is about to start: its Sound name before a kinetic miss is chosen, and the attack it belongs to. */
@@ -97,7 +97,7 @@ export interface SoundMoment {
 }
 
 /**
- * SOUNDS, Combat replay Sounds: what is heard of the Sounds that would start at the same moment: of those of one
+ * SOUNDS, Quick combat replay Sounds: what is heard of the Sounds that would start at the same moment: of those of one
  * Sound name only one, the first, so that a volley is not one loud Sound; the three Sounds of a kinetic miss count
  * as one Sound name, and the attack that is heard chooses among them.
  */
@@ -112,9 +112,9 @@ export function heardTogether(moments: Iterable<SoundMoment>): SoundMoment[] {
 }
 
 /**
- * SOUNDS, Combat replay Sounds: the Sound name an attack plays for one of its moments. A kinetic miss is one of
+ * SOUNDS, Quick combat replay Sounds: the Sound name an attack plays for one of its moments. A kinetic miss is one of
  * `miss-kinetic-1`, `miss-kinetic-2`, and `miss-kinetic-3`, each chosen about as often as the others, by the
- * attack's place in the Combat log, so that the same attack always sounds the same.
+ * attack's place in the Attack list, so that the same attack always sounds the same.
  */
 export function replaySoundName(sound: string, attack: number): string {
   if (sound !== KINETIC_MISS) {
@@ -124,13 +124,13 @@ export function replaySoundName(sound: string, attack: number): string {
   return `${KINETIC_MISS}-${1 + Math.floor((s - Math.floor(s)) * 3)}`;
 }
 
-/** SOUNDS, Combat replay Sounds: at most this many Combat replay Sounds play at the same time. */
+/** SOUNDS, Quick combat replay Sounds: at most this many Quick combat replay Sounds play at the same time. */
 export const REPLAY_SOUND_LIMIT = 6;
 
 /**
- * SOUNDS, Combat replay Sounds: the rate the Sounds of one attack are played at, up to 6% lower or higher in pitch
- * than authored, which follows from the attack's place in the Combat log, so that the same attack always sounds the
- * same.
+ * SOUNDS, Quick combat replay Sounds: the rate the Sounds of one attack are played at, up to 6% lower or higher in
+ * pitch than authored, which follows from the attack's place in the Attack list, so that the same attack always sounds
+ * the same.
  */
 export function replaySoundRate(attack: number): number {
   const s = Math.sin((attack + 1) * 12.9898) * 43758.5453;

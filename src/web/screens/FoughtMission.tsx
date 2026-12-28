@@ -33,7 +33,7 @@ export function FoughtMissionButtons(props: {
       <Button
         className="watch-fight"
         testId={`watch-${testId}`}
-        tooltip="Shows the Tactical combat of this Mission as it was fought"
+        tooltip={`Shows the ${report.quick === true ? 'Quick' : 'Tactical'} combat of this Mission as it was fought`}
         onClick={() => {
           campaign.watch(report, title);
         }}
@@ -46,7 +46,7 @@ export function FoughtMissionButtons(props: {
       {campaign.canRedo(report) ? (
         <Button
           testId={`redo-${testId}`}
-          tooltip="Fights the Tactical combat of this Mission again from its start, and you lead your Agents"
+          tooltip="Fights the Tactical combat of this Mission from its start, and you lead your Agents"
           onClick={() => {
             campaign.redo(report, title);
           }}

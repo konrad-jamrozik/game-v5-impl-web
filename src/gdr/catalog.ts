@@ -53,7 +53,8 @@ import type {
   TacticalDetectionParametersGdr,
   TacticalStrainParametersGdr,
   WeaponHandlingGdr,
-  DetachedCombatTeamGdr,
+  QuickCombatGroundGdr,
+  QuickCombatModelGdr,
   CombatParametersGdr,
   CompendiumArticleGdr,
   Condition,
@@ -171,6 +172,10 @@ const mapping = <S extends Record<string, z.ZodType>>(shape: S) => {
 const measure = z
   .union([z.int(), z.strictObject({ $decimal: z.string().regex(/^[+-]?\d+\.\d+$/) })])
   .transform((value) => (typeof value === 'number' ? value : Number(value.$decimal)));
+/** QCOMBAT: a measured amount between two bounds, read as a floating-point number. */
+const amount = (least: number, most = Infinity) => measure.refine((value) => value >= least && value <= most);
+/** The same amount of each side. */
+const ofSides = (value: ReturnType<typeof amount>) => mapping({ agents: value, enemies: value });
 /**
  * EFFECT, Effect list format: a list, possibly empty, of Effects, each a map with exactly one key, its Effect kind,
  * and no two of one Effect kind. The value of each Effect by its Effect kind; the order of the Effects has no
@@ -285,34 +290,6 @@ function conditionReferences(item: Condition): {
 }
 const range = z.tuple([z.int(), z.int()]);
 
-/** COMBAT, Combat inputs and outputs, item 4: the values of CombatParameters, by authored name. */
-const combatParameterFields = {
-  weapon_damage_range: decimal,
-  retreat_below_agent_rating_fraction: decimal,
-  retreat_at_enemy_to_agent_rating: decimal,
-  incapacitation_skill_fraction: decimal,
-  target_base_weight: whole(1),
-  target_preferred_hit_chance: decimal,
-  // COMBAT, CombatParameters: each rating base, a divisor of the rating factor, is at least 1.
-  rating_base_health: whole(1),
-  rating_base_armor: whole(1),
-  rating_base_weapon_damage: whole(1),
-  rating_team_size_exponent: decimal,
-  rating_agent_skill_gini_penalty: decimal,
-  // COMBAT, CombatParameters: the exhaustion factor's free points are at least 0 and its span, a divisor, at least 1.
-  rating_exhaustion_free_points: whole(0),
-  rating_exhaustion_span: whole(1),
-};
-
-/** COMBAT, Combat inputs and outputs, item 4: the values of AgentParameters that a Combat reads, by authored name. */
-const combatAgentParameterFields = {
-  exhaustion_incapacitation: whole(0),
-  exhaustion_free_points: whole(0),
-  exhaustion_penalty_pct: whole(0),
-  exhaustion_per_attack: whole(0),
-  exhaustion_per_defense: whole(0),
-};
-
 /**
  * TCOMBAT, TacticalCombatParameters, Shot type: the properties of `hip_shot`, `snap_shot`, `aimed_shot`,
  * `scoped_shot`, `burst`, and `full_auto`: an `aim` from 0 to 20 and a `fires` from 1 to 50, both whole numbers.
@@ -353,8 +330,6 @@ const schemas = {
       level: hundredths(1),
       weapon: id,
       armor: id,
-      base_skill: whole(0),
-      base_health: whole(1),
     })
     .transform((g) => ({
       type: g.type,
@@ -364,8 +339,6 @@ const schemas = {
       level: g.level,
       weapon: g.weapon,
       armor: g.armor,
-      skill: g.base_skill,
-      baseHealth: g.base_health,
     })),
   AgentParameters: z
     .strictObject({
@@ -374,7 +347,8 @@ const schemas = {
       initial_roster_size: whole(0),
       // AGENT, AgentParameters: a Percent value from 0 to 100.
       female_name_percent: z.int().min(0).max(100),
-      ...combatAgentParameterFields,
+      exhaustion_free_points: whole(0),
+      exhaustion_penalty_pct: whole(0),
       exhaustion_per_mission: whole(0),
       exhaustion_per_pct_killed: whole(0),
       exhaustion_per_contracting_turn: whole(0),
@@ -389,11 +363,8 @@ const schemas = {
       id: g.id,
       initialRosterSize: g.initial_roster_size,
       femaleNamePercent: g.female_name_percent,
-      exhaustionIncapacitation: g.exhaustion_incapacitation,
       exhaustionFreePoints: g.exhaustion_free_points,
       exhaustionPenaltyPct: g.exhaustion_penalty_pct,
-      exhaustionPerAttack: g.exhaustion_per_attack,
-      exhaustionPerDefense: g.exhaustion_per_defense,
       exhaustionPerMission: g.exhaustion_per_mission,
       exhaustionPerPctKilled: g.exhaustion_per_pct_killed,
       exhaustionPerContractingTurn: g.exhaustion_per_contracting_turn,
@@ -493,8 +464,6 @@ const schemas = {
       weapon: id,
       armor: id,
       explosives: explosivesCarried.optional(),
-      base_skill: whole(0),
-      base_health: whole(1),
     })
     .transform((g) => ({
       type: g.type,
@@ -507,15 +476,14 @@ const schemas = {
       weapon: g.weapon,
       armor: g.armor,
       explosives: g.explosives ?? {},
-      skill: g.base_skill,
-      baseHealth: g.base_health,
     })),
   CombatParameters: z
     .strictObject({
       id,
       type: z.literal('CombatParameters'),
-      ...combatParameterFields,
-      rating_points_per_level: whole(1),
+      weapon_damage_range: decimal,
+      retreat_below_agent_rating_fraction: decimal,
+      retreat_at_enemy_to_agent_rating: decimal,
       fallback_weapon: id,
     })
     .transform((g) => ({
@@ -524,17 +492,6 @@ const schemas = {
       weaponDamageRange: g.weapon_damage_range,
       retreatBelowAgentRatingFraction: g.retreat_below_agent_rating_fraction,
       retreatAtEnemyToAgentRating: g.retreat_at_enemy_to_agent_rating,
-      incapacitationSkillFraction: g.incapacitation_skill_fraction,
-      targetBaseWeight: g.target_base_weight,
-      targetPreferredHitChance: g.target_preferred_hit_chance,
-      ratingPointsPerLevel: g.rating_points_per_level,
-      ratingBaseHealth: g.rating_base_health,
-      ratingBaseArmor: g.rating_base_armor,
-      ratingBaseWeaponDamage: g.rating_base_weapon_damage,
-      ratingTeamSizeExponent: g.rating_team_size_exponent,
-      ratingAgentSkillGiniPenalty: g.rating_agent_skill_gini_penalty,
-      ratingExhaustionFreePoints: g.rating_exhaustion_free_points,
-      ratingExhaustionSpan: g.rating_exhaustion_span,
       fallbackWeapon: g.fallback_weapon,
     })),
   CombatRatingParameters: z
@@ -562,6 +519,86 @@ const schemas = {
       ) as Record<Attribute, number>,
       exhaustionFreePoints: g.exhaustion_free_points,
       exhaustionSpan: g.exhaustion_span,
+    })),
+  // QCOMBAT, QuickCombatModel and QuickCombatGround: measured amounts, read as the floating-point numbers with which a
+  // Quick combat is worked out.
+  QuickCombatModel: z
+    .strictObject({
+      id,
+      type: z.literal('QuickCombatModel'),
+      cover_share: amount(0, 1),
+      distance_spread: amount(0, 1),
+      meeting_distance: amount(0),
+      meeting_rounds: whole(1),
+      vanguard: whole(1),
+      crowding_exponent: ofSides(amount(0)),
+      opponents_exponent: ofSides(amount(0)),
+      drawn_fire_exponent: amount(0),
+      reflexes_exponent: amount(0),
+      boldness: ofSides(amount(0)),
+      alertness: amount(0),
+      pressure: amount(0),
+      witness_share: amount(0, 1),
+      explosive_use: amount(0, 1),
+      blast_neighbours: ofSides(amount(0)),
+      blast_least: amount(0),
+      blast_most: amount(0),
+      burns: amount(0),
+      strike_reach: amount(0, 1),
+      blows: amount(0),
+      exhaustion: amount(0),
+      luck: amount(0),
+      weapons: entries(mapping({ often: amount(0), fires: amount(0), spread: amount(0) })),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      coverShare: g.cover_share,
+      distanceSpread: g.distance_spread,
+      meetingDistance: g.meeting_distance,
+      meetingRounds: g.meeting_rounds,
+      vanguard: g.vanguard,
+      crowdingExponent: g.crowding_exponent,
+      opponentsExponent: g.opponents_exponent,
+      drawnFireExponent: g.drawn_fire_exponent,
+      reflexesExponent: g.reflexes_exponent,
+      boldness: g.boldness,
+      alertness: g.alertness,
+      pressure: g.pressure,
+      witnessShare: g.witness_share,
+      explosiveUse: g.explosive_use,
+      blastNeighbours: g.blast_neighbours,
+      blastLeast: g.blast_least,
+      blastMost: g.blast_most,
+      burns: g.burns,
+      strikeReach: g.strike_reach,
+      blows: g.blows,
+      exhaustion: g.exhaustion,
+      luck: g.luck,
+      weapons: Object.fromEntries(g.weapons),
+    })),
+  QuickCombatGround: z
+    .strictObject({
+      id,
+      type: z.literal('QuickCombatGround'),
+      combat_map: id,
+      people: whole(1),
+      distance: amount(1),
+      cover: ofSides(amount(0, 1)),
+      room: ofSides(amount(0)),
+      first: amount(0, 1),
+      retreat_rounds: amount(0),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      combatMap: g.combat_map,
+      people: g.people,
+      distance: g.distance,
+      cover: g.cover,
+      room: g.room,
+      first: g.first,
+      retreatRounds: g.retreat_rounds,
     })),
   RecoveryParameters: z
     .strictObject({
@@ -914,43 +951,6 @@ const schemas = {
       }
       return parsed.article;
     }),
-  // COMBAT, DetachedCombatTeam: the exhaustive properties of a DetachedCombatTeam and of each group of its Agents.
-  DetachedCombatTeam: z
-    .strictObject({
-      id,
-      type: z.literal('DetachedCombatTeam'),
-      name: z.string().min(1),
-      agents: z
-        .array(
-          // A nested mapping arrives as its entries in authored order; a group's properties are read by name.
-          entries(z.unknown())
-            .transform((group) => Object.fromEntries(group))
-            .pipe(
-              z.strictObject({
-                count: z.int().min(1),
-                base_skill: z.int().min(0),
-                max_health: z.int().min(1),
-                exhaustion: z.int().min(0).optional(),
-                weapon: z.string().regex(ID_PATTERN),
-                armor: z.string().regex(ID_PATTERN),
-              }),
-            ),
-        )
-        .min(1),
-    })
-    .transform((g) => ({
-      type: g.type,
-      id: g.id,
-      name: g.name,
-      agents: g.agents.map((group) => ({
-        count: group.count,
-        baseSkill: group.base_skill,
-        maxHealth: group.max_health,
-        exhaustion: group.exhaustion ?? 0,
-        weapon: group.weapon,
-        armor: group.armor,
-      })),
-    })),
   // TCOMBAT, CombatMap: the exhaustive properties of a CombatMap. What its texts and its Tile objects must hold to
   // draw a valid Combat map is checked by the engine, which owns the rules of a Combat map.
   CombatMap: z
@@ -2823,7 +2823,7 @@ export function combatantArchetypesGdrFile(
     if (given === undefined) {
       return gdr;
     }
-    const { weapon, armor, explosives, base_skill, base_health, ...rest } = gdr;
+    const { weapon, armor, explosives, ...rest } = gdr;
     return {
       ...rest,
       level: authoredHundredths(given.level),
@@ -2831,8 +2831,6 @@ export function combatantArchetypesGdrFile(
       weapon,
       armor,
       explosives,
-      base_skill,
-      base_health,
     };
   });
   return { path, text: gdrFileText(gdrs) };
@@ -3109,143 +3107,17 @@ function combatParametersProblems(combatParameters: CombatParametersGdr): string
   ) {
     problems.push('CombatParameters: the retreat thresholds must be at least 0');
   }
-  // COMBAT, CombatParameters: each rating base a whole number of at least 1, and the team size exponent from 1
-  // to 2 with at most two digits after the decimal point. The schema checks the whole numbers; these checks also
-  // cover values a Detached Combat overrides.
-  for (const [name, value] of [
-    ['rating_base_health', combatParameters.ratingBaseHealth],
-    ['rating_base_armor', combatParameters.ratingBaseArmor],
-    ['rating_base_weapon_damage', combatParameters.ratingBaseWeaponDamage],
-  ] as const) {
-    if (!Number.isInteger(value) || value < 1) {
-      problems.push(`CombatParameters: ${name} must be a whole number of at least 1`);
-    }
-  }
-  for (const [name, value, least] of [
-    ['rating_exhaustion_free_points', combatParameters.ratingExhaustionFreePoints, 0],
-    ['rating_exhaustion_span', combatParameters.ratingExhaustionSpan, 1],
-  ] as const) {
-    if (!Number.isInteger(value) || value < least) {
-      problems.push(`CombatParameters: ${name} must be a whole number of at least ${least}`);
-    }
-  }
-  const exponent = combatParameters.ratingTeamSizeExponent;
-  if (exponent.lt(1) || exponent.gt(2) || !exponent.mul(100).isWhole()) {
-    problems.push(
-      'CombatParameters: rating_team_size_exponent must be from 1 to 2 with at most two digits after the decimal point',
-    );
-  }
-  const gini = combatParameters.ratingAgentSkillGiniPenalty;
-  if (gini.lt(0) || gini.gt(1) || !gini.mul(100).isWhole()) {
-    problems.push(
-      'CombatParameters: rating_agent_skill_gini_penalty must be from 0 to 1 with at most two digits after the decimal point',
-    );
-  }
-  if (
-    combatParameters.incapacitationSkillFraction.lt(0) ||
-    combatParameters.incapacitationSkillFraction.gte(1)
-  ) {
-    problems.push('CombatParameters: incapacitation_skill_fraction must be at least 0 and less than 1');
-  }
-  // COMBAT, CombatParameters: every Selection weight is at least 1.
-  const preferred = combatParameters.targetPreferredHitChance;
-  if (preferred.lt(0) || preferred.gt(1)) {
-    problems.push('CombatParameters: target_preferred_hit_chance must be from 0 to 1');
-  } else if (
-    q(combatParameters.targetBaseWeight).lt(preferred.mul(100)) ||
-    q(combatParameters.targetBaseWeight).lt(q(1).sub(preferred).mul(100))
-  ) {
-    problems.push(
-      'CombatParameters: target_base_weight must be at least 100 × target_preferred_hit_chance and at least 100 × (1 − target_preferred_hit_chance)',
-    );
-  }
   return problems;
 }
 
-/** COMBAT, Effects of an attack, and AGENT, AgentParameters: the rules that relate values of AgentParameters. */
+/** AGENT, AgentParameters: the rules that relate the values of AgentParameters. */
 function agentParametersProblems(agentParameters: AgentParametersGdr): string[] {
   const problems: string[] = [];
-  if (agentParameters.exhaustionPerAttack + agentParameters.exhaustionPerDefense < 1) {
-    problems.push('AgentParameters: every attack must tire someone');
-  }
   // AGENT, AgentParameters: exhaustion thresholds are ordered.
   if (agentParameters.exhaustionWorkStartMax >= agentParameters.exhaustionWorkLimit) {
     problems.push('AgentParameters: exhaustion_work_start_max must be less than exhaustion_work_limit');
   }
-  if (agentParameters.exhaustionWorkLimit > agentParameters.exhaustionIncapacitation) {
-    problems.push('AgentParameters: exhaustion_work_limit must be at most exhaustion_incapacitation');
-  }
   return problems;
-}
-
-/** The property of CombatParameters or AgentParameters that holds each GDR value a Combat reads. */
-const COMBAT_GDR_VALUE_PROPERTIES: Readonly<Record<string, readonly ['combat' | 'agent', string]>> = {
-  weapon_damage_range: ['combat', 'weaponDamageRange'],
-  retreat_below_agent_rating_fraction: ['combat', 'retreatBelowAgentRatingFraction'],
-  retreat_at_enemy_to_agent_rating: ['combat', 'retreatAtEnemyToAgentRating'],
-  incapacitation_skill_fraction: ['combat', 'incapacitationSkillFraction'],
-  target_base_weight: ['combat', 'targetBaseWeight'],
-  target_preferred_hit_chance: ['combat', 'targetPreferredHitChance'],
-  rating_base_health: ['combat', 'ratingBaseHealth'],
-  rating_base_armor: ['combat', 'ratingBaseArmor'],
-  rating_base_weapon_damage: ['combat', 'ratingBaseWeaponDamage'],
-  rating_team_size_exponent: ['combat', 'ratingTeamSizeExponent'],
-  rating_agent_skill_gini_penalty: ['combat', 'ratingAgentSkillGiniPenalty'],
-  rating_exhaustion_free_points: ['combat', 'ratingExhaustionFreePoints'],
-  rating_exhaustion_span: ['combat', 'ratingExhaustionSpan'],
-  exhaustion_incapacitation: ['agent', 'exhaustionIncapacitation'],
-  exhaustion_free_points: ['agent', 'exhaustionFreePoints'],
-  exhaustion_penalty_pct: ['agent', 'exhaustionPenaltyPct'],
-  exhaustion_per_attack: ['agent', 'exhaustionPerAttack'],
-  exhaustion_per_defense: ['agent', 'exhaustionPerDefense'],
-};
-
-/** COMBAT, Combat inputs and outputs, item 4: the authored names of the GDR values a Combat reads. */
-export const COMBAT_GDR_VALUE_NAMES: readonly string[] = Object.keys(COMBAT_GDR_VALUE_PROPERTIES);
-
-/**
- * COMBAT, Detached Combat, GDR values: the given CombatParameters and AgentParameters with some of the GDR values a
- * Combat reads replaced, by authored name, e.g. `{ incapacitation_skill_fraction: 0.2 }`. Each value is read by the
- * schema the Game build's GDRs are read by, and the result must pass the same checks of CombatParameters and
- * AgentParameters; otherwise the first problem is returned. A decimal value may be given as a number or as its text.
- */
-export function withCombatGdrValues(
-  base: { readonly combat: CombatParametersGdr; readonly agent: AgentParametersGdr },
-  values: Readonly<Record<string, unknown>>,
-): { combat: CombatParametersGdr; agent: AgentParametersGdr } | { problem: string } {
-  const combat: Record<string, unknown> = { ...base.combat };
-  const agent: Record<string, unknown> = { ...base.agent };
-  const fields: Record<string, z.ZodType> = { ...combatParameterFields, ...combatAgentParameterFields };
-  for (const [name, value] of Object.entries(values)) {
-    const property = COMBAT_GDR_VALUE_PROPERTIES[name];
-    const schema = fields[name];
-    if (property === undefined || schema === undefined) {
-      return { problem: `${name} is not a GDR value a Combat reads` };
-    }
-    // A decimal value is authored as a whole number or as its decimal text; see the schema `decimal`.
-    const authored =
-      schema === decimal &&
-      (typeof value === 'string' || (typeof value === 'number' && !Number.isInteger(value)))
-        ? { $decimal: String(value) }
-        : value;
-    let parsed: { success: true; data: unknown } | { success: false };
-    try {
-      parsed = schema.safeParse(authored);
-    } catch {
-      parsed = { success: false };
-    }
-    if (!parsed.success) {
-      return { problem: `${name}: ${JSON.stringify(value)} is not a permitted value` };
-    }
-    const [owner, key] = property;
-    (owner === 'combat' ? combat : agent)[key] = parsed.data;
-  }
-  const result = {
-    combat: combat as unknown as CombatParametersGdr,
-    agent: agent as unknown as AgentParametersGdr,
-  };
-  const problem = [...combatParametersProblems(result.combat), ...agentParametersProblems(result.agent)][0];
-  return problem === undefined ? result : { problem };
 }
 
 function isTypeName(value: unknown): value is TypeName {
@@ -3328,6 +3200,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const agentParameters = single<GdrCatalog['agentParameters']>('AgentParameters');
   const combatParameters = single<GdrCatalog['combatParameters']>('CombatParameters');
   const combatRatingParameters = single<GdrCatalog['combatRatingParameters']>('CombatRatingParameters');
+  const quickCombatModel = single<GdrCatalog['quickCombatModel']>('QuickCombatModel');
+  const quickCombatGrounds = all<QuickCombatGroundGdr>('QuickCombatGround');
   const tacticalCombatParameters = single<GdrCatalog['tacticalCombatParameters']>('TacticalCombatParameters');
   const tacticalAiParameters = single<GdrCatalog['tacticalAiParameters']>('TacticalAiParameters');
   const tacticalDetectionParameters = single<TacticalDetectionParametersGdr>('TacticalDetectionParameters');
@@ -3359,7 +3233,6 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const backgroundArtworks = all<BackgroundArtworkGdr>('BackgroundArtwork');
   const specialEvents = all<SpecialEventGdr>('SpecialEvent');
   const bubbles = all<TutorialBubbleGdr>('TutorialBubble');
-  const detachedCombatTeams = all<DetachedCombatTeamGdr>('DetachedCombatTeam');
   // TCOMBAT, CombatMap: in the order of their identifiers, which are ASCII, so code units compare as code points.
   const combatMaps = [...all<CombatMapGdr>('CombatMap')].sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
@@ -3467,6 +3340,15 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     }),
   );
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
+  if (quickCombatModel) {
+    problems.push(
+      ...quickCombatProblems(quickCombatModel, quickCombatGrounds, {
+        weaponHandlings,
+        combatMaps,
+        missionSiteArchetypes,
+      }),
+    );
+  }
   problems.push(...explosiveProblems(explosives));
   problems.push(...pieceProblems(pieceKinds, pieceMaterials));
   problems.push(...biomeProblems(biomes, pieceKinds, pieceMaterials));
@@ -3476,17 +3358,6 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     for (const lead of item.unlockedBy ?? []) {
       if (!leadIds.has(lead)) {
         problems.push(`${item.type} ${item.id}: unlocked_by ${lead} is not a Lead`);
-      }
-    }
-  }
-  // COMBAT, DetachedCombatTeam: each group names a Weapon and an Armor of the Game build.
-  for (const team of detachedCombatTeams) {
-    for (const group of team.agents) {
-      if (!weapons.has(group.weapon)) {
-        problems.push(`DetachedCombatTeam ${team.id}: weapon ${group.weapon} is not a Weapon`);
-      }
-      if (!armors.has(group.armor)) {
-        problems.push(`DetachedCombatTeam ${team.id}: armor ${group.armor} is not an Armor`);
       }
     }
   }
@@ -3717,6 +3588,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     !agentParameters ||
     !combatParameters ||
     !combatRatingParameters ||
+    !quickCombatModel ||
     !tacticalCombatParameters ||
     !tacticalAiParameters ||
     !tacticalDetectionParameters ||
@@ -3740,6 +3612,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     agentParameters,
     combatParameters,
     combatRatingParameters,
+    quickCombatModel,
+    quickCombatGrounds: new Map(quickCombatGrounds.map((ground) => [ground.combatMap, ground])),
     recoveryParameters,
     economy,
     agencyArchetype,
@@ -3767,7 +3641,6 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     tutorialBubbles,
     ranks,
     nameLists,
-    detachedCombatTeams,
     combatMaps,
     pieceKinds,
     pieceMaterials,
@@ -3782,6 +3655,45 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     tacticalDetectionParameters,
     tacticalStrainParameters,
   };
+}
+
+/**
+ * QCOMBAT, QuickCombatModel and QuickCombatGround: every Weapon with which somebody shoots has its numbers and no
+ * other one, and the Combat map of every MissionSiteArchetype has one QuickCombatGround, so that every Mission can be
+ * fought as a Quick combat.
+ */
+function quickCombatProblems(
+  { weapons }: QuickCombatModelGdr,
+  grounds: readonly QuickCombatGroundGdr[],
+  read: {
+    readonly weaponHandlings: readonly WeaponHandlingGdr[];
+    readonly combatMaps: readonly CombatMapGdr[];
+    readonly missionSiteArchetypes: readonly MissionSiteArchetypeGdr[];
+  },
+): string[] {
+  const problems: string[] = [];
+  const shot = read.weaponHandlings
+    .filter(({ shotTypes }) => shotTypes.length > 0)
+    .map(({ weapon }) => weapon);
+  for (const weapon of new Set([...shot, ...Object.keys(weapons)])) {
+    if (!(weapon in weapons) || !shot.includes(weapon)) {
+      problems.push(`QuickCombatModel: weapons must name ${weapon} exactly when somebody shoots with it`);
+    }
+  }
+  for (const { id, combatMap } of grounds) {
+    if (!read.combatMaps.some((map) => map.id === combatMap)) {
+      problems.push(`QuickCombatGround ${id}: combat_map ${combatMap} is not a CombatMap`);
+    }
+    if (grounds.some((other) => other.id !== id && other.combatMap === combatMap)) {
+      problems.push(`QuickCombatGround ${id}: another one has the combat_map ${combatMap}`);
+    }
+  }
+  for (const { id, combatMap } of read.missionSiteArchetypes) {
+    if (!grounds.some((ground) => ground.combatMap === combatMap)) {
+      problems.push(`MissionSiteArchetype ${id}: no QuickCombatGround has the combat_map ${combatMap}`);
+    }
+  }
+  return problems;
 }
 
 /** AGENT, NameList: the longest an Agent name may be, in Unicode code points. */

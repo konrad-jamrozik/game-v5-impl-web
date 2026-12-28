@@ -1,10 +1,10 @@
 /**
  * SOUNDS, Tactical combat Sounds: which Sounds the shots of a Tactical combat play as it runs, or as its replay plays,
  * and when. A Fire is heard at the moments the Map view shows it (CSIM2, Combatants on the Map view): as the weapon
- * fires, and as the shot lands on the Combatant it hits. The limits on Combat replay Sounds hold here as well, and by
- * the same code: one Sound of a Sound name at one moment, at most 6 at the same time, and the shift in pitch.
+ * fires, and as the shot lands on the Combatant it hits. The limits on Quick combat replay Sounds hold here as well,
+ * and by the same code: one Sound of a Sound name at one moment, at most 6 at the same time, and the shift in pitch.
  */
-import { shotFamily, type ShotKind } from '../combat-replay.ts';
+import { shotFamily, type ShotKind } from '../shots.ts';
 import { playReplaySound } from '../sound-player.ts';
 import { HIT_SOUNDS, heardTogether, shotSoundName, type SoundMoment } from '../sounds.ts';
 import { landsAfter } from './shot-effects.ts';
@@ -30,7 +30,7 @@ export interface FireMoment {
 /**
  * SOUNDS, Tactical combat Sounds: the moments of one Fire and the Sound of each: the `shot-` Sound of the Weapon once,
  * at the Fire; and for a kinetic shot or an energy shot that hits a Combatant, its hit Sound as the shot lands on it. A
- * shot that hits no Combatant plays no further Sound, unlike one in the Combat replay.
+ * shot that hits no Combatant plays no further Sound, unlike one in the Quick combat replay.
  */
 export function fireMoments(shot: ShotKind, hit: boolean): readonly FireMoment[] {
   const fired = { after: 0, sound: shotSoundName(shot) };
@@ -64,8 +64,8 @@ export function shotSoundsBetween(shots: readonly HeardShot[], from: number, to:
 
 /**
  * SOUNDS, Tactical combat Sounds: plays the Sounds of the shots of a Tactical combat as its time moves on from `from`
- * to `to` while it runs or its replay plays. Each is played as a Combat replay Sound is, so that at most 6 of them
- * and of those play at the same time, each at the pitch of its Fire.
+ * to `to` while it runs or its replay plays. Each is played as a Quick combat replay Sound is, so that at most 6 of
+ * them and of those play at the same time, each at the pitch of its Fire.
  */
 export function playShotSounds(
   shots: readonly HeardShot[],

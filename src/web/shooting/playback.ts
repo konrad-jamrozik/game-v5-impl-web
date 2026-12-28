@@ -17,7 +17,7 @@ import {
   type WeaponCarry,
   type WeaponHandling,
 } from '../../engine/index.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import type { ShotKind } from '../shots.ts';
 import { turnBetween, type FigurePose, type ScenePoint } from '../combat-v2/combat-view.ts';
 import { muzzlePoint } from '../combat-v2/figure-rig.ts';
 import type { ShotEffect } from '../combat-v2/shot-effects.ts';

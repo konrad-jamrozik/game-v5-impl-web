@@ -3,6 +3,7 @@
  * player fought them or had them fought, and by the last one of a Mission that is redone.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import { createBasicAutopilotAi } from '../../src/ai/index.ts';
 import {
   createTacticalTools,
   decodeTacticalSetupSeed,
@@ -11,6 +12,7 @@ import {
   playedSetupSeedOf,
   setupOfTacticalSetupSeed,
   tacticalCombatResultOf,
+  type AutopilotAi,
   type Engine,
   type TacticalCombatState,
   type TacticalInput,
@@ -20,7 +22,7 @@ import { SAVE_FORMAT, encodeSave } from '../../src/engine/saves/encoding.ts';
 import { MemoryStorage, type SaveHeader } from '../../src/engine/saves/storage.ts';
 import { newCampaignRuntime, toSaved } from '../../src/engine/timeline/campaign-runtime.ts';
 import { bootstrapGdrCatalog } from '../../src/gdr/index.ts';
-import { errorCode, inspect, ok, startEngine } from '../helpers/engine.ts';
+import { autopilot, errorCode, inspect, ok, startEngine } from '../helpers/engine.ts';
 import { decidedAtOnce } from '../helpers/fights.ts';
 import { act, addMissionSite, agentIds, newCampaign } from '../helpers/game.ts';
 
@@ -65,10 +67,20 @@ function play(setupSeed: string, inputs: readonly TacticalInput[]): TacticalComb
 /** The Agents turn round and run as soon as the Tactical combat begins. */
 const RUN: readonly TacticalInput[] = [{ kind: 'begin' }, { kind: 'startRetreat' }];
 
+/** An Autopilot AI that does nothing but end the Turn. */
+const WAITS: AutopilotAi = {
+  id: 'waits',
+  name: 'Waits',
+  step: async ({ player }) => {
+    ok(await player.actions.advanceTurn());
+  },
+};
+
 /** A Session with the two Missions, whose host fights what somebody played and decides the rest at once. */
 async function session(storage: MemoryStorage) {
   const { engine } = await startEngine({
     storage,
+    autopilotAis: [createBasicAutopilotAi(), WAITS],
     fight: (setupSeed) => {
       const { inputs } = ok(decodeTacticalSetupSeed(setupSeed));
       return inputs.length === 1 ? decidedAtOnce(setupSeed) : ok(fightTacticalCombat(setupSeed));
@@ -181,6 +193,48 @@ describe('MISSION: playing, auto-resolving, and redoing a Mission', () => {
     ok(await engine.session.autopilot.engage('basic', { kind: 'turnActions' }));
     expect(errorCode(engine.session.missions.getRedoable())).toBe('autopilot_active');
     expect(errorCode(engine.session.missions.getTacticalCombats())).toBe('autopilot_active');
+  });
+});
+
+describe('MISSION, Quick combat of a Mission', () => {
+  it('Autopilot has Missions fought so when asked, the Turn report tells it, and a redo is a Tactical combat', async () => {
+    const storage = await withTwoMissions();
+    const engine = await loaded(storage);
+    const combats = ok(engine.session.missions.getTacticalCombats());
+    const oneTurn = { kind: 'turnAdvancements', count: 1 } as const;
+    const { engagementId } = ok(
+      await engine.session.autopilot.engage('waits', oneTurn, { quickCombats: true }),
+    );
+    ok(await engine.session.autopilot.whenDisengaged(engagementId));
+    const fought = report(engine).tacticalCombats;
+    expect(fought.map(({ mission, setupSeed, quick }) => ({ mission, setupSeed, quick }))).toEqual(
+      combats.map((combat) => ({ ...combat, quick: true })),
+    );
+    // Whoever watches one fights it again from its Tactical setup seed, and it goes as it went.
+    for (const { setupSeed, outcome, time, combatants } of fought) {
+      const { result, combatants: watched } = ok(engine.session.combatSimulator.fightQuickCombat(setupSeed!));
+      expect([result.outcome, result.time]).toEqual([outcome, time]);
+      expect([...result.agents, ...result.enemies].map(({ healthHundredths }) => healthHundredths)).toEqual(
+        combatants.map(({ final }) => final.healthHundredths),
+      );
+      expect(watched.map(({ averageLevel, weapon }) => [averageLevel, weapon])).toEqual(
+        combatants.map(({ averageLevel, weapon }) => [averageLevel, weapon]),
+      );
+    }
+
+    // The mark outlasts a save and a redo of the other Mission, and goes with a redo of its own.
+    const later = await loaded(storage, ok(await engine.session.saves.save()).saveId);
+    ok(await later.session.missions.redo(combats[1]!));
+    const marks = report(later).tacticalCombats.map(({ quick }) => quick);
+    expect(marks).toEqual([true, undefined]);
+    expect(report(later).tacticalCombats[1]).toMatchObject({
+      outcome: decidedAtOnce(combats[1]!.setupSeed).outcome,
+    });
+
+    // Without the option its Missions are Tactical combats.
+    const other = await loaded(await withTwoMissions());
+    await autopilot(other, oneTurn, 'waits');
+    expect(report(other).tacticalCombats.map(({ quick }) => quick)).toEqual([undefined, undefined]);
   });
 });
 

@@ -219,40 +219,54 @@ describe('Terminal CLI', () => {
     expect(ok(engine.player.queries.getCurrentLiveWorldState()).agency.money).toBe(startingMoney + 5);
   });
 
-  it('fights a Detached Combat from a setup given as JSON, only in Dev mode', async () => {
+  it('fights Quick combats from a setup as JSON or a Tactical setup seed, without a Campaign or Dev mode', async () => {
     const engine = await start(new MemoryStorage());
-    // The setup that the usage of the command gives as its example.
-    const [help] = await run(engine, ['fight']);
-    const usage = parse(help).error.message as string;
-    const fight = usage.slice(usage.indexOf('e.g. ') + 'e.g. '.length);
-    const lines = await run(engine, [
-      'new s',
-      fight,
-      'dev on',
-      fight,
-      'fight {not json',
-      'fight {"agents":[]}',
+    // The command that the usage of `fight` and of `fights` gives as its example.
+    const exampleOf = async (command: string): Promise<string> => {
+      const { error } = parse((await run(engine, [command]))[0]);
+      expect(error.code).toBe('invalid_command');
+      return (error.message as string).split('e.g. ')[1] ?? '';
+    };
+    const [one, many] = [await exampleOf('fight'), await exampleOf('fights')];
+    const lines = await run(engine, [one, many, 'fight {not json', 'fights 3', 'fight {"agents":[]}']);
+    const report = parse(lines[0]).value;
+    expect(report.record.attacks.length).toBeGreaterThan(0);
+    expect(parse(lines[1]).value.fought).toBe(100);
+    expect(lines.slice(2).map((line) => parse(line).error.code)).toEqual([
+      'invalid_command',
+      'invalid_command',
+      'invalid_input',
     ]);
-    expect(parse(lines[1]).error.code).toBe('dev_mode_disabled');
-    const result = parse(lines[3]);
-    expect(result.ok).toBe(true);
-    expect(result.value.combatReport.log.length).toBeGreaterThan(0);
-    expect(result.value.participants[0]).toMatchObject({
-      id: 'agent#1',
-      side: 'agent',
-      position: 1,
-      named: null,
-    });
-    expect(parse(lines[4]).error.code).toBe('invalid_command');
-    expect(parse(lines[5]).error.reason).toBe('empty_agents_side');
-    const batchLines = await run(engine, [fight.replace(/^fight /, 'fightbatch 3 '), 'fightbatch x']);
-    expect(parse(batchLines[0]).value.combats).toHaveLength(3);
-    expect(parse(batchLines[1]).error.code).toBe('invalid_command');
-    // The readable form carries the whole result, its Combat log included.
-    const readableLines = await run(engine, [fight], false);
-    expect(readableLines[0]).toContain('combatReport:');
-    expect(readableLines[0]).toContain('log:');
-    expect(readableLines[0]).toContain('agent#1');
+    const [again] = await run(engine, [`fight ${report.setupSeed}`]);
+    expect(parse(again).value).toEqual(report);
+    // The readable form carries the whole result, with every attack.
+    const [readable] = await run(engine, [one], false);
+    expect(readable).toContain('attacks:');
+  });
+
+  it('has Autopilot fight Quick combats where its command ends with "quick"', async () => {
+    const engine = await start(new MemoryStorage());
+    const asked: unknown[] = [];
+    const { session } = engine;
+    const watched: Engine = {
+      ...engine,
+      session: {
+        ...session,
+        autopilot: {
+          ...session.autopilot,
+          engage: (id, limit, options) => {
+            asked.push([limit, options]);
+            return session.autopilot.engage(id, limit, options);
+          },
+        },
+      },
+    };
+    await run(watched, ['engage basic turns 3 quick', 'auto basic turn quick', 'auto basic single']);
+    expect(asked).toEqual([
+      [{ kind: 'turnAdvancements', count: 3 }, { quickCombats: true }],
+      [{ kind: 'turnActions' }, { quickCombats: true }],
+      [{ kind: 'singleAction' }, { quickCombats: false }],
+    ]);
   });
 
   it('prints the whole result in both Output forms', async () => {

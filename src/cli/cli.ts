@@ -4,13 +4,7 @@
  * the CLI. Each result is printed in one of the two Output forms of CLI, readable text or one line of JSON, and both
  * carry the whole value the operation returned.
  */
-import type {
-  AutopilotLimit,
-  DetachedCombatBatchStop,
-  DetachedCombatSetup,
-  Engine,
-  Result,
-} from '../engine/index.ts';
+import type { AutopilotLimit, Engine, QuickSetup, Result } from '../engine/index.ts';
 
 export interface CliOutput {
   /** Whether to print each result as one line of JSON, for scripts and LLM players. */
@@ -101,20 +95,22 @@ const HELP = `Commands
   Missions   combats | redoable | redomission <mission> <setup seed>; a Tactical setup seed holds how a Mission was
              played, and next auto-resolves every Mission without one
   Timeline   timeline | undo | redo | undoall | redoall | autosaves | back | forward
-  Autopilot  ais | auto <ai> <limit> | engage <ai> <limit> | autostatus <engagement> | disengage <engagement>
-             wait <engagement>; <limit> is single (one action), turn (this Turn's actions), or turns <count>;
-             auto engages and waits
+  Autopilot  ais | auto <ai> <limit> [quick] | engage <ai> <limit> [quick] | autostatus <engagement>
+             disengage <engagement> | wait <engagement>; <limit> is single (one action), turn (this Turn's actions),
+             or turns <count>; quick has every Mission fought as a Quick combat; auto engages and waits
+  Fights     fight <setup> | fights <count> <setup>; fights one Quick combat, or many, from a Tactical setup seed or
+             from the JSON of its agents, enemies, map, and seed
   Developer  dev on | dev off | inspect | levels | revealed | revealedleads | addmoney <amount> | addagents <count>
-             override <outcome> <value> | fight <setup JSON> | fightbatch <count> <setup JSON or [setup, stop]>
+             override <outcome> <value>
   Other      help | quit
 Each command prints the whole result of its operation; --json prints it as one line of JSON. The commands agents,
 investigations, sites, missions, factions, and upgrades print that part of the Live world state; leads that part of the
 Retired world state.`;
 
-/** What a Detached Combat is fought from: each Agent by explicit values, and here the Enemies of a new Mission site. */
+/** What a Quick combat is fought from: who fights on the ground of which Combat map, with which seed. */
 const EXAMPLE_SETUP =
-  '{"agents":[{"kind":"explicit","baseSkill":100,"currentHealth":30,"effectiveMaxHealth":30,"exhaustion":0,' +
-  '"effectiveWeaponDamage":10}],"enemies":{"missionSiteArchetype":"raid_outpost"},"seed":"1"}';
+  '{"agents":[{"name":"A","weapon":"rifle","armor":"padded_jacket"}],' +
+  '"enemies":[{"name":"B","weapon":"basic_pistol","armor":"basic_clothing"}],"map":"motel","seed":"1"}';
 
 function parseValue(text: string): string | number | boolean {
   if (text === 'true' || text === 'false') {
@@ -133,6 +129,21 @@ function parseLimit(words: readonly string[]): AutopilotLimit | null {
       return { kind: 'turnAdvancements', count: Number(words[1]) };
     default:
       return null;
+  }
+}
+
+/** Whether the words after an Autopilot limit ask for Quick combats. */
+const asksForQuickCombats = (words: readonly string[]): boolean => words.at(-1) === 'quick';
+
+/** What a Quick combat is fought from, out of the text of a command; null for a text that is neither of the two forms. */
+function parseQuickSetup(text: string): string | QuickSetup | null {
+  if (!text.startsWith('{')) {
+    return text === '' ? null : text;
+  }
+  try {
+    return JSON.parse(text) as QuickSetup;
+  } catch {
+    return null;
   }
 }
 
@@ -170,7 +181,10 @@ export function createCli(engine: Engine, out: CliOutput) {
   const state = () => player.queries.getCurrentLiveWorldState();
   const retired = () => player.queries.getCurrentRetiredWorldState();
   const autopilotUsage = (command: string) =>
-    usage(command, `usage: ${command} <ai> single | ${command} <ai> turn | ${command} <ai> turns <count>`);
+    usage(
+      command,
+      `usage: ${command} <ai> single | ${command} <ai> turn | ${command} <ai> turns <count>, each with or without quick`,
+    );
 
   async function execute(line: string): Promise<Result<unknown> | null> {
     const [command = '', ...args] = line.trim().split(/\s+/);
@@ -357,14 +371,19 @@ export function createCli(engine: Engine, out: CliOutput) {
         const limit = parseLimit(rest);
         return limit === null
           ? autopilotUsage(command)
-          : print(command, await session.autopilot.engage(first, limit));
+          : print(
+              command,
+              await session.autopilot.engage(first, limit, { quickCombats: asksForQuickCombats(rest) }),
+            );
       }
       case 'auto': {
         const limit = parseLimit(rest);
         if (limit === null) {
           return autopilotUsage(command);
         }
-        const engaged = await session.autopilot.engage(first, limit);
+        const engaged = await session.autopilot.engage(first, limit, {
+          quickCombats: asksForQuickCombats(rest),
+        });
         if (!engaged.ok) {
           return print(command, engaged);
         }
@@ -400,44 +419,24 @@ export function createCli(engine: Engine, out: CliOutput) {
           await developer.actions.overrideRandomOutcome(first, parseValue(rest[0] ?? '')),
         );
       case 'fight': {
-        // `fight <setup JSON>`: developer.tools.fightCombat with the rest of the line as its setup.
-        const text = line.trim().slice(command.length).trim();
-        let setup: unknown;
-        try {
-          setup = JSON.parse(text);
-        } catch {
-          return usage(command, `usage: fight <setup JSON>, e.g. fight ${EXAMPLE_SETUP}`);
-        }
-        return print(command, developer.tools.fightCombat(setup as DetachedCombatSetup));
+        const setup = parseQuickSetup(line.trim().slice(command.length).trim());
+        return setup === null
+          ? usage(
+              command,
+              `usage: fight <Tactical setup seed> or fight <setup JSON>, e.g. fight ${EXAMPLE_SETUP}`,
+            )
+          : print(command, session.combatSimulator.fightQuickCombat(setup));
       }
-      case 'fightbatch': {
-        // `fightbatch <count> <setup JSON>`: developer.tools.fightCombatBatch; with a stop, the rest of the line is one
-        // JSON array [setup, stop].
+      case 'fights': {
         const text = line.trim().slice(command.length).trim();
         const space = text.indexOf(' ');
-        let setup: unknown;
-        let stop: unknown;
-        try {
-          const parsed: unknown = JSON.parse(text.slice(space + 1));
-          const items: readonly unknown[] | null = Array.isArray(parsed) ? parsed : null;
-          [setup, stop] = items === null ? [parsed, undefined] : [items[0], items[1]];
-        } catch {
-          setup = undefined;
-        }
-        if (space < 0 || setup === undefined) {
-          return usage(
-            command,
-            `usage: fightbatch <count> <setup JSON> or <count> [<setup JSON>, <stop JSON>], e.g. fightbatch 100 ${EXAMPLE_SETUP}`,
-          );
-        }
-        return print(
-          command,
-          developer.tools.fightCombatBatch(
-            setup as DetachedCombatSetup,
-            Number(text.slice(0, space)),
-            stop as DetachedCombatBatchStop | undefined,
-          ),
-        );
+        const setup = space < 0 ? null : parseQuickSetup(text.slice(space + 1).trim());
+        return setup === null
+          ? usage(
+              command,
+              `usage: fights <count> <Tactical setup seed or setup JSON>, e.g. fights 100 ${EXAMPLE_SETUP}`,
+            )
+          : print(command, session.combatSimulator.fightQuickCombats(setup, Number(text.slice(0, space))));
       }
       default:
         return usage(command, `Unknown command "${command}". Type help.`);

@@ -1,8 +1,8 @@
 /**
  * CSIM2, Mission screen: what the screen of a Tactical combat is given to show that of a Mission of the Campaign, which the
- * Player plays, or watches.
+ * Player plays, or watches; and CRPLAY, Whole screen: what the Quick combat replay is given of one fought in its place.
  */
-import type { TacticalCombatReport, TacticalCombatState } from '../../engine/index.ts';
+import type { QuickCombatReport, TacticalCombatReport, TacticalCombatState } from '../../engine/index.ts';
 import { combatMapCalled } from '../combat-maps.ts';
 import type { MissionSiteTitle } from '../mission-gains.ts';
 import { watchedFrom, type OpenedRecording } from '../recordings/opening.ts';
@@ -28,6 +28,12 @@ export interface MissionWatched {
 }
 
 export type MissionOnScreen = MissionPlayed | MissionWatched;
+
+/** TRVIEW, Watching the Quick combat of a Mission, where one was fought in place of its Tactical combat. */
+export interface QuickMissionWatched {
+  readonly title: MissionSiteTitle;
+  readonly report: QuickCombatReport;
+}
 
 /** The Tactical combat that a report tells of, to be watched; null where it was never fought, i.e. in the Prologue. */
 export function watchedMission(

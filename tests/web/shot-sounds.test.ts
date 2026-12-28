@@ -1,9 +1,9 @@
 /**
  * Tests of SOUNDS, Tactical combat Sounds: which Sounds a Fire plays and when, what is heard as the time of a Tactical
- * combat moves on, and that the limits on Combat replay Sounds hold for them.
+ * combat moves on, and that the limits on Quick combat replay Sounds hold for them.
  */
 import { afterEach, describe, expect, it } from 'vite-plus/test';
-import { shotFamily, type ShotKind } from '../../src/web/combat-replay.ts';
+import { shotFamily, type ShotKind } from '../../src/web/shots.ts';
 import { SHOT_KINDS } from '../../src/web/combat-v2/figure-parts.ts';
 import { landsAfter } from '../../src/web/combat-v2/shot-effects.ts';
 import {
@@ -171,7 +171,7 @@ class FakeAudio {
   }
 }
 
-describe('SOUNDS: Tactical combat Sounds, the limits on Combat replay Sounds', () => {
+describe('SOUNDS: Tactical combat Sounds, the limits on Quick combat replay Sounds', () => {
   const browser = globalThis as { Audio?: unknown };
 
   afterEach(() => {

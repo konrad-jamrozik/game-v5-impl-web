@@ -40,7 +40,7 @@
   --level-legend: #f07015;
   /* VIS, Colours: Tutorial gold, what teaches the Player (TUTOR), and nothing else. */
   --tutorial: #f2c14e;
-  /* VIS, Colours: the five Enemy colours, which tell the Enemies of the Combat replay apart, from the weakest shape to
+  /* VIS, Colours: the five Enemy colours, which tell the Enemies seen from above apart, from the weakest shape to
      the strongest, and Tracer and Beam, for its shots. */
   --enemy-yellow: #e6d54a;
   --enemy-amber: #f2a93b;
@@ -54,7 +54,7 @@
   --beam: #7fd8f0;
   --beam-fringe: #b99cff;
   --sight: #b44dff;
-  /* VIS, Colours: the fills of a Combat log row by its attacker's side. */
+  /* VIS, Colours: the fills of a row of the Attack list by its attacker's side. */
   --agent-attack-tint: rgb(183 199 122 / 7%);
   --enemy-attack-tint: rgb(255 127 120 / 7%);
   --limit-band: rgb(229 72 77 / 12%);
@@ -6240,11 +6240,11 @@ label:has(> input[type='checkbox']:disabled) {
   display: block;
 }
 
-/* CRPLAY, Whole screen: the Combat replay covers the whole screen it was opened on, as a Detail view without the inset
+/* CRPLAY, Whole screen: the Quick combat replay covers the whole screen, as a Detail view without the inset
    and without the Accent top edge. It sits above the screen and below the Scrim of a dialog. */
 .replay-whole-screen,
 .whole-screen {
-  /* The height the Combat replay takes above and below the Battlefield: its title row and the padding around it. */
+  /* The height the replay takes above and below the Battlefield: its title row and the padding around it. */
   --replay-chrome: 116px;
   position: fixed;
   left: var(--screen-x);
@@ -6254,7 +6254,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: var(--screen-h);
 }
 
-/* CRPLAY: the Battlefield beside the attack being played, the buttons, and the Combat log. */
+/* CRPLAY: the Battlefield beside the attack being played, the buttons, and the Attack list. */
 .replay {
   display: grid;
   /* CRPLAY, Battlefield layout: the Battlefield as wide as the height left over lets it be, at the left, and the panel
@@ -6273,7 +6273,7 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 12px;
 }
 
-/* CRPLAY, Slider and Combat log: the panel beside the Battlefield fits the screen, and the Combat log takes the
+/* CRPLAY, Slider and Attack list: the panel beside the Battlefield fits the screen, and the Attack list takes the
    height left over. */
 .replay-side {
   height: calc(var(--screen-h) - 90px);
@@ -6359,7 +6359,7 @@ label:has(> input[type='checkbox']:disabled) {
   fill: var(--danger);
 }
 
-/* CSIM, Layout: the Combat simulator gives its whole width to the Teams pane and the Combat replay to its right. */
+/* CSIM and CSIM2, Layout: a simulator takes the whole screen: its title, and under it all that it shows. */
 .simulator {
   --close-inset-top: 24px;
   --close-inset-right: 24px;
@@ -6367,7 +6367,6 @@ label:has(> input[type='checkbox']:disabled) {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  /* CSIM, Teams: as tall as the screen, so that the rows of each side take all the height left below its head. */
   height: var(--screen-h);
   min-height: 360px;
   padding: 24px;
@@ -7878,11 +7877,11 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Setup, Explosives: a name is longer than its field, so it takes two lines. */
+/* CSIM2, Setup, Explosives: a name is longer than its field, so the head shows its first word, and the tooltip all. */
 .combat-setup-table .combat-setup-explosive {
   width: 58px;
   font-size: 11px;
-  line-height: 1.15;
+  white-space: nowrap;
 }
 
 /* CSIM2, Setup: a select or a field whose value is not the one it opens with is outlined in Accent, and a text that a
@@ -8331,54 +8330,93 @@ label:has(> input[type='checkbox']:disabled) {
   list-style: none;
 }
 
-/* CSIM, Layout: the Teams pane alone; the Combat replay covers it once a Combat has been fought. */
-.simulator-columns {
+/* CSIM, Layout: the Teams pane and, to its right, the Fight pane. */
+.quick-simulator-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 326px;
   grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   gap: 16px;
 }
 
-/* CSIM, Teams: the Agents' side and, to its right, the Enemies' side, each as wide as its rows need. */
-.simulator-sides {
+/* CSIM, Teams: the Agents' side and, under it, the Enemies' side. Each scrolls on its own, so that both stay in sight
+   with many Combatants: the Agents' side takes at most half of the height, and the Enemies' side what is left. */
+.quick-simulator-teams {
   display: grid;
-  grid-template-columns: repeat(2, max-content);
-  grid-template-rows: minmax(0, 1fr);
-  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: fit-content(50%) minmax(0, 1fr);
   min-height: 0;
-  gap: 24px;
+  gap: 16px;
 }
 
-/* CSIM, Combat ratings of the teams: the Fight controls and, to their right, the Combat ratings, on one row. */
-.simulator-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 40px;
+.quick-simulator-teams .combat-setup-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  border-top: 1px solid var(--border);
 }
 
-.simulator-fight {
-  flex: 0 1 548px;
+.quick-simulator-teams .combat-setup-table th {
+  position: sticky;
+  z-index: 1;
 }
 
-.simulator-teams {
+/* A field of one digit is no wider than the name over it, so that a row fits beside the Fight pane. */
+.quick-simulator-teams .combat-setup-table .combat-setup-explosive {
+  width: auto;
+}
+
+.quick-simulator-teams .combat-setup-table .combat-setup-explosives .simulator-number {
+  width: 100%;
+  min-width: 36px;
+}
+
+/* CSIM, Fighting: what the two teams fight with, Fight, and what is known of the fight before it and of a hundred. */
+.quick-simulator-fight {
   display: flex;
   flex-direction: column;
   min-height: 0;
   gap: 16px;
+  overflow-y: auto;
 }
 
-.simulator-fight {
+.quick-simulator-fight .field {
+  margin: 0;
+}
+
+.quick-simulator-fight p {
+  margin: 0;
+}
+
+.quick-simulator-buttons {
   display: flex;
-  align-items: flex-end;
   gap: 8px;
 }
 
-.simulator-fight .field {
-  flex: 1;
-  margin: 0;
+.quick-odds {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.quick-odds th,
+.quick-odds td {
+  padding: 5px 0;
+  border-top: 1px solid var(--divider);
+  white-space: nowrap;
+}
+
+.quick-odds th {
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-align: left;
+}
+
+.quick-odds td,
+.quick-odds [scope='col']:not(:first-child) {
+  text-align: right;
 }
 
 .simulator-side {
@@ -8386,31 +8424,6 @@ label:has(> input[type='checkbox']:disabled) {
   flex-direction: column;
   min-height: 0;
   gap: 8px;
-}
-
-/* CSIM, Teams, Combat ratings: one line above the two sides, centred on the height of the Seed field. */
-.simulator-ratings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  min-height: 40px;
-  gap: 4px 18px;
-}
-
-.simulator-side-head {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-}
-
-/* CSIM, Teams: each side scrolls on its own, so that both stay in sight with many Combatants, and its rows take all
-   the height down to the bottom of the screen before they scroll. */
-.simulator-rows {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  border-top: 1px solid var(--border);
 }
 
 .simulator-table {
@@ -8550,7 +8563,7 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 6px;
 }
 
-.replay-log {
+.replay-list {
   position: relative;
   flex: 1;
   min-height: 72px;
@@ -8558,7 +8571,7 @@ label:has(> input[type='checkbox']:disabled) {
   border-top: 1px solid var(--border);
 }
 
-.replay-log-row {
+.replay-list-row {
   display: grid;
   grid-template-columns: 2.2em minmax(0, 1fr) auto;
   gap: 8px;
@@ -8573,20 +8586,20 @@ label:has(> input[type='checkbox']:disabled) {
   cursor: pointer;
 }
 
-.replay-log-row.log-agent {
+.replay-list-row.by-agents {
   background: var(--agent-attack-tint);
 }
 
-.replay-log-row.log-enemy {
+.replay-list-row.by-enemies {
   background: var(--enemy-attack-tint);
 }
 
-.replay-log-row.current {
+.replay-list-row.current {
   border-left-color: var(--accent);
   background: var(--raised);
 }
 
-.replay-log-row.ahead {
+.replay-list-row.ahead {
   opacity: 0.45;
 }
 
@@ -8746,8 +8759,7 @@ label:has(> input[type='checkbox']:disabled) {
 .summary-details,
 .special-event-details,
 .combat-log,
-.replay-log,
-.simulator-rows {
+.replay-list {
   scrollbar-gutter: stable;
 }
 

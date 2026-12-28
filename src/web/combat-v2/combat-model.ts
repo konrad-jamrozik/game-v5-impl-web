@@ -83,7 +83,7 @@ import {
   type SightTile,
   type SightTilesOf,
 } from '../../engine/index.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import type { ShotKind } from '../shots.ts';
 import {
   chanceOpacity,
   facingTurn,

@@ -701,7 +701,7 @@ describe('AGENT: examples', () => {
     expectDefective((raw) => (raw.get('field_agent')['rank'] = 1));
     // Every value of the AgentParameters is a whole number.
     expectDefective((raw) => (raw.get('agent_parameters')['training_points_per_turn'] = { $decimal: '0.5' }));
-    expectDefective((raw) => (raw.get('agent_parameters')['exhaustion_per_attack'] = { $decimal: '0.5' }));
+
     expectDefective((raw) => delete raw.get('agent_parameters')['exhaustion_work_limit']);
     expectDefective((raw) => (raw.get('agent_parameters')['exhaustion_cap'] = 100));
     expectDefective((raw) => (raw.get('agent_parameters')['exhaustion_work_start_max'] = 70));

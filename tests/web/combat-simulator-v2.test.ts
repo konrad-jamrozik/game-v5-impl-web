@@ -75,10 +75,8 @@ describe('CSIM2: Opening the Combat simulator V2', () => {
     expect(COMBAT_SIMULATOR_V2_QUERY).toBe('combat-simulator-v2');
     expect(opensAtCombatSimulatorV2('?combat-simulator-v2')).toBe(true);
     expect(opensAtCombatSimulatorV2('?seed=1&combat-simulator-v2')).toBe(true);
-    expect(opensAtCombatSimulatorV2('?combat-simulator')).toBe(false);
+    expect(opensAtCombatSimulatorV2('?quick-combat-simulator')).toBe(false);
     expect(opensAtCombatSimulatorV2('')).toBe(false);
-    // The query of the Combat simulator stays its own.
-    expect(new URLSearchParams('?combat-simulator-v2').has('combat-simulator')).toBe(false);
   });
 });
 
@@ -88,7 +86,7 @@ describe('MUSIC: Playback', () => {
     expect(musicPlaysAt('?combat-simulator-v2', false)).toBe(false);
     // Every other address follows Music on.
     expect(musicPlaysAt('', true)).toBe(true);
-    expect(musicPlaysAt('?combat-simulator', true)).toBe(true);
+    expect(musicPlaysAt('?quick-combat-simulator', true)).toBe(true);
     expect(musicPlaysAt('', false)).toBe(false);
   });
 

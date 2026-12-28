@@ -15,7 +15,11 @@ import type {
 import { askToConfirm } from '../confirm.ts';
 import { keepFought } from '../missions/mission-fights.ts';
 import type { MissionSiteTitle } from '../mission-gains.ts';
-import { watchedMission, type MissionOnScreen } from '../missions/mission-on-screen.ts';
+import {
+  watchedMission,
+  type MissionOnScreen,
+  type QuickMissionWatched,
+} from '../missions/mission-on-screen.ts';
 import { keepPlayedFights } from '../missions/played-missions.ts';
 import { PLACE_NAME_KEY, PlaceContext, type PlaceContextValue } from '../place.tsx';
 import { playSound } from '../sound-player.ts';
@@ -83,7 +87,7 @@ import { GlobeDevastationControls } from './GlobeDevastationControls.tsx';
 import { HistoryView } from './HistoryView.tsx';
 import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { LeadsView } from './LeadsView.tsx';
-import { MissionScreen } from './MissionScreen.tsx';
+import { MissionScreen, QuickMissionScreen } from './MissionScreen.tsx';
 import { MissionsView } from './MissionsView.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
 import { SituationPanel, type SituationTarget } from './SituationPanel.tsx';
@@ -240,6 +244,9 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   const [turnEnding, setTurnEnding] = useState(false);
   // CSIM2, Mission screen: the Tactical combat that it shows.
   const [missionShown, setMissionShown] = useState<MissionOnScreen | null>(null);
+  // CRPLAY, Whole screen: the Quick combat of a Mission that is watched.
+  const [quickShown, setQuickShown] = useState<QuickMissionWatched | null>(null);
+  const fightCovers = missionShown !== null || quickShown !== null;
 
   /** Ends the Turn, with the Missions that the Player has played. */
   const endTurn = (played: readonly PlayedMission[]) => {
@@ -347,7 +354,19 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   };
   const foughtMissions: FoughtMissions = {
     watch: (report, title) => {
-      setMissionShown(watchedMission(report, title));
+      if (report.quick !== true || report.setupSeed === null) {
+        setMissionShown(watchedMission(report, title));
+        return;
+      }
+      const fought = session.combatSimulator.fightQuickCombat(report.setupSeed);
+      if (!fought.ok) {
+        notify('error', `This Quick combat cannot be shown: ${fought.error.message}`);
+        return;
+      }
+      if (fought.value.result.outcome !== report.outcome || fought.value.result.time !== report.time) {
+        notify('info', 'The game has changed since, so this Quick combat goes otherwise than it did then.');
+      }
+      setQuickShown({ title, report: fought.value });
     },
     canRedo: ({ mission }) => redoable.has(mission),
     redo: ({ mission }, title) => {
@@ -538,7 +557,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   }, []);
   useEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
-      const covered = asked !== null || missionShown !== null;
+      const covered = asked !== null || fightCovers;
       // CSCR, Status bar controls: the F5 key writes a Campaign save of the Current campaign in place of reloading the
       // page, and writes nothing while an Autopilot engagement is active, or while the Missions dialog or the Mission screen
       // is open. Ctrl+F5 still reloads.
@@ -897,7 +916,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
             }
           >
             <main className="globe-stage" data-testid="globe-stage">
-              <Globe covered={open !== null || missionShown !== null} devastation={devastation} />
+              <Globe covered={open !== null || fightCovers} devastation={devastation} />
               {/* CSCR, Globe devastation controls: at its top left corner, hidden while a Detail view covers it. */}
               {open === null && devastationControls ? <GlobeDevastationControls shown={devastation} /> : null}
               {/* MUSIC, Music control on the Globe stage: at its bottom right corner, hidden while a Detail view covers
@@ -1137,6 +1156,14 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
               mission={missionShown}
               onClose={() => {
                 setMissionShown(null);
+              }}
+            />
+          )}
+          {quickShown === null ? null : (
+            <QuickMissionScreen
+              mission={quickShown}
+              onClose={() => {
+                setQuickShown(null);
               }}
             />
           )}

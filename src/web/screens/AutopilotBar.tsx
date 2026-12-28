@@ -8,7 +8,7 @@ import { autopilotSettings, permittedAutopilotTurns, shownAutopilotAi } from '..
 import { groupDigits } from '../format.ts';
 import { useMissionFights } from '../missions/mission-fights.ts';
 import { act, run, theEngine, type Snapshot } from '../store.ts';
-import { Button } from '../ui.tsx';
+import { Button, letGo } from '../ui.tsx';
 
 /**
  * `onOneTurn` is called as the Turns button engages with a count of 1, so that TSUM, Showing and dismissing, shows the
@@ -20,7 +20,12 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
   const ais = listed.ok ? listed.value : [];
   // CSCR, Autopilot settings: whether the controls are expanded and the chosen Autopilot AI are Global configuration
   // settings, kept whatever Campaign is created or loaded and in every later Session.
-  const { turns: storedTurns, expanded, aiId: chosenAi } = autopilotSettings(snapshot.configuration.settings);
+  const {
+    turns: storedTurns,
+    expanded,
+    aiId: chosenAi,
+    quickCombats,
+  } = autopilotSettings(snapshot.configuration.settings);
   // CSCR, Autopilot settings: the Turns field shows Autopilot Turns and stores it whenever the Player leaves it holding
   // a permitted value; leaving it holding any other text shows Autopilot Turns again.
   const [draft, setDraft] = useState<{ from: number; text: string } | null>(null);
@@ -66,7 +71,7 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
   // CSCR, Autopilot controls: when an Autopilot engagement ends, the controls show again what they show before any
   // engagement, with no account of its disengagement reason or Autopilot progress.
   const engage = (limit: AutopilotLimit) => {
-    void run(() => session.autopilot.engage(aiId, limit));
+    void run(() => session.autopilot.engage(aiId, limit, { quickCombats }));
   };
 
   const toggle = (
@@ -187,6 +192,26 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
         >
           Turns
         </Button>
+      </label>
+      <label
+        className="inline"
+        title={
+          active === null
+            ? 'Every Mission of the Turns that Autopilot ends is fought as a Quick combat in place of its Tactical combat: by numbers alone, within milliseconds. It is only an estimate, in which a strong team loses more often'
+            : 'Autopilot is engaged.'
+        }
+      >
+        <input
+          type="checkbox"
+          data-testid="autopilot-quick-combats"
+          checked={quickCombats}
+          disabled={active !== null}
+          onChange={(event) => {
+            act(() => session.globalConfiguration.set('autopilotQuickCombats', event.target.checked));
+            letGo(event);
+          }}
+        />
+        <span>Quick combats</span>
       </label>
       {engaged}
     </section>

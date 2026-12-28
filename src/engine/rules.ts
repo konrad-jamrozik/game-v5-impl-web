@@ -73,6 +73,8 @@ export interface PlayedMissionCombat extends MissionCombat {
 /** The Tactical combat of a Mission once it has been fought. */
 export interface FoughtMissionCombat extends PlayedMissionCombat {
   readonly result: TacticalCombatResult;
+  /** MISSION, Quick combat of a Mission: present where the Mission was fought as a Quick combat. */
+  readonly quick?: true;
 }
 
 export interface GameRules<S extends ShellState> {
@@ -113,6 +115,8 @@ export interface GameRules<S extends ShellState> {
   checkPlayedCombat(setupSeed: string, played: string): Rejection | null;
   /** Fights the Tactical combat of a Tactical setup seed to its end; it reads only the Game build. */
   fightTacticalCombat(setupSeed: string): TacticalCombatResult;
+  /** QCOMBAT: fights a Quick combat from the same Tactical setup seed; it reads only the Game build. */
+  fightQuickCombat(setupSeed: string): TacticalCombatResult;
   /** Applies Advance turn atomically, with every Tactical combat of `missionCombats` fought. */
   advanceTurn(state: S, fought: readonly FoughtMissionCombat[]): S | Rejection;
   /** Every violated invariant of a World state; empty when the state is valid. */
@@ -159,13 +163,13 @@ export interface GameRules<S extends ShellState> {
    */
   extraDeveloperQuery?(state: S, query: string): unknown;
   /**
-   * DEV, Developer tools: a `developer.tools` operation, by name, e.g. `fightCombat` (COMBAT, Detached Combat). It
-   * reads the World state only for what its arguments name, changes nothing, and returns its result or a rejection.
+   * DEV, Developer tools: a `developer.tools` operation, by name, e.g. `fightQuickCombat` (QCOMBAT). It reads the World
+   * state only for what its arguments name, changes nothing, and returns its result or a rejection.
    */
   developerTool?(state: S, tool: string, args: unknown): unknown;
   /**
-   * COMBAT, Detached Combat without a Current campaign: a `session.combatSimulator` operation, by name. It reads only
-   * the Game build, changes nothing, and returns its result or a rejection.
+   * TCOMBAT, Tactical combat in the Session API, and QCOMBAT: a `session.combatSimulator` operation, by name. It reads
+   * only the Game build, changes nothing, and returns its result or a rejection.
    */
   combatSimulatorTool?(tool: string, args: unknown): unknown;
 }

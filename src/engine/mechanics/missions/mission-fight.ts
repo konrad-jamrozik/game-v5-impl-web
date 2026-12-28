@@ -36,6 +36,7 @@ import {
   type TacticalCombatantSetup,
   type TacticalInputRecord,
 } from '../combat-v2/tactical-state.ts';
+import { foughtQuickly, type QuickBuild } from '../quick-combat/quick-combat.ts';
 import { onTheirGround, personsCombatRating, type PersonToRate } from './missions.ts';
 
 /** What the Tactical combats of a Game build are fought with, formed once for each. */
@@ -52,6 +53,21 @@ export function tacticalBuildOf(gdrs: GdrCatalog): SetupSeedBuild {
   return build;
 }
 
+/** What the Quick combats of a Game build are fought with, formed once for each. */
+const quickBuilds = new WeakMap<GdrCatalog, QuickBuild>();
+export function quickBuildOf(gdrs: GdrCatalog): QuickBuild {
+  let build = quickBuilds.get(gdrs);
+  if (build === undefined) {
+    build = {
+      content: tacticalContentOf(gdrs),
+      model: gdrs.quickCombatModel,
+      grounds: gdrs.quickCombatGrounds,
+    };
+    quickBuilds.set(gdrs, build);
+  }
+  return build;
+}
+
 /** The Tactical combat of one Deployed Mission once it has been fought. */
 export interface FoughtMission {
   /** TCOMBAT, Tactical setup seed: what it was fought from; null for one that the Prologue arranged. */
@@ -59,6 +75,8 @@ export interface FoughtMission {
   readonly result: TacticalCombatResult;
   /** MISSION, Redoing a Mission: whether it can still be redone. */
   readonly redoable: boolean;
+  /** MISSION, Quick combat of a Mission: present where a Quick combat was fought in place of it. */
+  readonly quick?: true;
 }
 
 /** The Tactical combat of one Deployed Mission, before it is fought. */
@@ -227,13 +245,23 @@ export function fightMission(setupSeed: string, gdrs: GdrCatalog): TacticalComba
   return result;
 }
 
+/** MISSION, Quick combat of a Mission: fights one, given as the Tactical setup seed of its Tactical combat. */
+export function fightMissionQuickly(setupSeed: string, gdrs: GdrCatalog): TacticalCombatResult {
+  const held = decodeTacticalSetupSeed(setupSeed);
+  const fought = isRejection(held) ? held : foughtQuickly(quickBuildOf(gdrs), held);
+  if (isRejection(fought)) {
+    throw new EngineDefect(`The Quick combat of a Mission was not fought: ${fought.message}`);
+  }
+  return fought.result;
+}
+
 /**
  * MISSION, Tactical combat report: what the Turn report holds of the Tactical combat of a Mission, from both sides as they were
  * before it and from its Result.
  */
 export function tacticalCombatReportOf(
   fight: MissionFight,
-  { result, setupSeed, redoable }: FoughtMission,
+  { result, setupSeed, redoable, quick }: FoughtMission,
   gdrs: GdrCatalog,
 ): TacticalCombatReport {
   if (result.agents.length !== fight.team.length || result.enemies.length !== fight.enemies.length) {
@@ -332,6 +360,7 @@ export function tacticalCombatReportOf(
     ratingsEnd: ratingsOf(atEnd('agents'), atEnd('enemies')),
     setupSeed,
     redoable,
+    ...(quick === undefined ? {} : { quick }),
   };
 }
 

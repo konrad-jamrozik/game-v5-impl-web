@@ -21,9 +21,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "description": "Somebody the Agency hired, the better the more Missions they have survived.",
         "level": 3,
         "weapon": "combat_pistol",
-        "armor": "standard_uniform",
-        "base_skill": 100,
-        "base_health": 30
+        "armor": "standard_uniform"
       }
     ]
   },
@@ -35,11 +33,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "AgentParameters",
         "initial_roster_size": 8,
         "female_name_percent": 10,
-        "exhaustion_incapacitation": 100,
         "exhaustion_free_points": 30,
         "exhaustion_penalty_pct": 1,
-        "exhaustion_per_attack": 1,
-        "exhaustion_per_defense": 0,
         "exhaustion_per_mission": 15,
         "exhaustion_per_pct_killed": 1,
         "exhaustion_per_contracting_turn": 1,
@@ -23652,25 +23647,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "retreat_at_enemy_to_agent_rating": {
           "$decimal": "0.9"
         },
-        "incapacitation_skill_fraction": {
-          "$decimal": "0.1"
-        },
-        "target_base_weight": 100,
-        "target_preferred_hit_chance": {
-          "$decimal": "0.8"
-        },
-        "rating_points_per_level": 20,
-        "rating_base_health": 30,
-        "rating_base_armor": 20,
-        "rating_base_weapon_damage": 10,
-        "rating_team_size_exponent": {
-          "$decimal": "1.3"
-        },
-        "rating_agent_skill_gini_penalty": {
-          "$decimal": "0.25"
-        },
-        "rating_exhaustion_free_points": 70,
-        "rating_exhaustion_span": 30,
         "fallback_weapon": "knife"
       }
     ]
@@ -23766,317 +23742,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
-    "path": "combat/detached_combat_teams.yaml",
-    "gdrs": [
-      {
-        "id": "level_1_team",
-        "type": "DetachedCombatTeam",
-        "name": "Level 1 team",
-        "agents": [
-          {
-            "$entries": [
-              [
-                "count",
-                4
-              ],
-              [
-                "base_skill",
-                100
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "combat_pistol"
-              ],
-              [
-                "armor",
-                "standard_uniform"
-              ]
-            ]
-          }
-        ]
-      },
-      {
-        "id": "level_2_team",
-        "type": "DetachedCombatTeam",
-        "name": "Level 2 team",
-        "agents": [
-          {
-            "$entries": [
-              [
-                "count",
-                2
-              ],
-              [
-                "base_skill",
-                130
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "rifle"
-              ],
-              [
-                "armor",
-                "padded_jacket"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "count",
-                4
-              ],
-              [
-                "base_skill",
-                110
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "combat_pistol"
-              ],
-              [
-                "armor",
-                "padded_jacket"
-              ]
-            ]
-          }
-        ]
-      },
-      {
-        "id": "level_3_team",
-        "type": "DetachedCombatTeam",
-        "name": "Level 3 team",
-        "agents": [
-          {
-            "$entries": [
-              [
-                "count",
-                4
-              ],
-              [
-                "base_skill",
-                180
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "augmented_rifle"
-              ],
-              [
-                "armor",
-                "reinforced_ballistic_vest"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "count",
-                8
-              ],
-              [
-                "base_skill",
-                140
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "rifle"
-              ],
-              [
-                "armor",
-                "ballistic_vest"
-              ]
-            ]
-          }
-        ]
-      },
-      {
-        "id": "level_4_team",
-        "type": "DetachedCombatTeam",
-        "name": "Level 4 team",
-        "agents": [
-          {
-            "$entries": [
-              [
-                "count",
-                6
-              ],
-              [
-                "base_skill",
-                260
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "machine_gun"
-              ],
-              [
-                "armor",
-                "tactical_armor"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "count",
-                12
-              ],
-              [
-                "base_skill",
-                190
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "augmented_rifle"
-              ],
-              [
-                "armor",
-                "reinforced_ballistic_vest"
-              ]
-            ]
-          }
-        ]
-      },
-      {
-        "id": "level_5_team",
-        "type": "DetachedCombatTeam",
-        "name": "Level 5 team",
-        "agents": [
-          {
-            "$entries": [
-              [
-                "count",
-                8
-              ],
-              [
-                "base_skill",
-                350
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "laser_rifle"
-              ],
-              [
-                "armor",
-                "battle_suit"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "count",
-                16
-              ],
-              [
-                "base_skill",
-                260
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "machine_gun"
-              ],
-              [
-                "armor",
-                "tactical_armor"
-              ]
-            ]
-          }
-        ]
-      },
-      {
-        "id": "hq_team",
-        "type": "DetachedCombatTeam",
-        "name": "HQ team",
-        "agents": [
-          {
-            "$entries": [
-              [
-                "count",
-                10
-              ],
-              [
-                "base_skill",
-                500
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "augmented_laser_rifle"
-              ],
-              [
-                "armor",
-                "reinforced_battle_suit"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "count",
-                20
-              ],
-              [
-                "base_skill",
-                350
-              ],
-              [
-                "max_health",
-                30
-              ],
-              [
-                "weapon",
-                "laser_rifle"
-              ],
-              [
-                "armor",
-                "battle_suit"
-              ]
-            ]
-          }
-        ]
-      }
-    ]
-  },
-  {
     "path": "combat/enemy_archetypes.yaml",
     "gdrs": [
       {
@@ -24087,9 +23752,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "description": "A believer with a pistol, who has learned little else than to believe.",
         "level": 2,
         "weapon": "basic_pistol",
-        "armor": "basic_clothing",
-        "base_skill": 40,
-        "base_health": 20
+        "armor": "basic_clothing"
       },
       {
         "id": "operative",
@@ -24107,9 +23770,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               1
             ]
           ]
-        },
-        "base_skill": 60,
-        "base_health": 25
+        }
       },
       {
         "id": "handler",
@@ -24127,9 +23788,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               1
             ]
           ]
-        },
-        "base_skill": 80,
-        "base_health": 25
+        }
       },
       {
         "id": "soldier",
@@ -24147,9 +23806,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               1
             ]
           ]
-        },
-        "base_skill": 120,
-        "base_health": 30
+        }
       },
       {
         "id": "lieutenant",
@@ -24167,9 +23824,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               1
             ]
           ]
-        },
-        "base_skill": 140,
-        "base_health": 30
+        }
       },
       {
         "id": "elite",
@@ -24192,9 +23847,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               1
             ]
           ]
-        },
-        "base_skill": 250,
-        "base_health": 40
+        }
       },
       {
         "id": "commander",
@@ -24213,9 +23866,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               1
             ]
           ]
-        },
-        "base_skill": 300,
-        "base_health": 40
+        }
       },
       {
         "id": "high_commander",
@@ -24234,9 +23885,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               2
             ]
           ]
-        },
-        "base_skill": 500,
-        "base_health": 50
+        }
       },
       {
         "id": "cult_leader",
@@ -24255,9 +23904,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               2
             ]
           ]
-        },
-        "base_skill": 800,
-        "base_health": 80
+        }
       }
     ]
   },
@@ -46769,6 +46416,1354 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "endings",
         "type": "EndingParameters",
         "defeat_at_panic_pct": 100
+      }
+    ]
+  },
+  {
+    "path": "quick-combat/quick_combat_grounds.yaml",
+    "gdrs": [
+      {
+        "id": "motel_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "motel",
+        "people": 3,
+        "distance": {
+          "$decimal": "14.7"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.294"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "1.61"
+              }
+            ],
+            [
+              "enemies",
+              12
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.436"
+        },
+        "retreat_rounds": {
+          "$decimal": "2.57"
+        }
+      },
+      {
+        "id": "suburban_house_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "suburban_house",
+        "people": 9,
+        "distance": {
+          "$decimal": "15.5"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.252"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "1.49"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "4.14"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.54"
+        },
+        "retreat_rounds": {
+          "$decimal": "4.82"
+        }
+      },
+      {
+        "id": "forest_outpost_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "forest_outpost",
+        "people": 18,
+        "distance": {
+          "$decimal": "13.4"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              0
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "1.8"
+              }
+            ],
+            [
+              "enemies",
+              12
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.699"
+        },
+        "retreat_rounds": {
+          "$decimal": "7.09"
+        }
+      },
+      {
+        "id": "logistics_hub_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "logistics_hub",
+        "people": 31,
+        "distance": {
+          "$decimal": "13.7"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0162"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.497"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "1.52"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.545"
+        },
+        "retreat_rounds": {
+          "$decimal": "3.69"
+        }
+      },
+      {
+        "id": "stone_fort_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "stone_fort",
+        "people": 37,
+        "distance": {
+          "$decimal": "12.1"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.147"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.331"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.361"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.386"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.818"
+        },
+        "retreat_rounds": {
+          "$decimal": "2.88"
+        }
+      },
+      {
+        "id": "temple_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "temple",
+        "people": 57,
+        "distance": {
+          "$decimal": "14.1"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0897"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.219"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.447"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.813"
+        },
+        "retreat_rounds": {
+          "$decimal": "3.84"
+        }
+      },
+      {
+        "id": "community_hall_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "community_hall",
+        "people": 5,
+        "distance": {
+          "$decimal": "11.2"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.125"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0455"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "1.89"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "4.46"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.459"
+        },
+        "retreat_rounds": {
+          "$decimal": "1.64"
+        }
+      },
+      {
+        "id": "medical_depot_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "medical_depot",
+        "people": 7,
+        "distance": {
+          "$decimal": "12.8"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.843"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.901"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "1.11"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "3.27"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.585"
+        },
+        "retreat_rounds": {
+          "$decimal": "2.2"
+        }
+      },
+      {
+        "id": "restaurant_street_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "restaurant_street",
+        "people": 9,
+        "distance": {
+          "$decimal": "17.8"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.511"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.837"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "2.38"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "7.57"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.506"
+        },
+        "retreat_rounds": {
+          "$decimal": "0.523"
+        }
+      },
+      {
+        "id": "substation_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "substation",
+        "people": 7,
+        "distance": {
+          "$decimal": "13.5"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.0209"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.424"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "2.03"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "3.36"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.443"
+        },
+        "retreat_rounds": {
+          "$decimal": "0.5"
+        }
+      },
+      {
+        "id": "country_hotel_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "country_hotel",
+        "people": 7,
+        "distance": {
+          "$decimal": "16.5"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0304"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "3.13"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "8.17"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.526"
+        },
+        "retreat_rounds": {
+          "$decimal": "0.545"
+        }
+      },
+      {
+        "id": "agency_office_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "agency_office",
+        "people": 13,
+        "distance": {
+          "$decimal": "12.8"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.273"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.439"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "1.74"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "2.33"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.425"
+        },
+        "retreat_rounds": {
+          "$decimal": "3.8"
+        }
+      },
+      {
+        "id": "bank_square_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "bank_square",
+        "people": 33,
+        "distance": {
+          "$decimal": "15.5"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.437"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.558"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "2.46"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.636"
+        },
+        "retreat_rounds": {
+          "$decimal": "6.84"
+        }
+      },
+      {
+        "id": "desert_airstrip_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "desert_airstrip",
+        "people": 29,
+        "distance": {
+          "$decimal": "17.1"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              0
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "1.49"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "2.55"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.697"
+        },
+        "retreat_rounds": {
+          "$decimal": "10.3"
+        }
+      },
+      {
+        "id": "waterworks_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "waterworks",
+        "people": 31,
+        "distance": {
+          "$decimal": "18.6"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.346"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.831"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "2.07"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.667"
+        },
+        "retreat_rounds": {
+          "$decimal": "5.26"
+        }
+      },
+      {
+        "id": "prison_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "prison",
+        "people": 58,
+        "distance": {
+          "$decimal": "13.7"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0427"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.412"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.837"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.5"
+        },
+        "retreat_rounds": {
+          "$decimal": "7.35"
+        }
+      },
+      {
+        "id": "nuclear_plant_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "nuclear_plant",
+        "people": 47,
+        "distance": {
+          "$decimal": "14.2"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0668"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.869"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.485"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.688"
+        },
+        "retreat_rounds": {
+          "$decimal": "11.9"
+        }
+      },
+      {
+        "id": "city_centre_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "city_centre",
+        "people": 87,
+        "distance": {
+          "$decimal": "19.5"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.125"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.729"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.92"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.636"
+        },
+        "retreat_rounds": 12
+      },
+      {
+        "id": "research_campus_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "research_campus",
+        "people": 78,
+        "distance": 17,
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0617"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.627"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.805"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.667"
+        },
+        "retreat_rounds": {
+          "$decimal": "7.86"
+        }
+      },
+      {
+        "id": "missile_base_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "missile_base",
+        "people": 50,
+        "distance": {
+          "$decimal": "16.7"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.00591"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.558"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.349"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.688"
+        },
+        "retreat_rounds": {
+          "$decimal": "1.28"
+        }
+      },
+      {
+        "id": "agency_headquarters_ground",
+        "type": "QuickCombatGround",
+        "combat_map": "agency_headquarters",
+        "people": 99,
+        "distance": {
+          "$decimal": "14.1"
+        },
+        "cover": {
+          "$entries": [
+            [
+              "agents",
+              0
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.289"
+              }
+            ]
+          ]
+        },
+        "room": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.402"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "1.01"
+              }
+            ]
+          ]
+        },
+        "first": {
+          "$decimal": "0.636"
+        },
+        "retreat_rounds": {
+          "$decimal": "1.18"
+        }
+      }
+    ]
+  },
+  {
+    "path": "quick-combat/quick_combat_model.yaml",
+    "gdrs": [
+      {
+        "id": "quick_combat_model",
+        "type": "QuickCombatModel",
+        "cover_share": {
+          "$decimal": "0.3"
+        },
+        "distance_spread": {
+          "$decimal": "0.7"
+        },
+        "meeting_distance": {
+          "$decimal": "0.25"
+        },
+        "meeting_rounds": 4,
+        "vanguard": 3,
+        "crowding_exponent": {
+          "$entries": [
+            [
+              "agents",
+              1
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.6"
+              }
+            ]
+          ]
+        },
+        "opponents_exponent": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.75"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.7"
+              }
+            ]
+          ]
+        },
+        "drawn_fire_exponent": {
+          "$decimal": "0.3"
+        },
+        "reflexes_exponent": {
+          "$decimal": "0.4"
+        },
+        "boldness": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.12"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.5"
+              }
+            ]
+          ]
+        },
+        "alertness": {
+          "$decimal": "0.1"
+        },
+        "pressure": {
+          "$decimal": "1.12"
+        },
+        "witness_share": {
+          "$decimal": "0.337"
+        },
+        "explosive_use": {
+          "$decimal": "0.8"
+        },
+        "blast_neighbours": {
+          "$entries": [
+            [
+              "agents",
+              {
+                "$decimal": "0.0614"
+              }
+            ],
+            [
+              "enemies",
+              {
+                "$decimal": "0.0188"
+              }
+            ]
+          ]
+        },
+        "blast_least": {
+          "$decimal": "0.0935"
+        },
+        "blast_most": {
+          "$decimal": "0.841"
+        },
+        "burns": {
+          "$decimal": "2.46"
+        },
+        "strike_reach": {
+          "$decimal": "0.05"
+        },
+        "blows": 3,
+        "exhaustion": {
+          "$decimal": "0.708"
+        },
+        "luck": {
+          "$decimal": "0.3"
+        },
+        "weapons": {
+          "$entries": [
+            [
+              "basic_pistol",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "1.06"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "3.65"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "4.58"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "combat_pistol",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "1.22"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "3.53"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "4.38"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "rifle",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "0.898"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "4.43"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "3.86"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "augmented_rifle",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "0.906"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "4.8"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "3.57"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "machine_gun",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "0.735"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "10.3"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "6.85"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "submachine_gun",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "0.896"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "8.87"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "4.94"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "shotgun",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "1.41"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "2.34"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "2.95"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "sniper_rifle",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "0.525"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "1.49"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "2.01"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "laser_pistol",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "1.08"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "4.55"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "4.66"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "laser_rifle",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "1.13"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "3.63"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "3.76"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "augmented_laser_rifle",
+              {
+                "$entries": [
+                  [
+                    "often",
+                    {
+                      "$decimal": "0.988"
+                    }
+                  ],
+                  [
+                    "fires",
+                    {
+                      "$decimal": "3.75"
+                    }
+                  ],
+                  [
+                    "spread",
+                    {
+                      "$decimal": "3.43"
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
       }
     ]
   },

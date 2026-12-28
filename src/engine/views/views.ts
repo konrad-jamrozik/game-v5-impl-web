@@ -27,7 +27,7 @@ import {
 import { allAt, mostHealthOf } from '../mechanics/combat-v2/attributes.ts';
 import { carryingCapacityOf } from '../mechanics/combat-v2/stats.ts';
 import { damageBounds } from '../mechanics/combat/combat.ts';
-import { missionSiteEnemyArchetypes } from '../mechanics/combat/detached-combat.ts';
+
 import {
   agencyCaps,
   contractingAtAssignment,
@@ -411,7 +411,7 @@ function enemyView(enemy: Enemy, gdrs: GdrCatalog): EnemyView {
     id: enemy.id,
     archetype: enemy.archetype,
     archetypeName: gdrs.enemyArchetypes.get(enemy.archetype)?.name ?? enemy.archetype,
-    archetypeAbbreviation: gdrs.enemyArchetypes.get(enemy.archetype)?.abbreviation ?? enemy.archetype,
+
     missionSite: enemy.constants.missionSite,
     level: s.level,
     healthHundredths: person.healthHundredths,
@@ -1411,19 +1411,6 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         weaponDamageRange: decimalText(gdrs.combatParameters.weaponDamageRange),
         retreatBelowAgentRatingFraction: decimalText(gdrs.combatParameters.retreatBelowAgentRatingFraction),
         retreatAtEnemyToAgentRating: decimalText(gdrs.combatParameters.retreatAtEnemyToAgentRating),
-        incapacitationSkillFraction: decimalText(gdrs.combatParameters.incapacitationSkillFraction),
-        targetBaseWeight: String(gdrs.combatParameters.targetBaseWeight),
-        targetPreferredHitChance: decimalText(gdrs.combatParameters.targetPreferredHitChance),
-        // COMBAT, Player-visible information: every property of CombatParameters, including those the Combat rating
-        // reads.
-        ratingPointsPerLevel: String(gdrs.combatParameters.ratingPointsPerLevel),
-        ratingBaseHealth: String(gdrs.combatParameters.ratingBaseHealth),
-        ratingBaseArmor: String(gdrs.combatParameters.ratingBaseArmor),
-        ratingBaseWeaponDamage: String(gdrs.combatParameters.ratingBaseWeaponDamage),
-        ratingTeamSizeExponent: decimalText(gdrs.combatParameters.ratingTeamSizeExponent),
-        ratingAgentSkillGiniPenalty: decimalText(gdrs.combatParameters.ratingAgentSkillGiniPenalty),
-        ratingExhaustionFreePoints: String(gdrs.combatParameters.ratingExhaustionFreePoints),
-        ratingExhaustionSpan: String(gdrs.combatParameters.ratingExhaustionSpan),
       },
       combatRatingParameters: {
         baseRating: gdrs.combatRatingParameters.baseRating,
@@ -1542,36 +1529,24 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
   return view;
 }
 
-/** `session.combatSimulator.getContent()`: COMBAT, Detached Combat without a Current campaign. */
+/** `session.combatSimulator.getContent()`: TCOMBAT, Tactical combat in the Session API. */
 export function combatSimulatorContentView(gdrs: GdrCatalog): CombatSimulatorContent {
-  const data = gameDataView(gdrs);
-  const { id, name, skill, baseHealth, weapon, armor } = gdrs.agentArchetype;
+  const { weapons, armors, ranks } = gameDataView(gdrs);
   return deepFreeze<CombatSimulatorContent>({
-    agentArchetype: { id, name, skill, baseHealth, weapon, armor },
-    weapons: data.weapons,
-    fallbackWeapon: gdrs.combatParameters.fallbackWeapon,
-    armors: data.armors,
-    ammoTypes: data.ammoTypes,
-    enemyArchetypes: [...gdrs.enemyArchetypes.values()].map((enemy) => ({
-      id: enemy.id,
-      name: enemy.name,
-      abbreviation: enemy.abbreviation,
-      skill: enemy.skill,
-      baseHealth: enemy.baseHealth,
-      weapon: enemy.weapon,
-      armor: enemy.armor,
+    weapons,
+    armors,
+    ranks,
+    enemyArchetypes: [...gdrs.enemyArchetypes.values()].map(({ id, name, abbreviation, level }) => ({
+      id,
+      name,
+      abbreviation,
+      level,
     })),
-    ranks: data.ranks,
-    skillPerLevel: gdrs.combatParameters.ratingPointsPerLevel,
-    missionSiteArchetypes: gdrs.missionSiteArchetypes.map((archetype) => ({
-      id: archetype.id,
-      name: archetype.name,
-      enemies: missionSiteEnemyArchetypes(archetype),
-    })),
-    teams: gdrs.detachedCombatTeams.map((team) => ({
-      id: team.id,
-      name: team.name,
-      agents: team.agents.map((group) => ({ ...group })),
+    missionSiteArchetypes: gdrs.missionSiteArchetypes.map(({ id, name, combatMap, enemies }) => ({
+      id,
+      name,
+      combatMap,
+      enemies: enemies.map(([archetype, count]) => ({ archetype, count })),
     })),
   });
 }

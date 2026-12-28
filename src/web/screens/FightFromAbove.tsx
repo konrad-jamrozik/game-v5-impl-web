@@ -6,8 +6,8 @@
 import { useEffect, useRef } from 'react';
 import { SIDES } from '../../engine/index.ts';
 import type { KnownCombatMap } from '../combat-maps.ts';
-import type { EnemyLook } from '../combat-replay.ts';
-import { drawFigureBody, readPalette, type Point, type ReplayPalette } from '../combat-replay-draw.ts';
+import type { EnemyLook } from '../enemy-look.ts';
+import { drawFigureBody, readPalette, type FigurePalette, type Point } from '../figure-body.ts';
 import { isOut, type FightLook, type PlaceLook, type ShotLook } from '../missions/fight-look.ts';
 import { MapFromAbove } from './MapFromAbove.tsx';
 
@@ -53,7 +53,7 @@ function draw(
   motion: Motion,
   now: number,
   looks: { readonly enemies: readonly EnemyLook[]; readonly armorScale: number },
-  palette: ReplayPalette,
+  palette: FigurePalette,
 ): boolean {
   const { from, to } = motion;
   const cell = cellOf(tile);

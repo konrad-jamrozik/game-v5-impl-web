@@ -26,7 +26,7 @@ import {
   type Direction,
   type Facing,
 } from '../../engine/index.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import type { ShotKind } from '../shots.ts';
 import { kneelingDrop, leanReach } from './combat-model.ts';
 import { facingTurn, type FigurePose } from './combat-view.ts';
 import { figureMesh, weaponMeshKey } from './figure-parts.ts';

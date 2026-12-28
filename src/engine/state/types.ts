@@ -219,121 +219,10 @@ export interface EnemyState {
 }
 export type Enemy = Instance<EnemyConstants, EnemyState>;
 
-// ---- Combat report (COMBAT) ----------------------------------------------------------------------
+// ---- How a Combat ends (COMBAT) ------------------------------------------------------------------
 
 export type CombatOutcome = 'Won' | 'Wiped' | 'Retreated';
 export type CombatantCondition = 'ableToFight' | 'incapacitated' | 'dead';
-
-export interface CombatParticipantReport {
-  readonly id: string;
-  readonly side: 'agent' | 'enemy';
-  /**
-   * Base skill, current health, and the damage values are in hundredths for every Combatant, an Agent's being Decimal
-   * quantities and an Enemy's whole numbers times 100; exhaustion is the whole exhaustion. One unit for both sides
-   * keeps the report uniform, and every such field is named for hundredths so that code which takes its value for
-   * whole units fails to compile instead of misreading it.
-   */
-  readonly start: {
-    readonly skillHundredths: number;
-    readonly currentHealthHundredths: number;
-    /** The effective max health. */
-    readonly maxHealth: number;
-    readonly exhaustion: number;
-    /** The effective weapon damage. */
-    readonly weaponDamage: number;
-    /**
-     * COMBAT, Combat report, Starting values: the Weapon it is equipped with. A participant given as explicit values
-     * has none, and neither has a Combat report written before the Combat report held it.
-     */
-    readonly weapon?: string;
-    /** The effective armor, which is also the current armor at Combat start. */
-    readonly armor: number;
-    readonly effectiveSkill: number;
-    /**
-     * COMBAT, Combat report, Starting values: its Combat rating, 0 when it was not able to fight. A Combat report
-     * written before the Combat report held it has none.
-     */
-    readonly combatRating?: number;
-    readonly incapacitated: boolean;
-  };
-  readonly final: {
-    readonly currentHealthHundredths: number;
-    /** COMBAT, Combat-only properties: the current armor when the Combat ended. */
-    readonly currentArmor: number;
-    readonly exhaustion: number;
-    readonly effectiveSkill: number;
-    readonly condition: CombatantCondition;
-  };
-  readonly damageDealtHundredths: number;
-  readonly damageTakenHundredths: number;
-}
-
-export interface AttackRecord {
-  readonly round: number;
-  readonly attacker: string;
-  readonly defender: string;
-  /** The attacker's effective skill. */
-  readonly a: number;
-  /** The defender's effective skill. */
-  readonly d: number;
-  /** COMBAT, Hit outcome: the hit chance in thousandths, from 1 to 999; the hit was drawn with hit chance / 1000. */
-  readonly hitChance: number;
-  /**
-   * COMBAT, Hit outcome: the hit roll, a whole number from 0 to 999 that is less than the hit chance exactly when the
-   * attack hits. Absent from a Combat report written before the Combat log held it.
-   */
-  readonly hitRoll?: number;
-  readonly hit: boolean;
-  /** Absent, not zero, for a miss. */
-  readonly damage: number | null;
-  /** COMBAT, Effects of an attack, step 3: the current armor the attack took from the defender; 0 for a miss. */
-  readonly armorRemoved: number;
-  /** In hundredths, as is each current health below; exhaustion is whole. */
-  readonly healthRemovedHundredths: number;
-  readonly attackerAfter: {
-    readonly currentHealthHundredths: number;
-    readonly exhaustion: number;
-    /**
-     * COMBAT, Combat report, item 9: its Combat rating after the attack, 0 when not able to fight; absent in a Combat
-     * report written before the Combat log held it.
-     */
-    readonly combatRating?: number;
-  };
-  readonly defenderAfter: {
-    readonly currentHealthHundredths: number;
-    readonly exhaustion: number;
-    /** The defender's current armor after the attack. */
-    readonly currentArmor: number;
-    /** As the attacker's. */
-    readonly combatRating?: number;
-  };
-  readonly defenderDead: boolean;
-  readonly defenderIncapacitated: boolean;
-  readonly attackerIncapacitated: boolean;
-  /** COMBAT, Combat report, item 9: the AmmoType of the round an Agent's attack spent, or null. */
-  readonly ammoSpent: string | null;
-  /**
-   * COMBAT, Combat report, item 9: the AmmoType that had run out when an Agent attacked with the Fallback Weapon
-   * because of it, or null.
-   */
-  readonly outOfAmmo: string | null;
-}
-
-/** COMBAT, Combat report: that of a Combat, which only the Combat simulator (CSIM) fights. */
-export interface CombatReport {
-  readonly outcome: CombatOutcome;
-  readonly rounds: number;
-  /** The Agents' side in its fixed order. */
-  readonly agents: readonly string[];
-  /** The Enemies' side in its fixed order. */
-  readonly enemies: readonly string[];
-  readonly participants: readonly CombatParticipantReport[];
-  /** The Combat rating of each side at Combat start, as round 0, and at the end of every Combat round. */
-  readonly ratings: readonly { readonly round: number; readonly agents: number; readonly enemies: number }[];
-  readonly log: readonly AttackRecord[];
-  /** COMBAT, Combat report, item 8: the rounds at hand at Combat start and left at Combat end, per limited AmmoType. */
-  readonly ammo: readonly { readonly ammoType: string; readonly start: number; readonly end: number }[];
-}
 
 // ---- Tactical combat of a Mission (MISSION, TCOMBAT) ---------------------------------------------
 
@@ -399,6 +288,8 @@ export interface TacticalCombatReport {
    * stands.
    */
   readonly redoable: boolean;
+  /** MISSION, Quick combat of a Mission: present where the Mission was fought as a Quick combat from `setupSeed`. */
+  readonly quick?: true;
 }
 
 // ---- Campaign-wide values (ENDING, LEAD, TURN) ---------------------------------------------------

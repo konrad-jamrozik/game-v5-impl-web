@@ -7,7 +7,7 @@
  * of it. `figure-rig.ts` says where each part is in a pose, and the scene in `map-scene.ts` draws them.
  */
 import type { BodyBuild, WeaponCarry } from '../../engine/index.ts';
-import type { ShotKind } from '../combat-replay.ts';
+import type { ShotKind } from '../shots.ts';
 import {
   IDENTITY,
   ORIGIN,

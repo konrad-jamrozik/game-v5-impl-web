@@ -1,10 +1,20 @@
 /**
  * CRPLAY, Shots: what each `shot` of a Weapon looks like on the Battlefield, and the moments of an attack at which it
- * fires and lands. Every part of a shot is a function of the attack's place in the Combat log and of how far the
+ * fires and lands. Every part of a shot is a function of the attack's place in the Attack list and of how far the
  * attack has played, so that an attack always looks the same and nothing needs clean-up when the Player goes back.
  */
-import { shotFamily, type ShotKind } from './combat-replay.ts';
-import { HIT_SOUNDS, KINETIC_MISS, heardTogether, shotSoundName, type SoundMoment } from './sounds.ts';
+import {
+  ENERGY,
+  KINETIC,
+  hash,
+  shotFamily,
+  shotGain,
+  type Energy,
+  type Kinetic,
+  type ShotKind,
+} from '../shots.ts';
+import { HIT_SOUNDS, KINETIC_MISS, heardTogether, shotSoundName, type SoundMoment } from '../sounds.ts';
+import { volleyLag, type ReplayAttack } from './replay.ts';
 
 /** When, within one attack, its attacker is marked, its shot lands, and its defender is emptied, as fractions. */
 export const T_AIM = 0.18;
@@ -15,12 +25,6 @@ const TAU = Math.PI * 2;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const ease = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3;
-/** A value from 0 up to 1 that follows from two numbers alone, e.g. an attack's place and the number of a spark. */
-export function hash(a: number, b: number): number {
-  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-}
-
 type Point = readonly [number, number];
 
 /** VIS, Colours: the Design tokens the shots are drawn in. */
@@ -55,329 +59,14 @@ export interface ShotGeometry {
 export interface ShotInput {
   readonly shot: ShotKind;
   readonly hit: boolean;
-  /** The attacker's effective weapon damage. */
+  /** The damage of the attacker's Weapon. */
   readonly strength: number;
-  /** The attack's place in the Combat log, from which where its sparks fly follows. */
+  /** What where its sparks fly follows from: the attack's place in the Attack list and the place of the shot in it. */
   readonly seed: number;
   /** How far the attack has played, from 0 to 1. */
   readonly t: number;
   /** Under reduced motion a beam does not flicker. */
   readonly still: boolean;
-}
-
-/** CRPLAY, Kinetic shots: the values of one kinetic shot; lengths are in 28ths of a cell. */
-interface Kinetic {
-  /** When the first round is fired, and how long a round takes to reach the defender, as fractions of the attack. */
-  readonly fire: number;
-  readonly flight: number;
-  /** How many times the Weapon fires, each with its flash and its `shot-` Sound. */
-  readonly rounds: number;
-  /** The time from one round to the next. */
-  readonly lag: number;
-  readonly flash: number;
-  /** How wide the flame of the flash is beside a plain one, which is 1. */
-  readonly flare: number;
-  readonly streak: number;
-  readonly width: number;
-  /** How large the dot of a round is; 0 for a round without a dot. */
-  readonly head: number;
-  /** How many small rounds each firing throws, and how far they fan out around the aim, in body radii. */
-  readonly pellets: number;
-  readonly fan: number;
-  readonly sparks: number;
-  /** How far around where the shot lands the sparks of a hit start, in body radii. */
-  readonly scatter: number;
-  readonly recoil: number;
-  readonly casing: boolean;
-  readonly smoke: number;
-  readonly trail: boolean;
-  readonly spall: number;
-  /** Whether every round is in Tracer red. */
-  readonly red: boolean;
-  readonly reticle: boolean;
-  readonly ring: boolean;
-  /** How far the rounds spread around the aim, in body radii. */
-  readonly spread: number;
-  /** The one round that is a tracer round in Tracer red while the others are fainter, or null when all are alike. */
-  readonly tracerAt: number | null;
-}
-
-const PLAIN = {
-  rounds: 1,
-  lag: 0,
-  flare: 1,
-  pellets: 1,
-  fan: 0,
-  scatter: 0,
-  red: false,
-  reticle: false,
-  ring: false,
-  spread: 0,
-  tracerAt: null,
-} as const;
-
-const RIFLE: Kinetic = {
-  ...PLAIN,
-  fire: 0.49,
-  flight: 0.06,
-  flash: 16,
-  streak: 46,
-  width: 1.2,
-  head: 1.6,
-  sparks: 6,
-  recoil: 4,
-  casing: true,
-  smoke: 2,
-  trail: true,
-  spall: 5,
-};
-
-const MACHINE_GUN: Kinetic = {
-  ...PLAIN,
-  fire: 0.43,
-  flight: 0.06,
-  rounds: 5,
-  lag: 0.04,
-  flash: 13,
-  streak: 34,
-  width: 1,
-  head: 1.7,
-  sparks: 3,
-  recoil: 2.2,
-  casing: true,
-  smoke: 1,
-  trail: true,
-  spall: 2,
-  spread: 0.6,
-  tracerAt: 2,
-};
-
-/** Three rounds in quick succession, each with a small flash, a casing, and a short streak. */
-const SUBMACHINE_GUN: Kinetic = {
-  ...PLAIN,
-  fire: 0.45,
-  flight: 0.07,
-  rounds: 3,
-  lag: 0.028,
-  flash: 8,
-  streak: 18,
-  width: 1,
-  head: 1.3,
-  sparks: 2,
-  recoil: 0,
-  casing: true,
-  smoke: 1,
-  trail: false,
-  spall: 0,
-  spread: 0.5,
-};
-
-/** One wide flash with a ring, and eight small rounds without a dot that fan out. */
-const SHOTGUN: Kinetic = {
-  ...PLAIN,
-  fire: 0.48,
-  flight: 0.07,
-  flash: 17,
-  flare: 2.4,
-  streak: 13,
-  width: 0.6,
-  head: 0,
-  pellets: 8,
-  fan: 1.1,
-  sparks: 11,
-  scatter: 0.9,
-  recoil: 7,
-  casing: true,
-  smoke: 3,
-  trail: false,
-  spall: 6,
-  ring: true,
-};
-
-const KINETIC: Readonly<Record<string, Kinetic>> = {
-  light_pistol: {
-    ...PLAIN,
-    fire: 0.45,
-    flight: 0.1,
-    flash: 7,
-    streak: 14,
-    width: 1,
-    head: 1.3,
-    sparks: 3,
-    recoil: 0,
-    casing: false,
-    smoke: 1,
-    trail: false,
-    spall: 0,
-  },
-  heavy_pistol: {
-    ...PLAIN,
-    fire: 0.46,
-    flight: 0.09,
-    flash: 10,
-    streak: 22,
-    width: 1.1,
-    head: 1.5,
-    sparks: 5,
-    recoil: 0,
-    casing: true,
-    smoke: 2,
-    trail: false,
-    spall: 0,
-  },
-  rifle: RIFLE,
-  shotgun: SHOTGUN,
-  sighted_rifle: {
-    ...PLAIN,
-    fire: 0.49,
-    flight: 0.06,
-    flash: 18,
-    streak: 56,
-    width: 1.3,
-    head: 1.9,
-    sparks: 7,
-    recoil: 4,
-    casing: true,
-    smoke: 2,
-    trail: true,
-    spall: 8,
-    red: true,
-    reticle: true,
-    ring: true,
-  },
-  machine_gun: MACHINE_GUN,
-  submachine_gun: SUBMACHINE_GUN,
-};
-
-/** CRPLAY, Energy shots: the values of one energy shot; lengths are in 28ths of a cell. */
-interface Energy {
-  /** When light starts to gather at the muzzle; the beam fires at `T_HIT`. */
-  readonly gather: number;
-  /** How long the beam holds and then fades, as fractions of the attack. */
-  readonly hold: number;
-  readonly fade: number;
-  readonly width: number;
-  readonly motes: number;
-  readonly rings: number;
-  /** Whether the beam has a halo, two wound filaments, and a closing ring, all in Beam fringe. */
-  readonly fringe: boolean;
-  readonly embers: number;
-  /** Whether the hit throws a ring and outlines the defender. */
-  readonly shock: boolean;
-  /** Whether the beam leaves a faint line behind. */
-  readonly after: boolean;
-  /** How large the glow of the hit is. */
-  readonly bloom: number;
-}
-
-const ENERGY: Readonly<Record<string, Energy>> = {
-  laser_pistol: {
-    gather: 0.45,
-    hold: 0.03,
-    fade: 0.08,
-    width: 1.6,
-    motes: 0,
-    rings: 0,
-    fringe: false,
-    embers: 4,
-    shock: false,
-    after: false,
-    bloom: 0.7,
-  },
-  laser_rifle: {
-    gather: 0.32,
-    hold: 0.07,
-    fade: 0.2,
-    width: 2.6,
-    motes: 7,
-    rings: 0,
-    fringe: false,
-    embers: 9,
-    shock: false,
-    after: true,
-    bloom: 1,
-  },
-  focused_laser_rifle: {
-    gather: 0.2,
-    hold: 0.09,
-    fade: 0.28,
-    width: 3.6,
-    motes: 12,
-    rings: 3,
-    fringe: true,
-    embers: 15,
-    shock: true,
-    after: true,
-    bloom: 1.25,
-  },
-};
-
-/**
- * CRPLAY, Kinetic shots and Energy shots: what tells one shot from another wherever it is drawn, e.g. on the Map view
- * of the Combat simulator V2 (CSIM2, Combatants on the Map view), so that a stronger Weapon shows more there as it
- * does on the Battlefield. Lengths are in cells.
- */
-export type ShotLook =
-  | { readonly family: 'blade' }
-  | {
-      readonly family: 'kinetic';
-      /**
-       * How large the flash at the muzzle is, how long the streak of a round, and how wide the streak and its head,
-       * which is 0 for a round without a dot.
-       */
-      readonly flash: number;
-      readonly streak: number;
-      readonly width: number;
-      readonly head: number;
-      /**
-       * How many sparks the hit of one round throws, i.e. of one of the small rounds of a `shotgun`, and how many
-       * puffs of smoke the muzzle leaves.
-       */
-      readonly sparks: number;
-      readonly smoke: number;
-      /** Whether a round leaves a faint line behind, and whether it is in Tracer red. */
-      readonly trail: boolean;
-      readonly red: boolean;
-    }
-  | {
-      readonly family: 'energy';
-      readonly width: number;
-      /** Whether the beam has a halo in Beam fringe. */
-      readonly fringe: boolean;
-      readonly embers: number;
-      /** How large the glow of the hit is. */
-      readonly bloom: number;
-    };
-
-/** The lengths of a kinetic shot and of an energy shot are held in 28ths of a cell. */
-const LOOK_UNITS = 28;
-
-export function shotLook(shot: ShotKind): ShotLook {
-  const kinetic = KINETIC[shot];
-  if (kinetic !== undefined) {
-    return {
-      family: 'kinetic',
-      flash: kinetic.flash / LOOK_UNITS,
-      streak: kinetic.streak / LOOK_UNITS,
-      width: kinetic.width / LOOK_UNITS,
-      head: kinetic.head / LOOK_UNITS,
-      sparks: Math.ceil(kinetic.sparks / kinetic.pellets),
-      smoke: kinetic.smoke,
-      trail: kinetic.trail,
-      red: kinetic.red,
-    };
-  }
-  const energy = ENERGY[shot];
-  if (energy !== undefined) {
-    return {
-      family: 'energy',
-      width: energy.width / LOOK_UNITS,
-      fringe: energy.fringe,
-      embers: energy.embers,
-      bloom: energy.bloom,
-    };
-  }
-  return { family: 'blade' };
 }
 
 /** When a blade's attacker reaches the defender, which is when it is heard. */
@@ -392,9 +81,9 @@ export interface ShotMoment {
 }
 
 /**
- * SOUNDS, Combat replay Sounds: the moments of one attack and the Sound of each: the shot Sound each time the Weapon
- * fires, one hit Sound as the shot lands, and a kinetic miss, which stands for its three Sounds, as the first round of
- * a kinetic shot passes the defender.
+ * SOUNDS, Quick combat replay Sounds: the moments of one attack and the Sound of each: the shot Sound each time the
+ * Weapon fires, one hit Sound as the shot lands, and a kinetic miss, which stands for its three Sounds, as the first
+ * round of a kinetic shot passes the defender.
  */
 export function shotMoments(shot: ShotKind, hit: boolean): readonly ShotMoment[] {
   const sound = shotSoundName(shot);
@@ -419,20 +108,39 @@ export function shotMoments(shot: ShotKind, hit: boolean): readonly ShotMoment[]
   return hit ? [swung, { at: T_HIT, sound: HIT_SOUNDS.blade }] : [swung];
 }
 
+/** How an attack is played: with which shot, how often it is drawn and which of them hit, and with which Explosive. */
+export type PlayedAttack = Pick<ReplayAttack, 'shot' | 'volleys' | 'used'>;
+
+/** How far ahead of its attack one of the shots of the attack is drawn, as a fraction of the attack: the last with it. */
+export const aheadOf = (attack: PlayedAttack, volley: number): number =>
+  (attack.volleys.length - 1 - volley) * volleyLag(attack.shot);
+
+/** SOUNDS, Quick combat replay Sounds: the moments of one attack: those of each shot, or those of its Explosive. */
+export function attackMoments(attack: PlayedAttack): readonly ShotMoment[] {
+  return attack.used === null
+    ? attack.volleys.flatMap((hit, volley) =>
+        shotMoments(attack.shot, hit).map(({ at, sound }) => ({ at: at - aheadOf(attack, volley), sound })),
+      )
+    : [
+        { at: T_AIM, sound: `release-${attack.used.delivery}` },
+        { at: T_HIT, sound: `blast-${attack.used.blast}` },
+      ];
+}
+
 /**
- * SOUNDS, Combat replay Sounds: the Sounds heard as the steps being played move on, each step from one moment of its
- * attacks to a later one, with the attack each belongs to. Of the Sounds of one Sound name that start at the same
- * time only one is heard, so that a phase played at once is a volley and not one loud Sound; the three Sounds of a
+ * SOUNDS, Quick combat replay Sounds: the Sounds heard as the steps being played move on, each step from one moment of
+ * its attacks to a later one, with the attack each belongs to. Of the Sounds of one Sound name that start at the same
+ * time only one is heard, so that a Phase played at once is a volley and not one loud Sound; the three Sounds of a
  * kinetic miss count as one Sound name, and the attack that is heard chooses among them.
  */
 export function heardBetween(
-  replay: { readonly attacks: readonly { readonly shot: ShotKind; readonly hit: boolean }[] },
+  replay: { readonly attacks: readonly PlayedAttack[] },
   steps: readonly { readonly a: number; readonly b: number; readonly from: number; readonly to: number }[],
 ): readonly { readonly sound: string; readonly attack: number }[] {
   const starting: SoundMoment[] = [];
   for (const step of steps) {
     replay.attacks.slice(step.a, step.b).forEach((attack, k) => {
-      for (const moment of shotMoments(attack.shot, attack.hit)) {
+      for (const moment of attackMoments(attack)) {
         if (moment.at > step.from && moment.at <= step.to) {
           starting.push({ sound: moment.sound, attack: step.a + k });
         }
@@ -451,11 +159,14 @@ const RETICLE_FROM = 0.08;
 /**
  * CRPLAY, Options, Attacker mark: how far into an attack its shot first shows, less a short lead-in, which is where the
  * attack starts while Attacker mark is off: a gun's flash, the brackets of the `sighted_rifle`, a laser's gathering
- * light, or a blade's lunge.
+ * light, a blade's lunge, or the hand that lets an Explosive go.
  */
-export function shotLead(shot: ShotKind): number {
-  const kinetic = KINETIC[shot];
-  const energy = ENERGY[shot];
+export function attackLead(attack: PlayedAttack): number {
+  if (attack.used !== null) {
+    return T_AIM - LEAD_IN;
+  }
+  const kinetic = KINETIC[attack.shot];
+  const energy = ENERGY[attack.shot];
   const first =
     kinetic !== undefined
       ? kinetic.reticle
@@ -464,7 +175,7 @@ export function shotLead(shot: ShotKind): number {
       : energy !== undefined
         ? energy.gather
         : T_AIM;
-  return Math.max(0, first - LEAD_IN);
+  return Math.max(0, first - aheadOf(attack, 0) - LEAD_IN);
 }
 
 /** When a shot that misses has passed its defender, which is when the word that says so appears. */
@@ -475,7 +186,7 @@ export function missShownAt(shot: ShotKind): number {
 
 // ---- The attacker --------------------------------------------------------------------------------
 
-/** CRPLAY, Blade: how far along its way to the defender a lunging attacker is. */
+/** CRPLAY, Blade: how far along their way to the defender a lunging attacker is. */
 function lunge(t: number): number {
   if (t < T_AIM) {
     return 0;
@@ -487,28 +198,31 @@ function lunge(t: number): number {
 }
 
 /**
- * How far an attack moves its attacker out of its cell: a blade lunges to the defender and returns, and a kinetic
- * shot that recoils kicks the attacker back with each round, though not under reduced motion.
+ * How far an attack moves its attacker out of their cell: a blade, and an Explosive that is set, lunges to the defender
+ * and returns, and a kinetic shot that recoils kicks the attacker back with each round, though not under reduced
+ * motion.
  */
-export function attackerOffset(g: ShotGeometry, shot: ShotKind, t: number, still: boolean): Point {
+export function attackerOffset(g: ShotGeometry, attack: PlayedAttack, t: number, still: boolean): Point {
   const dx = g.aim[0] - g.from[0];
   const dy = g.aim[1] - g.from[1];
   const length = Math.hypot(dx, dy) || 1;
-  if (shotFamily(shot) === 'blade') {
+  if (attack.used === null ? shotFamily(attack.shot) === 'blade' : attack.used.delivery === 'set') {
     const share = (Math.max(0, length - g.r * 2.6) / length) * lunge(t);
     return [dx * share, dy * share];
   }
-  const kinetic = KINETIC[shot];
-  if (kinetic === undefined || kinetic.recoil === 0 || still) {
+  const kinetic = KINETIC[attack.shot];
+  if (attack.used !== null || kinetic === undefined || kinetic.recoil === 0 || still) {
     return [0, 0];
   }
   let back = 0;
-  for (let k = 0; k < kinetic.rounds; k += 1) {
-    const q = (t - kinetic.fire - k * kinetic.lag) / 0.1;
-    if (q >= 0 && q < 1) {
-      back += kinetic.recoil * (g.cell / 28) * (1 - q) ** 2;
+  attack.volleys.forEach((_, volley) => {
+    for (let k = 0; k < kinetic.rounds; k += 1) {
+      const q = (t + aheadOf(attack, volley) - kinetic.fire - k * kinetic.lag) / 0.1;
+      if (q >= 0 && q < 1) {
+        back += kinetic.recoil * (g.cell / 28) * (1 - q) ** 2;
+      }
     }
-  }
+  });
   return [(-dx / length) * back, (-dy / length) * back];
 }
 
@@ -528,9 +242,6 @@ function dot(ctx: Ctx, x: number, y: number, radius: number): void {
   ctx.arc(x, y, Math.max(0.01, radius), 0, TAU);
   ctx.fill();
 }
-
-/** Within one shot, a streak is the longer and a beam the thicker the higher the effective weapon damage. */
-export const shotGain = (strength: number): number => 0.85 + clamp(strength, 0, 40) / 100;
 
 function muzzleFlash(
   ctx: Ctx,

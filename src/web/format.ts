@@ -33,8 +33,8 @@ export function decimalText(hundredths: number): string {
 /**
  * GUI, Decimal quantities shown: by default a Decimal quantity, held in hundredths, is shown as a whole number,
  * rounded down so that it never reads as having reached a threshold it has not, e.g. 10190 as 101 and 2940 as 29. A
- * whole number held in hundredths, e.g. an Enemy's health in a Combat report, is shown as it is. Its digits are grouped
- * under GUI, Digit grouping, e.g. 123400 as 1,234.
+ * whole number held in hundredths, e.g. the level of an Enemy, is shown as it is. Its digits are grouped under GUI,
+ * Digit grouping, e.g. 123400 as 1,234.
  */
 export function wholeText(hundredths: number): string {
   return groupDigits(Math.floor(hundredths / 100));

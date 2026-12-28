@@ -11,9 +11,6 @@ export interface AgentArchetypeGdr {
   readonly weapon: string;
   /** A reference to the Armor GDR a newly created Agent is equipped with. */
   readonly armor: string;
-  /** COMBAT: what a Combat of the Combat simulator reads in place of the Attributes; nothing else reads them. */
-  readonly skill: number;
-  readonly baseHealth: number;
 }
 
 export interface AgentParametersGdr {
@@ -22,12 +19,9 @@ export interface AgentParametersGdr {
   readonly initialRosterSize: number;
   /** AGENT, Agent names: the Probability, in percent, that an Agent name is a woman's. */
   readonly femaleNamePercent: number;
-  readonly exhaustionIncapacitation: number;
   readonly exhaustionFreePoints: number;
   /** AGENT, Work capacity: the percent that each point of exhaustion above the free points takes off it. */
   readonly exhaustionPenaltyPct: number;
-  readonly exhaustionPerAttack: number;
-  readonly exhaustionPerDefense: number;
   readonly exhaustionPerMission: number;
   readonly exhaustionPerPctKilled: number;
   readonly exhaustionPerContractingTurn: number;
@@ -44,7 +38,7 @@ export interface WeaponGdr {
   readonly id: string;
   readonly name: string;
   readonly damage: number;
-  /** Display content: how an attack with it looks and sounds to the Player, which the Combat replay draws. */
+  /** Display content: how an attack with it looks and sounds to the Player, which the Quick combat replay draws. */
   readonly shot: WeaponShot;
   /** EQUIP, Item: the money one costs; null for a Weapon that is no Item, e.g. the Fallback Weapon. */
   readonly price: number | null;
@@ -129,9 +123,6 @@ export interface EnemyArchetypeGdr {
   readonly armor: string;
   /** How many of which Explosives they carry, each from 1 to 9, by the identifier of the Explosive. */
   readonly explosives: Readonly<Record<string, number>>;
-  /** COMBAT: what a Combat of the Combat simulator reads in place of the Attributes; nothing else reads them. */
-  readonly skill: number;
-  readonly baseHealth: number;
 }
 
 /** Each value is a ratio read as the exact decimal number it is written as. */
@@ -141,26 +132,6 @@ export interface CombatParametersGdr {
   readonly weaponDamageRange: Rational;
   readonly retreatBelowAgentRatingFraction: Rational;
   readonly retreatAtEnemyToAgentRating: Rational;
-  readonly incapacitationSkillFraction: Rational;
-  /** COMBAT, Target selection: the Selection weight at exactly the preferred hit Probability; a whole number. */
-  readonly targetBaseWeight: number;
-  readonly targetPreferredHitChance: Rational;
-  /** COMBAT, Combat rating: what each level of Shooting accuracy counts for; a whole number of at least 1. */
-  readonly ratingPointsPerLevel: number;
-  /** COMBAT, Combat rating: the effective max health at which the health term of the rating factor is 1. */
-  readonly ratingBaseHealth: number;
-  /** COMBAT, Combat rating: the effective armor at which the armor term of the rating factor is 1. */
-  readonly ratingBaseArmor: number;
-  /** COMBAT, Combat rating: the effective weapon damage at which the attack term of the rating factor is 1. */
-  readonly ratingBaseWeaponDamage: number;
-  /** COMBAT, Combat rating: the exponent of the number of a side's Combatants able to fight; from 1 to 2. */
-  readonly ratingTeamSizeExponent: Rational;
-  /** COMBAT, Combat rating: the skill evenness factor of an Agents' side falls by this times the Gini coefficient. */
-  readonly ratingAgentSkillGiniPenalty: Rational;
-  /** COMBAT, Combat rating: the exhaustion up to which the exhaustion factor is 1; a whole number of at least 0. */
-  readonly ratingExhaustionFreePoints: number;
-  /** COMBAT, Combat rating: the points of exhaustion above the free points that take the exhaustion factor to 0. */
-  readonly ratingExhaustionSpan: number;
   /** COMBAT, Ammo: the Fallback Weapon, a Weapon with no price and no ammo_type. */
   readonly fallbackWeapon: string;
 }
@@ -183,6 +154,91 @@ export interface CombatRatingParametersGdr {
   /** The exhaustion up to which a Combat rating is whole, and the points beyond it over which it falls to 0. */
   readonly exhaustionFreePoints: number;
   readonly exhaustionSpan: number;
+}
+
+/** A number of each side. */
+export type OfSides = Readonly<Record<'agents' | 'enemies', number>>;
+
+/** QCOMBAT, QuickCombatModel: how somebody shoots with one Weapon in a Combat round of a Quick combat. */
+export interface QuickShooting {
+  /** What the odds of finding a place to shoot from are multiplied by. */
+  readonly often: number;
+  /** The Fires they make in a Combat round in which they shoot, on average. */
+  readonly fires: number;
+  /** The Spread of such a Fire, in degrees, of somebody whose Level factor is 1. */
+  readonly spread: number;
+}
+
+/**
+ * QCOMBAT, QuickCombatModel: what holds for every Quick combat, whatever Combat map it stands for. All of it is
+ * measured from Tactical combats, but for the few values that are only chosen.
+ */
+export interface QuickCombatModelGdr {
+  readonly type: 'QuickCombatModel';
+  readonly id: string;
+  /** What cover leaves of a Hit chance. */
+  readonly coverShare: number;
+  /** By which share of the distance of a Combat round that of a single shot is more or less at the most. */
+  readonly distanceSpread: number;
+  /** How much farther off the sides are than on average as they meet, as a share, and in how many rounds that is gone. */
+  readonly meetingDistance: number;
+  readonly meetingRounds: number;
+  /** How many of a side are in the fight as the sides meet; everybody is once `meetingRounds` are over. */
+  readonly vanguard: number;
+  /** To which power the odds of a place to shoot from fall with how many of one's own side are Able to fight. */
+  readonly crowdingExponent: OfSides;
+  /** To which power they rise with how many opponents are Able to fight, because more of them can be seen. */
+  readonly opponentsExponent: OfSides;
+  /** To which power whoever shoots more often than others is shot at more often too, because they show themselves. */
+  readonly drawnFireExponent: number;
+  /** To which power the Level factor of Reflexes lowers somebody's odds of shooting. */
+  readonly reflexesExponent: number;
+  /** What each level of somebody's Average level adds to the logit of shooting. */
+  readonly boldness: OfSides;
+  /** What each level of Perception adds to the logit of shooting, and what each of Stealth takes off the fire they draw. */
+  readonly alertness: number;
+  /** What the Composure damage of the shots at somebody is multiplied by. */
+  readonly pressure: number;
+  /** Which share of a side sees it when somebody falls, or when an Enemy shows for the first time. */
+  readonly witnessShare: number;
+  /** How often somebody who has an Explosive uses it in a Combat round, as long as their side may use one. */
+  readonly explosiveUse: number;
+  /** How many others of each side a Blast reaches besides its target, for a Blast radius of one Tile. */
+  readonly blastNeighbours: OfSides;
+  /** Which share of the harm of a Blast somebody takes whom it reaches, between two bounds. */
+  readonly blastLeast: number;
+  readonly blastMost: number;
+  /** How many burns somebody takes whom a Blast reaches that leaves flames, on average. */
+  readonly burns: number;
+  /** How often somebody who can only strike reaches an opponent in a Combat round, and how many Blows they then make. */
+  readonly strikeReach: number;
+  readonly blows: number;
+  /** The exhaustion of a Combat round. */
+  readonly exhaustion: number;
+  /** By how much the odds of a side are higher or lower in a whole fight by chance, as a logarithm at the most. */
+  readonly luck: number;
+  /** By the `id` of a Weapon: every one with which somebody can shoot. */
+  readonly weapons: Readonly<Record<string, QuickShooting>>;
+}
+
+/** QCOMBAT, QuickCombatGround: the numbers that stand for one Combat map in a Quick combat. */
+export interface QuickCombatGroundGdr {
+  readonly type: 'QuickCombatGround';
+  readonly id: string;
+  /** The `id` of the CombatMap. */
+  readonly combatMap: string;
+  /** How many of a side the numbers below were measured for: as many as the Enemies of the Mission site there. */
+  readonly people: number;
+  /** How far off a side shoots at the other on average, in Tiles. */
+  readonly distance: number;
+  /** How often somebody of a side has cover, from 0 to 1. */
+  readonly cover: OfSides;
+  /** The odds with which somebody of a side finds a place to shoot from in a Combat round when both have `people`. */
+  readonly room: OfSides;
+  /** How often the Agents shoot first, i.e. have the first Phase of every Combat round, from 0 to 1. */
+  readonly first: number;
+  /** For how many Combat rounds the Enemies shoot at Agents who retreat, on average. */
+  readonly retreatRounds: number;
 }
 
 export interface RecoveryParametersGdr {
@@ -353,8 +409,8 @@ export interface InvestigationParametersGdr {
   readonly type: 'InvestigationParameters';
   readonly id: string;
   /**
-   * INVSTG, Investigation progress: the progress points that an Agent who is no better than a Recruit makes in a Turn, and what
-   * each level adds, in hundredths.
+   * INVSTG, Investigation progress: the progress points that an Agent who is no better than a Recruit makes in a Turn,
+   * and what each level adds, in hundredths.
    */
   readonly progressPerAgentHundredths: number;
   readonly progressPerLevelHundredths: number;
@@ -852,26 +908,6 @@ export interface BiomeGdr {
   readonly fill: readonly { readonly site: TileObjectSite; readonly percent: number }[];
 }
 
-/** COMBAT, DetachedCombatTeam: a ready-made team of Agents for a Detached Combat; Display content, read by no rule. */
-export interface DetachedCombatTeamGdr {
-  readonly type: 'DetachedCombatTeam';
-  readonly id: string;
-  readonly name: string;
-  /** One or more groups of equal Agents, in the fixed order of the Agents' side. */
-  readonly agents: readonly {
-    /** A whole number of at least 1. */
-    readonly count: number;
-    /** A whole number of at least 0. */
-    readonly baseSkill: number;
-    /** The effective max health, a whole number of at least 1; each Agent starts at full current health. */
-    readonly maxHealth: number;
-    /** A whole number of at least 0; 0 when the group leaves it out. */
-    readonly exhaustion: number;
-    readonly weapon: string;
-    readonly armor: string;
-  }[];
-}
-
 export type AnyGdr =
   | AgentArchetypeGdr
   | AgentParametersGdr
@@ -882,6 +918,8 @@ export type AnyGdr =
   | EnemyArchetypeGdr
   | CombatParametersGdr
   | CombatRatingParametersGdr
+  | QuickCombatModelGdr
+  | QuickCombatGroundGdr
   | RecoveryParametersGdr
   | EconomyParametersGdr
   | UpgradeGdr
@@ -904,7 +942,6 @@ export type AnyGdr =
   | TutorialBubbleGdr
   | RankGdr
   | NameListGdr
-  | DetachedCombatTeamGdr
   | CombatMapGdr
   | PieceKindGdr
   | PieceMaterialGdr
@@ -1133,8 +1170,8 @@ export interface TacticalCombatParametersGdr {
 }
 
 /**
- * TAI, TacticalAiParameters: the numbers by which the Tactical AI decides that are open to tuning by hand. Each time is a
- * whole number of Ticks, each distance a whole number of Tiles, and each weight in hundredths.
+ * TAI, TacticalAiParameters: the numbers by which the Tactical AI decides that are open to tuning by hand. Each time is
+ * a whole number of Ticks, each distance a whole number of Tiles, and each weight in hundredths.
  */
 export interface TacticalAiParametersGdr {
   readonly type: 'TacticalAiParameters';
@@ -1391,6 +1428,9 @@ export interface GdrCatalog {
   readonly agentParameters: AgentParametersGdr;
   readonly combatParameters: CombatParametersGdr;
   readonly combatRatingParameters: CombatRatingParametersGdr;
+  readonly quickCombatModel: QuickCombatModelGdr;
+  /** QCOMBAT, QuickCombatGround: by the `id` of their Combat map. */
+  readonly quickCombatGrounds: ReadonlyMap<string, QuickCombatGroundGdr>;
   readonly recoveryParameters: RecoveryParametersGdr;
   readonly economy: EconomyParametersGdr;
   readonly agencyArchetype: AgencyArchetypeGdr;
@@ -1427,8 +1467,6 @@ export interface GdrCatalog {
   readonly ranks: readonly RankGdr[];
   /** AGENT, NameList: every NameList, in Game build order. */
   readonly nameLists: readonly NameListGdr[];
-  /** COMBAT, DetachedCombatTeam: every DetachedCombatTeam, in Game build order. */
-  readonly detachedCombatTeams: readonly DetachedCombatTeamGdr[];
   /** TCOMBAT, CombatMap: every CombatMap, in the order of their identifiers. */
   readonly combatMaps: readonly CombatMapGdr[];
   /** TCOMBAT, PieceKind: every PieceKind, in the order of their identifiers. */

@@ -58,8 +58,8 @@ export interface MapPalette {
     /** Sight: the shade of the Tiles in sight of a Combatant: Sight. */
     readonly sight: string;
     /**
-     * Symbols: a Task symbol is in Warning while the weapon of its Combatant is not lowered and they shoot at no one. Orders
-     * by pointer, Blast: each Tile that the Blast of a Use explosive would set burning is tinted in Warning too.
+     * Symbols: a Task symbol is in Warning while the weapon of its Combatant is not lowered and they shoot at no one.
+     * Orders by pointer, Blast: each Tile that the Blast of a Use explosive would set burning is tinted in Warning too.
      */
     readonly warning: string;
     /** Blasts on the Map view: the colour by which the legend names a Burning Tile: Accent, as its flames are. */
@@ -73,8 +73,8 @@ export interface MapPalette {
     /** Aim: the faint line from a weapon to its target: Warning. */
     readonly aim: string;
     /**
-     * The tints of Tiles: the colour of the Starting area of each side, e.g. for the Tiles of that area; and Positive and
-     * Danger for the Tiles that are better and worse to shoot at.
+     * The tints of Tiles: the colour of the Starting area of each side, e.g. for the Tiles of that area; and Positive
+     * and Danger for the Tiles that are better and worse to shoot at.
      */
     readonly tints: Readonly<Record<TintColour, string>>;
     /**
@@ -84,7 +84,7 @@ export interface MapPalette {
     readonly lines: Readonly<Record<LineLook, string>>;
     /** Outlook: the bar along each side of a Tile on which a Piece stands that stops a shot: Positive bright. */
     readonly outlookBar: string;
-    /** Fire: the colours the shots of the Combat replay have: Muzzle, Tracer, Tracer red, Beam, and Beam fringe. */
+    /** Fire: the colours the shots of the Quick combat replay have: Muzzle, Tracer, Tracer red, Beam, and Beam fringe. */
     readonly shots: Readonly<Record<EffectColour, string>>;
     /** Fire: the smoke of a muzzle: Text muted. */
     readonly smoke: string;

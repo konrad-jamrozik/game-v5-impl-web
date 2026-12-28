@@ -40,6 +40,8 @@
     "missions:fight": "node scripts/mission-fights.ts",
     "fights:sample": "node scripts/sample-fights.ts",
     "rating:fit": "node scripts/rating-fit.ts",
+    "quick:compare": "node scripts/quick-compare.ts",
+    "quick:fit": "node scripts/quick-fit.ts",
     "perf:tactical": "node scripts/perf-tactical.ts",
     "perf:versus": "node scripts/perf-versus.ts",
     "perf:browser": "node scripts/perf-browser.ts",
