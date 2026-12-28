@@ -26,15 +26,18 @@ const JOBS_HELP = words(
   'The Tactician of a side says what each Fire team does: Search, Move up, Hold, Attack, Flank, or Fall back. Then the Team leader gives each Combatant of the Fire team a Job, e.g. to pin an opponent or to go round them. How they do their Job, each Combatant decides by themselves, e.g. from which Tile they shoot, whether they look past a Doorway before they go through, and when they step back behind their cover.',
 );
 
-/** CSIM2, Help of one View switch: the sections of words of one View switch, in their order; none for most. */
-export function switchHelp(id: SwitchId): readonly HelpSection[] {
+/**
+ * CSIM2, Help of one View switch: the sections of words of one View switch, in their order; none for most. `known` says
+ * what the screen shows of what each side knows.
+ */
+export function switchHelp(id: SwitchId, known: string = KNOWLEDGE_HELP_LINE): readonly HelpSection[] {
   switch (id) {
     case 'taskSymbolsOn':
       return TASK_SYMBOLS_HELP;
     case 'jobsOn':
       return JOBS_HELP;
     case 'contactsOn':
-      return words('What each side knows', KNOWLEDGE_HELP_LINE);
+      return words('What each side knows', known);
     case 'sightOf':
       return words('What the select shades', SIGHT_HELP_LINE);
     case 'povOn':

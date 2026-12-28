@@ -4,7 +4,7 @@
  * change down to it. SSIM, Firing cone and Hit chance, Sights view: the same scene seen through the sights of a shooter.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { TilePosition } from '../../engine/index.ts';
+import type { Side, TilePosition } from '../../engine/index.ts';
 import { NO_WEBGL2_MESSAGE } from '../combat-simulator-v2.ts';
 import type { CameraState } from '../combat-v2/camera.ts';
 import type { CombatView, ShotMark } from '../combat-v2/combat-view.ts';
@@ -67,10 +67,10 @@ export interface MapViewShown {
   /** SSIM, Fire mode, Marks: the points where the shots fired ended; none where left out. */
   readonly shotMarks?: readonly ShotMark[];
   /**
-   * SSIM, Ground: whether the Starting areas are drawn on the floor; drawn where left out. It is read once, as the
-   * scene is mounted.
+   * SSIM, Ground, and CSIM2, Mission screen: whether the Starting areas are drawn on the floor, or that of one side alone;
+   * both are drawn where left out. It is read once, as the scene is mounted.
    */
-  readonly startingAreas?: boolean;
+  readonly startingAreas?: boolean | Side;
 }
 
 const NO_SHOT_MARKS: readonly ShotMark[] = [];

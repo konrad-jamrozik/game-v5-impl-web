@@ -6,7 +6,17 @@
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { nearLimitColor } from '../condition-scale.ts';
-import type { AutosaveStatus, CurrentLiveWorldStateView } from '../../engine/index.ts';
+import type {
+  AutosaveStatus,
+  CurrentLiveWorldStateView,
+  MissionCombat,
+  PlayedMission,
+} from '../../engine/index.ts';
+import { askToConfirm } from '../confirm.ts';
+import { keepFought } from '../missions/mission-fights.ts';
+import type { MissionSiteTitle } from '../mission-gains.ts';
+import { watchedMission, type MissionOnScreen } from '../missions/mission-on-screen.ts';
+import { keepPlayedFights } from '../missions/played-missions.ts';
 import { PLACE_NAME_KEY, PlaceContext, type PlaceContextValue } from '../place.tsx';
 import { playSound } from '../sound-player.ts';
 import {
@@ -31,7 +41,16 @@ import { setSidePanelHidden, useSidePanelHidden } from '../side-panel.ts';
 import { useCtrlHeld } from '../key-held.ts';
 import { undoRedoStep } from '../undo-redo.ts';
 import { activeInvestigationRows, leadsToInvestigate, lostMissionSites } from '../situation.ts';
-import { act, leaveCampaign, resetSetting, run, setSetting, theEngine, type Snapshot } from '../store.ts';
+import {
+  act,
+  leaveCampaign,
+  notify,
+  resetSetting,
+  run,
+  setSetting,
+  theEngine,
+  type Snapshot,
+} from '../store.ts';
 import {
   campaignStartEvent,
   clearCampaignStart,
@@ -57,16 +76,18 @@ import {
   type DetailViewId,
 } from './DetailView.tsx';
 import { DeveloperDrawer } from './DeveloperDrawer.tsx';
+import { FoughtMissionsContext, type FoughtMissions } from './FoughtMission.tsx';
 import { MusicControl } from './MusicControl.tsx';
 import { Globe } from './Globe.tsx';
 import { GlobeDevastationControls } from './GlobeDevastationControls.tsx';
 import { HistoryView } from './HistoryView.tsx';
 import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { LeadsView } from './LeadsView.tsx';
-import { MissionFights } from './MissionFights.tsx';
+import { MissionScreen } from './MissionScreen.tsx';
 import { MissionsView } from './MissionsView.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
 import { SituationPanel, type SituationTarget } from './SituationPanel.tsx';
+import { TurnEndMissions } from './TurnEndMissions.tsx';
 import { TurnReportView, type ReportTarget } from './TurnReportView.tsx';
 import { SpecialEvent } from './SpecialEvent.tsx';
 import { TutorialBubble, TutorialLinks } from './TutorialBubble.tsx';
@@ -208,12 +229,32 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
     setSummaryIndex(0);
   };
 
-  const advance = () => {
+  // CSCR, Missions dialog: the Missions of the Turn that the dialog asks about. It closes in the same render as the Turn
+  // changes, and Autopilot, which plays no Mission, never shows it.
+  const [missionsAsked, setMissionsAsked] = useState<{
+    readonly turn: number;
+    readonly combats: readonly MissionCombat[];
+  } | null>(null);
+  const asked = autopilotActive || missionsAsked?.turn !== state.turn ? null : missionsAsked;
+  /** Whether an Advance turn that the Player requested is worked out now. */
+  const [turnEnding, setTurnEnding] = useState(false);
+  // CSIM2, Mission screen: the Tactical combat that it shows.
+  const [missionShown, setMissionShown] = useState<MissionOnScreen | null>(null);
+
+  /** Ends the Turn, with the Missions that the Player has played. */
+  const endTurn = (played: readonly PlayedMission[]) => {
     const ending = state.turn;
     const audible = !autopilotActive && actions?.advanceTurn.available === true;
     // Set before the Advance turn commits, so that the Turn summary appears in the same render as its new Turn.
     setRequestedTurn(ending);
-    void run(() => player.actions.advanceTurn()).then((outcome) => {
+    setTurnEnding(true);
+    void run(() => player.actions.advanceTurn(played)).then((outcome) => {
+      setTurnEnding(false);
+      if (outcome !== null) {
+        // An undo back to this Turn does not show the Missions dialog again.
+        setMissionsAsked(null);
+        keepPlayedFights(new Map());
+      }
       // TUTOR, Tutorials settings: an Advance turn the Player requested through the GUI adds 1 to the Player Turn
       // count once it is committed; Global configuration is read again, so that the count never goes back.
       const configuration = session.globalConfiguration.get();
@@ -236,6 +277,82 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
         playSound(SOUND.turnSummary);
       }
     });
+  };
+
+  /** MISSION, Mission resolution: the Advance turn button first asks how each Deployed Mission is fought. */
+  const advance = () => {
+    const available = !autopilotActive && actions?.advanceTurn.available === true;
+    const combats = available ? session.missions.getTacticalCombats() : null;
+    if (combats?.ok === true && combats.value.length > 0) {
+      playSound(SOUND.main);
+      setMissionsAsked({ turn: state.turn, combats: combats.value });
+    } else {
+      endTurn([]);
+    }
+  };
+
+  // MISSION, Redoing a Mission: what each Mission of the last Turn that can be redone was auto-resolved from. It depends
+  // on the Campaign, which the snapshot key names.
+  const redoable = useMemo(() => {
+    const known = session.missions.getRedoable();
+    return new Map(known.ok ? known.value.map(({ mission, setupSeed }) => [mission, setupSeed]) : []);
+  }, [session, snapshot.key]);
+  /** Puts what the Player has fought in place of the Mission, with the Turn as it goes by the new Result. */
+  const redoMission = async (mission: string, setupSeed: string) => {
+    let isRedone = false;
+    await run(async () => {
+      const result = await session.missions.redo({ mission, setupSeed });
+      isRedone = result.ok;
+      return result;
+    });
+    if (isRedone) {
+      // CSCR, View trail, New Turn: the Turn began anew.
+      setTrail([]);
+      setReopened(false);
+      setSummaryIndex(0);
+      setRequestedTurn(state.turn - 1);
+      playSound(SOUND.turnSummary);
+    }
+  };
+  /** Shows the Mission screen to redo a Mission, once the Player gives up what they have done in this Turn. */
+  const askToRedo = async (mission: string, title: MissionSiteTitle) => {
+    const setupSeed = redoable.get(mission);
+    if (setupSeed === undefined) {
+      return;
+    }
+    const goesOn =
+      timeline?.canUndoAction !== true ||
+      (await askToConfirm({
+        title: `Redo the Mission ${title.name}?`,
+        body: 'The last Turn ends anew with the new Result, and what you have done in this Turn is lost.',
+        confirm: 'Redo',
+        irreversible: true,
+      }));
+    if (goesOn) {
+      setMissionShown({
+        does: 'play',
+        title,
+        setupSeed,
+        leaveNote: 'Nothing of it is kept, and the earlier Result stays.',
+        onFought: (fought) => {
+          const played = keepFought(setupSeed, fought);
+          if (played.ok) {
+            void redoMission(mission, played.value);
+          } else {
+            notify('error', played.error.message);
+          }
+        },
+      });
+    }
+  };
+  const foughtMissions: FoughtMissions = {
+    watch: (report, title) => {
+      setMissionShown(watchedMission(report, title));
+    },
+    canRedo: ({ mission }) => redoable.has(mission),
+    redo: ({ mission }, title) => {
+      void askToRedo(mission, title);
+    },
   };
 
   /** Opens a place afresh, or shows a place of the View trail again as it was left. */
@@ -421,13 +538,19 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   }, []);
   useEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
+      const covered = asked !== null || missionShown !== null;
       // CSCR, Status bar controls: the F5 key writes a Campaign save of the Current campaign in place of reloading the
-      // page, and writes nothing while an Autopilot engagement is active. Ctrl+F5 still reloads.
+      // page, and writes nothing while an Autopilot engagement is active, or while the Missions dialog or the Mission screen
+      // is open. Ctrl+F5 still reloads.
       if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
         event.preventDefault();
-        if (!event.repeat && !autopilotActive) {
+        if (!event.repeat && !autopilotActive && !covered) {
           act(() => session.saves.save(), 'Campaign saved.');
         }
+        return;
+      }
+      // The Missions dialog and the Mission screen answer the keys themselves while they are open.
+      if (covered) {
         return;
       }
       // A checkbox takes no typed text, so the keys work at once after the Player pressed one, e.g. T after Select all.
@@ -611,390 +734,414 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
 
   return (
     <TutorialLinks value={tutorialLinks}>
-      {/* CSCR, Hiding the Side panel: while a view that covers the whole screen is open, the status bar and the Side
+      <FoughtMissionsContext value={foughtMissions}>
+        {/* CSCR, Hiding the Side panel: while a view that covers the whole screen is open, the status bar and the Side
         panel are left out. */}
-      <div className={wholeScreenOpen ? 'campaign whole-screen-open' : 'campaign'}>
-        {wholeScreenOpen ? null : (
-          <header className="statusbar">
-            <div className="status-facts">
-              {/* CSCR, Status bar values: the Turn number stands right-aligned in the width of "999". */}
-              <Fact label="Turn">
-                <span className="fixed-width" data-width="999">
-                  <span data-testid="turn">{groupDigits(state.turn)}</span>
-                </span>
-              </Fact>
-              <div className="fact">
-                <span className="fact-label">Money</span>
-                <span className="fact-value">
-                  {/* CSCR, Status bar values: the money stands right-aligned in the width of "9,999,999", and its
+        <div className={wholeScreenOpen ? 'campaign whole-screen-open' : 'campaign'}>
+          {wholeScreenOpen ? null : (
+            <header className="statusbar">
+              <div className="status-facts">
+                {/* CSCR, Status bar values: the Turn number stands right-aligned in the width of "999". */}
+                <Fact label="Turn">
+                  <span className="fixed-width" data-width="999">
+                    <span data-testid="turn">{groupDigits(state.turn)}</span>
+                  </span>
+                </Fact>
+                <div className="fact">
+                  <span className="fact-label">Money</span>
+                  <span className="fact-value">
+                    {/* CSCR, Status bar values: the money stands right-aligned in the width of "9,999,999", and its
                   projected income and upkeep in that of "+999,999", so that no value after them moves. */}
-                  <span className="fixed-width" data-width="9,999,999">
-                    <span data-testid="money">{groupDigits(state.agency.money)}</span>
-                  </span>
-                  {/* VIS, Status bar: the projected change of a value follows it in Positive or Danger; Money's gain
+                    <span className="fixed-width" data-width="9,999,999">
+                      <span data-testid="money">{groupDigits(state.agency.money)}</span>
+                    </span>
+                    {/* VIS, Status bar: the projected change of a value follows it in Positive or Danger; Money's gain
                   and loss stack in one column after it, the gain above the loss, so that they widen the bar once. */}
-                  <span className="fact-changes">
-                    <span
-                      className="fact-change tone-good fixed-width"
-                      data-width="+999,999"
-                      title="Projected income"
-                    >
-                      <span>+{groupDigits(state.agency.projectedIncome)}</span>
-                    </span>
-                    <span
-                      className="fact-change tone-bad fixed-width"
-                      data-width="+999,999"
-                      title="Projected upkeep"
-                    >
-                      <span>−{groupDigits(state.agency.projectedUpkeep)}</span>
-                    </span>
-                  </span>
-                </span>
-              </div>
-              {/* CSCR, Status bar values: the funding stands right-aligned in the width of "9,999". */}
-              <Fact label="Funding">
-                <span className="fixed-width" data-width="9,999">
-                  <span data-testid="funding">{groupDigits(state.agency.funding)}</span>
-                </span>
-              </Fact>
-              {/* CSCR, Status bar values: the Agents value stands right-aligned in the width of "999/999". */}
-              <Fact label="Agents">
-                <span className="fixed-width" data-width="999/999">
-                  <span data-testid="status-agents">
-                    {groupDigits(state.agency.servingAgents)}/{groupDigits(state.agency.agentCap)}
-                  </span>
-                </span>
-              </Fact>
-              <div className="fact">
-                <span className="fact-label">Panic</span>
-                <span
-                  className="meter-figure"
-                  data-testid="panic"
-                  style={
-                    {
-                      '--meter-colour': nearLimitColor(state.panicHundredths, state.panicLimit * 100),
-                    } as CSSProperties
-                  }
-                >
-                  <span>
-                    {decimalText(state.panicHundredths)} / {groupDigits(state.panicLimit)}%
-                  </span>
-                  <Meter
-                    value={state.panicHundredths}
-                    max={state.panicLimit * 100}
-                    label={`Panic ${panicText(state.panicHundredths)}`}
-                  />
-                  <TutorialBubble anchor="campaign_screen.panic" />
-                </span>
-              </div>
-              {/* CSCR, Status bar values, 6: Enemy quiet, written with "T", with its full name as its tooltip. VIS,
-              Status bar: a unit follows its value in the 13 px Figure style and Text muted. */}
-              <div className="fact" title="Turns since last enemy activity">
-                <span className="fact-label">Enemy quiet</span>
-                <span className="fact-value">
-                  <span data-testid="turns-since-faction-activity">
-                    {groupDigits(
-                      turnsSinceLastFactionActivity(state.turn, [
-                        ...state.missionSites,
-                        ...(snapshot.retired?.missionSites ?? []),
-                      ]),
-                    )}
-                  </span>
-                  <span className="fact-unit">T</span>
-                </span>
-              </div>
-            </div>
-            <div className="status-actions">
-              <UndoRedoButtons undoRedo={undoRedo} />
-              <Button
-                testId="to-menu"
-                disabledReason={locked}
-                onClick={() => {
-                  void leaveCampaign();
-                }}
-              >
-                Main menu
-              </Button>
-              {/* CSCR, Status bar controls: Settings, which stays enabled while an Autopilot engagement is active. */}
-              <button
-                type="button"
-                className="btn btn-plain settings-button"
-                aria-label="Settings"
-                title="Settings"
-                data-testid="open-settings"
-                onClick={() => {
-                  setSettings(true);
-                }}
-              >
-                <Cogwheel />
-              </button>
-              <Button
-                kind="primary"
-                main
-                shortcut="N"
-                testId="advance-turn"
-                sound="none"
-                disabledReason={
-                  locked ??
-                  (actions?.advanceTurn.available === true
-                    ? null
-                    : (actions?.advanceTurn.message ?? 'Unavailable.'))
-                }
-                onClick={advance}
-              >
-                Advance turn
-                <TutorialBubble anchor="campaign_screen.advance_turn" />
-              </Button>
-            </div>
-          </header>
-        )}
-
-        {state.ending === null || wholeScreenOpen ? null : (
-          <div
-            className={`ending ending-${state.ending.ending.toLowerCase()}`}
-            data-testid="ending"
-            role="status"
-          >
-            <strong>{state.ending.ending}</strong> in Turn {groupDigits(state.ending.turn)}:{' '}
-            {state.ending.reasons.map((reason) => REASONS[reason] ?? reason).join(' and ')}. The Campaign has
-            ended; you can still look around, undo, or return to an Autosave.
-          </div>
-        )}
-
-        {/* CSCR, Hiding the Side panel: a view that covers the whole screen leaves the Side panel out, with no strip, and
-          takes the whole width; another place brings it back as the Player last left it. */}
-        <div
-          className={
-            wholeScreenOpen
-              ? 'campaign-body side-none'
-              : sidePanelHidden
-                ? 'campaign-body side-hidden'
-                : 'campaign-body'
-          }
-        >
-          <main className="globe-stage" data-testid="globe-stage">
-            <Globe covered={open !== null} devastation={devastation} />
-            {/* CSCR, Globe devastation controls: at its top left corner, hidden while a Detail view covers it. */}
-            {open === null && devastationControls ? <GlobeDevastationControls shown={devastation} /> : null}
-            {/* MUSIC, Music control on the Globe stage: at its bottom right corner, hidden while a Detail view covers
-              it. */}
-            {open === null ? <MusicControl snapshot={snapshot} over="globe-stage" /> : null}
-            {open === null ? null : (
-              <PlaceContext value={placeContext}>
-                <OpenDetailView
-                  key={`${open.id}-${open.serial}`}
-                  open={open}
-                  snapshot={snapshot}
-                  state={state}
-                  locked={locked}
-                  undoRedo={undoRedo}
-                  selected={selected}
-                  onSelect={(ids) => {
-                    setPicked(new Set(ids));
-                  }}
-                  onShow={followTo}
-                  onOpenSummary={() => {
-                    // TRVIEW, Turn summary button: while there is no Turn report yet, it replays the Special event of
-                    // campaign_start, and TUTOR, Tutorial intro: closing it shows the Tutorial intro while Tutorials on.
-                    if (snapshot.report === null) {
-                      setSpecialEvent(campaignStartEvent(snapshot.gameData));
-                    } else {
-                      setReopened(true);
-                    }
-                  }}
-                  onClose={close}
-                />
-              </PlaceContext>
-            )}
-          </main>
-
-          {wholeScreenOpen ? null : sidePanelHidden ? (
-            // CSCR, Hiding the Side panel: a strip along the right edge holds the button that shows it again.
-            <aside className="side-strip" aria-label="Side panel hidden">
-              <button
-                type="button"
-                className="btn side-toggle"
-                aria-label="Show the Side panel"
-                title={withShortcut('Show the Side panel', 'V')}
-                data-testid="show-side-panel"
-                data-sound="select"
-                onClick={() => {
-                  setSidePanelHidden(false);
-                }}
-              >
-                «
-              </button>
-            </aside>
-          ) : (
-            <aside className="side-panel" aria-label="Side panel">
-              <nav className="side-nav">
-                {/* CSCR, Navigation: a button for every Detail view, in view at all times. VIS, Navigation groups: the
-                  groups one under another, each its name over its buttons. */}
-                {DETAIL_VIEW_GROUPS.map((group, groupIndex) => (
-                  <div key={group.name} className="nav-group">
-                    <div className="nav-group-head">
-                      <span className="label">
-                        {group.name}
-                        {group.name === 'Operations' ? (
-                          <TutorialBubble anchor="campaign_screen.operations" />
-                        ) : null}
+                    <span className="fact-changes">
+                      <span
+                        className="fact-change tone-good fixed-width"
+                        data-width="+999,999"
+                        title="Projected income"
+                      >
+                        <span>+{groupDigits(state.agency.projectedIncome)}</span>
                       </span>
-                      {/* CSCR, Hiding the Side panel: the » button at the right end of the first group's line. */}
-                      {groupIndex === 0 ? (
-                        <button
-                          type="button"
-                          className="btn side-toggle"
-                          aria-label="Hide the Side panel"
-                          title={withShortcut('Hide the Side panel', 'V')}
-                          data-testid="hide-side-panel"
-                          data-sound="select"
-                          onClick={() => {
-                            setSidePanelHidden(true);
-                          }}
-                        >
-                          »
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="nav-buttons">
-                      {group.views.map((view) => {
-                        const count = counts[view.id];
-                        const numberKey = numberKeyOf(view.id);
-                        return (
+                      <span
+                        className="fact-change tone-bad fixed-width"
+                        data-width="+999,999"
+                        title="Projected upkeep"
+                      >
+                        <span>−{groupDigits(state.agency.projectedUpkeep)}</span>
+                      </span>
+                    </span>
+                  </span>
+                </div>
+                {/* CSCR, Status bar values: the funding stands right-aligned in the width of "9,999". */}
+                <Fact label="Funding">
+                  <span className="fixed-width" data-width="9,999">
+                    <span data-testid="funding">{groupDigits(state.agency.funding)}</span>
+                  </span>
+                </Fact>
+                {/* CSCR, Status bar values: the Agents value stands right-aligned in the width of "999/999". */}
+                <Fact label="Agents">
+                  <span className="fixed-width" data-width="999/999">
+                    <span data-testid="status-agents">
+                      {groupDigits(state.agency.servingAgents)}/{groupDigits(state.agency.agentCap)}
+                    </span>
+                  </span>
+                </Fact>
+                <div className="fact">
+                  <span className="fact-label">Panic</span>
+                  <span
+                    className="meter-figure"
+                    data-testid="panic"
+                    style={
+                      {
+                        '--meter-colour': nearLimitColor(state.panicHundredths, state.panicLimit * 100),
+                      } as CSSProperties
+                    }
+                  >
+                    <span>
+                      {decimalText(state.panicHundredths)} / {groupDigits(state.panicLimit)}%
+                    </span>
+                    <Meter
+                      value={state.panicHundredths}
+                      max={state.panicLimit * 100}
+                      label={`Panic ${panicText(state.panicHundredths)}`}
+                    />
+                    <TutorialBubble anchor="campaign_screen.panic" />
+                  </span>
+                </div>
+                {/* CSCR, Status bar values, 6: Enemy quiet, written with "T", with its full name as its tooltip. VIS,
+              Status bar: a unit follows its value in the 13 px Figure style and Text muted. */}
+                <div className="fact" title="Turns since last enemy activity">
+                  <span className="fact-label">Enemy quiet</span>
+                  <span className="fact-value">
+                    <span data-testid="turns-since-faction-activity">
+                      {groupDigits(
+                        turnsSinceLastFactionActivity(state.turn, [
+                          ...state.missionSites,
+                          ...(snapshot.retired?.missionSites ?? []),
+                        ]),
+                      )}
+                    </span>
+                    <span className="fact-unit">T</span>
+                  </span>
+                </div>
+              </div>
+              <div className="status-actions">
+                <UndoRedoButtons undoRedo={undoRedo} />
+                <Button
+                  testId="to-menu"
+                  disabledReason={locked}
+                  onClick={() => {
+                    void leaveCampaign();
+                  }}
+                >
+                  Main menu
+                </Button>
+                {/* CSCR, Status bar controls: Settings, which stays enabled while an Autopilot engagement is active. */}
+                <button
+                  type="button"
+                  className="btn btn-plain settings-button"
+                  aria-label="Settings"
+                  title="Settings"
+                  data-testid="open-settings"
+                  onClick={() => {
+                    setSettings(true);
+                  }}
+                >
+                  <Cogwheel />
+                </button>
+                <Button
+                  kind="primary"
+                  main
+                  shortcut="N"
+                  testId="advance-turn"
+                  sound="none"
+                  disabledReason={
+                    locked ??
+                    (actions?.advanceTurn.available === true
+                      ? null
+                      : (actions?.advanceTurn.message ?? 'Unavailable.'))
+                  }
+                  onClick={advance}
+                >
+                  Advance turn
+                  <TutorialBubble anchor="campaign_screen.advance_turn" />
+                </Button>
+              </div>
+            </header>
+          )}
+
+          {state.ending === null || wholeScreenOpen ? null : (
+            <div
+              className={`ending ending-${state.ending.ending.toLowerCase()}`}
+              data-testid="ending"
+              role="status"
+            >
+              <strong>{state.ending.ending}</strong> in Turn {groupDigits(state.ending.turn)}:{' '}
+              {state.ending.reasons.map((reason) => REASONS[reason] ?? reason).join(' and ')}. The Campaign
+              has ended; you can still look around, undo, or return to an Autosave.
+            </div>
+          )}
+
+          {/* CSCR, Hiding the Side panel: a view that covers the whole screen leaves the Side panel out, with no strip, and
+          takes the whole width; another place brings it back as the Player last left it. */}
+          <div
+            className={
+              wholeScreenOpen
+                ? 'campaign-body side-none'
+                : sidePanelHidden
+                  ? 'campaign-body side-hidden'
+                  : 'campaign-body'
+            }
+          >
+            <main className="globe-stage" data-testid="globe-stage">
+              <Globe covered={open !== null || missionShown !== null} devastation={devastation} />
+              {/* CSCR, Globe devastation controls: at its top left corner, hidden while a Detail view covers it. */}
+              {open === null && devastationControls ? <GlobeDevastationControls shown={devastation} /> : null}
+              {/* MUSIC, Music control on the Globe stage: at its bottom right corner, hidden while a Detail view covers
+              it. */}
+              {open === null ? <MusicControl snapshot={snapshot} over="globe-stage" /> : null}
+              {open === null ? null : (
+                <PlaceContext value={placeContext}>
+                  <OpenDetailView
+                    key={`${open.id}-${open.serial}`}
+                    open={open}
+                    snapshot={snapshot}
+                    state={state}
+                    locked={locked}
+                    undoRedo={undoRedo}
+                    selected={selected}
+                    onSelect={(ids) => {
+                      setPicked(new Set(ids));
+                    }}
+                    onShow={followTo}
+                    onOpenSummary={() => {
+                      // TRVIEW, Turn summary button: while there is no Turn report yet, it replays the Special event of
+                      // campaign_start, and TUTOR, Tutorial intro: closing it shows the Tutorial intro while Tutorials on.
+                      if (snapshot.report === null) {
+                        setSpecialEvent(campaignStartEvent(snapshot.gameData));
+                      } else {
+                        setReopened(true);
+                      }
+                    }}
+                    onClose={close}
+                  />
+                </PlaceContext>
+              )}
+            </main>
+
+            {wholeScreenOpen ? null : sidePanelHidden ? (
+              // CSCR, Hiding the Side panel: a strip along the right edge holds the button that shows it again.
+              <aside className="side-strip" aria-label="Side panel hidden">
+                <button
+                  type="button"
+                  className="btn side-toggle"
+                  aria-label="Show the Side panel"
+                  title={withShortcut('Show the Side panel', 'V')}
+                  data-testid="show-side-panel"
+                  data-sound="select"
+                  onClick={() => {
+                    setSidePanelHidden(false);
+                  }}
+                >
+                  «
+                </button>
+              </aside>
+            ) : (
+              <aside className="side-panel" aria-label="Side panel">
+                <nav className="side-nav">
+                  {/* CSCR, Navigation: a button for every Detail view, in view at all times. VIS, Navigation groups: the
+                  groups one under another, each its name over its buttons. */}
+                  {DETAIL_VIEW_GROUPS.map((group, groupIndex) => (
+                    <div key={group.name} className="nav-group">
+                      <div className="nav-group-head">
+                        <span className="label">
+                          {group.name}
+                          {group.name === 'Operations' ? (
+                            <TutorialBubble anchor="campaign_screen.operations" />
+                          ) : null}
+                        </span>
+                        {/* CSCR, Hiding the Side panel: the » button at the right end of the first group's line. */}
+                        {groupIndex === 0 ? (
                           <button
-                            key={view.id}
                             type="button"
-                            className={`nav-button${open?.id === view.id ? ' nav-button-open' : ''}`}
-                            aria-pressed={open?.id === view.id}
-                            data-sound={open?.id === view.id ? 'back' : 'main'}
-                            title={numberKey === null ? undefined : `Shortcut: ${numberKey}`}
-                            data-testid={`nav-${view.id}`}
+                            className="btn side-toggle"
+                            aria-label="Hide the Side panel"
+                            title={withShortcut('Hide the Side panel', 'V')}
+                            data-testid="hide-side-panel"
+                            data-sound="select"
                             onClick={() => {
-                              toggleView(view.id);
+                              setSidePanelHidden(true);
                             }}
                           >
-                            <span>{view.name}</span>
-                            {count === undefined || count === 0 ? null : (
-                              <span className="count">{groupDigits(count)}</span>
-                            )}
+                            »
                           </button>
-                        );
-                      })}
+                        ) : null}
+                      </div>
+                      <div className="nav-buttons">
+                        {group.views.map((view) => {
+                          const count = counts[view.id];
+                          const numberKey = numberKeyOf(view.id);
+                          return (
+                            <button
+                              key={view.id}
+                              type="button"
+                              className={`nav-button${open?.id === view.id ? ' nav-button-open' : ''}`}
+                              aria-pressed={open?.id === view.id}
+                              data-sound={open?.id === view.id ? 'back' : 'main'}
+                              title={numberKey === null ? undefined : `Shortcut: ${numberKey}`}
+                              data-testid={`nav-${view.id}`}
+                              onClick={() => {
+                                toggleView(view.id);
+                              }}
+                            >
+                              <span>{view.name}</span>
+                              {count === undefined || count === 0 ? null : (
+                                <span className="count">{groupDigits(count)}</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </nav>
+                  ))}
+                </nav>
 
-              <SituationPanel
-                state={state}
-                leads={leads}
-                lost={lostMissionSites(snapshot.report, snapshot.retired)}
-                onShow={show}
-              />
+                <SituationPanel
+                  state={state}
+                  leads={leads}
+                  lost={lostMissionSites(snapshot.report, snapshot.retired)}
+                  onShow={show}
+                />
 
-              {/* CSCR, Side panel: the footer holds the Autopilot controls while Autopilot controls shown is on;
+                {/* CSCR, Side panel: the footer holds the Autopilot controls while Autopilot controls shown is on;
                 otherwise the Side panel has no footer. */}
-              {autopilotSettings(snapshot.configuration.settings).shown ? (
-                <footer className="side-footer">
-                  <AutopilotBar
-                    snapshot={snapshot}
-                    onOneTurn={() => {
-                      // TSUM, Showing and dismissing: Autopilot playing one Turn shows its Turn summary once it ends.
-                      setRequestedTurn(state.turn);
-                    }}
-                  />
-                </footer>
-              ) : null}
-            </aside>
+                {autopilotSettings(snapshot.configuration.settings).shown ? (
+                  <footer className="side-footer">
+                    <AutopilotBar
+                      snapshot={snapshot}
+                      onOneTurn={() => {
+                        // TSUM, Showing and dismissing: Autopilot playing one Turn shows its Turn summary once it ends.
+                        setRequestedTurn(state.turn);
+                      }}
+                    />
+                  </footer>
+                ) : null}
+              </aside>
+            )}
+          </div>
+
+          {settings ? (
+            <SettingsDialog
+              snapshot={snapshot}
+              onClose={() => {
+                setSettings(false);
+              }}
+              tools={{
+                onShortcuts: () => {
+                  setSettings(false);
+                  setHelp(true);
+                },
+                onDeveloper: () => {
+                  setSettings(false);
+                  setDrawer(true);
+                },
+              }}
+            />
+          ) : null}
+
+          {help ? (
+            <KeyboardShortcutsDialog
+              onClose={() => {
+                setHelp(false);
+              }}
+            />
+          ) : null}
+
+          {summaryOpen && snapshot.report !== null ? (
+            <TurnSummary
+              model={turnSummary(
+                snapshot.report,
+                state,
+                snapshot.retired,
+                (archetype) => siteArchetypeName(snapshot, archetype),
+                snapshot.gameData,
+              )}
+              currentTurn={state.turn}
+              index={summaryIndex}
+              onIndexChange={setSummaryIndex}
+              onDismiss={dismissSummary}
+              onOpenReport={() => {
+                openFromSummary(NOTHING_RESTORED);
+              }}
+              onFinish={() => {
+                // TSUM, Showing and dismissing: the Turn summary is done with, so the Turn report opens on an empty View
+                // trail.
+                setTrail([]);
+                openPlace('report', null, NOTHING_RESTORED);
+                dismissSummary();
+              }}
+
+              onOpenSite={(missionSite) => {
+                // TSUM, Links: the Missions View opens with that Mission site selected.
+                openFromSummary(NOTHING_RESTORED, 'missions', missionSite);
+              }}
+              onOpenAgents={() => {
+                // TSUM, Summary events: the line of an Investigation that unlocked Contracting opens the Agents View.
+                openFromSummary(NOTHING_RESTORED, 'agents');
+              }}
+              onOpenLeads={(lead) => {
+                // TSUM, Summary events, Lead discovered: the Leads View opens with that Lead selected.
+                openFromSummary(NOTHING_RESTORED, 'leads', lead);
+              }}
+            />
+          ) : null}
+
+          {asked === null ? null : (
+            <TurnEndMissions
+              snapshot={snapshot}
+              state={state}
+              combats={asked.combats}
+              covered={missionShown !== null}
+              ending={turnEnding}
+              onShow={setMissionShown}
+              onNotYet={() => {
+                setMissionsAsked(null);
+              }}
+              onContinue={endTurn}
+            />
+          )}
+
+          {specialEvent !== null ? (
+            <SpecialEvent
+              key={specialEvent.id}
+              event={specialEvent}
+              snapshot={snapshot}
+              onDismiss={dismissSpecialEvent}
+            />
+          ) : null}
+
+          {drawer ? (
+            <DeveloperDrawer
+              snapshot={snapshot}
+              onClose={() => {
+                setDrawer(false);
+              }}
+            />
+          ) : null}
+
+          {missionShown === null ? null : (
+            <MissionScreen
+              mission={missionShown}
+              onClose={() => {
+                setMissionShown(null);
+              }}
+            />
           )}
         </div>
-
-        {settings ? (
-          <SettingsDialog
-            snapshot={snapshot}
-            onClose={() => {
-              setSettings(false);
-            }}
-            tools={{
-              onShortcuts: () => {
-                setSettings(false);
-                setHelp(true);
-              },
-              onDeveloper: () => {
-                setSettings(false);
-                setDrawer(true);
-              },
-            }}
-          />
-        ) : null}
-
-        {help ? (
-          <KeyboardShortcutsDialog
-            onClose={() => {
-              setHelp(false);
-            }}
-          />
-        ) : null}
-
-        {summaryOpen && snapshot.report !== null ? (
-          <TurnSummary
-            model={turnSummary(
-              snapshot.report,
-              state,
-              snapshot.retired,
-              (archetype) => siteArchetypeName(snapshot, archetype),
-              snapshot.gameData,
-            )}
-            currentTurn={state.turn}
-            index={summaryIndex}
-            onIndexChange={setSummaryIndex}
-            onDismiss={dismissSummary}
-            onOpenReport={() => {
-              openFromSummary(NOTHING_RESTORED);
-            }}
-            onFinish={() => {
-              // TSUM, Showing and dismissing: the Turn summary is done with, so the Turn report opens on an empty View
-              // trail.
-              setTrail([]);
-              openPlace('report', null, NOTHING_RESTORED);
-              dismissSummary();
-            }}
-
-            onOpenSite={(missionSite) => {
-              // TSUM, Links: the Missions View opens with that Mission site selected.
-              openFromSummary(NOTHING_RESTORED, 'missions', missionSite);
-            }}
-            onOpenAgents={() => {
-              // TSUM, Summary events: the line of an Investigation that unlocked Contracting opens the Agents View.
-              openFromSummary(NOTHING_RESTORED, 'agents');
-            }}
-            onOpenLeads={(lead) => {
-              // TSUM, Summary events, Lead discovered: the Leads View opens with that Lead selected.
-              openFromSummary(NOTHING_RESTORED, 'leads', lead);
-            }}
-          />
-        ) : null}
-
-        {autopilotActive ? null : <MissionFights state={state} />}
-
-        {specialEvent !== null ? (
-          <SpecialEvent
-            key={specialEvent.id}
-            event={specialEvent}
-            snapshot={snapshot}
-            onDismiss={dismissSpecialEvent}
-          />
-        ) : null}
-
-        {drawer ? (
-          <DeveloperDrawer
-            snapshot={snapshot}
-            onClose={() => {
-              setDrawer(false);
-            }}
-          />
-        ) : null}
-      </div>
+      </FoughtMissionsContext>
     </TutorialLinks>
   );
 }

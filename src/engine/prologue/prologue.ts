@@ -685,6 +685,7 @@ class PrologueTurn {
           must(this.arrangements.get(fight.site.id), `The arranged end of ${fight.mission.id}`),
           this.gdrs,
         ),
+        redoable: false,
       }),
       random: luckOf,
     });

@@ -30,7 +30,6 @@ import {
   SPREAD_CONE_KEY,
   STANCE_BUTTONS,
   STEP_TYPE_BUTTONS,
-  SIGHT_CHOICES,
   LINE_OF_SIGHT_KEY,
   ableToFight,
   armorLine,
@@ -44,12 +43,14 @@ import {
   doingLine,
   explosiveButtons,
   healthLine,
+  knownHeading,
   magazineLine,
   markedLine,
   orderLine,
   outcomeLine,
   reloadButton,
   sideShotsLine,
+  sightChoicesOf,
   explosiveTokensLine,
   sideStanceButtonMarked,
   moreSelectedLine,
@@ -100,6 +101,19 @@ import { Button, letGo } from '../ui.tsx';
 /** CSIM2, Fight: the parts of the Combat panel, other than the rows of a side, that their heading folds away. */
 export type FoldedPart = 'sides' | 'selected' | 'strain';
 
+/** CSIM2, Mission screen: what the Combat panel goes by where the Player leads the Agents' side alone. */
+export interface MissionPanel {
+  /** The side whose knowledge alone the panel tells, until the Tactical combat has ended; null once it tells everything. */
+  readonly knows: Side | null;
+  /** How many opponents that side had at Begin. */
+  readonly opponents: number;
+  /** Leaves the Tactical combat, or, once it has ended, goes on with the Campaign. */
+  readonly onLeave: () => void;
+}
+
+/** Whether the panel tells of a Combatant only what the side that the Player leads knows of them. */
+const isOpponentTo = (knows: Side | null, side: Side): boolean => knows !== null && side !== knows;
+
 /** CSIM2, Fight: the heading of a part, a button with an arrow that folds the part away and shows it again. */
 function PartHeading(props: {
   part: FoldedPart;
@@ -141,6 +155,7 @@ function Combatants(props: {
   doing: boolean;
   /** CSIM2, Fight, Panel width: in a narrow Combat panel a row holds only the name, the health, and the Task. */
   narrow?: boolean;
+  mission: MissionPanel | undefined;
   /** Which sides have their rows folded away, and what a press of the heading of a side asks for. */
   folded: Readonly<Record<Side, boolean>>;
   onFold: (side: Side, folded: boolean) => void;
@@ -151,10 +166,15 @@ function Combatants(props: {
   /** CSIM2, Combatant menu: a click of the secondary mouse button on a row opens it; left out where it opens none. */
   onMenu?: (id: string, at: { readonly x: number; readonly y: number }) => void;
 }) {
-  const { state } = props;
+  const { state, mission } = props;
+  const knows = mission?.knows ?? null;
+  // CSIM2, Mission screen: before Begin nothing is known of the opponents, so nothing stands of them.
+  const sides = combatantsBySide(state).filter(
+    ({ side }) => state.stage !== 'placement' || !isOpponentTo(knows, side),
+  );
   return (
     <section className="combat-panel-part" aria-label="Combatants">
-      {combatantsBySide(state).map(({ side, combatants }) => (
+      {sides.map(({ side, combatants }) => (
         <div key={side} className="combat-side" data-testid={`combat-side-${side}`}>
           <h2 className="label">
             <button
@@ -168,7 +188,9 @@ function Combatants(props: {
                 event.currentTarget.blur();
               }}
             >
-              {sideHeading(state, side, props.folded[side])}
+              {isOpponentTo(knows, side)
+                ? knownHeading(state, side, mission?.opponents ?? 0, props.folded[side])
+                : sideHeading(state, side, props.folded[side])}
             </button>
           </h2>
           {(props.folded[side] ? [] : combatants).map((combatant) => {
@@ -176,7 +198,8 @@ function Combatants(props: {
             const joined = !chosen && props.inSelection.includes(combatant.id);
             const armor = armorLine(combatant);
             const condition = conditionLine(combatant);
-            const timeLeft = props.doing ? timeLeftLine(state, combatant) : null;
+            const opponent = isOpponentTo(knows, side);
+            const timeLeft = props.doing && !opponent ? timeLeftLine(state, combatant) : null;
             const tag = taskTag(combatant);
             const held = heldBackTag(combatant);
             return (
@@ -219,6 +242,10 @@ function Combatants(props: {
                 {condition !== null ? (
                   <span className="combat-row-doing" data-testid={`combat-doing-${combatant.id}`}>
                     {condition}
+                  </span>
+                ) : opponent ? (
+                  <span className="combat-row-doing" data-testid={`combat-doing-${combatant.id}`}>
+                    {combatant.contact === null ? 'Spotted' : 'Contact'}
                   </span>
                 ) : props.doing ? (
                   <>
@@ -271,16 +298,19 @@ function ValueGrid(props: { testId: string; values: readonly StrainValue[] }) {
 
 /**
  * CSIM2, Fight, Strain and Attributes: what the fight has done to the selected Combatant besides wounding it, its
- * twelve Attributes, and what the other side knows of it.
+ * twelve Attributes, and what the other side knows of it. CSIM2, Mission screen: a side knows of its opponents only what
+ * their kind is like and what it has noticed, and does not know what they know of its own.
  */
 function StrainAndAttributes(props: {
   state: TacticalCombatState;
   combatant: TacticalCombatant | null;
   sight: SightControls;
+  knows: Side | null;
 }) {
-  const { state, combatant, sight } = props;
-  const strain = sight.strain?.find((item) => item.combatant === combatant?.id) ?? null;
-  const known = combatant === null ? null : knownLine(state, combatant);
+  const { state, combatant, sight, knows } = props;
+  const opponent = combatant !== null && isOpponentTo(knows, combatant.side);
+  const strain = opponent ? null : (sight.strain?.find((item) => item.combatant === combatant?.id) ?? null);
+  const known = combatant === null || (knows !== null && !opponent) ? null : knownLine(state, combatant);
   return (
     <section className="combat-panel-part" aria-label="Strain and Attributes" data-testid="combat-strain">
       <PartHeading part="strain" name="Strain and Attributes" note={combatant?.name ?? null} sight={sight} />
@@ -581,33 +611,36 @@ export interface TacticsParts {
   readonly watched?: ReactNode;
 }
 
-/** CSIM2, Sight: the part, which the fight and the end both hold. */
-function SightPart({ sight }: { sight: SightControls }) {
+/** CSIM2, Sight: the part, which the fight and the end both hold; without the Show select where only what a side knows shows. */
+function SightPart({ sight, knows }: { sight: SightControls; knows: Side | null }) {
+  const sightChoices = sightChoicesOf(knows);
   return (
     <>
       <section className="combat-panel-part" aria-label="Sight">
         <div className="combat-panel-fields">
-          <label
-            className="inline"
-            title={`What the Map view shows: everything, or only what one side knows of the other (${KNOWLEDGE_KEY})`}
-          >
-            <span>Show</span>
-            <kbd>{KNOWLEDGE_KEY}</kbd>
-            <select
-              data-testid="combat-knowledge"
-              value={sight.knowledge}
-              onChange={(event) => {
-                sight.onKnowledge(event.target.value as KnowledgeChoice);
-                letGo(event);
-              }}
+          {knows !== null ? null : (
+            <label
+              className="inline"
+              title={`What the Map view shows: everything, or only what one side knows of the other (${KNOWLEDGE_KEY})`}
             >
-              {KNOWLEDGE_CHOICES.map(({ choice, label }) => (
-                <option key={choice} value={choice}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+              <span>Show</span>
+              <kbd>{KNOWLEDGE_KEY}</kbd>
+              <select
+                data-testid="combat-knowledge"
+                value={sight.knowledge}
+                onChange={(event) => {
+                  sight.onKnowledge(event.target.value as KnowledgeChoice);
+                  letGo(event);
+                }}
+              >
+                {KNOWLEDGE_CHOICES.map(({ choice, label }) => (
+                  <option key={choice} value={choice}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label
             className="inline"
             title={`Mark the Tile of each Contact, and show how far each Combatant is from being Spotted (${CONTACTS_KEY})`}
@@ -632,13 +665,13 @@ function SightPart({ sight }: { sight: SightControls }) {
             <kbd>{LINE_OF_SIGHT_KEY}</kbd>
             <select
               data-testid="combat-sight-of"
-              value={sight.sightOf}
+              value={sightChoices.some(({ choice }) => choice === sight.sightOf) ? sight.sightOf : 'off'}
               onChange={(event) => {
                 sight.onSightOf(event.target.value as SightChoice);
                 letGo(event);
               }}
             >
-              {SIGHT_CHOICES.map(({ choice, label }) => (
+              {sightChoices.map(({ choice, label }) => (
                 <option key={choice} value={choice}>
                   {label}
                 </option>
@@ -938,6 +971,18 @@ function Readouts(props: {
   );
 }
 
+/** CSIM2, Mission screen: the side whose Combatants the Player leads. */
+const LED: readonly Side[] = ['agents'];
+
+/** CSIM2, Mission screen: leaves the Tactical combat of a Mission before it has ended. */
+function LeaveButton({ mission }: { mission: MissionPanel }) {
+  return (
+    <Button testId="mission-leave" sound="back" onClick={mission.onLeave}>
+      Leave
+    </Button>
+  );
+}
+
 export function CombatPanel(props: {
   /** CSIM2, Setup, or TSIM, Tactics panel, Setup: what shows while no Tactical combat is under way. */
   setup: ReactNode;
@@ -986,16 +1031,21 @@ export function CombatPanel(props: {
   onNewCombat: () => void;
   /** What the Tactics simulator or the Test suite screen puts in it; none in the Combat simulator V2. */
   tactics?: TacticsParts | undefined;
+  /** CSIM2, Mission screen: given while the Player plays a Mission. */
+  mission?: MissionPanel | undefined;
   /** TREC, Flags: the part with the Flags of the Tactical combat, under what came of it. */
   flags?: ReactNode;
 }) {
-  const { state } = props;
+  const { state, mission } = props;
+  const knows = mission?.knows ?? null;
   const shown = props.shown ?? state;
   const combatant = shown?.combatants.find((item) => item.id === props.selected) ?? null;
   // CSIM2, Fight, Selected Combatant: the Stance buttons and Cancel order act for each Combatant of the Selection.
   const group = shown === null ? [] : selectionCombatants(shown, props.selection);
   const ordered = group.filter((item) => item.order !== null);
   const reload = shown === null || combatant === null ? null : reloadButton(shown, combatant);
+  // CSIM2, Mission screen: the selected Combatant where they are an opponent, to whom the Player gives no order.
+  const opponent = combatant !== null && isOpponentTo(knows, combatant.side) ? combatant : null;
   // CSIM2, Log lines: whether the Tactical log part takes the whole height of the Combat panel.
   const { logExpanded, onLogExpanded: setLogExpanded } = props.sight;
   // The Tactical log is drawn anew only when what it shows changes, so what pressing a line does stays one function.
@@ -1035,6 +1085,7 @@ export function CombatPanel(props: {
           </section>
           <Combatants
             state={state}
+            mission={mission}
             selected={props.selected}
             doing={false}
             folded={props.sight.folded}
@@ -1082,13 +1133,19 @@ export function CombatPanel(props: {
               <Button kind="primary" testId="combat-begin" onClick={props.onBegin}>
                 Begin
               </Button>
-              {/* Placement, Randomize: starts a Tactical combat of the same rows with the next seed. */}
-              <Button testId="combat-randomize" sound="select" onClick={props.onRandomize}>
-                Randomize
-              </Button>
-              <Button testId="combat-back-to-setup" sound="back" onClick={props.onBackToSetup}>
-                Back to setup
-              </Button>
+              {mission !== undefined ? (
+                <LeaveButton mission={mission} />
+              ) : (
+                <>
+                  {/* Placement, Randomize: starts a Tactical combat of the same rows with the next seed. */}
+                  <Button testId="combat-randomize" sound="select" onClick={props.onRandomize}>
+                    Randomize
+                  </Button>
+                  <Button testId="combat-back-to-setup" sound="back" onClick={props.onBackToSetup}>
+                    Back to setup
+                  </Button>
+                </>
+              )}
             </div>
           </section>
         </div>
@@ -1139,7 +1196,7 @@ export function CombatPanel(props: {
             <>
               <section className="combat-panel-part" aria-label="Sides">
                 <PartHeading part="sides" name="Sides" sight={props.sight} />
-                {(props.sight.partsFolded.sides ? [] : SIDES).map((side) => (
+                {(props.sight.partsFolded.sides ? [] : mission === undefined ? SIDES : LED).map((side) => (
                   <div key={side} className="combat-side-line" data-testid={`combat-side-line-${side}`}>
                     <div className="combat-side-head">
                       <h2 className="label">{SIDE_NAMES[side]}</h2>
@@ -1195,6 +1252,7 @@ export function CombatPanel(props: {
               </section>
               <Combatants
                 state={state}
+                mission={mission}
                 selected={props.selected}
                 doing
                 narrow={props.narrow}
@@ -1233,226 +1291,147 @@ export function CombatPanel(props: {
                       />
                       <span>Orders by pointer</span>
                     </label>
-                    {combatant === null ? (
-                      <p className="combat-panel-line muted">No Combatant is selected.</p>
+                    {opponent !== null ? (
+                      <p className="combat-panel-line">
+                        <strong data-testid="combat-selected-name">{opponent.name}</strong>
+                        <span data-testid="combat-selected-weapon">
+                          {' '}
+                          · {props.weaponName(opponent.weapon)}
+                        </span>
+                      </p>
                     ) : (
                       <>
-                        <p className="combat-panel-line">
-                          <strong data-testid="combat-selected-name">{combatant.name}</strong>
-                          <span data-testid="combat-selected-weapon">
-                            {' '}
-                            · {props.weaponName(combatant.weapon)}
-                          </span>
-                          <span data-testid="combat-selected-raised"> · {weaponStateLine(combatant)}</span>
-                          {/* "Kneeling" while it is, and its Lean, e.g. "Lean east". */}
-                          {bodyLines(combatant).length === 0 ? null : (
-                            <span data-testid="combat-selected-body">
-                              {' '}
-                              · {bodyLines(combatant).join(' · ')}
-                            </span>
-                          )}
-                        </p>
-                        {/* What the Magazine of its weapon still holds, and the Reload, which is given at once. */}
-                        <div className="combat-panel-buttons">
-                          <Button
-                            testId="combat-reload"
-                            tooltip={reload?.tooltip}
-                            disabledReason={reload?.disabledReason ?? null}
-                            onClick={() => {
-                              props.onInput({
-                                kind: 'order',
-                                combatant: combatant.id,
-                                order: { kind: 'reload' },
-                              });
-                            }}
-                          >
-                            {reload?.label}
-                          </Button>
-                          <span className="combat-beside-buttons" data-testid="combat-selected-magazine">
-                            {magazineLine(combatant)}
-                          </span>
-                        </div>
-                        {/* The Spread of its weapon while that is settled on a target, and its Unsteadiness above 1. */}
-                        {steadinessLine(combatant, props.sight.unsteadiness) === null ? null : (
-                          <p className="combat-panel-line" data-testid="combat-selected-steadiness">
-                            {steadinessLine(combatant, props.sight.unsteadiness)}
-                          </p>
-                        )}
-                        <p className="combat-panel-line" data-testid="combat-selected-order">
-                          {orderLine(state, combatant)}
-                          {props.waitingUseExplosiveLine === null
-                            ? null
-                            : ` ${props.waitingUseExplosiveLine}`}
-                        </p>
-                        {/* Its Job, with the Plan of its Fire team. */}
-                        {jobLine(state, combatant) === null ? null : (
-                          <p className="combat-panel-line" data-testid="combat-selected-job">
-                            {jobLine(state, combatant)}
-                          </p>
-                        )}
-                        {/* Its Time left, in a Turn-based Tactical combat. */}
-                        {timeLeftOfWholeLine(state, combatant) === null ? null : (
-                          <p className="combat-panel-line num" data-testid="combat-selected-time-left">
-                            {timeLeftOfWholeLine(state, combatant)}
-                          </p>
-                        )}
-                        {/* While the Selection holds more Combatants, a line says how many. */}
-                        {moreSelectedLine(group.length - 1) === null ? null : (
-                          <p className="combat-panel-line" data-testid="combat-selected-more">
-                            {moreSelectedLine(group.length - 1)}
-                          </p>
-                        )}
-                      </>
-                    )}
-                    <div className="combat-panel-buttons">
-                      <StanceButtons
-                        testId="combat-stance"
-                        buttons={STANCE_BUTTONS}
-                        disabledReason={
-                          combatant === null
-                            ? 'No Combatant is selected'
-                            : ableToFight(combatant)
-                              ? null
-                              : `${combatant.name} is not Able to fight`
-                        }
-                        // The Stance in force is marked where every Combatant of the Selection has it.
-                        marked={(button) =>
-                          group.length > 0 && group.every((item) => stanceButtonMarked(item, button))
-                        }
-                        onStance={({ stance, flank }) => {
-                          const input = stanceInput(group, stance, flank === null ? {} : { flank });
-                          if (input !== null) {
-                            props.onInput(input);
-                          }
-                        }}
-                      />
-                      <Button
-                        testId="combat-cancel-order"
-                        sound="select"
-                        disabledReason={
-                          combatant === null
-                            ? 'No Combatant is selected'
-                            : ordered.length > 0
-                              ? null
-                              : group.length > 1
-                                ? 'No Combatant of the Selection has a Tactical order'
-                                : `${combatant.name} has no Tactical order`
-                        }
-                        onClick={() => {
-                          props.onInputs(
-                            ordered.map((item) => ({ kind: 'order', combatant: item.id, order: null })),
-                          );
-                        }}
-                      >
-                        Cancel order
-                      </Button>
-                    </div>
-                    {/* The Stances that name a Tile, each marked for the pointer. */}
-                    {combatant === null ? null : (
-                      <div className="combat-panel-buttons" data-testid="combat-stance-marks">
-                        {stanceMarkButtons(combatant, props.sight.stanceMarked).map((button) => (
-                          <Button
-                            key={button.stance}
-                            testId={`combat-stance-mark-${button.stance}`}
-                            // SOUNDS: a mark only selects.
-                            sound="select"
-                            className={button.marked ? 'combat-marked' : ''}
-                            tooltip={button.tooltip}
-                            disabledReason={button.disabledReason}
-                            onClick={() => {
-                              props.sight.onStanceMark(button.stance);
-                            }}
-                          >
-                            {button.label}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                    {/* The Step type that a Go to by pointer names: the button of the one in force is marked. */}
-                    <div className="combat-panel-buttons">
-                      {STEP_TYPE_BUTTONS.map(({ stepType, label }) => (
-                        <Button
-                          key={stepType}
-                          testId={`combat-step-type-${stepType}`}
-                          sound="select"
-                          className={props.sight.stepType === stepType ? 'combat-marked' : ''}
-                          tooltip={`A Go to given by pointer names the ${label}`}
-                          onClick={() => {
-                            props.sight.onStepType(stepType);
-                          }}
-                        >
-                          {label}
-                        </Button>
-                      ))}
-                    </div>
-                    {combatant === null ? null : (
-                      <>
-                        {/* The Shot type that a Shoot by pointer names, of those the Weapon handling offers, or a Strike. */}
-                        <div className="combat-panel-buttons" data-testid="combat-shot-types">
-                          {shotTypeButtons(combatant).map(({ shotType, label, tooltip }) => (
-                            <Button
-                              key={shotType}
-                              testId={`combat-shot-type-${shotType}`}
-                              sound="select"
-                              className={
-                                props.sight.shotType === shotType && !props.sight.strikeMarked
-                                  ? 'combat-marked'
-                                  : ''
-                              }
-                              tooltip={tooltip}
-                              onClick={() => {
-                                props.sight.onShotType(shotType);
-                              }}
-                            >
-                              {label}
-                            </Button>
-                          ))}
-                          <Button
-                            testId="combat-strike"
-                            sound="select"
-                            className={props.sight.strikeMarked ? 'combat-marked' : ''}
-                            tooltip={strikeTooltip(state)}
-                            onClick={props.sight.onStrikeMark}
-                          >
-                            Strike
-                          </Button>
-                        </div>
-                        {/* The body of the Combatant: each button gives it the Face with the rest as it is. */}
-                        <div className="combat-panel-buttons" data-testid="combat-body">
-                          {bodyButtons(
-                            combatant,
-                            props.sight.ownOutlook,
-                            state.turn === null ? null : state.rules,
-                          ).map((button) => (
-                            <Button
-                              key={button.key}
-                              testId={`combat-body-${button.key}`}
-                              className={button.marked ? 'combat-marked' : ''}
-                              tooltip={button.tooltip}
-                              disabledReason={button.disabledReason}
-                              onClick={() => {
-                                props.onInput(button.input);
-                              }}
-                            >
-                              {button.label}
-                            </Button>
-                          ))}
-                        </div>
-                        {/* The Explosives the Combatant carries, each marked for a Use explosive by pointer. */}
-                        {explosiveButtons(state, combatant, props.sight.explosiveMarked).length ===
-                        0 ? null : (
-                          <div className="combat-panel-buttons" data-testid="combat-explosive-buttons">
-                            {explosiveButtons(state, combatant, props.sight.explosiveMarked).map((button) => (
+                        {combatant === null ? (
+                          <p className="combat-panel-line muted">No Combatant is selected.</p>
+                        ) : (
+                          <>
+                            <p className="combat-panel-line">
+                              <strong data-testid="combat-selected-name">{combatant.name}</strong>
+                              <span data-testid="combat-selected-weapon">
+                                {' '}
+                                · {props.weaponName(combatant.weapon)}
+                              </span>
+                              <span data-testid="combat-selected-raised">
+                                {' '}
+                                · {weaponStateLine(combatant)}
+                              </span>
+                              {/* "Kneeling" while it is, and its Lean, e.g. "Lean east". */}
+                              {bodyLines(combatant).length === 0 ? null : (
+                                <span data-testid="combat-selected-body">
+                                  {' '}
+                                  · {bodyLines(combatant).join(' · ')}
+                                </span>
+                              )}
+                            </p>
+                            {/* What the Magazine of its weapon still holds, and the Reload, which is given at once. */}
+                            <div className="combat-panel-buttons">
                               <Button
-                                key={button.explosive}
-                                testId={`combat-explosive-button-${button.explosive}`}
+                                testId="combat-reload"
+                                tooltip={reload?.tooltip}
+                                disabledReason={reload?.disabledReason ?? null}
+                                onClick={() => {
+                                  props.onInput({
+                                    kind: 'order',
+                                    combatant: combatant.id,
+                                    order: { kind: 'reload' },
+                                  });
+                                }}
+                              >
+                                {reload?.label}
+                              </Button>
+                              <span className="combat-beside-buttons" data-testid="combat-selected-magazine">
+                                {magazineLine(combatant)}
+                              </span>
+                            </div>
+                            {/* The Spread of its weapon while that is settled on a target, and its Unsteadiness above 1. */}
+                            {steadinessLine(combatant, props.sight.unsteadiness) === null ? null : (
+                              <p className="combat-panel-line" data-testid="combat-selected-steadiness">
+                                {steadinessLine(combatant, props.sight.unsteadiness)}
+                              </p>
+                            )}
+                            <p className="combat-panel-line" data-testid="combat-selected-order">
+                              {orderLine(state, combatant)}
+                              {props.waitingUseExplosiveLine === null
+                                ? null
+                                : ` ${props.waitingUseExplosiveLine}`}
+                            </p>
+                            {/* Its Job, with the Plan of its Fire team. */}
+                            {jobLine(state, combatant) === null ? null : (
+                              <p className="combat-panel-line" data-testid="combat-selected-job">
+                                {jobLine(state, combatant)}
+                              </p>
+                            )}
+                            {/* Its Time left, in a Turn-based Tactical combat. */}
+                            {timeLeftOfWholeLine(state, combatant) === null ? null : (
+                              <p className="combat-panel-line num" data-testid="combat-selected-time-left">
+                                {timeLeftOfWholeLine(state, combatant)}
+                              </p>
+                            )}
+                            {/* While the Selection holds more Combatants, a line says how many. */}
+                            {moreSelectedLine(group.length - 1) === null ? null : (
+                              <p className="combat-panel-line" data-testid="combat-selected-more">
+                                {moreSelectedLine(group.length - 1)}
+                              </p>
+                            )}
+                          </>
+                        )}
+                        <div className="combat-panel-buttons">
+                          <StanceButtons
+                            testId="combat-stance"
+                            buttons={STANCE_BUTTONS}
+                            disabledReason={
+                              combatant === null
+                                ? 'No Combatant is selected'
+                                : ableToFight(combatant)
+                                  ? null
+                                  : `${combatant.name} is not Able to fight`
+                            }
+                            // The Stance in force is marked where every Combatant of the Selection has it.
+                            marked={(button) =>
+                              group.length > 0 && group.every((item) => stanceButtonMarked(item, button))
+                            }
+                            onStance={({ stance, flank }) => {
+                              const input = stanceInput(group, stance, flank === null ? {} : { flank });
+                              if (input !== null) {
+                                props.onInput(input);
+                              }
+                            }}
+                          />
+                          <Button
+                            testId="combat-cancel-order"
+                            sound="select"
+                            disabledReason={
+                              combatant === null
+                                ? 'No Combatant is selected'
+                                : ordered.length > 0
+                                  ? null
+                                  : group.length > 1
+                                    ? 'No Combatant of the Selection has a Tactical order'
+                                    : `${combatant.name} has no Tactical order`
+                            }
+                            onClick={() => {
+                              props.onInputs(
+                                ordered.map((item) => ({ kind: 'order', combatant: item.id, order: null })),
+                              );
+                            }}
+                          >
+                            Cancel order
+                          </Button>
+                        </div>
+                        {/* The Stances that name a Tile, each marked for the pointer. */}
+                        {combatant === null ? null : (
+                          <div className="combat-panel-buttons" data-testid="combat-stance-marks">
+                            {stanceMarkButtons(combatant, props.sight.stanceMarked).map((button) => (
+                              <Button
+                                key={button.stance}
+                                testId={`combat-stance-mark-${button.stance}`}
                                 // SOUNDS: a mark only selects.
                                 sound="select"
                                 className={button.marked ? 'combat-marked' : ''}
                                 tooltip={button.tooltip}
                                 disabledReason={button.disabledReason}
                                 onClick={() => {
-                                  props.sight.onExplosiveMark(button.explosive);
+                                  props.sight.onStanceMark(button.stance);
                                 }}
                               >
                                 {button.label}
@@ -1460,13 +1439,109 @@ export function CombatPanel(props: {
                             ))}
                           </div>
                         )}
+                        {/* The Step type that a Go to by pointer names: the button of the one in force is marked. */}
+                        <div className="combat-panel-buttons">
+                          {STEP_TYPE_BUTTONS.map(({ stepType, label }) => (
+                            <Button
+                              key={stepType}
+                              testId={`combat-step-type-${stepType}`}
+                              sound="select"
+                              className={props.sight.stepType === stepType ? 'combat-marked' : ''}
+                              tooltip={`A Go to given by pointer names the ${label}`}
+                              onClick={() => {
+                                props.sight.onStepType(stepType);
+                              }}
+                            >
+                              {label}
+                            </Button>
+                          ))}
+                        </div>
+                        {combatant === null ? null : (
+                          <>
+                            {/* The Shot type that a Shoot by pointer names, of those the Weapon handling offers, or a Strike. */}
+                            <div className="combat-panel-buttons" data-testid="combat-shot-types">
+                              {shotTypeButtons(combatant).map(({ shotType, label, tooltip }) => (
+                                <Button
+                                  key={shotType}
+                                  testId={`combat-shot-type-${shotType}`}
+                                  sound="select"
+                                  className={
+                                    props.sight.shotType === shotType && !props.sight.strikeMarked
+                                      ? 'combat-marked'
+                                      : ''
+                                  }
+                                  tooltip={tooltip}
+                                  onClick={() => {
+                                    props.sight.onShotType(shotType);
+                                  }}
+                                >
+                                  {label}
+                                </Button>
+                              ))}
+                              <Button
+                                testId="combat-strike"
+                                sound="select"
+                                className={props.sight.strikeMarked ? 'combat-marked' : ''}
+                                tooltip={strikeTooltip(state)}
+                                onClick={props.sight.onStrikeMark}
+                              >
+                                Strike
+                              </Button>
+                            </div>
+                            {/* The body of the Combatant: each button gives it the Face with the rest as it is. */}
+                            <div className="combat-panel-buttons" data-testid="combat-body">
+                              {bodyButtons(
+                                combatant,
+                                props.sight.ownOutlook,
+                                state.turn === null ? null : state.rules,
+                              ).map((button) => (
+                                <Button
+                                  key={button.key}
+                                  testId={`combat-body-${button.key}`}
+                                  className={button.marked ? 'combat-marked' : ''}
+                                  tooltip={button.tooltip}
+                                  disabledReason={button.disabledReason}
+                                  onClick={() => {
+                                    props.onInput(button.input);
+                                  }}
+                                >
+                                  {button.label}
+                                </Button>
+                              ))}
+                            </div>
+                            {/* The Explosives the Combatant carries, each marked for a Use explosive by pointer. */}
+                            {explosiveButtons(state, combatant, props.sight.explosiveMarked).length ===
+                            0 ? null : (
+                              <div className="combat-panel-buttons" data-testid="combat-explosive-buttons">
+                                {explosiveButtons(state, combatant, props.sight.explosiveMarked).map(
+                                  (button) => (
+                                    <Button
+                                      key={button.explosive}
+                                      testId={`combat-explosive-button-${button.explosive}`}
+                                      // SOUNDS: a mark only selects.
+                                      sound="select"
+                                      className={button.marked ? 'combat-marked' : ''}
+                                      tooltip={button.tooltip}
+                                      disabledReason={button.disabledReason}
+                                      onClick={() => {
+                                        props.sight.onExplosiveMark(button.explosive);
+                                      }}
+                                    >
+                                      {button.label}
+                                    </Button>
+                                  ),
+                                )}
+                              </div>
+                            )}
+                          </>
+                        )}
                       </>
                     )}
                   </>
                 )}
               </section>
-              <StrainAndAttributes state={state} combatant={combatant} sight={props.sight} />
-              <SightPart sight={props.sight} />
+              <StrainAndAttributes state={state} combatant={combatant} sight={props.sight} knows={knows} />
+              <SightPart sight={props.sight} knows={knows} />
               <Readouts
                 combatant={combatant}
                 goTo={props.goToReadout}
@@ -1486,9 +1561,13 @@ export function CombatPanel(props: {
               />
               <section className="combat-panel-part combat-panel-end" aria-label="End">
                 <div className="combat-panel-buttons">
-                  <Button testId="combat-end" onClick={props.onEndCombat}>
-                    End combat
-                  </Button>
+                  {mission !== undefined ? (
+                    <LeaveButton mission={mission} />
+                  ) : (
+                    <Button testId="combat-end" onClick={props.onEndCombat}>
+                      End combat
+                    </Button>
+                  )}
                 </div>
               </section>
             </>
@@ -1496,6 +1575,7 @@ export function CombatPanel(props: {
             <>
               <Combatants
                 state={shown}
+                mission={mission}
                 selected={props.selected}
                 doing
                 narrow={props.narrow}
@@ -1505,8 +1585,8 @@ export function CombatPanel(props: {
                 onSelect={props.onSelect}
                 onMenu={props.onMenu}
               />
-              <StrainAndAttributes state={shown} combatant={combatant} sight={props.sight} />
-              <SightPart sight={props.sight} />
+              <StrainAndAttributes state={shown} combatant={combatant} sight={props.sight} knows={knows} />
+              <SightPart sight={props.sight} knows={knows} />
               <Readouts
                 combatant={combatant}
                 goTo={null}
@@ -1527,7 +1607,15 @@ export function CombatPanel(props: {
               {watched !== undefined ? null : (
                 <section className="combat-panel-part combat-panel-end" aria-label="End">
                   <div className="combat-panel-buttons">
-                    {state.stage === 'ended' ? (
+                    {mission !== undefined ? (
+                      state.stage === 'ended' ? (
+                        <Button kind="primary" testId="mission-continue" onClick={mission.onLeave}>
+                          Continue
+                        </Button>
+                      ) : (
+                        <LeaveButton mission={mission} />
+                      )
+                    ) : state.stage === 'ended' ? (
                       <Button kind="primary" testId="combat-new" onClick={props.onNewCombat}>
                         New combat
                       </Button>

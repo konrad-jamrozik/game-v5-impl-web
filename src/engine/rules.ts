@@ -61,8 +61,17 @@ export interface MissionCombat {
   readonly setupSeed: string;
 }
 
-/** The same once it has been fought. */
-export interface FoughtMissionCombat extends MissionCombat {
+/**
+ * MISSION, Playing a Mission: a Mission whose Tactical combat somebody has played, with the Tactical inputs of whoever led
+ * the Agents in its Tactical setup seed.
+ */
+export interface PlayedMissionCombat extends MissionCombat {
+  /** MISSION, Redoing a Mission: whether it can still be redone, i.e. it was auto-resolved before it was played. */
+  readonly redoable: boolean;
+}
+
+/** The Tactical combat of a Mission once it has been fought. */
+export interface FoughtMissionCombat extends PlayedMissionCombat {
   readonly result: TacticalCombatResult;
 }
 
@@ -96,6 +105,12 @@ export interface GameRules<S extends ShellState> {
   checkAdvanceTurn(state: S): Rejection | null;
   /** The Tactical combats that Advance turn needs the Results of, one for each Deployed Mission. */
   missionCombats(state: S): readonly MissionCombat[];
+  /** The Tactical combats that the last Advance turn resolved, each with its Result; none that the Prologue arranged. */
+  missionCombatsBefore(state: S): readonly FoughtMissionCombat[];
+  /** The Tactical setup seed that a Mission is auto-resolved from, out of one with whatever Tactical inputs. */
+  autoResolvedSetupSeed(setupSeed: string): string;
+  /** Why `played` is not the Tactical combat of `setupSeed` with somebody leading the Agents; null where it is. */
+  checkPlayedCombat(setupSeed: string, played: string): Rejection | null;
   /** Fights the Tactical combat of a Tactical setup seed to its end; it reads only the Game build. */
   fightTacticalCombat(setupSeed: string): TacticalCombatResult;
   /** Applies Advance turn atomically, with every Tactical combat of `missionCombats` fought. */

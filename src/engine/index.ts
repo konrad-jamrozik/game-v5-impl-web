@@ -35,10 +35,12 @@ import type {
   CombatSimulatorContent,
   HistoryView,
   LeadView,
+  PlayedMission,
   PlayerApi,
   TutorialBubbleView,
 } from './player-api.ts';
 import { fail, isRejection, ok, type Rejection, type Result } from './result.ts';
+import type { MissionCombat } from './rules.ts';
 import {
   CONTROLLER,
   EngineCore,
@@ -70,7 +72,11 @@ import type {
 } from './mechanics/combat/detached-combat.ts';
 import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
-import { foughtOut, type TacticalCombatResult } from './mechanics/combat-v2/combat-result.ts';
+import {
+  foughtOut,
+  resultOfTacticalCombat,
+  type TacticalCombatResult,
+} from './mechanics/combat-v2/combat-result.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import { recordFight, type RecordedFight } from './mechanics/combat-v2/fight-record.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
@@ -131,9 +137,11 @@ import type {
 } from './mechanics/combat-v2/tactical-state.ts';
 import { attributeStatsOf, type AttributeStats } from './mechanics/combat-v2/attribute-stats.ts';
 import type { Attributes } from './mechanics/combat-v2/attributes.ts';
-import { tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
+import { playedSetupSeedOf as playedSeedOf, tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
 
 export type * from './player-api.ts';
+export type { MissionCombat } from './rules.ts';
+export { isInputOfSide } from './mechanics/combat-v2/tactical-state.ts';
 export {
   COMBAT_MAP_FORMAT,
   COMBAT_MAP_MAX_SIZE,
@@ -584,6 +592,21 @@ export interface Engine {
       undoToAutosave(): Promise<Result<AutosaveTarget>>;
       redoToAutosave(): Promise<Result<AutosaveTarget>>;
     };
+    /** MISSION, Mission resolution: what a player needs who leads their Agents in the Tactical combat of a Mission. */
+    readonly missions: {
+      /**
+       * What the Tactical combat of each Deployed Mission is fought from, in the order in which the next Advance turn
+       * resolves them. Fighting it tells how the Mission ends, so no Autopilot AI ever gets it.
+       */
+      getTacticalCombats(): Result<readonly MissionCombat[]>;
+      /** The Missions of the last Advance turn that can still be redone, each with what it was auto-resolved from. */
+      getRedoable(): Result<readonly MissionCombat[]>;
+      /**
+       * Redoes a Mission: commits the last Advance turn anew with the Tactical combat of this Mission as `setupSeed`
+       * has it. The Player actions made since that Advance turn are gone.
+       */
+      redo(played: Omit<PlayedMission, 'redoable'>): Promise<Result<null>>;
+    };
     readonly developer: {
       enable(): Result<null>;
       disable(): Result<null>;
@@ -936,7 +959,7 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
       assignAgentsToInvestigation: (investigation, agents) =>
         act('assignAgentsToInvestigation', { investigation, agents: [...agents] }),
       deployAgents: (missionSite, agents) => act('deployAgents', { missionSite, agents: [...agents] }),
-      advanceTurn: () => core.advanceTurn(principal),
+      advanceTurn: (played) => core.advanceTurn(principal, played),
     },
   };
 }
@@ -1169,6 +1192,22 @@ export const fightTacticalCombat = (
   each?: (state: TacticalCombatState) => void,
 ): Result<TacticalCombatResult> => ofSetupSeeds((build) => foughtOut(build, setupSeed, each));
 
+/** TCOMBAT, Result of a Tactical combat: that of a state that has ended. */
+export const tacticalCombatResultOf = (state: TacticalCombatState): TacticalCombatResult =>
+  resultOfTacticalCombat(state);
+
+/**
+ * MISSION, Playing a Mission: the Tactical setup seed of the Tactical combat of a Mission with the Tactical inputs that
+ * have brought it to `state`, for `player.actions.advanceTurn` and `session.missions.redo`.
+ */
+export function playedSetupSeedOf(setupSeed: string, state: TacticalCombatState): Result<string> {
+  const played = ofSetupSeeds((build) => {
+    const text = playedSeedOf(build, setupSeed, state);
+    return isRejection(text) ? text : { text };
+  });
+  return played.ok ? ok(played.value.text) : played;
+}
+
 /** ATTR, Stats: what the twelve Attributes of a person come to by the values of the Game build; see `attributeStatsOf`. */
 export const statsOfAttributes = (attributes: Attributes): AttributeStats =>
   attributeStatsOf(tacticalBuildOf(bootstrapGdrCatalog()).content, attributes);
@@ -1274,6 +1313,11 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
         getAutosaveStatus: () => core.getAutosaveStatus(CONTROLLER),
         undoToAutosave: () => core.undoToAutosave(CONTROLLER),
         redoToAutosave: () => core.redoToAutosave(CONTROLLER),
+      },
+      missions: {
+        getTacticalCombats: () => core.getMissionCombats(CONTROLLER),
+        getRedoable: () => core.getRedoableMissions(CONTROLLER),
+        redo: (played) => core.redoMission(CONTROLLER, played),
       },
       developer: {
         enable: () => core.enableDevMode(CONTROLLER),

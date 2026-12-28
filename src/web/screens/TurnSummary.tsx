@@ -15,7 +15,7 @@ import { SOUND } from '../sounds.ts';
 import { summaryEvents, type SummaryEvent, type TurnSummaryModel } from '../turn-summary.ts';
 import { withShortcut } from '../ui.tsx';
 import { ProgressBar } from './ProgressBar.tsx';
-import { WatchFight } from './WatchFight.tsx';
+import { FoughtMissionButtons } from './FoughtMission.tsx';
 
 const plural = (count: number, word: string) => `${groupDigits(count)} ${word}${count === 1 ? '' : 's'}`;
 
@@ -494,15 +494,17 @@ export function TurnSummary(
               <h3 className="summary-title" data-testid="summary-title">
                 {head.title}
               </h3>
-              {/* TSUM, Summary events, Mission: what opens its Tactical combat to be watched stands at the right end of
-                  the title row over the Event art, 46 px tall and Accent-outlined, so that it is not missed. */}
+              {/* TSUM, Summary events, Mission: the buttons to watch its Tactical combat and to redo the Mission stand at
+                  the right end of the title row over the Event art, 46 px tall and Accent-outlined, so that nobody misses
+                  them. */}
               {event.kind === 'mission' && event.mission.tacticalCombat !== null ? (
-                <WatchFight
-                  report={event.mission.tacticalCombat}
-                  className="summary-watch"
-                  testId={`summary-watch-${event.mission.mission}`}
-                  text="Watch Tactical combat"
-                />
+                <span className="summary-fought">
+                  <FoughtMissionButtons
+                    report={event.mission.tacticalCombat}
+                    title={event.mission.title}
+                    testId={`summary-${event.mission.mission}`}
+                  />
+                </span>
               ) : null}
             </div>
             {head.meta === '' ? null : <div className="summary-meta">{head.meta}</div>}

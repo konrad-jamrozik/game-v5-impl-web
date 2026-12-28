@@ -98,7 +98,7 @@ export function advanceTurnOf(
   }
   const foughtNow = (fight: MissionFight): FoughtMission => {
     const setupSeed = setupSeedOfMission(state.world.current, fight, gdrs);
-    return { setupSeed, result: fightMission(setupSeed, gdrs) };
+    return { setupSeed, result: fightMission(setupSeed, gdrs), redoable: true };
   };
   return produce(state, (draft) => {
     applyAdvanceTurn(

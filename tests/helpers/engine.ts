@@ -9,6 +9,7 @@ import {
   type DisengagementResult,
   type Engine,
   type Result,
+  type TacticalCombatResult,
 } from '../../src/engine/index.ts';
 import type { RawGdrFile } from '../../src/gdr/index.ts';
 import { decidedAtOnce } from './fights.ts';
@@ -33,7 +34,7 @@ export interface TestEngine {
 
 let counter = 0;
 
-/** An engine whose Missions end as `decidedAtOnce` has it, or, with `realFights`, as their Tactical combats do. */
+/** An engine whose Missions end as `fight` has it, by default as `decidedAtOnce`, or, with `realFights`, as fought. */
 export async function startEngine(
   options: {
     storage?: MemoryStorage;
@@ -41,9 +42,11 @@ export async function startEngine(
     gdrFiles?: readonly RawGdrFile[];
     saveSizeLimitBytes?: number;
     realFights?: boolean;
+    fight?: (setupSeed: string) => TacticalCombatResult;
   } = {},
 ): Promise<TestEngine> {
   const storage = options.storage ?? new MemoryStorage();
+  const fight = options.fight ?? ((setupSeed) => decidedAtOnce(setupSeed));
   const make = () =>
     createEngine(
       {
@@ -59,8 +62,7 @@ export async function startEngine(
         ...(options.realFights === true
           ? {}
           : {
-              fightTacticalCombats: (setupSeeds) =>
-                Promise.resolve(setupSeeds.map((setupSeed) => decidedAtOnce(setupSeed))),
+              fightTacticalCombats: (setupSeeds) => Promise.resolve(setupSeeds.map(fight)),
             }),
       },
       {

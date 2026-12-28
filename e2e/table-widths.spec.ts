@@ -8,6 +8,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { ATTRIBUTE_ABBREVIATIONS } from '../src/engine/index.ts';
+import { autoResolveMission } from './missions-dialog.ts';
 import { openView } from './open-view.ts';
 
 /** VIS, Reference window. */
@@ -425,7 +426,9 @@ test('no table cuts the widest values short, and every table fits its view', asy
     await id(page, 'confirm-ok').click();
   }
   await id(page, 'advance-turn').click();
-  await expect(id(page, 'turn-summary')).toBeVisible({ timeout: 60_000 });
+  await autoResolveMission(page);
+  await id(page, 'missions-continue').click();
+  await expect(id(page, 'turn-summary')).toBeVisible();
   await expectWhole(page, 'the Turn summary');
   await id(page, 'turn-summary-report').click();
   await expectWhole(page, 'the Turn Report View');

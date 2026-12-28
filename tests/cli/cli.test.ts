@@ -300,6 +300,33 @@ describe('Terminal CLI', () => {
     expect(text).toMatch(/^\s+value\s+\d+$/m);
   });
 
+  it('ends a Turn by the Missions that somebody played, and redoes one that was auto-resolved', async () => {
+    const engine = await start(new MemoryStorage());
+    await run(engine, ['select showcase', 'new s']);
+    const { missionSites, agents } = ok(engine.player.queries.getCurrentLiveWorldState());
+    const site = missionSites.find(({ lifecycle }) => lifecycle === 'Active')!.id;
+    const agent = agents.find(({ deployable }) => deployable)!.id;
+    const [deployed, told] = await run(engine, [`deploy ${site} ${agent}`, 'combats']);
+    expect(parse(deployed).ok).toBe(true);
+    const [combat] = parse(told).value;
+    const how = `${combat.mission} ${combat.setupSeed}`;
+
+    const played = await run(engine, [
+      `next ${combat.mission}`,
+      `next ${how}`,
+      'redoable',
+      `redomission ${how}`,
+    ]);
+    expect(parse(played[0]).error.code).toBe('invalid_command');
+    expect(parse(played[1]).ok).toBe(true);
+    expect(parse(played[2]).value).toEqual([]);
+    expect(parse(played[3]).error.code).toBe('no_target');
+
+    const resolved = await run(engine, ['back', 'next', 'redoable', `redomission ${how}`]);
+    expect(resolved.map((line) => parse(line).ok)).toEqual([true, true, true, true]);
+    expect(parse(resolved[2]).value).toEqual([combat]);
+  });
+
   it('reaches the New-Campaign setup and an Autopilot engagement while it runs', async () => {
     const engine = await start(new MemoryStorage());
     const lines = await run(engine, ['setup', 'new reach', 'engage basic turns 50']);

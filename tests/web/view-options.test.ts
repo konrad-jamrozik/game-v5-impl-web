@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
+  MISSION_VIEW_OPTIONS_SETTING,
+  OPENING_MISSION_VIEW_OPTIONS,
   OPENING_VIEW_OPTIONS,
   VIEW_OPTIONS_SETTING,
   viewOptionsOf,
@@ -12,6 +14,13 @@ import {
 } from '../../src/web/combat-v2/view-options.ts';
 
 describe('CSIM2: View options', () => {
+  it('the Mission screen opens as it is said to where its own setting holds nothing else', () => {
+    const setting = SETTINGS.find((item) => item.setting === MISSION_VIEW_OPTIONS_SETTING);
+    const opens = (value: unknown) => viewOptionsOf(value, OPENING_MISSION_VIEW_OPTIONS);
+    expect(opens(setting?.gameBuildDefault)).toEqual(OPENING_MISSION_VIEW_OPTIONS);
+    expect(opens('{"namesOn":true}')).toEqual({ ...OPENING_MISSION_VIEW_OPTIONS, namesOn: true });
+  });
+
   it('the Game build default is what each control is said to open at', () => {
     const setting = SETTINGS.find((item) => item.setting === VIEW_OPTIONS_SETTING);
     expect(setting?.name).toBe('Combat simulator V2 view options');

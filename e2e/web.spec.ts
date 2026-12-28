@@ -10,6 +10,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { createCli } from '../src/cli/cli.ts';
 import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
+import { autoResolveMission } from './missions-dialog.ts';
 import { openView, showStatusBar } from './open-view.ts';
 
 const SEED = 'equivalence';
@@ -885,10 +886,9 @@ async function healthLeft(rows: Locator, pattern: RegExp): Promise<number[]> {
     .sort((a, b) => a - b);
 }
 
-test('TRVIEW, Watching the Tactical combat of a Mission: Watch shows the fight of its Tactical combat report in another tab', async ({
-  page,
-}) => {
-  await showcaseCampaign(page, 'watch-mission');
+/** Starts a Campaign with the showcase preset, and deploys everybody who can be to its Active Mission site. */
+async function campaignWithMission(page: Page, seed: string): Promise<void> {
+  await showcaseCampaign(page, seed);
   await openView(page, 'missions');
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   await id(page, 'deploy-select-all').check();
@@ -897,17 +897,76 @@ test('TRVIEW, Watching the Tactical combat of a Mission: Watch shows the fight o
     await id(page, 'confirm-ok').click();
   }
   await expect(id(page, 'team-equip')).toHaveCount(0);
+}
+
+/** On the Mission screen: begins the Tactical combat, retreats at once, and plays it to its end. */
+async function retreatFromMission(page: Page): Promise<void> {
+  await id(page, 'combat-begin').click();
+  await id(page, 'combat-retreat').click();
+  await id(page, 'combat-speed').selectOption('16');
+  await id(page, 'combat-play').click();
+  await id(page, 'mission-continue').click({ timeout: 60_000 });
+  await expect(id(page, 'mission-screen')).toHaveCount(0);
+}
+
+test('CSCR, Missions dialog, and CSIM2, Mission screen: a Mission goes by the Tactical combat that the Player leads', async ({
+  page,
+}) => {
+  await campaignWithMission(page, 'play-mission');
+  const turn = await id(page, 'turn').innerText();
+  const dialog = id(page, 'missions-dialog');
+
+  // Not yet leads back to the Campaign, whose Turn goes on.
+  await id(page, 'advance-turn').click();
+  await expect(dialog).toHaveAttribute('data-stage', 'ask');
+  await id(page, 'missions-not-yet').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(id(page, 'turn')).toHaveText(turn);
+
+  // Whoever leaves the Tactical combat halfway is asked anew how the Mission is fought.
+  await id(page, 'advance-turn').click();
+  await id(page, 'mission-play').click();
+  await id(page, 'combat-begin').click();
+  await id(page, 'mission-leave').click();
+  await id(page, 'confirm-ok').click();
+  await expect(id(page, 'mission-screen')).toHaveCount(0);
+  await expect(dialog).toHaveAttribute('data-stage', 'ask');
+
+  // One that the Player has played stands, also over a reload of the page: nothing offers to redo it.
+  await id(page, 'mission-play').click();
+  await retreatFromMission(page);
+  await expect(dialog).toHaveAttribute('data-stage', 'done', { timeout: 60_000 });
+  await page.reload();
+  await id(page, 'advance-turn').click();
+  await expect(id(page, 'missions-note')).toHaveText('Your Agents retreated. You led your Agents.', {
+    timeout: 60_000,
+  });
+  await expect(id(page, 'mission-watch')).toBeVisible();
+  await expect(id(page, 'mission-redo')).toHaveCount(0);
+  await id(page, 'missions-continue').click();
+  await expect(id(page, 'turn')).toHaveText(String(Number(turn) + 1));
+  await id(page, 'turn-summary-report').click();
+  await page.locator('[data-testid^="combat-mission-"]').click();
+  await expect(id(page, 'watch-shown-mission')).toBeVisible();
+  await expect(id(page, 'redo-shown-mission')).toHaveCount(0);
+});
+
+test('TRVIEW, Watching the Tactical combat of a Mission, and MISSION, Redoing a Mission: Watch shows the fight of the Tactical combat report, and Redo puts another in its place', async ({
+  page,
+}) => {
+  await campaignWithMission(page, 'watch-mission');
   const turn = Number(await id(page, 'turn').innerText());
   await id(page, 'advance-turn').click();
-  // The Tactical combat is fought before the Turn ends, which takes seconds.
-  await expect(id(page, 'turn')).toHaveText(String(turn + 1), { timeout: 60_000 });
+  await autoResolveMission(page);
+  await id(page, 'missions-continue').click();
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1));
   await id(page, 'turn-summary-report').click();
   await page.locator('[data-testid^="combat-mission-"]').click();
   const sides = id(page, 'combatants').locator('tbody');
   await expect(sides).toHaveCount(2);
 
-  const [tab] = await Promise.all([page.context().waitForEvent('page'), id(page, 'watch-fight').click()]);
-  const slider = id(tab, 'recorded-slider');
+  await id(page, 'watch-shown-mission').click();
+  const slider = id(page, 'recorded-slider');
   await expect(slider).toBeEnabled({ timeout: 60_000 });
   await slider.fill((await slider.getAttribute('max')) ?? '');
   for (const [place, side] of (['agents', 'enemies'] as const).entries()) {
@@ -917,11 +976,20 @@ test('TRVIEW, Watching the Tactical combat of a Mission: Watch shows the fight o
     );
     expect(told.length, `the ${side} in the report`).toBeGreaterThan(0);
     await expect
-      .poll(() => healthLeft(tab.locator(`[data-testid^="combat-health-${side}-"]`), /^([\d.]+)/), {
+      .poll(() => healthLeft(page.locator(`[data-testid^="combat-health-${side}-"]`), /^([\d.]+)/), {
         message: `the Health left of the ${side}`,
       })
       .toEqual(told);
   }
+  await id(page, 'simulator-v2-close').click();
+  await expect(id(page, 'mission-screen')).toHaveCount(0);
+
+  // The Turn ends anew by the Tactical combat that the Player leads, and it can be redone once more.
+  await id(page, 'redo-shown-mission').click();
+  await retreatFromMission(page);
+  await expect(id(page, 'summary-kind')).toHaveText(/Retreated/, { timeout: 60_000 });
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1));
+  await expect(page.locator('[data-testid^="redo-summary-"]')).toBeVisible();
 });
 
 test('VIS, Tables: a table keeps its header row in view while its rows scroll, on its own or with its view', async ({

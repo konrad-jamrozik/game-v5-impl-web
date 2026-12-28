@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { ATTRIBUTES } from '../src/engine/index.ts';
+import { autoResolveMission } from './missions-dialog.ts';
 import { openView } from './open-view.ts';
 
 /** VIS, Reference window. */
@@ -221,7 +222,20 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expect(id(page, `deploy-pick-${team[0] ?? ''}`)).toHaveCount(0);
   const turn = Number((await id(page, 'turn').innerText()).replaceAll(',', ''));
   await id(page, 'advance-turn').click();
-  await expect(id(page, 'turn')).toHaveText(String(turn + 1), { timeout: 60_000 });
+  await expect(id(page, 'missions-dialog')).toBeVisible();
+  await expectFits(page, 'the Missions dialog');
+  await id(page, 'mission-play').click();
+  await expect(id(page, 'mission-screen')).toBeVisible();
+  await expectFits(page, 'the Mission screen during the Placement');
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'sim2-run')).toBeVisible();
+  await expectFits(page, 'the Mission screen');
+  await id(page, 'mission-leave').click();
+  await id(page, 'confirm-ok').click();
+  await autoResolveMission(page);
+  await expectFits(page, 'the Missions dialog once the Mission is fought');
+  await id(page, 'missions-continue').click();
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1));
   await expect(id(page, 'turn-summary')).toBeVisible();
   await expectFits(page, 'the Turn summary');
   // TSUM, Stepping through events: the Turn summary opens at its first Summary event, a New Mission site or a Mission,

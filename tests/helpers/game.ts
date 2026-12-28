@@ -588,6 +588,7 @@ export function advance(
       return {
         setupSeed: null,
         result: (typeof decided === 'function' ? decided : ending('Won'))(fight, catalog),
+        redoable: false,
       };
     },
     ...(order === undefined ? {} : { order }),

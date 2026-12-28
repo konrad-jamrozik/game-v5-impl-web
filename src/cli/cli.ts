@@ -96,7 +96,10 @@ const HELP = `Commands
              upgrades | report | history | actions | gamedata | articles | term <text...>
              preview <site> <agent...>
   Act        assign <Standby|Contracting|Training> <agent...> | hire [count] | dismiss <agent...> | buy <upgrade>
-             investigate <lead> <agent...> | join <investigation> <agent...> | deploy <site> <agent...> | next
+             investigate <lead> <agent...> | join <investigation> <agent...> | deploy <site> <agent...>
+             next [<mission> <setup seed>]...
+  Missions   combats | redoable | redomission <mission> <setup seed>; a Tactical setup seed holds how a Mission was
+             played, and next auto-resolves every Mission without one
   Timeline   timeline | undo | redo | undoall | redoall | autosaves | back | forward
   Autopilot  ais | auto <ai> <limit> | engage <ai> <limit> | autostatus <engagement> | disengage <engagement>
              wait <engagement>; <limit> is single (one action), turn (this Turn's actions), or turns <count>;
@@ -312,7 +315,24 @@ export function createCli(engine: Engine, out: CliOutput) {
       case 'deploy':
         return print(command, await player.actions.deployAgents(first, rest));
       case 'next':
-        return print(command, await player.actions.advanceTurn());
+        // `next [<mission> <setup seed>]...`: the Missions that somebody has played.
+        return args.length % 2 === 0
+          ? print(
+              command,
+              await player.actions.advanceTurn(
+                args.flatMap((mission, index) =>
+                  index % 2 === 0 ? [{ mission, setupSeed: args[index + 1] ?? '' }] : [],
+                ),
+              ),
+            )
+          : usage(command, 'usage: next [<mission> <setup seed>]...');
+
+      case 'combats':
+        return print(command, session.missions.getTacticalCombats());
+      case 'redoable':
+        return print(command, session.missions.getRedoable());
+      case 'redomission':
+        return print(command, await session.missions.redo({ mission: first, setupSeed: rest[0] ?? '' }));
 
       case 'timeline':
         return print(command, session.timeline.getStatus());

@@ -31,6 +31,9 @@ import type { SwitchId } from './view-switches.ts';
 /** The Global configuration setting that holds the view options. */
 export const VIEW_OPTIONS_SETTING = 'combatSimulatorV2ViewOptions';
 
+/** CSIM2, Mission screen: the one that holds those of the Mission screen, apart from those of the simulator. */
+export const MISSION_VIEW_OPTIONS_SETTING = 'missionScreenViewOptions';
+
 /** Layout, View switches: what each of them is at. */
 export type SwitchValues = Pick<ViewOptions, SwitchId>;
 
@@ -168,6 +171,19 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   catalogueKind: '',
 };
 
+/**
+ * CSIM2, Mission screen: that of the Mission screen, which the Player opens to give orders. What tells the thoughts of the
+ * Tactical AI is off, so that the Combatants are seen.
+ */
+export const OPENING_MISSION_VIEW_OPTIONS: ViewOptions = {
+  ...OPENING_VIEW_OPTIONS,
+  legendExpanded: false,
+  jobsOn: false,
+  fireTeamsOn: false,
+  tacticianMarksOn: false,
+  ordersByPointerOn: true,
+};
+
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
 const textOr = (value: unknown, opening: string): string => (typeof value === 'string' ? value : opening);
 
@@ -192,9 +208,8 @@ export function goToMarksOpening(held: Record<string, unknown>): boolean {
   return held['goToMarks'] === 'off' ? false : OPENING_VIEW_OPTIONS.goToMarksOn;
 }
 
-/** Layout, View switches: what the setting, or the switches kept in it, holds of each. */
-function switchesOf(held: Record<string, unknown>): SwitchValues {
-  const opening = OPENING_VIEW_OPTIONS;
+/** Layout, View switches: what the setting, or the switches kept in it, holds of each; `opening` gives what it does not. */
+function switchesOf(held: Record<string, unknown>, opening: ViewOptions): SwitchValues {
   // A choice stored before the select was named for the Line of sight was stored as `watched`.
   const sightOf = held['sightOf'] ?? held['watched'];
   return {
@@ -219,9 +234,10 @@ function switchesOf(held: Record<string, unknown>): SwitchValues {
 
 /**
  * The view options that the value of the setting holds. A value that is no JSON object gives the Game build default,
- * and so does each option the object does not hold, or holds a value for that its control does not offer.
+ * and so does each option the object does not hold, or holds a value for that its control does not offer. `opening` is
+ * the Game build default of the screen.
  */
-export function viewOptionsOf(value: unknown): ViewOptions {
+export function viewOptionsOf(value: unknown, opening: ViewOptions = OPENING_VIEW_OPTIONS): ViewOptions {
   let held: Record<string, unknown> = {};
   if (typeof value === 'string' && value !== '') {
     try {
@@ -233,7 +249,6 @@ export function viewOptionsOf(value: unknown): ViewOptions {
       held = {};
     }
   }
-  const opening = OPENING_VIEW_OPTIONS;
   const speed = held['speed'];
   const kept = held['switchesKept'];
   return {
@@ -253,14 +268,14 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
     panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,
     speed: typeof speed === 'number' && SPEEDS.includes(speed) ? speed : opening.speed,
-    ...switchesOf(held),
+    ...switchesOf(held, opening),
     povEnlarged: onOff(held['povEnlarged'], opening.povEnlarged),
     aimCirclesOn: onOff(held['aimCirclesOn'], opening.aimCirclesOn),
     knowledge:
       KNOWLEDGE_CHOICES.find((item) => item.choice === held['knowledge'])?.choice ?? opening.knowledge,
     switchesKept:
       typeof kept === 'object' && kept !== null && !Array.isArray(kept)
-        ? switchesOf(kept as Record<string, unknown>)
+        ? switchesOf(kept as Record<string, unknown>, opening)
         : opening.switchesKept,
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
     agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),

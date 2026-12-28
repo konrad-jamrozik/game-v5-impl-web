@@ -144,6 +144,9 @@ export const testRules: GameRules<TestState> = {
     state.world.current.ended ? reject('campaign_ended', 'The Campaign has ended.', 'campaign_ended') : null,
   // The test game has no Missions.
   missionCombats: () => [],
+  missionCombatsBefore: () => [],
+  autoResolvedSetupSeed: (setupSeed) => setupSeed,
+  checkPlayedCombat: () => null,
   fightTacticalCombat() {
     throw new Error('The test game fights no Tactical combat');
   },

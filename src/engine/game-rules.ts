@@ -3,6 +3,7 @@
  */
 import { produce } from 'immer';
 import type { GdrCatalog } from '../gdr/index.ts';
+import { EngineDefect } from '../kernel/index.ts';
 import { GAME_BUILD } from './game-build.ts';
 import {
   detachedCombat,
@@ -10,8 +11,11 @@ import {
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
 import {
+  autoResolvedSetupSeedOf,
+  checkPlayedCombat,
   fightMission,
   missionFights,
+  resultOfReport,
   setupSeedOfMission,
   tacticalBuildOf,
 } from './mechanics/missions/mission-fight.ts';
@@ -150,6 +154,27 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         mission: fight.mission.id,
         setupSeed: setupSeedOfMission(world.current, fight, gdrs),
       })),
+    missionCombatsBefore: ({ world }) =>
+      (world.history.turnReport?.tacticalCombats ?? []).flatMap((report) =>
+        report.setupSeed === null
+          ? []
+          : [
+              {
+                mission: report.mission,
+                setupSeed: report.setupSeed,
+                redoable: report.redoable,
+                result: resultOfReport(report),
+              },
+            ],
+      ),
+    autoResolvedSetupSeed(setupSeed) {
+      const own = autoResolvedSetupSeedOf(setupSeed);
+      if (isRejection(own)) {
+        throw new EngineDefect(`The Tactical setup seed of a Mission cannot be read: ${own.message}`);
+      }
+      return own;
+    },
+    checkPlayedCombat,
     fightTacticalCombat: (setupSeed) => fightMission(setupSeed, gdrs),
     advanceTurn(state, fought) {
       const byMission = new Map(fought.map((combat) => [combat.mission, combat]));

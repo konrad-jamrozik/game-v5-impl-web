@@ -63,6 +63,7 @@ describe('GUI: Changed settings', () => {
       'combatSimulatorV2Shown',
       'combatSimulatorV2ViewOptions',
       'tacticsSimulatorViewOptions',
+      'missionScreenViewOptions',
       'shootingSimulatorOptions',
       'customCombatMaps',
       'screenLimit',

@@ -46,7 +46,7 @@ function paint(canvas: HTMLCanvasElement, map: CombatMap, shapes: readonly MapSh
 
 /**
  * The picture, as wide as its place lets it be and drawn at the resolution of the screen. What a screen draws over it,
- * its children, is an SVG measured in Tiles.
+ * its child, covers the whole of it.
  */
 export function MapFromAbove(props: {
   shown: KnownCombatMap;
@@ -87,11 +87,7 @@ export function MapFromAbove(props: {
       data-testid={props.testId}
     >
       <canvas ref={canvas} role="img" aria-label={props.label} />
-      {props.children === undefined ? null : (
-        <svg viewBox={`0 0 ${map.width} ${map.height}`} aria-hidden="true">
-          {props.children}
-        </svg>
-      )}
+      {props.children}
     </div>
   );
 }

@@ -4,12 +4,11 @@
  *
  * It builds and serves the game as `playwright.config.ts` does, creates one Campaign from the PRESET preset, whose
  * Prologue (TURN, Prologue) hands it over already under way, takes the pictures of that Turn through the user interface
- * in Chromium, then deploys Agents and advances one Turn for the pictures of the Turn summary and the Turn report, and
- * writes one PNG per picture to the output directory, by default
- * `../game-v5/docs/images/screens`, removing the PNG files there that it no longer writes. The pictures are generated:
- * nobody edits them, and where a picture and the game disagree, the game is right. It then writes the capture time
- * under each picture whose content changed in the screen specifications next to the output directory, since a picture
- * may lag the game by up to 72 hours.
+ * in Chromium, then deploys Agents and advances one Turn for the pictures of its Mission, the Turn summary, and the Turn
+ * report. It writes one PNG per picture to the output directory, by default `../game-v5/docs/images/screens`, and removes
+ * the PNG files there that it no longer writes. The pictures are generated: nobody edits them, and where a picture and the
+ * game disagree, the game is right. It then writes the capture time under each picture whose content changed in the screen
+ * specifications next to the output directory, since a picture may lag the game by up to 72 hours.
  *
  * The pictures are deterministic, so that running the script twice writes byte-identical files:
  * - a fixed window of WINDOW, at one device pixel per CSS pixel, in the game's one dark theme;
@@ -25,6 +24,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, expect, type Locator, type Page } from '@playwright/test';
+import { autoResolveMission } from '../e2e/missions-dialog.ts';
 import { openView } from '../e2e/open-view.ts';
 import config from '../playwright.config.ts';
 
@@ -263,11 +263,30 @@ async function currentTurn(page: Page): Promise<number> {
   return Number(await id(page, 'turn').innerText());
 }
 
-/** Advances the Turn with the Advance turn button; returns whether a Turn summary appeared. */
+/**
+ * CSIM2, Mission screen: a picture of it before the Tactical combat begins, since one that goes on would be captured at
+ * another moment on every run. It then leaves the Tactical combat, so that the Missions dialog asks again.
+ */
+async function shootMissionScreen(page: Page): Promise<void> {
+  await id(page, 'mission-play').click();
+  await expect(id(page, 'combat-begin')).toBeVisible();
+  await shootWindow(page, 'mission-screen');
+  await id(page, 'mission-leave').click();
+  await expect(id(page, 'mission-screen')).toHaveCount(0);
+}
+
+/**
+ * Advances the Turn with the Advance turn button and auto-resolves its Mission, with a picture of the Mission screen and
+ * one of the Missions dialog once the Mission is fought; returns whether a Turn summary appeared.
+ */
 async function advance(page: Page): Promise<boolean> {
   const turn = await currentTurn(page);
   await id(page, 'advance-turn').click();
-  await expect(id(page, 'turn')).toHaveText(String(turn + 1), { timeout: 60_000 });
+  await shootMissionScreen(page);
+  await autoResolveMission(page);
+  await shootElement(page, 'missions-dialog', id(page, 'missions-dialog'));
+  await id(page, 'missions-continue').click();
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1));
   return (await id(page, 'turn-summary').count()) > 0;
 }
 

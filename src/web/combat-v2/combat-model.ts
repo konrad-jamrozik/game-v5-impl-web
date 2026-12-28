@@ -1437,17 +1437,23 @@ export const BLAST_HELP_LINE =
 export const SIGHT_HELP_LINE =
   'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of them, as far as their Sight range, that no Piece hides from them. The stronger the purple, the likelier they notice an opponent whose Stealth is as good as their own Perception and who makes a Standard step there in the open. What lies behind them has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
 
+/** CSIM2, What each side knows: how a Combatant comes to be noticed. */
+export const DETECTION_HELP_LINE =
+  'Whether a Combatant notices an opponent whom they have in sight is a Detection roll: one for each Tile that the opponent enters, and while the opponent stays there another only from a better place, or after a throw. An opponent in the open is noticed from no farther than the Noticing distance, which is the greater the faster the opponent moves, and which grows with the Perception of the observer and falls with the Stealth of the opponent. Within it, the Detection chance falls toward the side and with how much of the body is hidden.';
+
 /** CSIM2, What each side knows: the help line of the Show select and of the Contacts checkbox. */
-export const KNOWLEDGE_HELP_LINE =
-  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while they are Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of them. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact. Whether a Combatant notices an opponent whom they have in sight is a Detection roll: one for each Tile that the opponent enters, and while the opponent stays there another only from a better place, or after a throw. An opponent in the open is noticed from no farther than the Noticing distance, which is the greater the faster the opponent moves, and which grows with the Perception of the observer and falls with the Stealth of the opponent. Within it, the Detection chance falls toward the side and with how much of the body is hidden.';
+export const KNOWLEDGE_HELP_LINE = `Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while they are Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of them. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact. ${DETECTION_HELP_LINE}`;
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
   'Right-click a Combatant, or their row, and press PoV in the menu to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Firing cone of their shot, a dashed circle half of that, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Firing cone as the Aim started, and the one that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Firing cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
 
+/** CSIM2, Combatant menu: what it tells besides opening the PoV view, in either Combat mode. */
+export const MENU_HELP =
+  'Right-click a Combatant, or their row, to see what they do at the moment, e.g. aim a Snap shot, and how many of its Ticks have passed, what their Job is, and what they carry: their Weapon, their Armor with what is left of it, their Explosives, and how many Fires their Magazine still holds. A Combatant may Reload as often as they need to. Below stands what holds them back or wears them down, e.g. their Composure damage or that they are Winded.';
+
 /** CSIM2, Combatant menu: the help line of what it tells besides opening the PoV view. */
-export const COMBATANT_MENU_HELP_LINE =
-  'Right-click a Combatant, or their row, to see what they do at the moment, e.g. aim a Snap shot, and how many of its Ticks have passed, what their Job is, and what they carry: their Weapon, their Armor with what is left of it, their Explosives, and how many Fires their Magazine still holds. A Combatant may Reload as often as they need to. Below stands what holds them back or wears them down, e.g. their Composure damage or that they are Winded. In a Turn-based Tactical combat it also lists all that they do with the Time left that the last Phase of their side gave them, with the Time Units each takes: a tick marks what is done, a triangle what is under way, and a ring what is still to come. A Combatant settles their whole Phase at its start, so what is to come is known before it shows. The Shot cost of a shot holds its Raise, its Aim, and its Recover. Under it stand their Reaction shots in the Phase of the other side, which take of the same Time left. The menu tells everything about either side, as the Combat panel does.';
+export const COMBATANT_MENU_HELP_LINE = `${MENU_HELP} In a Turn-based Tactical combat it also lists all that they do with the Time left that the last Phase of their side gave them, with the Time Units each takes: a tick marks what is done, a triangle what is under way, and a ring what is still to come. A Combatant settles their whole Phase at its start, so what is to come is known before it shows. The Shot cost of a shot holds its Raise, its Aim, and its Recover. Under it stand their Reaction shots in the Phase of the other side, which take of the same Time left. The menu tells everything about either side, as the Combat panel does.`;
 
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =
@@ -1466,6 +1472,10 @@ export const VIEW_HELP_PART: { readonly heading: string; readonly text: string }
   text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. V: Line of sight. G: Sight lines. A: Aim lines. S: Firing cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${JOBS_KEY}: Jobs. ${FIRE_TEAMS_KEY}: Fire teams. ${TACTICIAN_MARKS_KEY}: Tactician marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
 };
 
+/** CSIM2, Help dialog: the keys of the Run controls in either Combat mode. */
+export const RUN_HELP =
+  'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.';
+
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
   { heading: 'Placement', text: PLACEMENT_HELP_LINE },
   { heading: 'Fight', text: ORDERS_HELP_LINE },
@@ -1479,7 +1489,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
-    text: 'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period: +1 TU. In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of their way, or one Fire, Blow, or Release; Backspace: End Phase. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
+    text: `${RUN_HELP} In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of their way, or one Fire, Blow, or Release; Backspace: End Phase.`,
   },
   {
     heading: 'Flags',
@@ -1911,6 +1921,11 @@ export const REPLAY_STEPS: readonly ReplayStep[] = [
   { by: 10, unit: 'timeUnit' },
   { by: 100, unit: 'timeUnit' },
 ];
+
+/** CSIM2, Mission screen: the steps are of whole TU, so that its controls fit two lines. */
+export const MISSION_REPLAY_STEPS: readonly ReplayStep[] = REPLAY_STEPS.filter(
+  ({ unit }) => unit === 'timeUnit',
+);
 
 /** CSIM2, End and replay: the steps of time that stand beside the other run controls of a Turn-based one. */
 export const PHASE_REPLAY_STEPS: readonly ReplayStep[] = REPLAY_STEPS.filter(({ by }) => Math.abs(by) === 1);
@@ -3716,6 +3731,25 @@ export function sideHeading(state: TacticalCombatState, side: Side, folded: bool
   return `▸ ${SIDE_NAMES[side]} · ${own.filter(ableToFight).length} of ${own.length} Able to fight`;
 }
 
+/**
+ * CSIM2, Mission screen: the heading of the opponents of the side that the Player leads, e.g. "▾ Enemies' side · 2
+ * Spotted, 1 Contact, 3 of 9 out of the fight". `state` is as that side is told it, see `stateToldTo`, and `count` how
+ * many they were at Begin.
+ */
+export function knownHeading(state: TacticalCombatState, side: Side, count: number, folded: boolean): string {
+  const known = state.combatants.filter((combatant) => combatant.side === side);
+  const contacts = known.filter(({ contact }) => contact !== null).length;
+  const out = known.filter((combatant) => combatant.contact === null && !ableToFight(combatant)).length;
+  const spotted = known.length - contacts - out;
+  const told = [
+    ...(spotted > 0 ? [`${spotted} Spotted`] : []),
+    ...(contacts > 0 ? [counted(contacts, 'Contact')] : []),
+    ...(spotted + contacts === 0 ? ['no Contact'] : []),
+    `${out} of ${count} out of the fight`,
+  ];
+  return `${folded ? '▸' : '▾'} ${SIDE_NAMES[side]} · ${told.join(', ')}`;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Sight
 
@@ -3732,10 +3766,14 @@ export const SIGHT_CHOICES: readonly { readonly choice: SightChoice; readonly la
 /** CSIM2, Sight: the select opens at Selected Combatant. */
 export const OPENING_SIGHT_CHOICE: SightChoice = 'selected';
 
+/** CSIM2, Mission screen: the options of the select for whoever knows only what one side does; every one for null. */
+export const sightChoicesOf = (knows: Side | null): typeof SIGHT_CHOICES =>
+  knows === null ? SIGHT_CHOICES : SIGHT_CHOICES.filter(({ choice }) => choice !== otherSide(knows));
+
 /** CSIM2, Sight: the V key steps through the options of the select, and from the last to the first. */
-export function nextSightChoice(choice: SightChoice): SightChoice {
-  const at = SIGHT_CHOICES.findIndex((item) => item.choice === choice);
-  return SIGHT_CHOICES[(at + 1) % SIGHT_CHOICES.length]?.choice ?? 'off';
+export function nextSightChoice(choice: SightChoice, choices = SIGHT_CHOICES): SightChoice {
+  const at = choices.findIndex((item) => item.choice === choice);
+  return choices[(at + 1) % choices.length]?.choice ?? 'off';
 }
 
 /**

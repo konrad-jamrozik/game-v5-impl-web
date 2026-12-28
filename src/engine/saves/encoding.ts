@@ -11,7 +11,7 @@ export const SAVE_SIZE_LIMIT_BYTES = 100 * 1024 * 1024;
  * previous one would not give the saved World state, and regenerate the golden save with
  * `npm run saves:golden`; the golden save test fails until both are done.
  */
-export const SAVE_FORMAT = 19;
+export const SAVE_FORMAT = 20;
 
 /**
  * SAVES, Game build compatibility: whether this Game build rejects a Campaign save, judged from its header alone. One

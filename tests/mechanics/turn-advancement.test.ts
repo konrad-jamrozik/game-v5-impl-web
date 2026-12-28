@@ -544,7 +544,7 @@ describe('TURN: Values a step uses, as a property', () => {
       fc.property(fc.string({ maxLength: 8 }), fc.integer(), (seed, shuffleSeed) => {
         const fought = (fight: MissionFight): FoughtMission => {
           const setupSeed = setupSeedOfMission({ ...state.world.current, seed }, fight, catalog);
-          return { setupSeed, result: decidedAtOnce(setupSeed, catalog) };
+          return { setupSeed, result: decidedAtOnce(setupSeed, catalog), redoable: true };
         };
         const baseline = advanceTurnOf(state, catalog, { random: namedRandom(seed), fought });
         const rng = seedRng(String(shuffleSeed));

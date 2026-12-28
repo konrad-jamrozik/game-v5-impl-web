@@ -1,9 +1,15 @@
 /**
  * Tests of CSIM2, What each side knows: which Combatants the Map view shows, and where, by the Show select, and where
- * the pointer finds them. What a side knows is for the engine to say, so the tests set it on the state.
+ * the pointer finds them, and what the Mission screen tells the Player. What a side knows is for the engine to say, so
+ * the tests set it on the state.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import type { TacticalCombatState, TacticalContact, TilePosition } from '../../src/engine/index.ts';
+import type {
+  TacticalCombatState,
+  TacticalContact,
+  TacticalLogEntry,
+  TilePosition,
+} from '../../src/engine/index.ts';
 import {
   NO_READINGS,
   NO_SELECTION,
@@ -11,7 +17,8 @@ import {
   combatantOn,
 } from '../../src/web/combat-v2/combat-model.ts';
 import { commandMarksOf, sideCommand } from '../../src/web/combat-v2/commands.ts';
-import { stateShown, type KnowledgeChoice } from '../../src/web/combat-v2/known-view.ts';
+import { stateShown, stateToldTo, type KnowledgeChoice } from '../../src/web/combat-v2/known-view.ts';
+import { knownLogLines } from '../../src/web/missions/known-log.ts';
 import {
   PIECES,
   after,
@@ -84,6 +91,62 @@ const shownOn = (state: TacticalCombatState, knowledge: KnowledgeChoice): Record
 
 const tilesOf = (state: TacticalCombatState): Record<string, TilePosition> =>
   Object.fromEntries(state.combatants.map((item) => [item.id, item.tile]));
+
+describe('CSIM2: Mission screen', () => {
+  const told = (state: TacticalCombatState) => stateToldTo(state, 'agents').combatants.map(({ id }) => id);
+  const harm = (combatant: string) => ({
+    combatant,
+    damage: 1,
+    stun: 0,
+    armorRemoved: 0,
+    healthRemovedHundredths: 100,
+    left: 'ableToFight' as const,
+    fell: false,
+  });
+  const burn = (time: number, combatant: string): TacticalLogEntry => ({
+    kind: 'burn',
+    time,
+    ...harm(combatant),
+  });
+  const blast = (time: number, by: string, harmed: readonly string[]): TacticalLogEntry => ({
+    kind: 'blast',
+    time,
+    explosive: 'frag_grenade',
+    by,
+    point: { x: 90, y: 90, z: 0 },
+    tile: at(6, 6),
+    pieces: [],
+    harmed: harmed.map(harm),
+    tilesSetBurning: 0,
+  });
+
+  it('tells the Player of the Enemies whom their Agents know, and of none before Begin', () => {
+    expect(told(placing())).toEqual([A1]);
+    expect(told(fight())).toEqual([A1, SPOTTED, MOVED, FALLEN]);
+  });
+
+  it('a line of the Tactical log tells of an Enemy what the Agents knew when it was read, also later', () => {
+    const name = 'Initiate 3';
+    const state: TacticalCombatState = {
+      ...withValues(fight(), UNKNOWN, { name }),
+      log: [burn(10, SPOTTED), burn(20, UNKNOWN), blast(30, UNKNOWN, [A1, UNKNOWN])],
+    };
+    const read = knownLogLines(state, PIECES, 'agents', null);
+    // What befalls an Enemy of whom the Agents know nothing has no line, and a Blast that they see does not name them.
+    expect(read.lines.map(({ index }) => index)).toEqual([0, 2]);
+    expect(read.lines[1]!.combatants).toEqual([A1]);
+    expect(read.lines[1]!.text).not.toContain(name);
+
+    const later: TacticalCombatState = {
+      ...withValues(state, UNKNOWN, { spotted: true }),
+      log: [...state.log, burn(40, UNKNOWN)],
+    };
+    const more = knownLogLines(later, PIECES, 'agents', read);
+    expect(more.lines.slice(0, 2)).toEqual(read.lines);
+    expect(more.lines.map(({ index }) => index)).toEqual([0, 2, 3]);
+    expect(more.lines[2]!.text).toContain(name);
+  });
+});
 
 describe('CSIM2: What each side knows', () => {
   it('shows an opponent of the side as it is while it is Spotted, and else as its Contact shows it, or not at all', () => {

@@ -903,9 +903,25 @@ export interface PlayerApi {
       agents: readonly string[],
     ): Promise<Result<ActionOutcome>>;
     deployAgents(missionSite: string, agents: readonly string[]): Promise<Result<ActionOutcome>>;
-    /** Returns no changes; see PAPI, Action results. */
-    advanceTurn(): Promise<Result<CommitOutcome>>;
+    /**
+     * MISSION, Mission resolution: resolves every Deployed Mission, those in `played` as somebody has played them, and
+     * every other by auto-resolving it. Returns no changes; see PAPI, Action results.
+     */
+    advanceTurn(played?: readonly PlayedMission[]): Promise<Result<CommitOutcome>>;
   };
+}
+
+/** MISSION, Playing a Mission: a Mission whose Tactical combat somebody has played. */
+export interface PlayedMission {
+  /** The Instance ID of the Mission. */
+  readonly mission: string;
+  /**
+   * TCOMBAT, Tactical setup seed: that of its Tactical combat, with the Tactical inputs of whoever led the Agents; see
+   * `playedSetupSeedOf`.
+   */
+  readonly setupSeed: string;
+  /** MISSION, Redoing a Mission: whether it can still be redone, because it was auto-resolved before; by default not. */
+  readonly redoable?: boolean;
 }
 
 /** An Autopilot AI that a Game build offers. */

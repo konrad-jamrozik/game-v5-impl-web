@@ -110,6 +110,16 @@ export function stateShown(state: TacticalCombatState, choice: KnowledgeChoice):
 }
 
 /**
+ * CSIM2, Mission screen: a state as whoever leads `side` is told it: before Begin, when that side knows of none of its
+ * opponents, without them, and from then on as that side knows it.
+ */
+export function stateToldTo(state: TacticalCombatState, side: Side): TacticalCombatState {
+  return state.stage === 'placement'
+    ? { ...state, combatants: state.combatants.filter((combatant) => combatant.side === side) }
+    : stateShown(state, side);
+}
+
+/**
  * CSIM2, What each side knows: the mark of each Contact: while everything is shown, of each Contact of either side of a
  * Combatant that is not Spotted, with a line from its Tile to where that Combatant is; and while what a side knows is
  * shown, of each of its Contacts, whose figure stands under the mark. `placeOf` gives where the figure of a Combatant

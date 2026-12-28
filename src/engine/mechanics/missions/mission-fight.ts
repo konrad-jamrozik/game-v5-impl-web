@@ -7,7 +7,7 @@
 import { EngineDefect, byInstanceId, must, seedRng } from '../../../kernel/index.ts';
 import type { GdrCatalog } from '../../../gdr/index.ts';
 import { GAME_BUILD } from '../../game-build.ts';
-import { isRejection } from '../../result.ts';
+import { isRejection, reject, type Rejection } from '../../result.ts';
 import type {
   Agent,
   CombatantReport,
@@ -21,9 +21,19 @@ import { agentName, exhaustionOf, personOfAgent, personOfEnemy, type Person } fr
 import { averageLevel } from '../combat-v2/attributes.ts';
 import { foughtOut, type CombatantResult, type TacticalCombatResult } from '../combat-v2/combat-result.ts';
 import { builtInCombatMaps } from '../combat-v2/map.ts';
-import { encodeTacticalSetupSeed, type SetupSeedBuild } from '../combat-v2/setup-seed.ts';
+import {
+  decodeTacticalSetupSeed,
+  encodeTacticalSetupSeed,
+  tacticalSetupSeedOf,
+  type SetupSeedBuild,
+} from '../combat-v2/setup-seed.ts';
 import { tacticalContentOf } from '../combat-v2/tactical-combat.ts';
-import type { TacticalCombatantSetup } from '../combat-v2/tactical-state.ts';
+import {
+  isInputOfSide,
+  type TacticalCombatState,
+  type TacticalCombatantSetup,
+  type TacticalInputRecord,
+} from '../combat-v2/tactical-state.ts';
 import { personsCombatRating } from './missions.ts';
 
 /** What the Tactical combats of a Game build are fought with, formed once for each. */
@@ -45,6 +55,8 @@ export interface FoughtMission {
   /** TCOMBAT, Tactical setup seed: what it was fought from; null for one that the Prologue arranged. */
   readonly setupSeed: string | null;
   readonly result: TacticalCombatResult;
+  /** MISSION, Redoing a Mission: whether it can still be redone. */
+  readonly redoable: boolean;
 }
 
 /** The Tactical combat of one Deployed Mission, before it is fought. */
@@ -101,10 +113,13 @@ const combatantOf = (
   ...carries,
 });
 
+/** MISSION, Auto-resolving a Mission: the Tactical inputs of a Tactical combat that nobody leads: only Begin. */
+const BEGIN_ALONE: readonly TacticalInputRecord[] = [{ time: 0, input: { kind: 'begin' } }];
+
 /**
  * MISSION, Mission resolution, and TCOMBAT, Tactical setup seed: the text that the Tactical combat of a Mission is
- * fought from: the Combat map of its Mission site, both sides as they are now, the Simultaneous mode, and Begin with
- * the places that the seed draws. Every Enemy is named after their EnemyArchetype and their place among all of it.
+ * auto-resolved from: the Combat map of its Mission site, both sides as they are now, the Simultaneous mode, and Begin
+ * with the places that the seed draws. Every Enemy is named after their EnemyArchetype and their place among all of it.
  */
 export function setupSeedOfMission(world: CurrentWorldState, fight: MissionFight, gdrs: GdrCatalog): string {
   const { combatMap } = must(
@@ -131,8 +146,51 @@ export function setupSeedOfMission(world: CurrentWorldState, fight: MissionFight
     mode: 'simultaneous',
     plainView: false,
     values: {},
-    inputs: [{ time: 0, input: { kind: 'begin' } }],
+    inputs: BEGIN_ALONE,
   });
+}
+
+/** A Tactical setup seed with other Tactical inputs in place of its own. */
+function withInputs(setupSeed: string, inputs: readonly TacticalInputRecord[]): string | Rejection {
+  const held = decodeTacticalSetupSeed(setupSeed);
+  return isRejection(held) ? held : encodeTacticalSetupSeed({ ...held, inputs });
+}
+
+/** What the Tactical combat of a Mission is auto-resolved from, by the Tactical setup seed it was played or fought from. */
+export const autoResolvedSetupSeedOf = (setupSeed: string): string | Rejection =>
+  withInputs(setupSeed, BEGIN_ALONE);
+
+/**
+ * MISSION, Playing a Mission: the Tactical setup seed of the Tactical combat of a Mission with the Tactical inputs that
+ * have brought it to `state`. It holds both sides as `setupSeed` does, so that `checkPlayedCombat` knows it again.
+ */
+export function playedSetupSeedOf(
+  build: SetupSeedBuild,
+  setupSeed: string,
+  state: TacticalCombatState,
+): string | Rejection {
+  const held = tacticalSetupSeedOf(build, state);
+  return isRejection(held) ? held : withInputs(setupSeed, held.inputs);
+}
+
+/**
+ * MISSION, Playing a Mission: why `played` is not the Tactical combat of `setupSeed` as whoever leads the Agents can
+ * have fought it; null where it is. Only its Tactical inputs may differ, and each must be one of the Agents' side.
+ */
+export function checkPlayedCombat(setupSeed: string, played: string): Rejection | null {
+  const held = decodeTacticalSetupSeed(played);
+  if (isRejection(held)) {
+    return held;
+  }
+  if (encodeTacticalSetupSeed({ ...held, inputs: BEGIN_ALONE }) !== autoResolvedSetupSeedOf(setupSeed)) {
+    return reject('not_the_tactical_combat', 'This is not the Tactical setup seed of that Mission.');
+  }
+  return held.inputs.every(({ input }) => isInputOfSide(input, 'agents'))
+    ? null
+    : reject(
+        'not_an_input_of_the_agents',
+        'Whoever plays a Mission gives Tactical inputs to its Agents alone.',
+      );
 }
 
 /** Fights the Tactical combat of a Mission, given as its Tactical setup seed, to its end. */
@@ -150,8 +208,7 @@ export function fightMission(setupSeed: string, gdrs: GdrCatalog): TacticalComba
  */
 export function tacticalCombatReportOf(
   fight: MissionFight,
-  result: TacticalCombatResult,
-  setupSeed: string | null,
+  { result, setupSeed, redoable }: FoughtMission,
   gdrs: GdrCatalog,
 ): TacticalCombatReport {
   if (result.agents.length !== fight.team.length || result.enemies.length !== fight.enemies.length) {
@@ -187,6 +244,7 @@ export function tacticalCombatReportOf(
       healthHundredths: final.healthHundredths,
       armorPoints: final.armorPoints,
       exhaustion: exhaustionOf({ exactExhaustionHundredths: final.exhaustionHundredths }),
+      exactExhaustionHundredths: final.exhaustionHundredths,
       condition: final.condition,
       unconscious: final.unconscious,
     },
@@ -228,5 +286,37 @@ export function tacticalCombatReportOf(
     },
     ratingsEnd: { agents: ratingAtEnd('agents'), enemies: ratingAtEnd('enemies') },
     setupSeed,
+    redoable,
   };
+}
+
+/**
+ * The Result that a Tactical combat report was made from, so that the Advance turn that resolved its Mission can be
+ * worked out again with it, e.g. where another Mission of the same Turn is redone.
+ */
+export function resultOfReport({ outcome, time, combatants }: TacticalCombatReport): TacticalCombatResult {
+  const sides = {
+    agents: combatants.filter(({ side }) => side === 'agent'),
+    enemies: combatants.filter(({ side }) => side === 'enemy'),
+  };
+  const placeOf = (id: string): CombatantResult['killedBy'] => {
+    for (const side of ['agents', 'enemies'] as const) {
+      const place = sides[side].findIndex((combatant) => combatant.id === id);
+      if (place >= 0) {
+        return { side, place };
+      }
+    }
+    throw new EngineDefect(`The Tactical combat report has no ${id}`);
+  };
+  const resultOf = (combatant: CombatantReport): CombatantResult => ({
+    healthHundredths: combatant.final.healthHundredths,
+    armorPoints: combatant.final.armorPoints,
+    exhaustionHundredths: combatant.final.exactExhaustionHundredths,
+    condition: combatant.final.condition,
+    unconscious: combatant.final.unconscious,
+    killedBy: combatant.killedBy === null ? null : placeOf(combatant.killedBy),
+    damageDealtHundredths: combatant.damageDealtHundredths,
+    damageTakenHundredths: combatant.damageTakenHundredths,
+  });
+  return { outcome, time, agents: sides.agents.map(resultOf), enemies: sides.enemies.map(resultOf) };
 }

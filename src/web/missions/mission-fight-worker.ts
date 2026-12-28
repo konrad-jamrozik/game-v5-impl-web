@@ -6,7 +6,10 @@
 import { fightTacticalCombat, type TacticalCombatResult } from '../../engine/index.ts';
 import { lookOf, type FightLook } from './fight-look.ts';
 
-/** What the Worker answers the Tactical setup seed that it is given: any number of looks, then one of the others. */
+/**
+ * What the Worker answers the Tactical setup seed that it is given: any number of looks, the last one at the end of the
+ * Tactical combat, then one of the others.
+ */
 export type MissionFightAnswer =
   | { readonly kind: 'look'; readonly look: FightLook }
   | { readonly kind: 'fought'; readonly result: TacticalCombatResult }
@@ -19,11 +22,13 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 
 scope.addEventListener('message', ({ data: setupSeed }: MessageEvent<string>) => {
   let looked = -Infinity;
+  let told = 0;
   const fought = fightTacticalCombat(setupSeed, (state) => {
     const now = performance.now();
-    if (now - looked >= LOOK_EVERY) {
+    if (state.stage === 'ended' || now - looked >= LOOK_EVERY) {
+      scope.postMessage({ kind: 'look', look: lookOf(state, told) } satisfies MissionFightAnswer);
       looked = now;
-      scope.postMessage({ kind: 'look', look: lookOf(state) } satisfies MissionFightAnswer);
+      told = state.log.length;
     }
   });
   scope.postMessage(

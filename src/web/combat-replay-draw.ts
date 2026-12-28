@@ -103,7 +103,8 @@ const TAU = Math.PI * 2;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const ease = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3;
 
-type Point = readonly [number, number];
+/** In px from the upper left corner of the canvas. */
+export type Point = readonly [number, number];
 
 const centre = (figure: ReplayFigure, cell: number): Point => [
   (figure.x + 0.5) * cell,
@@ -178,12 +179,8 @@ function outline(
   return { top: Math.min(...ys), bottom: Math.max(...ys) };
 }
 
-function colourOf(figure: ReplayFigure, palette: ReplayPalette): string {
-  if (figure.look === null) {
-    return palette.positive;
-  }
-  return palette.enemy[figure.look.colour];
-}
+const colourOf = (look: EnemyLook | null, palette: ReplayPalette): string =>
+  look === null ? palette.positive : palette.enemy[look.colour];
 
 /**
  * CRPLAY, Enemy figures: the upward chevrons inside an Enemy's shape, alike in shape and size and stacked centred on
@@ -312,37 +309,37 @@ function drawInsignia(
   }
 }
 
-interface Shown {
+/** CRPLAY, Figures: what a figure shows of a Combatant in its own shape, without what stands beside it. */
+export interface FigureBody {
+  /** CRPLAY, Enemy figures: how an Enemy looks; null for an Agent. */
+  readonly look: EnemyLook | null;
+  /** What they have left of the most health they can have, from 0 to 1. */
   readonly health: number;
+  /** Their current armor, whose rim is the thicker the nearer it comes to the armor scale of the picture. */
   readonly armor: number;
   readonly condition: FigureValues['condition'];
 }
 
-function drawFigure(
+/** Draws the body of a figure around a point, as large as it stands in a cell of `cell` px. */
+export function drawFigureBody(
   ctx: CanvasRenderingContext2D,
-  input: DrawInput,
-  figure: ReplayFigure,
-  shown: Shown,
-  offset: Point,
-  named: boolean,
+  { look, health, armor, condition }: FigureBody,
+  [cx, cy]: Point,
+  cell: number,
+  armorScale: number,
+  palette: ReplayPalette,
 ): void {
-  const { palette } = input;
-  const cell = input.size / BATTLEFIELD_COLUMNS;
-  const [homeX, homeY] = centre(figure, cell);
-  const cx = homeX + offset[0];
-  const cy = homeY + offset[1];
   const r = bodyRadius(cell);
-  const colour = colourOf(figure, palette);
-  const dead = shown.condition === 'dead';
-  const out = shown.condition === 'incapacitated';
+  const colour = colourOf(look, palette);
+  const dead = condition === 'dead';
+  const out = condition === 'incapacitated';
 
   ctx.save();
   // CRPLAY, Figures, Health: filled from the bottom as far as current health is of effective max health.
-  const box = outline(ctx, figure.look, cx, cy, r, 0);
+  const box = outline(ctx, look, cx, cy, r, 0);
   ctx.fillStyle = palette.surface;
   ctx.fill();
-  const share = dead ? 0 : clamp(shown.health / (figure.maxHealth * 100), 0, 1);
-  const height = (box.bottom - box.top) * share;
+  const height = (box.bottom - box.top) * (dead ? 0 : clamp(health, 0, 1));
   if (!dead) {
     ctx.save();
     ctx.clip();
@@ -351,7 +348,7 @@ function drawFigure(
     ctx.fillRect(cx - cell, box.bottom - height, cell * 2, height);
     ctx.restore();
   }
-  outline(ctx, figure.look, cx, cy, r, 0);
+  outline(ctx, look, cx, cy, r, 0);
   ctx.lineWidth = 1.5;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = dead ? palette.border : colour;
@@ -362,12 +359,12 @@ function drawFigure(
   ctx.setLineDash([]);
 
   // CRPLAY, Enemy figures: the chevrons, in the figure's colour where it is empty and in Background where it is filled.
-  if (figure.look !== null && figure.look.chevrons > 0) {
+  if (look !== null && look.chevrons > 0) {
     ctx.lineWidth = Math.max(1.2, r * 0.16);
     ctx.lineJoin = 'miter';
     ctx.lineCap = 'butt';
     ctx.globalAlpha = out ? 0.5 : 1;
-    chevronsPath(ctx, figure.look, cx, cy, r);
+    chevronsPath(ctx, look, cx, cy, r);
     ctx.strokeStyle = dead ? palette.border : colour;
     ctx.stroke();
     if (height > 0) {
@@ -375,7 +372,7 @@ function drawFigure(
       ctx.beginPath();
       ctx.rect(cx - cell, box.bottom - height, cell * 2, height);
       ctx.clip();
-      chevronsPath(ctx, figure.look, cx, cy, r);
+      chevronsPath(ctx, look, cx, cy, r);
       ctx.strokeStyle = palette.background;
       ctx.stroke();
       ctx.restore();
@@ -384,9 +381,9 @@ function drawFigure(
   }
 
   // CRPLAY, Figures, Armor: a rim in Text muted, the thicker the more current armor.
-  const rim = dead ? 0 : rimWidth(shown.armor, input.armorScale, cell);
+  const rim = dead ? 0 : rimWidth(armor, armorScale, cell);
   if (rim > 0) {
-    outline(ctx, figure.look, cx, cy, r, 1.5 + rim / 2);
+    outline(ctx, look, cx, cy, r, 1.5 + rim / 2);
     ctx.lineWidth = rim;
     ctx.strokeStyle = palette.muted;
     ctx.globalAlpha = out ? 0.5 : 1;
@@ -404,8 +401,38 @@ function drawFigure(
     ctx.lineTo(cx - k, cy + k);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+interface Shown {
+  readonly health: number;
+  readonly armor: number;
+  readonly condition: FigureValues['condition'];
+}
+
+function drawFigure(
+  ctx: CanvasRenderingContext2D,
+  input: DrawInput,
+  figure: ReplayFigure,
+  shown: Shown,
+  offset: Point,
+  named: boolean,
+): void {
+  const { palette } = input;
+  const cell = input.size / BATTLEFIELD_COLUMNS;
+  const [homeX, homeY] = centre(figure, cell);
+  drawFigureBody(
+    ctx,
+    { ...shown, look: figure.look, health: shown.health / (figure.maxHealth * 100) },
+    [homeX + offset[0], homeY + offset[1]],
+    cell,
+    input.armorScale,
+    palette,
+  );
 
   // The Rank insignia and the name stand on the outer side of the figure's own cell, whatever the figure does.
+  ctx.save();
+  const dead = shown.condition === 'dead';
   const outward = figure.side === 'agent' ? -1 : 1;
   ctx.fillStyle = dead ? palette.border : palette.text;
   ctx.strokeStyle = dead ? palette.border : palette.text;

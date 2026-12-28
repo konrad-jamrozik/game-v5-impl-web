@@ -22,7 +22,14 @@ import {
 } from '../result.ts';
 import type { TacticalCombatResult } from '../mechanics/combat-v2/combat-result.ts';
 import { probeEnd, probeStart, probing } from '../mechanics/combat-v2/probes.ts';
-import type { ActionRecord, FoughtMissionCombat, GameRules, ShellState } from '../rules.ts';
+import type {
+  ActionRecord,
+  FoughtMissionCombat,
+  GameRules,
+  MissionCombat,
+  PlayedMissionCombat,
+  ShellState,
+} from '../rules.ts';
 import {
   SAVE_FORMAT,
   SAVE_SIZE_LIMIT_BYTES,
@@ -273,6 +280,19 @@ export interface CommitOutcome {
 /** A Campaign state as a Campaign save stores it, so that values a JSON text cannot hold do not count. */
 function asStored(state: unknown): unknown {
   return JSON.parse(JSON.stringify(state)) as unknown;
+}
+
+/** Whether a value names a Mission and a Tactical setup seed of it, as whoever has played it supplies them. */
+function isPlayedCombat(value: unknown): value is MissionCombat & { readonly redoable?: boolean } {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const { mission, setupSeed, redoable } = value as Record<string, unknown>;
+  return (
+    typeof mission === 'string' &&
+    typeof setupSeed === 'string' &&
+    (redoable === undefined || typeof redoable === 'boolean')
+  );
 }
 
 function autosaveKindOf(kind: SaveKind): SaveListEntry['autosaveKind'] {
@@ -1807,8 +1827,11 @@ export class EngineCore<S extends ShellState> {
     });
   }
 
-  /** Commits Advance turn: one Player action that the Timeline does not record. */
-  advanceTurn(principal: Principal): Promise<Result<CommitOutcome>> {
+  /**
+   * Commits Advance turn: one Player action that the Timeline does not record. `played` holds the Missions that somebody
+   * has played; every other Deployed Mission is auto-resolved.
+   */
+  advanceTurn(principal: Principal, played: unknown = []): Promise<Result<CommitOutcome>> {
     return this.runExclusive(async () => {
       const denied = this.checkPlayer(principal, true);
       if (denied) {
@@ -1819,6 +1842,10 @@ export class EngineCore<S extends ShellState> {
       const rejection = this.rules.checkAdvanceTurn(state);
       if (rejection !== null) {
         return fail(rejection.code, rejection.message, rejection.reason);
+      }
+      const combats = this.combatsWith(state, played);
+      if ('ok' in combats) {
+        return combats;
       }
       // AUTO, Autopilot limits: under `singleAction` and `turnActions` the engine withholds an Advance turn that it
       // would commit, changes nothing, and ends the Autopilot engagement with the reason Advance turn withheld.
@@ -1833,13 +1860,7 @@ export class EngineCore<S extends ShellState> {
       }
       let next: S | Rejection;
       try {
-        next = this.rules.advanceTurn(state, await this.foughtCombats(state));
-        if (!isRejection(next)) {
-          const violations = this.rules.checkInvariants(next);
-          if (violations.length > 0) {
-            throw new EngineDefect(violations.join('; '));
-          }
-        }
+        next = this.turnAfter(state, await this.foughtOut(combats));
       } catch (error) {
         return this.defectResult(error);
       }
@@ -1874,13 +1895,57 @@ export class EngineCore<S extends ShellState> {
     });
   }
 
+  /** The World state that Advance turn leaves, with every Tactical combat it needs fought. */
+  private turnAfter(state: S, fought: readonly FoughtMissionCombat[]): S | Rejection {
+    const next = this.rules.advanceTurn(state, fought);
+    if (!isRejection(next)) {
+      const violations = this.rules.checkInvariants(next);
+      if (violations.length > 0) {
+        throw new EngineDefect(violations.join('; '));
+      }
+    }
+    return next;
+  }
+
   /**
-   * MISSION, Mission resolution: the Tactical combats that Advance turn needs, each fought to its end, by the host where
-   * it can, e.g. in Web Workers, and otherwise here, one after the other. The World state cannot change meanwhile,
-   * because every operation that changes it waits for this one.
+   * MISSION, Mission resolution: the Tactical combats that Advance turn needs, each with the Tactical inputs of whoever
+   * has played it, where somebody has; or why what was played cannot count.
    */
-  private async foughtCombats(state: S): Promise<readonly FoughtMissionCombat[]> {
-    const combats = this.rules.missionCombats(state);
+  private combatsWith(state: S, played: unknown): Result<never> | ReadonlyMap<string, PlayedMissionCombat> {
+    const combats = new Map(
+      this.rules
+        .missionCombats(state)
+        .map((combat): [string, PlayedMissionCombat] => [combat.mission, { ...combat, redoable: true }]),
+    );
+    if (!Array.isArray(played) || !played.every(isPlayedCombat)) {
+      return fail(
+        'invalid_input',
+        'Each played Mission is named by its Instance ID, with its Tactical setup seed.',
+      );
+    }
+    for (const { mission, setupSeed, redoable = false } of played) {
+      const combat = combats.get(mission);
+      if (combat === undefined) {
+        return fail('rejected', `There is no Deployed Mission ${mission}.`, 'unknown_mission');
+      }
+      const rejection = this.rules.checkPlayedCombat(combat.setupSeed, setupSeed);
+      if (rejection !== null) {
+        return fail(rejection.code, rejection.message, rejection.reason);
+      }
+      combats.set(mission, { mission, setupSeed, redoable });
+    }
+    return combats;
+  }
+
+  /**
+   * MISSION, Mission resolution: the same, each fought to its end, by the host where it can, e.g. in Web Workers, and
+   * otherwise here, one after the other. The World state cannot change meanwhile, because every operation that changes
+   * it waits for this one.
+   */
+  private async foughtOut(
+    needed: ReadonlyMap<string, PlayedMissionCombat>,
+  ): Promise<readonly FoughtMissionCombat[]> {
+    const combats = [...needed.values()];
     if (combats.length === 0) {
       return [];
     }
@@ -1895,6 +1960,100 @@ export class EngineCore<S extends ShellState> {
         throw new EngineDefect(`The Tactical combat of ${combat.mission} was not fought`);
       }
       return { ...combat, result };
+    });
+  }
+
+  /** MISSION, Playing a Mission: what the Tactical combat of each Deployed Mission is fought from, in their order. */
+  getMissionCombats(principal: Principal): Result<readonly MissionCombat[]> {
+    const denied = this.checkSession(principal, { needsCampaign: true, duringAutopilot: false });
+    return denied ?? ok(this.rules.missionCombats(this.present(this.requireCampaign())));
+  }
+
+  /** The Autosave of the Turn-end state of the last Turn on this line of play, while it is kept. */
+  private lastTurnEnd(campaign: CampaignRuntime<S>): SaveHeader | null {
+    const turn = currentState(campaign).world.current.turn - 1;
+    const header = this.headers.get(this.autosaveId(campaign.campaignId, 'turnEndAutosave', turn));
+    return header !== undefined && header.stamp === campaign.pastStamps.at(-1) ? header : null;
+  }
+
+  /**
+   * MISSION, Redoing a Mission: the Missions of the last Advance turn that can still be redone, each with what its
+   * Tactical combat was auto-resolved from.
+   */
+  getRedoableMissions(principal: Principal): Result<readonly MissionCombat[]> {
+    const denied = this.checkSession(principal, { needsCampaign: true, duringAutopilot: false });
+    if (denied) {
+      return denied;
+    }
+    const campaign = this.requireCampaign();
+    return ok(
+      this.lastTurnEnd(campaign) === null
+        ? []
+        : this.rules
+            .missionCombatsBefore(currentState(campaign))
+            .filter(({ redoable }) => redoable)
+            .map(({ mission, setupSeed }) => ({
+              mission,
+              setupSeed: this.rules.autoResolvedSetupSeed(setupSeed),
+            })),
+    );
+  }
+
+  /**
+   * MISSION, Redoing a Mission: goes back to the end of the last Turn and commits Advance turn anew, with another Result
+   * of the Tactical combat of one Mission and with every other Mission as it was. The Player actions of the present Turn
+   * are gone with it.
+   */
+  redoMission(principal: Principal, given: unknown): Promise<Result<null>> {
+    return this.runExclusive(async () => {
+      const denied = this.checkSession(principal, { needsCampaign: true, duringAutopilot: false });
+      if (denied) {
+        return denied;
+      }
+      if (!isPlayedCombat(given)) {
+        return fail('invalid_input', 'A Mission is redone by its Instance ID and its Tactical setup seed.');
+      }
+      const campaign = this.requireCampaign();
+      const before = new Map(
+        this.rules.missionCombatsBefore(currentState(campaign)).map((combat) => [combat.mission, combat]),
+      );
+      const { mission, setupSeed } = given;
+      const earlier = before.get(mission);
+      const turnEnd = this.lastTurnEnd(campaign);
+      if (earlier?.redoable !== true || turnEnd === null) {
+        return fail('no_target', `Mission ${mission} cannot be redone.`);
+      }
+      const rejection = this.rules.checkPlayedCombat(earlier.setupSeed, setupSeed);
+      if (rejection !== null) {
+        return fail(rejection.code, rejection.message, rejection.reason);
+      }
+      const loaded = await this.readCampaign(turnEnd.saveId);
+      if ('ok' in loaded) {
+        return loaded;
+      }
+      // TIMELINE, Autosave navigation, Loading a target: the Campaign configuration of the Session takes precedence.
+      loaded.campaign.configuration = campaign.configuration;
+      let next: S | Rejection;
+      try {
+        for (const combat of await this.foughtOut(
+          new Map([[mission, { mission, setupSeed, redoable: true }]]),
+        )) {
+          before.set(mission, combat);
+        }
+        next = this.turnAfter(this.present(loaded.campaign), [...before.values()]);
+      } catch (error) {
+        return this.defectResult(error);
+      }
+      if (isRejection(next)) {
+        return fail(next.code, next.message, next.reason);
+      }
+      commitAdvanceTurn(loaded.campaign, next, this.env.newId());
+      this.campaign = loaded.campaign;
+      await this.removeAbandonedAutosaves(loaded.campaign);
+      const failures: AutosaveFailure[] = [];
+      await this.writeCurrentAutosave(failures);
+      this.changed();
+      return ok(null, failures);
     });
   }
 

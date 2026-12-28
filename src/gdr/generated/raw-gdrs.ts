@@ -25718,7 +25718,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "CompendiumArticle",
         "category": "guide",
         "title": "Fighting Missions",
-        "body": "A Mission site is a place where Enemies wait, and it expires after a few turns. Deploy a team to it, and the Tactical combat is fought when the turn advances. A won Mission brings its rewards; a lost or ignored one can raise Panic. Tired Agents fight worse, so check exhaustion before you deploy, and compare your team's Combat rating with the Enemies'. Agents who survive a Mission get better at everything, win or lose.",
+        "body": "A Mission site is a place where Enemies wait, and it expires after a few turns. Deploy a team to it, and advance the turn. You then lead your Agents through the Tactical combat, or auto-resolve the Mission. A won Mission brings its rewards; a lost or ignored one can raise Panic. Tired Agents fight worse, so check exhaustion before you deploy, and compare your team's Combat rating with the Enemies'. Agents who survive a Mission get better at everything, win or lose.",
         "see_also": [
           "mechanics_mission_sites",
           "mechanics_missions",
@@ -26956,7 +26956,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Tactical combat",
           "Tactical combats"
         ],
-        "body": "A Tactical combat decides a Mission. It is fought on the Combat map of the Mission site, where both sides act at the same time: they go from cover to cover, shoot, throw Explosives, and strike hand to hand. Each side knows only of the opponents whom it has seen or heard. Your Agents know their trade and decide for themselves what they do.",
+        "body": "A Tactical combat decides a Mission. It is fought on the Combat map of the Mission site, where both sides act at the same time: they go from cover to cover, shoot, throw Explosives, and strike hand to hand. Each side knows only of the opponents whom it has seen or heard. Your Agents know their trade and decide for themselves what they do, unless you play the Mission and order them otherwise.",
         "formulas": [
           {
             "$entries": [
@@ -29027,10 +29027,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Missions",
           "deploy",
           "deployed",
+          "auto-resolve",
+          "auto-resolved",
           "Transport cap",
           "Team limit"
         ],
-        "body": "A Mission is your team's one attempt at a Mission site. You deploy Agents from base, the Tactical combat is fought when the turn advances, and the Mission is won if no Enemy is left able to fight. Win or lose, the survivors come home tired and better at everything they do.",
+        "body": "A Mission is your team's one attempt at a Mission site. You deploy Agents from base, and its Tactical combat is fought when you advance the turn. The Mission is won if no Enemy is left able to fight. Win or lose, the survivors come home tired and better at everything they do.",
         "formulas": [
           {
             "$entries": [
@@ -29065,6 +29067,42 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "text",
                 "Each Mission site takes only as many Agents as its Combat map has room for"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Play it yourself"
+              ],
+              [
+                "text",
+                "You lead your Agents, who fight on their own until you order something else; the result stands"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Auto-resolve"
+              ],
+              [
+                "text",
+                "Your Agents fight on their own, by the same rules, and you see the result at once"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Redo"
+              ],
+              [
+                "text",
+                "Until you advance the next turn, you can fight an auto-resolved Mission again and lead your Agents; the last result counts, and what you did in the new turn is lost"
               ]
             ]
           },
@@ -29879,7 +29917,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "turn",
           "turns"
         ],
-        "body": "The game is played in turns. During a turn you give orders, and each takes effect at once. When you advance the turn, the game works through everything that happens in a fixed order, so that, e.g., this turn's income arrives before upkeep is paid.",
+        "body": "The game is played in turns. During a turn you give orders, and each takes effect at once. When you advance the turn, you first play or auto-resolve your Missions. Then the game works through everything that happens in a fixed order, so that, e.g., this turn's income arrives before upkeep is paid.",
         "formulas": [
           {
             "$entries": [
@@ -29937,7 +29975,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Every Tactical combat is fought, and the rewards and penalties of each Mission apply"
+                "Survivors come home, and the rewards and penalties of each Mission apply"
               ]
             ]
           },
@@ -495313,7 +495351,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "TutorialBubble",
         "anchor": "campaign_screen.advance_turn",
         "title": "Advance turn",
-        "text": "When your orders are set, advance the Turn. Agents work, Missions are fought, and the world moves on. A summary of what happened follows.",
+        "text": "When your orders are set, advance the Turn. If you have deployed a team, you first play its Mission or auto-resolve it. Then Agents work, the world moves on, and a summary of what happened follows.",
         "article": "mechanics_turns"
       },
       {

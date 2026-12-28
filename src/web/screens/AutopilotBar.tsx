@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { AutopilotLimit } from '../../engine/index.ts';
 import { autopilotSettings, permittedAutopilotTurns, shownAutopilotAi } from '../autopilot-controls.ts';
 import { groupDigits } from '../format.ts';
+import { useMissionFights } from '../missions/mission-fights.ts';
 import { act, run, theEngine, type Snapshot } from '../store.ts';
 import { Button } from '../ui.tsx';
 
@@ -48,6 +49,10 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
   );
   const active = snapshot.status.autopilot;
   const progress = snapshot.autopilot?.status === 'active' ? snapshot.autopilot.progress : null;
+  // CSCR, Autopilot controls: while the Turn ends, the progress tells how many of its Missions are fought.
+  const { fights, awaited } = useMissionFights();
+  const fought = awaited.filter((setupSeed) => (fights.get(setupSeed)?.result ?? null) !== null).length;
+  const missions = `${groupDigits(awaited.length)} ${awaited.length === 1 ? 'Mission' : 'Missions'}`;
   const ended = snapshot.state?.ending !== null && snapshot.state?.ending !== undefined;
   const reason =
     active !== null
@@ -83,8 +88,9 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
     active === null ? null : (
       <>
         <span className="pulse" data-testid="autopilot-active">
-          Engaged: {groupDigits(progress?.playerActions ?? 0)} actions,{' '}
-          {groupDigits(progress?.turnAdvancements ?? 0)} Turns
+          {awaited.length > 0
+            ? `Engaged: ${groupDigits(fought)} of ${missions} fought`
+            : `Engaged: ${groupDigits(progress?.playerActions ?? 0)} actions, ${groupDigits(progress?.turnAdvancements ?? 0)} Turns`}
         </span>
         <Button
           kind="danger"

@@ -18,6 +18,9 @@
  *
  * TSIM and TSUITE: the Tactics simulator and the Test suite screen are this screen with grounds and a panel of their own.
  * On the Test suite screen a fight is played whole first, by the code of the Test run, and only its replay is watched.
+ *
+ * CSIM2, Mission screen: on this screen the Player plays a Mission of the Campaign, or watches one, without what is for
+ * the Game designer. While they play it, it shows only what the Agents' side knows.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -28,6 +31,7 @@ import {
   TIME_UNIT,
   aimTargetOf,
   isFromHip,
+  isInputOfSide,
   isWaiting,
   mapScoreOf,
   placeInputs,
@@ -124,6 +128,7 @@ import {
   BACK_PHASE_KEY,
   FINISH_ACTION_KEY,
   FINISH_PHASE_KEY,
+  MISSION_REPLAY_STEPS,
   PHASE_REPLAY_STEPS,
   REPLAY_STEPS,
   finishActionDisabledReason,
@@ -192,6 +197,7 @@ import {
   pointedTile,
   tileUnder,
   sightAskedOf,
+  sightChoicesOf,
   withKeyframe,
   OPENING_STEP_TYPE,
   type GroundCovered,
@@ -215,6 +221,8 @@ import {
   isOpponentShown,
   nextKnowledgeChoice,
   stateShown,
+  stateToldTo,
+  type KnowledgeChoice,
 } from '../combat-v2/known-view.ts';
 import { HELP_MARKS_TITLE, helpGroups } from '../combat-v2/help-marks.ts';
 import { switchHelp } from '../combat-v2/switch-help.ts';
@@ -327,8 +335,14 @@ import { keepSoundOutputOpen, loadSoundsAhead, playSound } from '../sound-player
 import { SOUND, TACTICAL_SOUNDS } from '../sounds.ts';
 import { SCREEN_LIMIT_SETTING, SCREEN_LIMIT_SHORT_LABEL, SCREEN_LIMIT_TOOLTIP } from '../screen-limit.ts';
 import { SCREEN_LIMIT_KEY, inTextField, isScreenLimitKey } from '../screen-limit-key.ts';
-import { resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
+import { knownLogLines, type KnownLog } from '../missions/known-log.ts';
+import { missionHelpParts, missionSwitchHelp } from '../missions/mission-help.ts';
+import type { MissionOnScreen } from '../missions/mission-on-screen.ts';
+import { missionSiteTitleText } from '../mission-gains.ts';
+import { notify, resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
 import {
+  MISSION_VIEW_OPTIONS_SETTING,
+  OPENING_MISSION_VIEW_OPTIONS,
   VIEW_OPTIONS_SETTING,
   viewOptionsOf,
   viewOptionsText,
@@ -349,7 +363,7 @@ import { PanelTabs } from './PanelTabs.tsx';
 import { FightTimeline } from './FightTimeline.tsx';
 import { DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
 import { useRecordedFight } from './use-recorded-fight.tsx';
-import { teamsOfSetup } from '../recordings/fight-again.ts';
+import { setUpAgain, teamsOfSetup } from '../recordings/fight-again.ts';
 import type { OpenedRecording } from '../recordings/opening.ts';
 import { FLAG_KEY } from '../recordings/recording-lines.ts';
 import { FightOutcome, TestsTab } from './TestSuitePanel.tsx';
@@ -433,6 +447,7 @@ const TASKS = ['advancing', 'overwatching', 'flanking', 'holding', 'fallingBack'
 const SYMBOLS_INTERVAL = 120;
 /** CSIM2, Log lines: no line of the Tactical log is pressed, so the Map view marks no Combatant. */
 const NO_COMBATANTS: readonly string[] = [];
+const NO_LINES: readonly LogLine[] = [];
 /** CSIM2, Combatants on the Map view: no Tactical combat is drawn, so the rules hold nothing of a body. */
 const NO_BODIES: readonly TacticalBody[] = [];
 
@@ -523,12 +538,19 @@ const notPlayed = (failure: string): string => `The fight could not be played: $
 const NO_EVENTS: readonly FightEvent[] = [];
 const NO_SHOTS: FightRecord['shots'] = [];
 
+/** CSIM2, Mission screen: whether the Agents' side sees a Combatant: one of its own, or an Enemy whom it has Spotted. */
+const seenByAgents = ({ combatants }: TacticalCombatState, id: string): boolean => {
+  const combatant = combatants.find((item) => item.id === id);
+  return combatant !== undefined && (combatant.side === 'agents' || combatant.spotted);
+};
+
 /**
  * `musicShown`: whether the Music control on the Map view is shown. `variant`: TSIM, the Tactics simulator, which is
  * this screen with a Drill in place of the setup and of the Combat map select, and with the Tactics panel; or TSUITE, the
  * Test suite screen, on which the fights of the Tactical AI test suite are watched. `opening`: the fight that the Test
  * suite screen opens with, and the time in it at which it stands, or null for a fight that is played from its start.
  * `opened`: TREC, what of a Tactical recording the screen opens with; `onOpen` opens a screen with another such thing.
+ * `mission`: the Mission that the Mission screen is for; of one that is watched, `opened` holds the Tactical combat.
  */
 export function CombatSimulatorV2({
   musicShown,
@@ -537,6 +559,7 @@ export function CombatSimulatorV2({
   opening = null,
   opened = null,
   onOpen,
+  mission = null,
 }: {
   musicShown: boolean;
   onClose: () => void;
@@ -544,11 +567,16 @@ export function CombatSimulatorV2({
   opening?: { readonly fight: TestFight; readonly time: number | null } | null;
   opened?: OpenedRecording | null;
   onOpen: (opened: OpenedRecording) => void;
+  mission?: MissionOnScreen | null;
 }) {
   const tacticsOn = variant === 'tactics';
   const testsOn = variant === 'tests';
+  const tacticsGround = tacticsOn || testsOn;
+  const onMission = mission !== null;
+  /** CSIM2, Mission screen: the Mission that the Player plays; null while none is played. */
+  const plays = mission?.does === 'play' ? mission : null;
   /** Whether the fights bring their Combat maps, so that nothing on the screen selects or edits one. */
-  const ownGround = tacticsOn || testsOn;
+  const ownGround = tacticsGround || onMission;
   const { session } = theEngine();
   const tools = session.combatSimulator;
   /** CSIM2, Fight: the Web Worker in which the Ticks of a running Tactical combat are worked out. */
@@ -598,14 +626,22 @@ export function CombatSimulatorV2({
   // each of these controls was last set to.
   // TSIM, Layout: the Tactics simulator keeps view options of its own, with what only it has.
   // TSUITE: the Test suite screen shares them.
-  const optionsSetting = ownGround ? TACTICS_VIEW_OPTIONS_SETTING : VIEW_OPTIONS_SETTING;
+  // CSIM2, Mission screen: it keeps its own.
+  const optionsSetting = tacticsGround
+    ? TACTICS_VIEW_OPTIONS_SETTING
+    : onMission
+      ? MISSION_VIEW_OPTIONS_SETTING
+      : VIEW_OPTIONS_SETTING;
   const optionsValue = settingValue(configuration, optionsSetting);
   const allOptions = useMemo(
     () =>
-      ownGround
+      tacticsGround
         ? tacticsViewOptionsOf(optionsValue)
-        : { view: viewOptionsOf(optionsValue), tactics: OPENING_TACTICS_OPTIONS },
-    [optionsValue, ownGround],
+        : {
+            view: viewOptionsOf(optionsValue, onMission ? OPENING_MISSION_VIEW_OPTIONS : undefined),
+            tactics: OPENING_TACTICS_OPTIONS,
+          },
+    [optionsValue, tacticsGround, onMission],
   );
   const options = allOptions.view;
   const tacticsOptions = allOptions.tactics;
@@ -616,7 +652,7 @@ export function CombatSimulatorV2({
   const storeOptions = () => {
     void setSetting(
       optionsSetting,
-      ownGround
+      tacticsGround
         ? tacticsViewOptionsText(optionsNow.current, tacticsNow.current)
         : viewOptionsText(optionsNow.current),
     );
@@ -633,7 +669,11 @@ export function CombatSimulatorV2({
     setTacticsOptions({ suite: { ...tacticsNow.current.suite, ...change } });
   };
   const { cutWalls, legendExpanded, speed, sightOf, sightLinesOn, aimLinesOn } = options;
-  const { spreadConeOn, povOn, knowledge, contactsOn } = options;
+  const { spreadConeOn, povOn, contactsOn } = options;
+  /** CSIM2, Mission screen: whether the Player sees only what the Agents' side knows until the Tactical combat has ended. */
+  const hidesEnemies = plays !== null && !snapshot.revealed;
+  /** TREC, What is recorded: whether the Tactical combats that show are recorded, and Flags are set in them. */
+  const records = !onMission || snapshot.status.devMode;
   const { look, roofsShown, crownsShown, gridShown, voxelsShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
@@ -930,6 +970,8 @@ export function CombatSimulatorV2({
     pieces,
     content: setupContent,
     screen: testsOn ? 'testSuite' : tacticsOn ? 'tacticsSimulator' : 'combatSimulatorV2',
+    onMission,
+    records,
     opened,
     onOpen,
     fight,
@@ -1040,7 +1082,9 @@ export function CombatSimulatorV2({
     ? suiteGround
     : tacticsOn
       ? drillGround
-      : ((recorded.ownMap ? fight?.combat.map : mapListed) ?? null);
+      : onMission
+        ? fightMap
+        : ((recorded.ownMap ? fight?.combat.map : mapListed) ?? null);
   const custom = map !== null && customs.some((item) => item.id === map.id);
   const drawing = editing && custom;
   /** MAPED, Regions: the Region marked, as much of it as lies on the Combat map shown, e.g. after Undo of a Resize. */
@@ -1165,6 +1209,26 @@ export function CombatSimulatorV2({
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
   const showing = combatOpen && shownState !== null;
   const ended = tactical !== null && isOver(tactical);
+  /** CSIM2, Mission screen: whether the whole screen tells only what the Agents' side knows. */
+  const agentsOnly = hidesEnemies && !ended;
+  const knowledge: KnowledgeChoice = agentsOnly ? 'agents' : options.knowledge;
+  /** CSIM2, Mission screen: a state as the Map view and the pointer take it: before Begin without the Enemies. */
+  const inView = (state: TacticalCombatState): TacticalCombatState =>
+    agentsOnly && state.stage === 'placement' ? stateToldTo(state, 'agents') : state;
+  /** What the Combat panel tells of: the two states below, or no more of them than the Agents' side knows. */
+  const panelState = useMemo(
+    () => (tactical !== null && agentsOnly ? stateToldTo(tactical, 'agents') : tactical),
+    [tactical, agentsOnly],
+  );
+  const panelShown = useMemo(
+    () =>
+      shownState === tactical
+        ? panelState
+        : shownState !== null && agentsOnly
+          ? stateToldTo(shownState, 'agents')
+          : shownState,
+    [shownState, tactical, panelState, agentsOnly],
+  );
   /** CSIM2, End and replay: whether an earlier moment shows of a Tactical combat that has not ended. */
   const rewound = fight !== null && fight.replay !== null && !ended;
   /**
@@ -1179,7 +1243,9 @@ export function CombatSimulatorV2({
   const timeLeftBars = reading && shownState.turn !== null && options.healthBarsOn;
   const actor = showing ? (shownState.combatants.find((item) => item.id === selected) ?? null) : null;
   const actorId = actor?.id ?? null;
-  const actorAble = actor !== null && ableToFight(actor);
+  /** CSIM2, Mission screen: whether the selected Combatant is an Enemy of whom the Player learns no more than is known. */
+  const actorHidden = agentsOnly && actor !== null && actor.side !== 'agents';
+  const actorAble = actor !== null && ableToFight(actor) && !actorHidden;
   const hoverX = hover?.x ?? null;
   const hoverY = hover?.y ?? null;
 
@@ -1266,12 +1332,12 @@ export function CombatSimulatorV2({
       ? sighted.tiles
       : null;
   const sightLines = useMemo(() => {
-    if (!reading || !sightLinesOn || actorId === null) {
+    if (!reading || !sightLinesOn || actorId === null || actorHidden) {
       return [];
     }
     const result = tools.getSightLines(shownState, actorId);
     return result.ok ? result.value : [];
-  }, [tools, reading, sightLinesOn, actorId, shownState]);
+  }, [tools, reading, sightLinesOn, actorId, actorHidden, shownState]);
   // The Worker works the Exposures out, apart from the drawing: one ask at a time, for the newest planned state, and
   // the Exposures shown are the last it answered for this Tactical combat.
   const [exposed, setExposed] = useState<{
@@ -1343,15 +1409,19 @@ export function CombatSimulatorV2({
   const outlookY = !reading || actor === null ? null : (hoverY ?? actor.tile.y);
   const actorSide = actor?.side ?? null;
   const outlook = useMemo(() => {
-    if (shownState === null || actorId === null || outlookX === null || outlookY === null) {
+    if (shownState === null || actorId === null || actorHidden || outlookX === null || outlookY === null) {
       return null;
     }
     const result = tools.getTacticalOutlook(shownState, actorId, {
       x: outlookX,
       y: outlookY,
     });
-    return result.ok ? result.value : null;
-  }, [tools, shownState, actorId, outlookX, outlookY]);
+    if (!result.ok || !agentsOnly) {
+      return result.ok ? result.value : null;
+    }
+    const sighted = result.value.sighted.filter(({ combatant }) => seenByAgents(shownState, combatant));
+    return { ...result.value, sighted };
+  }, [tools, shownState, actorId, actorHidden, agentsOnly, outlookX, outlookY]);
   const outlookShots = useMemo(() => {
     if (shownState === null || actorId === null || !actorAble || outlookX === null || outlookY === null) {
       return [];
@@ -1434,13 +1504,19 @@ export function CombatSimulatorV2({
     const asked = isSet(tactical, explosiveWith) ? standingOn(tactical, actorId, tile) : tactical;
     const stood = tools.getTacticalBlast(asked, actorId, explosiveWith, tile);
     const result = stood.ok ? stood : tools.getTacticalBlast(tactical, actorId, explosiveWith, tile);
-    return result.ok
-      ? {
-          readout: blastReadout(tactical, explosiveWith, tile, result.value),
-          preview: blastPreviewOf(tactical, pieces, explosiveWith, result.value),
-        }
-      : null;
-  }, [tools, pieces, fighting, tactical, explosiveWith, actorId, blastX, blastY]);
+    if (!result.ok) {
+      return null;
+    }
+    const { value } = result;
+    const told =
+      agentsOnly && value.allowed
+        ? { ...value, harmed: value.harmed.filter(({ combatant }) => seenByAgents(tactical, combatant)) }
+        : value;
+    return {
+      readout: blastReadout(tactical, explosiveWith, tile, told),
+      preview: blastPreviewOf(tactical, pieces, explosiveWith, told),
+    };
+  }, [tools, pieces, fighting, agentsOnly, tactical, explosiveWith, actorId, blastX, blastY]);
   // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place input would put it.
   const preview = useMemo(() => {
     const who = tactical?.combatants.find((item) => item.id === dragged);
@@ -1599,7 +1675,15 @@ export function CombatSimulatorV2({
     log: readonly TacticalLogEntry[];
     lines: readonly LogLine[];
   } | null>(null);
-  if (fight === null || tactical === null) {
+  // CSIM2, Mission screen: while the Player sees only what the Agents' side knows, the lines that this side may read.
+  const knownKept = useRef<{ readonly number: number; readonly known: KnownLog } | null>(null);
+  if (fight === null || tactical === null || !agentsOnly) {
+    knownKept.current = null;
+  } else {
+    const kept = knownKept.current?.number === fight.number ? knownKept.current.known : null;
+    knownKept.current = { number: fight.number, known: knownLogLines(tactical, pieces, 'agents', kept) };
+  }
+  if (fight === null || tactical === null || agentsOnly) {
     logKept.current = null;
   } else if (
     logKept.current?.number !== fight.number ||
@@ -1611,10 +1695,12 @@ export function CombatSimulatorV2({
       lines: logLines(tactical, pieces, logKept.current?.number === fight.number ? logKept.current : null),
     };
   }
+  const linesRead = knownKept.current?.known.lines ?? logKept.current?.lines ?? NO_LINES;
   // CSIM2, Log lines: the pressed line, and the Combatants it names, which the Map view marks.
   const pressed = fight !== null && pressedLine?.number === fight.number ? pressedLine.index : null;
   const markedCombatants =
-    pressed === null ? NO_COMBATANTS : (logKept.current?.lines[pressed]?.combatants ?? NO_COMBATANTS);
+    (pressed === null ? undefined : linesRead.find(({ index }) => index === pressed))?.combatants ??
+    NO_COMBATANTS;
   // CSIM2, Combatants on the Map view, Step: the legs of a figure follow the ground it has covered since it stood,
   // which is kept from each state drawn to the next, for one Tactical combat.
   const coveredKept = useRef<{ number: number; covered: GroundCovered } | null>(null);
@@ -1631,7 +1717,7 @@ export function CombatSimulatorV2({
     !showing || drawnState === null || fight === null
       ? null
       : combatViewAt({
-          state: drawnState,
+          state: inView(drawnState),
           pieces,
           time: drawnState.time + fight.extra,
           selection,
@@ -1736,7 +1822,7 @@ export function CombatSimulatorV2({
   const shownMap = groundKept.current?.map ?? mapPlain;
 
   const drop = () => {
-    if (fightNow.current !== null) {
+    if (fightNow.current !== null && !onMission) {
       // CSIM2, Setup: when a Tactical combat is dropped, a Seed field that holds a whole number holds the next one.
       setSeed(seedAfter);
     }
@@ -1785,13 +1871,15 @@ export function CombatSimulatorV2({
       select(id);
     }
   };
+  /** CSIM2, Mission screen: whether a Tactical input is taken: the Player leads nobody but the Agents' side. */
+  const isTaken = (input: TacticalInput): boolean => plays === null || isInputOfSide(input, 'agents');
   /**
    * Makes a Tactical input; one the rules do not allow changes nothing. With `telling`, the message of the rejection
    * then stands among the readouts.
    */
   const act = (input: TacticalInput, telling = false): boolean => {
     const now = fightNow.current;
-    if (now === null || isOver(now.combat) || now.replay !== null) {
+    if (now === null || isOver(now.combat) || now.replay !== null || !isTaken(input)) {
       return false;
     }
     setRejection(null);
@@ -1809,7 +1897,8 @@ export function CombatSimulatorV2({
    * Orders by pointer: makes Tactical inputs one after the other, each on the state the one before left. One the
    * rules reject changes nothing for its Combatant, and its message stands among the readouts.
    */
-  const actAll = (inputs: readonly TacticalInput[]): boolean => {
+  const actAll = (given: readonly TacticalInput[]): boolean => {
+    const inputs = given.filter(isTaken);
     const now = fightNow.current;
     if (now === null || isOver(now.combat) || now.replay !== null || inputs.length === 0) {
       return false;
@@ -2613,6 +2702,51 @@ export function CombatSimulatorV2({
       />
     );
 
+  // CSIM2, Mission screen: it opens with the Tactical combat that the Player plays, in its Placement.
+  const opensWith = useRef(plays);
+  const closeNow = useRef(onClose);
+  closeNow.current = onClose;
+  useEffect(() => {
+    if (opensWith.current === null) {
+      return;
+    }
+    const made = setUpAgain(tools, opensWith.current.setupSeed);
+    if (made.ok) {
+      fights.current += 1;
+      showFight({ number: fights.current, combat: made.value.placed, replay: null, extra: 0 });
+    } else {
+      notify('error', `This Tactical combat cannot be fought: ${made.error.message}`);
+      closeNow.current();
+    }
+  }, [tools]);
+  /**
+   * CSIM2, Mission screen, Leaving it: a Tactical combat that has ended counts for the Mission. One that has not is
+   * lost, so the Player is asked first once it has begun. The other screens close at once.
+   */
+  const leave = () => {
+    const now = fightNow.current?.combat ?? null;
+    if (plays === null || now === null || now.stage === 'placement') {
+      onClose();
+      return;
+    }
+    setRun(false);
+    if (now.stage === 'ended') {
+      plays.onFought(now);
+      onClose();
+      return;
+    }
+    void askToConfirm({
+      title: 'Leave the Tactical combat?',
+      body: plays.leaveNote,
+      confirm: 'Leave',
+      irreversible: true,
+    }).then((confirmed) => {
+      if (confirmed) {
+        onClose();
+      }
+    });
+  };
+
   const endCombat = () => {
     setRun(false);
     void askToConfirm({
@@ -2629,7 +2763,10 @@ export function CombatSimulatorV2({
 
   /** CSIM2, Combatant menu: opens the menu of a Combatant where the pointer is. */
   const openMenu = (combatant: string, at: { readonly x: number; readonly y: number }) => {
-    if (fight !== null) {
+    // CSIM2, Mission screen: of an Enemy the Player learns no more than the Combat panel tells.
+    const isTold =
+      !agentsOnly || shownState?.combatants.find((item) => item.id === combatant)?.side === 'agents';
+    if (fight !== null && isTold) {
       playSound(SOUND.select);
       setMenu({ number: fight.number, combatant, at });
     }
@@ -2843,7 +2980,7 @@ export function CombatSimulatorV2({
       return catalogue.onPointer(event);
     }
     if (showing) {
-      return onCombatPointer(shownState, event);
+      return onCombatPointer(inView(shownState), event);
     }
     if (handle === null || map === null || !editing) {
       return false;
@@ -3131,7 +3268,7 @@ export function CombatSimulatorV2({
       return;
     }
     // TREC, Flags: the F9 key sets a Flag, also while a note is typed.
-    if (event.key === FLAG_KEY) {
+    if (event.key === FLAG_KEY && records) {
       event.preventDefault();
       if (!event.repeat && reading && unwatchable === null) {
         playSound(SOUND.select);
@@ -3358,7 +3495,7 @@ export function CombatSimulatorV2({
     } else if (reading && key === LINE_OF_SIGHT_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setOptions({ sightOf: nextSightChoice(sightOf) });
+      setOptions({ sightOf: nextSightChoice(sightOf, sightChoicesOf(agentsOnly ? 'agents' : null)) });
     } else if (reading && key === SIGHT_LINES_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -3375,7 +3512,7 @@ export function CombatSimulatorV2({
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ povOn: !povOn });
-    } else if (reading && key === KNOWLEDGE_KEY) {
+    } else if (reading && key === KNOWLEDGE_KEY && !agentsOnly) {
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ knowledge: nextKnowledgeChoice(knowledge) });
@@ -3459,7 +3596,9 @@ export function CombatSimulatorV2({
   // that shade, and while it draws Sight lines, their three looks. Once a Blast has burst in the Tactical combat
   // shown, it also names what a Blast leaves on the Map view.
   const legend = [
-    ...((catalogue?.startingAreas ?? true) ? STARTING_AREA_LEGEND : []),
+    ...((catalogue?.startingAreas ?? true)
+      ? STARTING_AREA_LEGEND.filter(({ key }) => !hidesEnemies || key === 'agents')
+      : []),
     ...((catalogue === null ? voxelsShown : catalogue.outlines !== null) ? OUTLINE_LEGEND : []),
     ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
     ...(sightWhose !== null && sightOne === null ? sightLegendEntries(MAP_PALETTE, sightWhose.side) : []),
@@ -3573,41 +3712,30 @@ export function CombatSimulatorV2({
       />
     );
 
-  return (
-    <main
-      className="simulator simulator-v2"
-      data-testid={testsOn ? 'test-suite' : tacticsOn ? 'tactics-simulator' : 'combat-simulator-v2'}
-    >
-      {/* CSIM2, Layout: one row of controls, two lines high, whose controls stand in stacks of two. */}
-      <div className="sim2-bar">
-        <div className="sim2-stack">
-          <h1>
-            {testsOn ? 'Tactical AI test suite' : tacticsOn ? 'Tactics simulator' : 'Combat simulator V2'}
-          </h1>
-          {/* Run controls, Time line: under the title. */}
-          {reading && tactical !== null && shownState !== null ? (
-            <>
-              {ended || rewound ? (
-                <span className="sim2-time" data-testid="combat-replay-time">
-                  {replayTimeLine(shownState.time, recorded.goesTo ?? tactical.time)}
-                </span>
-              ) : (
-                <span className="sim2-time" data-testid="combat-time">
-                  {timeLine(tactical.time, running)}
-                  {tactical.retreating ? (
-                    <span className="tone-warning" data-testid="combat-retreating">
-                      {' '}
-                      Retreating
-                    </span>
-                  ) : null}
-                </span>
-              )}
-            </>
-          ) : null}
-        </div>
-        {/* CSIM2, Layout, Run controls: shown while the Combat panel shows the fight or its end. */}
-        {reading && tactical !== null && shownState !== null ? (
-          <div className="sim2-stack sim2-run" data-testid="sim2-run" data-stage={tactical.stage}>
+  /**
+   * CSIM2, Layout: the controls of the row above the Map view, which the Mission screen arranges otherwise than the other
+   * screens. The Run controls are shown while the Combat panel shows the fight or its end.
+   */
+  const runControls =
+    reading && tactical !== null && shownState !== null
+      ? {
+          time:
+            ended || rewound ? (
+              <span className="sim2-time" data-testid="combat-replay-time">
+                {replayTimeLine(shownState.time, recorded.goesTo ?? tactical.time)}
+              </span>
+            ) : (
+              <span className="sim2-time" data-testid="combat-time">
+                {timeLine(tactical.time, running)}
+                {tactical.retreating ? (
+                  <span className="tone-warning" data-testid="combat-retreating">
+                    {' '}
+                    Retreating
+                  </span>
+                ) : null}
+              </span>
+            ),
+          play: (
             <div className="sim2-stack-row">
               <Button
                 kind="primary"
@@ -3636,17 +3764,19 @@ export function CombatSimulatorV2({
                 ))}
               </select>
               {/* TREC, Flags: beside Play, since it is pressed while the fight goes on. */}
-              <Button
-                testId="combat-flag"
-                className="flag-button"
-                sound="select"
-                {...(recorded.flagSet === null ? { shortcut: FLAG_KEY } : { keyHint: FLAG_KEY })}
-                tooltip="Mark this moment with a Flag, to come back to it and to write a note on it"
-                disabledReason={unwatchable}
-                onClick={recorded.flag}
-              >
-                ⚑ {recorded.flagSet ?? 'Flag'}
-              </Button>
+              {records ? (
+                <Button
+                  testId="combat-flag"
+                  className="flag-button"
+                  sound="select"
+                  {...(recorded.flagSet === null ? { shortcut: FLAG_KEY } : { keyHint: FLAG_KEY })}
+                  tooltip="Mark this moment with a Flag, to come back to it and to write a note on it"
+                  disabledReason={unwatchable}
+                  onClick={recorded.flag}
+                >
+                  ⚑ {recorded.flagSet ?? 'Flag'}
+                </Button>
+              ) : null}
               {testsOn ? (
                 <>
                   {/* TSUITE: the fights of the suite one after another, also by themselves. */}
@@ -3684,36 +3814,41 @@ export function CombatSimulatorV2({
                   </label>
                 </>
               ) : null}
-              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
-              <Button
-                testId="combat-restart"
-                sound="select"
-                tooltip={`The same fight from its start, with the same seed, ${tactical.seed}`}
-                disabledReason={unwatchable}
-                onClick={() => {
-                  restart(false);
-                }}
-              >
-                Restart combat
-              </Button>
-              <Button
-                testId="combat-restart-new-seed"
-                sound="select"
-                tooltip={
-                  testsOn
-                    ? `The same test on a new random seed in place of ${tactical.seed}. Its fight counts for no test.`
-                    : `The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`
-                }
-                disabledReason={recorded.watched ? 'A recorded fight is watched on its own seed' : null}
-                onClick={() => {
-                  restart(true);
-                }}
-              >
-                Restart with new seed
-              </Button>
+              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. That of a Mission is
+                  fought once. */}
+              {onMission ? null : (
+                <>
+                  <Button
+                    testId="combat-restart"
+                    sound="select"
+                    tooltip={`The same fight from its start, with the same seed, ${tactical.seed}`}
+                    disabledReason={unwatchable}
+                    onClick={() => {
+                      restart(false);
+                    }}
+                  >
+                    Restart combat
+                  </Button>
+                  <Button
+                    testId="combat-restart-new-seed"
+                    sound="select"
+                    tooltip={
+                      testsOn
+                        ? `The same test on a new random seed in place of ${tactical.seed}. Its fight counts for no test.`
+                        : `The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`
+                    }
+                    disabledReason={recorded.watched ? 'A recorded fight is watched on its own seed' : null}
+                    onClick={() => {
+                      restart(true);
+                    }}
+                  >
+                    Restart with new seed
+                  </Button>
+                </>
+              )}
             </div>
-            {/* Run controls: in the fight and at its end, also while it runs, a button for each step moves the slider of
-                the replay, and at the latest moment of the fight the two smallest let the fight go on. */}
+          ),
+          steps: (
             <div className="sim2-steps" data-testid="combat-replay-steps">
               {/* In a Turn-based Tactical combat they go by what is done, and only the smallest steps of time stay. */}
               {tactical.turn === null ? null : (
@@ -3732,7 +3867,12 @@ export function CombatSimulatorV2({
                   <PhaseSymbol to="start" />
                 </Button>
               )}
-              {(tactical.turn === null ? REPLAY_STEPS : PHASE_REPLAY_STEPS).map((step) => {
+              {(onMission
+                ? MISSION_REPLAY_STEPS
+                : tactical.turn === null
+                  ? REPLAY_STEPS
+                  : PHASE_REPLAY_STEPS
+              ).map((step) => {
                 const offer = stepOffer(step, shownState.time, tactical.time, ended, isWaiting(tactical));
                 return (
                   <Button
@@ -3787,224 +3927,326 @@ export function CombatSimulatorV2({
                 </>
               )}
             </div>
-          </div>
-        ) : null}
-        {/* TSIM, Layout: the Combat map select and the button of the Map editor are not shown, since a Drill brings its
-            Combat map, and so does a fight of the Tactical AI test suite. */}
-        {ownGround ? null : (
-          <div className="sim2-stack">
-            {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
-            <select
-              className="sim2-map-select"
-              data-testid="sim2-map"
-              aria-label="Combat map"
-              value={map?.id ?? ''}
-              // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
-              disabled={tactical !== null}
-              title={tactical === null ? 'Combat map' : 'A Tactical combat is under way on this Combat map'}
-              onChange={(event) => {
-                show(event.target.value);
-              }}
-            >
-              {builtIn.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-              {/* TREC: a Tactical recording may bring a Combat map that is not among them, e.g. that of a Drill. */}
-              {map === null || map === mapListed || !recorded.ownMap ? null : (
-                <option value={map.id}>{map.name}</option>
-              )}
-              {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
-              {customs.length === 0 ? null : (
-                <optgroup label="Custom">
-                  {customs.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <Button
-              testId="sim2-edit-map"
-              sound="select"
-              shortcut={EDIT_MAP_KEY}
-              disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-              onClick={toggleEditor}
-            >
-              {editMapButtonLabel(editing)}
-            </Button>
-          </div>
-        )}
-        <div className="sim2-stack">
-          {/* PCAT, Opening the Piece catalogue: after the button of the Map editor, a stack of two with Walls. */}
-          {ownGround ? null : (
-            <Button
-              testId="sim2-catalogue"
-              sound="select"
-              shortcut={CATALOGUE_KEY}
-              disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-              onClick={toggleCatalogue}
-            >
-              {catalogueButtonLabel(cataloguing)}
-            </Button>
-          )}
-          <Button
-            testId="sim2-walls"
-            sound="select"
-            shortcut={WALLS_KEY}
-            onClick={() => {
-              setOptions({ cutWalls: !cutWalls });
-            }}
-          >
-            {wallsButtonLabel(cutWalls)}
-          </Button>
-        </div>
-        {/* Layout, Look and Roofs: a stack of two of their own, so that the row stays two lines high. */}
-        <div className="sim2-stack">
-          <Button
-            testId="sim2-look"
-            sound="select"
-            shortcut={LOOK_KEY}
-            onClick={() => {
-              setOptions({ look: nextLook(look) });
-            }}
-          >
-            {lookButtonLabel(look)}
-          </Button>
-          <Button
-            testId="sim2-roofs"
-            sound="select"
-            shortcut={ROOFS_KEY}
-            disabledReason={roofsOff}
-            onClick={() => {
-              setOptions({ roofsShown: !roofsShown });
-            }}
-          >
-            {roofsButtonLabel(roofsShown)}
-          </Button>
-        </div>
-        {/* Layout, Crowns: hides and shows the Crowns, apart from the roofs. */}
-        <div className="sim2-stack">
-          <Button
-            testId="sim2-crowns"
-            sound="select"
-            shortcut={CROWNS_KEY}
-            onClick={() => {
-              setOptions({ crownsShown: !crownsShown });
-            }}
-          >
-            {crownsButtonLabel(crownsShown)}
-          </Button>
-          {/* CSIM2, Layout, Voxels: draws the outline of every Voxel of the Pieces and of the bodies. */}
-          <label
-            className="inline"
-            title={
-              cataloguing
-                ? 'The Piece catalogue has its own Voxel outlines checkbox'
-                : 'Outline every Voxel of each Piece and of the body of each Combatant, in their Side colour'
-            }
-          >
-            <input
-              type="checkbox"
-              data-testid="sim2-voxels"
-              checked={voxelsShown}
-              disabled={cataloguing}
-              onChange={(event) => {
-                setOptions({ voxelsShown: event.target.checked });
-                event.currentTarget.blur();
-              }}
-            />
-            <span>Voxels</span>
-          </label>
-        </div>
-        <div className="sim2-stack sim2-stack-right">
-          <div className="sim2-stack-row sim2-corner">
-            {/* CSIM2, Layout, Reset view: in the first line of the last stack, where the row has room for it. */}
-            <Button
-              testId="sim2-reset-view"
-              sound="select"
-              onClick={() => {
-                scene.current?.resetView();
-              }}
-            >
-              Reset view
-            </Button>
-            {/* CSIM2, Layout, Grid: the checkbox that shows and hides the grid of Tiles. */}
-            <label className="inline" title="Show the grid of Tiles on the floor">
-              <input
-                type="checkbox"
-                data-testid="sim2-grid"
-                checked={gridShown}
-                onChange={(event) => {
-                  setOptions({ gridShown: event.target.checked });
-                  event.currentTarget.blur();
-                }}
-              />
-              <span>Grid</span>
-            </label>
-            {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
-            <label className="inline" title={`${SCREEN_LIMIT_TOOLTIP} · Shortcut: ${SCREEN_LIMIT_KEY}`}>
-              <input
-                type="checkbox"
-                data-testid="sim2-screen-limit"
-                checked={screenLimited}
-                onChange={(event) => {
-                  void setSetting(SCREEN_LIMIT_SETTING, event.target.checked);
-                  event.currentTarget.blur();
-                }}
-              />
-              <span>{SCREEN_LIMIT_SHORT_LABEL}</span>
-            </label>
-            {/* CSIM2, Layout, Help: at the right end of the row of controls, beside the close control. Both stand in
-                the first line of the stack, so that the Panel button below ends where the close control does. */}
-            <div className="sim2-help">
-              <HelpDialog
-                shown={helpShown}
-                onShow={showHelp}
-                partsTitle={HELP_TITLE}
-                parts={
-                  testsOn
-                    ? SUITE_HELP_PARTS
-                    : tacticsOn
-                      ? TACTICS_HELP_PARTS
-                      : editing
-                        ? EDITOR_HELP_PARTS
-                        : HELP_PARTS
-                }
-                groupsTitle={HELP_MARKS_TITLE}
-                groups={helpAi === null || helpShown === null ? [] : helpGroups(helpAi)}
-                sectionsOf={switchHelp}
-                testId="sim2-help"
-              />
+          ),
+        }
+      : null;
+  const wallsButton = (
+    <Button
+      testId="sim2-walls"
+      sound="select"
+      shortcut={WALLS_KEY}
+      onClick={() => {
+        setOptions({ cutWalls: !cutWalls });
+      }}
+    >
+      {wallsButtonLabel(cutWalls)}
+    </Button>
+  );
+  const lookButton = (
+    <Button
+      testId="sim2-look"
+      sound="select"
+      shortcut={LOOK_KEY}
+      onClick={() => {
+        setOptions({ look: nextLook(look) });
+      }}
+    >
+      {lookButtonLabel(look)}
+    </Button>
+  );
+  const roofsButton = (
+    <Button
+      testId="sim2-roofs"
+      sound="select"
+      shortcut={ROOFS_KEY}
+      disabledReason={roofsOff}
+      onClick={() => {
+        setOptions({ roofsShown: !roofsShown });
+      }}
+    >
+      {roofsButtonLabel(roofsShown)}
+    </Button>
+  );
+  /** Layout, Crowns: hides and shows the Crowns, apart from the roofs. */
+  const crownsButton = (
+    <Button
+      testId="sim2-crowns"
+      sound="select"
+      shortcut={CROWNS_KEY}
+      onClick={() => {
+        setOptions({ crownsShown: !crownsShown });
+      }}
+    >
+      {crownsButtonLabel(crownsShown)}
+    </Button>
+  );
+  const resetViewButton = (
+    <Button
+      testId="sim2-reset-view"
+      sound="select"
+      onClick={() => {
+        scene.current?.resetView();
+      }}
+    >
+      Reset view
+    </Button>
+  );
+  /** Layout, Grid: the checkbox that shows and hides the grid of Tiles. */
+  const gridCheckbox = (
+    <label className="inline" title="Show the grid of Tiles on the floor">
+      <input
+        type="checkbox"
+        data-testid="sim2-grid"
+        checked={gridShown}
+        onChange={(event) => {
+          setOptions({ gridShown: event.target.checked });
+          event.currentTarget.blur();
+        }}
+      />
+      <span>Grid</span>
+    </label>
+  );
+  const helpControl = (
+    <div className="sim2-help">
+      <HelpDialog
+        shown={helpShown}
+        onShow={showHelp}
+        partsTitle={HELP_TITLE}
+        parts={
+          onMission
+            ? missionHelpParts(records)
+            : testsOn
+              ? SUITE_HELP_PARTS
+              : tacticsOn
+                ? TACTICS_HELP_PARTS
+                : editing
+                  ? EDITOR_HELP_PARTS
+                  : HELP_PARTS
+        }
+        groupsTitle={HELP_MARKS_TITLE}
+        groups={helpAi === null || helpShown === null ? [] : helpGroups(helpAi)}
+        sectionsOf={onMission ? missionSwitchHelp : switchHelp}
+        testId="sim2-help"
+      />
+    </div>
+  );
+  const closeControl = (
+    <CloseControl
+      testId="simulator-v2-close"
+      title={
+        plays !== null
+          ? 'Leave the Tactical combat'
+          : onMission
+            ? 'Back to the Campaign'
+            : 'Back to the Main menu'
+      }
+      escape={false}
+      onClose={leave}
+    />
+  );
+  const switches = reading ? <ViewSwitches options={options} onPress={setOptions} onHelp={showHelp} /> : null;
+  /** Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */
+  const panelButton = (
+    <Button
+      testId="sim2-panel"
+      sound="select"
+      shortcut={PANEL_KEY}
+      disabledReason={
+        combatOpen ? null : cataloguing ? 'The Piece catalogue is open' : 'The Map editor is open'
+      }
+      onClick={() => {
+        setOptions({ panel: nextPanelChoice(options.panel) });
+      }}
+    >
+      {panelButtonLabel(options.panel)}
+    </Button>
+  );
+
+  return (
+    <main
+      className="simulator simulator-v2"
+      data-testid={
+        onMission
+          ? 'mission-fight'
+          : testsOn
+            ? 'test-suite'
+            : tacticsOn
+              ? 'tactics-simulator'
+              : 'combat-simulator-v2'
+      }
+    >
+      {/* CSIM2, Layout: one row of controls, two lines high, whose controls stand in stacks of two. */}
+      {mission !== null ? (
+        // CSIM2, Mission screen: it has fewer controls, which fit two lines in the Reference window.
+        <div className="sim2-bar sim2-bar-mission">
+          <h1 className="sim2-mission-title" title={missionSiteTitleText(mission.title)}>
+            {mission.title.name}
+          </h1>
+          <div className="sim2-line">
+            {runControls?.play}
+            <div className="sim2-line sim2-line-end">
+              {wallsButton}
+              {lookButton}
+              {roofsButton}
+              {crownsButton}
+              {resetViewButton}
+              {gridCheckbox}
+              {helpControl}
+              {closeControl}
             </div>
-            <CloseControl
-              testId="simulator-v2-close"
-              title="Back to the Main menu"
-              escape={false}
-              onClose={onClose}
-            />
           </div>
-          <div className="sim2-stack-row">
-            {reading ? <ViewSwitches options={options} onPress={setOptions} onHelp={showHelp} /> : null}
-            {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
-            <Button
-              testId="sim2-panel"
-              sound="select"
-              shortcut={PANEL_KEY}
-              disabledReason={
-                combatOpen ? null : cataloguing ? 'The Piece catalogue is open' : 'The Map editor is open'
-              }
-              onClick={() => {
-                setOptions({ panel: nextPanelChoice(options.panel) });
-              }}
-            >
-              {panelButtonLabel(options.panel)}
-            </Button>
+          <div>{runControls?.time}</div>
+          <div className="sim2-line" data-testid="sim2-run" data-stage={tactical?.stage}>
+            {runControls?.steps}
+            <div className="sim2-line sim2-line-end">
+              {switches}
+              {panelButton}
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="sim2-bar">
+          <div className="sim2-stack">
+            <h1>
+              {testsOn ? 'Tactical AI test suite' : tacticsOn ? 'Tactics simulator' : 'Combat simulator V2'}
+            </h1>
+            {/* Run controls, Time line: under the title. */}
+            {runControls?.time}
+          </div>
+          {/* CSIM2, Layout, Run controls: shown while the Combat panel shows the fight or its end. */}
+          {runControls === null ? null : (
+            <div className="sim2-stack sim2-run" data-testid="sim2-run" data-stage={tactical?.stage}>
+              {runControls.play}
+              {/* Run controls: in the fight and at its end, also while it runs, a button for each step moves the slider of
+                the replay, and at the latest moment of the fight the two smallest let the fight go on. */}
+              {runControls.steps}
+            </div>
+          )}
+          {/* TSIM, Layout: the Combat map select and the button of the Map editor are not shown, since a Drill brings its
+            Combat map, and so does a fight of the Tactical AI test suite. */}
+          {ownGround ? null : (
+            <div className="sim2-stack">
+              {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
+              <select
+                className="sim2-map-select"
+                data-testid="sim2-map"
+                aria-label="Combat map"
+                value={map?.id ?? ''}
+                // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
+                disabled={tactical !== null}
+                title={tactical === null ? 'Combat map' : 'A Tactical combat is under way on this Combat map'}
+                onChange={(event) => {
+                  show(event.target.value);
+                }}
+              >
+                {builtIn.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+                {/* TREC: a Tactical recording may bring a Combat map that is not among them, e.g. that of a Drill. */}
+                {map === null || map === mapListed || !recorded.ownMap ? null : (
+                  <option value={map.id}>{map.name}</option>
+                )}
+                {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
+                {customs.length === 0 ? null : (
+                  <optgroup label="Custom">
+                    {customs.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <Button
+                testId="sim2-edit-map"
+                sound="select"
+                shortcut={EDIT_MAP_KEY}
+                disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
+                onClick={toggleEditor}
+              >
+                {editMapButtonLabel(editing)}
+              </Button>
+            </div>
+          )}
+          <div className="sim2-stack">
+            {/* PCAT, Opening the Piece catalogue: after the button of the Map editor, a stack of two with Walls. */}
+            {ownGround ? null : (
+              <Button
+                testId="sim2-catalogue"
+                sound="select"
+                shortcut={CATALOGUE_KEY}
+                disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
+                onClick={toggleCatalogue}
+              >
+                {catalogueButtonLabel(cataloguing)}
+              </Button>
+            )}
+            {wallsButton}
+          </div>
+          {/* Layout, Look and Roofs: a stack of two of their own, so that the row stays two lines high. */}
+          <div className="sim2-stack">
+            {lookButton}
+            {roofsButton}
+          </div>
+          {/* Layout, Crowns: hides and shows the Crowns, apart from the roofs. */}
+          <div className="sim2-stack">
+            {crownsButton}
+            {/* CSIM2, Layout, Voxels: draws the outline of every Voxel of the Pieces and of the bodies. */}
+            <label
+              className="inline"
+              title={
+                cataloguing
+                  ? 'The Piece catalogue has its own Voxel outlines checkbox'
+                  : 'Outline every Voxel of each Piece and of the body of each Combatant, in their Side colour'
+              }
+            >
+              <input
+                type="checkbox"
+                data-testid="sim2-voxels"
+                checked={voxelsShown}
+                disabled={cataloguing}
+                onChange={(event) => {
+                  setOptions({ voxelsShown: event.target.checked });
+                  event.currentTarget.blur();
+                }}
+              />
+              <span>Voxels</span>
+            </label>
+          </div>
+          <div className="sim2-stack sim2-stack-right">
+            <div className="sim2-stack-row sim2-corner">
+              {/* CSIM2, Layout, Reset view: in the first line of the last stack, where the row has room for it. */}
+              {resetViewButton}
+              {/* CSIM2, Layout, Grid: the checkbox that shows and hides the grid of Tiles. */}
+              {gridCheckbox}
+              {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
+              <label className="inline" title={`${SCREEN_LIMIT_TOOLTIP} · Shortcut: ${SCREEN_LIMIT_KEY}`}>
+                <input
+                  type="checkbox"
+                  data-testid="sim2-screen-limit"
+                  checked={screenLimited}
+                  onChange={(event) => {
+                    void setSetting(SCREEN_LIMIT_SETTING, event.target.checked);
+                    event.currentTarget.blur();
+                  }}
+                />
+                <span>{SCREEN_LIMIT_SHORT_LABEL}</span>
+              </label>
+              {/* CSIM2, Layout, Help: at the right end of the row of controls, beside the close control. Both stand in
+                the first line of the stack, so that the Panel button below ends where the close control does. */}
+              {helpControl}
+              {closeControl}
+            </div>
+            <div className="sim2-stack-row">
+              {switches}
+              {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
+              {panelButton}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="simulator-v2-body">
         <div className="map-column">
@@ -4037,7 +4279,10 @@ export function CombatSimulatorV2({
                   )}
                 </span>
               )}
-              <SideLine command={sideCommand(shownState, 'enemies', knowledge)} testId="sim2-side" />
+              {/* CSIM2, Mission screen: what the Enemies are commanded to do, the Agents' side does not know. */}
+              {agentsOnly ? null : (
+                <SideLine command={sideCommand(shownState, 'enemies', knowledge)} testId="sim2-side" />
+              )}
             </div>
           ) : null}
           <section className="map-view" aria-label="Map view">
@@ -4064,7 +4309,11 @@ export function CombatSimulatorV2({
                 onPointer={onPointer}
               />
             ) : map === null || shownMap === null ? (
-              <p className="map-view-message warning-text">The Game build has no CombatMap.</p>
+              onMission ? (
+                <p className="map-view-message muted">The Tactical combat is being set up.</p>
+              ) : (
+                <p className="map-view-message warning-text">The Game build has no CombatMap.</p>
+              )
             ) : (
               <MapView
                 shown={{
@@ -4087,6 +4336,7 @@ export function CombatSimulatorV2({
                   outlines: mapOutlines,
                   lookAt: null,
                   camera: recorded.camera,
+                  startingAreas: hidesEnemies ? 'agents' : true,
                 }}
                 scene={scene}
                 onPointer={onPointer}
@@ -4099,14 +4349,14 @@ export function CombatSimulatorV2({
                 shown={pov}
                 message={povText}
                 heading={
-                  actor === null
+                  actor === null || actorHidden
                     ? null
                     : { name: actor.name, side: actor.side, doing: doingLine(shownState, actor) }
                 }
                 shot={
                   coneAimsAt === null || cone === null ? null : spreadConeLabel(cone.spread, cone.hitChance)
                 }
-                progress={actor === null ? null : shotProgress(shownState, actor)}
+                progress={actor === null || actorHidden ? null : shotProgress(shownState, actor)}
                 outlines={povOutlines}
                 aimCircles={options.aimCirclesOn}
                 onAimCircles={() => {
@@ -4397,9 +4647,18 @@ export function CombatSimulatorV2({
                 ? !ownGround || (tacticsOn && tacticsOptions.setupTab === 'archetypes')
                 : tacticsOn && tactical.stage !== 'placement' && tacticsOptions.tab === 'archetypes'
             }
-            state={tactical}
-            shown={shownState}
-            logLines={logKept.current?.lines ?? []}
+            state={panelState}
+            shown={panelShown}
+            mission={
+              plays === null || tactical === null
+                ? undefined
+                : {
+                    knows: agentsOnly ? 'agents' : null,
+                    opponents: tactical.combatants.filter(({ side }) => side === 'enemies').length,
+                    onLeave: leave,
+                  }
+            }
+            logLines={linesRead}
             pressedLine={pressed}
             onPressLine={(line) => {
               // Log lines: pressing a line marks the Combatants it names, and pressing it again takes the marks away.

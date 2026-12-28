@@ -754,6 +754,28 @@ export interface TacticalInputRecord {
   readonly input: TacticalInput;
 }
 
+/**
+ * Whether whoever leads only one side may make a Tactical input: every Combatant and side it names is their own, and
+ * nobody but the Agents' side retreats. Begin and End Phase name nobody.
+ */
+export function isInputOfSide(input: TacticalInput, side: Side): boolean {
+  const named = input as {
+    readonly side?: unknown;
+    readonly combatant?: unknown;
+    readonly combatants?: readonly unknown[];
+  };
+  const combatants = [
+    ...(named.combatant === undefined ? [] : [named.combatant]),
+    ...(named.combatants ?? []),
+  ];
+  return (
+    (named.side ?? side) === side &&
+    // The identifier of a Combatant is their side and their place in it; see `TacticalCombatant.id`.
+    combatants.every((id) => typeof id === 'string' && id.startsWith(`${side}-`)) &&
+    (side === 'agents' || (input.kind !== 'startRetreat' && input.kind !== 'cancelRetreat'))
+  );
+}
+
 /** TCOMBAT, What a shot hits, What it hits: what a shot hit where it ended. */
 export type TacticalShotHit = 'target' | 'combatant' | 'piece' | 'ground' | 'nothing';
 

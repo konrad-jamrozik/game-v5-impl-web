@@ -11,6 +11,7 @@ import {
   fightMission,
   missionCombatSeed,
   missionFights,
+  resultOfReport,
   setupSeedOfMission,
   tacticalBuildOf,
 } from '../../src/engine/mechanics/missions/mission-fight.ts';
@@ -242,6 +243,7 @@ describe('MISSION: Tactical combat report', () => {
       healthHundredths: 0,
       armorPoints: 0,
       exhaustion: 0,
+      exactExhaustionHundredths: 0,
       condition: 'dead',
       unconscious: false,
     };
@@ -265,6 +267,7 @@ describe('MISSION: Tactical combat report', () => {
               healthHundredths: 1800,
               armorPoints: 0,
               exhaustion: 20,
+              exactExhaustionHundredths: 1950,
               condition: 'ableToFight',
               unconscious: false,
             },
@@ -310,6 +313,7 @@ describe('MISSION: Tactical combat report', () => {
         ],
         ...ratings,
         setupSeed: null,
+        redoable: false,
       },
     ]);
     const kept = (id: string, start: number, end: number, condition: string) => ({
@@ -362,26 +366,6 @@ describe('MISSION: Tactical combat report', () => {
         expect(missions[0]![came]).toContain(id);
       }
     }
-    const again = fightMission(report!.setupSeed!, catalog);
-    expect([again.outcome, again.time]).toEqual([report!.outcome, report!.time]);
-    expect(
-      [...again.agents, ...again.enemies].map((item) => [
-        item.healthHundredths,
-        item.armorPoints,
-        Math.ceil(item.exhaustionHundredths / 100),
-        item.condition,
-        item.damageDealtHundredths,
-        item.damageTakenHundredths,
-      ]),
-    ).toEqual(
-      report!.combatants.map((item) => [
-        item.final.healthHundredths,
-        item.final.armorPoints,
-        item.final.exhaustion,
-        item.final.condition,
-        item.damageDealtHundredths,
-        item.damageTakenHundredths,
-      ]),
-    );
+    expect(fightMission(report!.setupSeed!, catalog)).toEqual(resultOfReport(report!));
   });
 });

@@ -264,40 +264,47 @@ export function RecordedTimeline(props: {
   onSeek: (time: number) => void;
   onEvent: (event: FightEvent) => void;
   onFlag: (flag: Flag) => void;
-  link: () => string;
-  onFightAgain: () => void;
-  onDrill: () => void;
+  /** What its buttons do; null where the screen does not offer one. */
+  link: (() => string) | null;
+  onFightAgain: (() => void) | null;
+  onDrill: (() => void) | null;
+  /** Whether it is one that was recorded, so that it tells when and in which Combat mode; that of a Mission is not. */
+  dated: boolean;
 }) {
-  const { recording, watching, unwatchable } = props;
+  const { recording, watching, unwatchable, link, onFightAgain, onDrill } = props;
   const compared = comparedText(recording, watching);
   return (
     <section className="fight-timeline" aria-label="Fight" data-testid="recorded-timeline">
       <div className="fight-timeline-head">
         <strong data-testid="recorded-fight" title={sidesTooltip(recording)}>
-          {foughtText(recording)}
+          {props.dated ? foughtText(recording) : recording.ground}
         </strong>
-        <span className="secondary num">{whenText(recording.begun)}</span>
+        {props.dated ? <span className="secondary num">{whenText(recording.begun)}</span> : null}
         <span className="secondary" data-testid="recorded-end">
           {unwatchable ?? endText(recording)}
         </span>
         <span className="fight-timeline-buttons">
-          <CopyLink testId="recorded-copy-link" link={props.link} />
-          <Button
-            testId="recorded-fight-again"
-            tooltip="The same Combatants on the same Tiles, to be fought once more by the rules of the present Game build"
-            disabledReason={watching.refused}
-            onClick={props.onFightAgain}
-          >
-            Fight again
-          </Button>
-          <Button
-            testId="recorded-drill"
-            tooltip="This moment as a Cut-out on the Tactics simulator: the ground round whoever is selected, with everybody on it as they stand now"
-            disabledReason={unwatchable ?? watching.refused}
-            onClick={props.onDrill}
-          >
-            Open as Drill
-          </Button>
+          {link === null ? null : <CopyLink testId="recorded-copy-link" link={link} />}
+          {onFightAgain === null ? null : (
+            <Button
+              testId="recorded-fight-again"
+              tooltip="The same Combatants on the same Tiles, to be fought once more by the rules of the present Game build"
+              disabledReason={watching.refused}
+              onClick={onFightAgain}
+            >
+              Fight again
+            </Button>
+          )}
+          {onDrill === null ? null : (
+            <Button
+              testId="recorded-drill"
+              tooltip="This moment as a Cut-out on the Tactics simulator: the ground round whoever is selected, with everybody on it as they stand now"
+              disabledReason={unwatchable ?? watching.refused}
+              onClick={onDrill}
+            >
+              Open as Drill
+            </Button>
+          )}
         </span>
         {compared === null ? null : (
           <span className="fight-timeline-line tone-warning" data-testid="recorded-otherwise">

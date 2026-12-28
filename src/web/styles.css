@@ -270,7 +270,7 @@ code {
   white-space: nowrap;
 }
 
-/* TRVIEW, Watching the Tactical combat of a Mission: a link that looks like a button, its mark before its text. */
+/* TRVIEW, Watching the Tactical combat of a Mission: the mark of the button stands before its text. */
 .watch-fight {
   gap: 8px;
 }
@@ -2478,24 +2478,211 @@ th.check.sortable {
   padding: 0 18px;
 }
 
-/* MISSION, Mission resolution: each Tactical combat that the Turn waits for takes a row, its values in columns. */
-.mission-fights {
-  display: grid;
-  grid-template-columns: 1fr auto auto auto;
-  gap: 10px 18px;
-  align-items: center;
-  padding-bottom: 18px;
+/* CSIM2, Mission screen: over everything of the Campaign screen, since it comes after every dialog of it, and under the
+   notices and a confirmation. */
+.mission-screen {
+  position: fixed;
+  left: var(--screen-x);
+  top: var(--screen-y);
+  z-index: 8;
+  width: var(--screen-w);
+  height: var(--screen-h);
+  background: var(--background);
 }
 
-.mission-fight {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
+.mission-screen:focus {
+  outline: none;
 }
 
-.mission-fight > .figure {
-  justify-self: end;
+/* CSCR, Missions dialog: one Mission at a time, its Tactical combat from above beside how it stands. The dialog keeps
+   its size, so that nothing moves as the Player goes from one Mission to the next. */
+.dialog.missions-dialog {
+  max-width: 1240px;
+  height: 736px;
+  outline: none;
+}
+
+/* The tabs share the width; a Mission's name too long for its tab is cut, and its tooltip has it whole. */
+.missions-tabs {
+  flex: none;
+  display: flex;
+  border-bottom: 1px solid var(--divider);
+}
+
+.missions-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 14px 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  font: 14px/1.35 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.missions-tab:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+
+.missions-tab-on {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.missions-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.missions-tab-state {
+  font: 13px var(--font-figure);
+  color: var(--text-muted);
+}
+
+.missions-tab-ask {
+  color: var(--accent-text);
+}
+
+.missions-tab-won {
+  color: var(--positive);
+}
+
+.missions-tab-lost,
+.missions-tab-failed {
+  color: var(--danger);
+}
+
+.missions-head {
+  flex: none;
+  padding: 14px 18px 12px;
+}
+
+.missions-head h2,
+.missions-head p {
+  margin: 0;
+}
+
+.missions-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 0 18px 14px;
+}
+
+/* The Combat map as large as its place lets it be, whatever its shape. */
+.missions-map {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+.missions-map > .map-from-above {
+  width: min(100cqw, calc(100cqh * var(--map-shape)));
+}
+
+.missions-standing {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.missions-standing p {
+  margin: 0;
+}
+
+.missions-time {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.missions-units {
+  font: 32px/1.2 var(--font-figure);
+}
+
+/* The share of the Enemies out of the fight. */
+.missions-bar {
+  flex: none;
+  height: 8px;
+  margin: 8px 0 10px;
+  background: var(--raised);
+}
+
+.missions-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.missions-names {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.missions-names > div {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.missions-names h3 {
+  margin: 0 0 4px;
+}
+
+.missions-names ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* The mark before a name has the shape and the colour of the figure on the Combat map: round for an Agent. */
+.missions-names li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.missions-names li::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--positive);
+}
+
+.missions-names li[style]::before {
+  border-radius: 0;
+  background: var(--mark);
+}
+
+.missions-names li.out {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.missions-names li.out::before {
+  opacity: 0.35;
 }
 
 /* VIS, Dialogs: a confirmation stands over every other view, the Tutorial bubble included, and under the Window
@@ -2685,11 +2872,13 @@ th.check.sortable {
   min-width: 0;
 }
 
-.summary-watch {
+.summary-fought {
+  display: flex;
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+.summary-fought .btn {
   height: 46px;
   padding: 0 20px;
   border: 2px solid var(--accent);
@@ -2698,7 +2887,7 @@ th.check.sortable {
   font-size: 16px;
 }
 
-.summary-watch:hover {
+.summary-fought .btn:hover {
   background: var(--accent-fill);
 }
 
@@ -3442,14 +3631,13 @@ summary {
 }
 
 /* MVIEW, Combat map from above: the picture fills its box, whose shape is that of the Combat map, and what is drawn over
-   it uses the Tiles of the Combat map as its measure. */
+   it covers the whole of it. */
 .map-from-above {
   position: relative;
   width: 100%;
 }
 
-.map-from-above > canvas,
-.map-from-above > svg {
+.map-from-above > canvas {
   position: absolute;
   inset: 0;
   display: block;
@@ -6165,6 +6353,39 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 22px;
   line-height: 30px;
   white-space: nowrap;
+}
+
+/* CSIM2, Mission screen: two lines, whose first cell holds the name of the Mission site over the time of the fight. The
+   cell is as wide as the name, so that nothing moves while the time grows; a name that leaves the controls too little
+   room is cut short, and shows in full on hover. */
+.sim2-bar.sim2-bar-mission {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) auto;
+  grid-auto-rows: 30px;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.sim2-bar .sim2-mission-title {
+  min-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim2-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sim2-line-end {
+  margin-left: auto;
+}
+
+.sim2-line-end > .close-control {
+  position: static;
+  width: 30px;
+  height: 30px;
 }
 
 .sim2-bar .inline {

@@ -384,8 +384,9 @@ export function applyAdvanceTurn(
       gdrs.missionSiteArchetypes.find((item) => item.id === site.archetype),
       `MissionSiteArchetype ${site.archetype}`,
     );
-    const { result: ended, setupSeed } = fought(fight);
-    const report = tacticalCombatReportOf(fight, ended, setupSeed, gdrs);
+    const foughtMission = fought(fight);
+    const { result: ended } = foughtMission;
+    const report = tacticalCombatReportOf(fight, foughtMission, gdrs);
     tacticalCombats.set(mission.id, report);
     // MISSION, Resolving one Mission: what the Tactical combat left of the Health of everybody, and their exhaustion.
     siteEnemies.forEach((enemy, place) => {

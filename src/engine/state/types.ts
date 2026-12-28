@@ -353,6 +353,7 @@ export interface CombatantReport {
     readonly armorPoints: number;
     /** What the Tactical combat left them with, before the Mission exhaustion of an Agent. */
     readonly exhaustion: number;
+    readonly exactExhaustionHundredths: number;
     readonly condition: CombatantCondition;
     /** TSTRAIN, Stun: whether it is their Stun that has them Incapacitated. */
     readonly unconscious: boolean;
@@ -380,6 +381,11 @@ export interface TacticalCombatReport {
    * fought.
    */
   readonly setupSeed: string | null;
+  /**
+   * MISSION, Redoing a Mission: whether the Player can still have it fought anew. One that they played from the start
+   * stands.
+   */
+  readonly redoable: boolean;
 }
 
 // ---- Campaign-wide values (ENDING, LEAD, TURN) ---------------------------------------------------

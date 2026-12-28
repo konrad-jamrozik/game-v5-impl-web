@@ -580,9 +580,9 @@ export async function mountMapScene(
     grid: boolean;
     /**
      * CSIM2, Map view: whether the Starting areas are drawn on the floor; SSIM, Ground: the Shooting simulator draws
-     * none. Drawn where left out.
+     * none; CSIM2, Mission screen: only that of one side. Both are drawn where left out.
      */
-    startingAreas?: boolean;
+    startingAreas?: boolean | Side;
     palette: MapPalette;
     /**
      * MAPED, Strokes, and CSIM2: hears what the pointer does while the Map editor is open or a Tactical combat is
@@ -1809,7 +1809,10 @@ export async function mountMapScene(
     gridLines = grid;
     ground.add(floor, grid);
 
-    const tints = options.startingAreas === false ? [] : startingAreaTints(map);
+    const { startingAreas = true } = options;
+    const tints = startingAreaTints(map).filter(({ side }) =>
+      typeof startingAreas === 'boolean' ? startingAreas : startingAreas === side,
+    );
     const matrix = new THREE.Matrix4();
     for (const side of ['agents', 'enemies'] as const) {
       tintMaterials[side].opacity = covered ? STRIPES_OPACITY.covered : STRIPES_OPACITY.plain;

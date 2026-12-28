@@ -32,7 +32,7 @@ import { TableLink } from '../table-link.tsx';
 import { EquipmentLists } from './EquipmentLists.tsx';
 import { DetailView } from './DetailView.tsx';
 import { TacticalCombatReportView } from './TacticalCombatReportView.tsx';
-import { WatchFight } from './WatchFight.tsx';
+import { FoughtMissionButtons } from './FoughtMission.tsx';
 
 /**
  * Where following an item leads: from the Turn report, the History View, an Agent's Participation history, or a
@@ -121,23 +121,22 @@ export function TurnReportView(props: {
       (item) => item.id === mission?.missionSite,
     );
     // GUI, Mission site titles: the Tactical combat report names its Mission site by its title.
-    const siteName =
+    const title =
       mission === undefined
-        ? undefined
-        : missionSiteTitleText(
-            missionSiteTitle(
-              mission.missionSite,
-              site,
-              {
-                name:
-                  snapshot.gameData?.missionSiteArchetypes.find(
-                    (item) => item.id === mission.missionSiteArchetype,
-                  )?.name ?? mission.missionSiteArchetype,
-                kind: mission.kind,
-              },
-              (faction) => state.factions.find((item) => item.id === faction)?.name ?? faction,
-            ),
+        ? null
+        : missionSiteTitle(
+            mission.missionSite,
+            site,
+            {
+              name:
+                snapshot.gameData?.missionSiteArchetypes.find(
+                  (item) => item.id === mission.missionSiteArchetype,
+                )?.name ?? mission.missionSiteArchetype,
+              kind: mission.kind,
+            },
+            (faction) => state.factions.find((item) => item.id === faction)?.name ?? faction,
           );
+    const siteName = title === null ? '' : missionSiteTitleText(title);
     // GUI, Enemy labels and Agent shown by name: each Enemy by their Enemy label, each Agent by their Agent name.
     const labels = new Map([
       ...agentNames(state.agents, snapshot.retired?.agents),
@@ -149,7 +148,11 @@ export function TurnReportView(props: {
       <DetailView
         id="report"
         title="Tactical combat report"
-        lead={<WatchFight report={shownCombat} testId="watch-fight" />}
+        lead={
+          title === null ? undefined : (
+            <FoughtMissionButtons report={shownCombat} title={title} testId="shown-mission" />
+          )
+        }
         aside={
           <>
             <span className={shownCombat.outcome === 'Won' ? 'tone-good' : 'tone-bad'}>{result}</span>
@@ -158,7 +161,7 @@ export function TurnReportView(props: {
           </>
         }
         // The same line as text, which the pointer resting on a line cut short shows in full.
-        asideText={`${result} · ${siteName ?? ''}`}
+        asideText={`${result} · ${siteName}`}
         onClose={props.onClose}
       >
         <TacticalCombatReportView
@@ -401,7 +404,11 @@ function Sections(props: {
                     >
                       Tactical combat report
                     </button>
-                    <WatchFight report={combat} testId={`watch-${mission.mission}`} />
+                    <FoughtMissionButtons
+                      report={combat}
+                      title={missionTitle(mission)}
+                      testId={mission.mission}
+                    />
                   </span>
                 )}
               </div>
