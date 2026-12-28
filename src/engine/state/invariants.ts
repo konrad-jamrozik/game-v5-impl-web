@@ -296,7 +296,7 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
       !gdrs.armors.has(s.armor) ||
       s.level < 0 ||
       s.healthLostHundredths < 0 ||
-      personOfEnemy(s, gdrs).healthHundredths < 0 ||
+      personOfEnemy(enemy, gdrs).healthHundredths < 0 ||
       s.exactExhaustionHundredths < 0
     ) {
       fail(`MISSION ${enemy.id}: a value is outside its range or a reference does not resolve`);

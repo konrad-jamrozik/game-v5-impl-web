@@ -27,7 +27,7 @@ import { COMBAT_MODES, TIME_UNIT, type CombatMode } from '../src/engine/index.ts
 import { levelAfterMissions } from '../src/engine/mechanics/combat-v2/attributes.ts';
 import {
   ratingsOf,
-  type AlikeTeam,
+  type AlikeAgents,
   type Losses,
   type MissionFightJob,
   type MissionFightResult,
@@ -77,10 +77,10 @@ function agentsForRating(
   site: string,
   limit: number,
   share: number,
-  alike: Omit<AlikeTeam, 'agents'>,
+  alike: Omit<AlikeAgents, 'agents'>,
 ): number {
   for (let agents = 1; agents < limit; agents += 1) {
-    const ratings = ratingsOf(site, { ...alike, agents }, gdrs);
+    const ratings = ratingsOf(site, [{ ...alike, agents }], gdrs);
     if (100 * ratings.agents >= share * ratings.enemies) {
       return agents;
     }
@@ -91,7 +91,7 @@ function agentsForRating(
 /** The fights of one team at one Mission site. */
 interface Bout {
   readonly site: string;
-  readonly team: AlikeTeam;
+  readonly team: AlikeAgents;
 }
 const bouts: Bout[] = sites.flatMap(({ id: site, teamLimit }) =>
   levels.flatMap((level) => {
@@ -105,8 +105,8 @@ const bouts: Bout[] = sites.flatMap(({ id: site, teamLimit }) =>
 );
 const seeds = Array.from({ length: Number(values.seeds) }, (_, place) => String(place + 1));
 const enemiesWithoutExplosives = values['enemies-without-explosives'];
-const jobs: MissionFightJob[] = bouts.flatMap((bout) =>
-  seeds.map((seed) => ({ ...bout, enemiesWithoutExplosives, mode, seed })),
+const jobs: MissionFightJob[] = bouts.flatMap(({ site, team }) =>
+  seeds.map((seed) => ({ site, team: [team], enemiesWithoutExplosives, mode, seed })),
 );
 
 const median = (all: readonly number[]): number =>
@@ -127,7 +127,7 @@ await sideBySide<MissionFightResult>(
     }
     const { site, team } = bouts[results.length / seeds.length - 1] as Bout;
     const fights = results.slice(-seeds.length);
-    const ratings = ratingsOf(site, team, gdrs);
+    const ratings = ratingsOf(site, [team], gdrs);
     const share = (outcome: MissionFightResult['outcome']): string =>
       `${fights.filter((fight) => fight.outcome === outcome).length} ${outcome}`;
     console.log(

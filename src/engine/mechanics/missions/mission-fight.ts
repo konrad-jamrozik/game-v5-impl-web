@@ -36,7 +36,7 @@ import {
   type TacticalCombatantSetup,
   type TacticalInputRecord,
 } from '../combat-v2/tactical-state.ts';
-import { personsCombatRating } from './missions.ts';
+import { onTheirGround, personsCombatRating, type PersonToRate } from './missions.ts';
 
 /** What the Tactical combats of a Game build are fought with, formed once for each. */
 const builds = new WeakMap<GdrCatalog, SetupSeedBuild>();
@@ -120,7 +120,7 @@ export function missionCombatSeed(campaignSeed: string, mission: string): string
 const combatantOf = (
   name: string,
   person: Person,
-  carries: Pick<TacticalCombatantSetup, 'terror' | 'explosives' | 'rounds'>,
+  others: Pick<TacticalCombatantSetup, 'terror' | 'rounds'>,
 ): TacticalCombatantSetup => ({
   name,
   attributes: person.attributes,
@@ -130,7 +130,8 @@ const combatantOf = (
     ? {}
     : { currentHealth: person.healthHundredths / 100 }),
   ...(person.exactExhaustionHundredths === 0 ? {} : { exhaustion: person.exactExhaustionHundredths / 100 }),
-  ...carries,
+  explosives: person.explosives,
+  ...others,
 });
 
 /** MISSION, Auto-resolving a Mission: the Tactical inputs of a Tactical combat that nobody leads: only Begin. */
@@ -152,18 +153,18 @@ export function setupSeedOfMission(world: CurrentWorldState, fight: MissionFight
     map: combatMap,
     agents: fight.team.map((agent, place) => {
       const rounds = fight.rounds[place] ?? null;
-      return combatantOf(agentName(agent.constants), personOfAgent(agent.state, gdrs), {
-        explosives: agent.state.explosives,
-        ...(rounds === null ? {} : { rounds }),
-      });
+      return combatantOf(
+        agentName(agent.constants),
+        personOfAgent(agent.state, gdrs),
+        rounds === null ? {} : { rounds },
+      );
     }),
     enemies: fight.enemies.map((enemy) => {
       const archetype = must(gdrs.enemyArchetypes.get(enemy.archetype), `EnemyArchetype ${enemy.archetype}`);
       const place = (places.get(archetype.id) ?? 0) + 1;
       places.set(archetype.id, place);
-      return combatantOf(`${archetype.name} ${place}`, personOfEnemy(enemy.state, gdrs), {
+      return combatantOf(`${archetype.name} ${place}`, personOfEnemy(enemy, gdrs), {
         terror: archetype.terror,
-        explosives: archetype.explosives,
       });
     }),
     seed: missionCombatSeed(world.seed, fight.mission.id),
@@ -240,7 +241,7 @@ export function tacticalCombatReportOf(
   }
   const persons = {
     agents: fight.team.map((agent) => personOfAgent(agent.state, gdrs)),
-    enemies: fight.enemies.map((enemy) => personOfEnemy(enemy.state, gdrs)),
+    enemies: fight.enemies.map((enemy) => personOfEnemy(enemy, gdrs)),
   };
   const ids = {
     agents: fight.team.map((agent) => agent.id),
@@ -248,15 +249,11 @@ export function tacticalCombatReportOf(
   };
   // EQUIP, Ammo: only the Agents can run out of rounds.
   const carried: Record<'agents' | 'enemies', readonly CarriedInFight[]> = {
-    agents: fight.team.map(({ state }, place) => ({
+    agents: persons.agents.map(({ explosives }, place) => ({
       rounds: fight.rounds[place] ?? null,
-      explosives: state.explosives,
+      explosives,
     })),
-    enemies: fight.enemies.map((enemy) => ({
-      rounds: null,
-      explosives: must(gdrs.enemyArchetypes.get(enemy.archetype), `EnemyArchetype ${enemy.archetype}`)
-        .explosives,
-    })),
+    enemies: persons.enemies.map(({ explosives }) => ({ rounds: null, explosives })),
   };
   const armorPoints = (armor: string): number => must(gdrs.armors.get(armor), `Armor ${armor}`).armor;
   const reportOf = (
@@ -297,33 +294,42 @@ export function tacticalCombatReportOf(
       reportOf(side, person, place, must(result[side][place], 'Result of a Combatant')),
     );
   // COMBAT, Combat rating: whoever is out of the fight counts for nothing, also one who is only Unconscious.
-  const ratingAtEnd = (side: 'agents' | 'enemies'): number =>
-    personsCombatRating(
-      persons[side].flatMap((person, place) => {
-        const final = must(result[side][place], 'Result of a Combatant');
-        return final.condition === 'ableToFight'
-          ? [
-              {
-                ...person,
-                healthHundredths: final.healthHundredths,
-                exactExhaustionHundredths: final.exhaustionHundredths,
-              },
-            ]
-          : [];
-      }),
-      side,
-      gdrs,
-    );
+  const atEnd = (side: 'agents' | 'enemies') =>
+    persons[side].flatMap((person, place) => {
+      const {
+        condition,
+        healthHundredths,
+        armorPoints: left,
+        exhaustionHundredths,
+        explosives,
+      } = must(result[side][place], 'Result of a Combatant');
+      return condition === 'ableToFight'
+        ? [
+            {
+              ...person,
+              healthHundredths,
+              armorPoints: left,
+              exactExhaustionHundredths: exhaustionHundredths,
+              explosives,
+            },
+          ]
+        : [];
+    });
+  const archetype = must(
+    gdrs.missionSiteArchetypes.find(({ id }) => id === fight.site.archetype),
+    `MissionSiteArchetype ${fight.site.archetype}`,
+  );
+  const ratingsOf = (agents: readonly PersonToRate[], enemies: readonly PersonToRate[]) => ({
+    agents: personsCombatRating(agents, gdrs),
+    enemies: onTheirGround(personsCombatRating(enemies, gdrs), archetype),
+  });
   return {
     mission: fight.mission.id,
     outcome: result.outcome,
     time: result.time,
     combatants: [...ofSide('agents'), ...ofSide('enemies')],
-    ratingsStart: {
-      agents: personsCombatRating(persons.agents, 'agents', gdrs),
-      enemies: personsCombatRating(persons.enemies, 'enemies', gdrs),
-    },
-    ratingsEnd: { agents: ratingAtEnd('agents'), enemies: ratingAtEnd('enemies') },
+    ratingsStart: ratingsOf(persons.agents, persons.enemies),
+    ratingsEnd: ratingsOf(atEnd('agents'), atEnd('enemies')),
     setupSeed,
     redoable,
   };

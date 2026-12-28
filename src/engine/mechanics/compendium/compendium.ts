@@ -154,6 +154,7 @@ export function articleVisible(
     case 'AgentParameters':
     case 'AttributeParameters':
     case 'CombatParameters':
+    case 'CombatRatingParameters':
     case 'RecoveryParameters':
     case 'EconomyParameters':
     case 'EquipmentParameters':

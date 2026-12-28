@@ -42,9 +42,7 @@ export interface BasicAiThresholds {
 
 /** BASICAI, Game designer values. */
 export const BASIC_AI_THRESHOLDS: BasicAiThresholds = {
-  // Until the Combat rating counts every Attribute, the Explosives, and the ground of a defended place, a Tactical
-  // combat at 200% of the Enemies' Combat rating is about even, and at 300% most are Won.
-  combatMarginPct: 300,
+  combatMarginPct: 120,
   lossMarginStepPct: 5,
   enemiesPerAgent: 2,
   recoveryLookaheadTurns: 2,
@@ -61,7 +59,7 @@ export const BASIC_AI_THRESHOLDS: BasicAiThresholds = {
   restSharePct: 20,
   leastNetIncome: 25,
   recoverySharePct: 20,
-  savingsFloorTurns: 5,
+  savingsFloorTurns: 2,
 };
 
 /**

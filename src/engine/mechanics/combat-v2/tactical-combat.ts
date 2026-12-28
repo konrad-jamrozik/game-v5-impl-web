@@ -19,6 +19,7 @@ import {
 import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
+import { ratingRulesOf } from '../combat/combat-rating.ts';
 import { hundredthsOf } from '../combat/detached-combat.ts';
 import { LEVEL_MAX, TERROR_MAX, levelFactor, mostHealthOf } from './attributes.ts';
 import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
@@ -201,6 +202,7 @@ export interface TacticalContent extends TacticalBuild {
 export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
   return {
     combatParameters: gdrs.combatParameters,
+    rating: ratingRulesOf(gdrs),
     pieces: pieceCatalogOfGdrs(gdrs),
     rules: tacticalRulesOf(gdrs.tacticalCombatParameters),
     ai: tacticalAiRulesOf(gdrs.tacticalAiParameters),

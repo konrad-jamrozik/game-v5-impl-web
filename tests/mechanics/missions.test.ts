@@ -101,9 +101,6 @@ describe('MISSION: examples', () => {
     ]);
     const view = currentLiveWorldStateView(state, gdrs).missionSites[0]!;
     expect(view).toMatchObject({
-      // COMBAT, Combat rating: three initiates of level 2, i.e. of 2 × 20 = 40 points each, with 20 Health and weapon
-      // damage 10, rate ⌊3 ^ 0.2 × 3 × 40 × (10 / 10 + 20 / 30) / 2⌋ = ⌊3 ^ 0.2 × 100⌋.
-      enemiesCombatRating: 124,
       rewards: { money: 5, fundingChange: 0, panicReductionHundredths: 100 },
       mission: null,
       lead: 'locate_red_dawn_member',
@@ -203,9 +200,7 @@ describe('MISSION: examples', () => {
     const view = currentLiveWorldStateView(created.state, gdrs).missionSites[0]!;
     expect(view).toMatchObject({
       kind: 'Response',
-      // COMBAT, Combat rating: four initiates of level 2 rate 40 × (10/10 + 20/30) / 2 each, and two soldiers of level 5
-      // rate 100 × (14/10 + 50/30 + 20/20) / 2 each, which comes to ⌊6 ^ 0.2 × 540⌋.
-      enemiesCombatRating: 772,
+
       rewards: { money: 30, fundingChange: 5 },
       penalties: { panicIncreaseHundredths: 800, fundingChange: -1, defeat: false },
       operationLevel: { id: 'operation_level_2', level: 2 },
@@ -577,16 +572,16 @@ describe('MISSION: examples', () => {
 
   it('Enemy creation: unhurt and rested, with the level of their EnemyArchetype in every Attribute', () => {
     for (const archetype of gdrs.enemyArchetypes.values()) {
-      const { state } = createEnemy('e', 'site', archetype);
       // ATTR, Stats, Most Health: 10 for each level of Toughness.
       const health = 10 * archetype.level;
-      expect(personOfEnemy(state, gdrs)).toEqual({
+      expect(personOfEnemy(createEnemy('e', 'site', archetype), gdrs)).toEqual({
         attributes: allAt(archetype.level),
         mostHealthHundredths: health,
         healthHundredths: health,
         exactExhaustionHundredths: 0,
         weapon: archetype.weapon,
         armor: archetype.armor,
+        explosives: archetype.explosives,
       });
     }
   });

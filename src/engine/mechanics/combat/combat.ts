@@ -196,42 +196,6 @@ export interface RatedCombatant {
   readonly state: CombatantState;
 }
 
-/** COMBAT, Combat rating: what the Combat rating of a side reads of a person of it who is Able to fight. */
-export interface RatedPerson {
-  /** ATTR: their level of Shooting accuracy, in hundredths. */
-  readonly shootingAccuracy: number;
-  readonly healthHundredths: number;
-  readonly mostHealthHundredths: number;
-  readonly exactExhaustionHundredths: number;
-  readonly weaponDamage: number;
-  /** Of what they wear, before any of it was shot away. */
-  readonly armor: number;
-}
-
-/**
- * COMBAT, Combat rating: a person who has the twelve Attributes, as the Combat rating of their side reads them: their
- * effective skill is what their Shooting accuracy counts for times what is left of their Health, Round down.
- */
-export function ratedOf(
-  person: RatedPerson,
-  combat: Pick<CombatParametersGdr, 'ratingPointsPerLevel'>,
-): RatedCombatant {
-  const skillHundredths = combat.ratingPointsPerLevel * person.shootingAccuracy;
-  return {
-    effectiveSkill: Math.floor(
-      (skillHundredths * person.healthHundredths) / (100 * person.mostHealthHundredths),
-    ),
-    state: {
-      skillHundredths,
-      currentHealthHundredths: person.healthHundredths,
-      maxHealth: Math.max(1, Math.round(person.mostHealthHundredths / 100)),
-      exactExhaustionHundredths: person.exactExhaustionHundredths,
-      weaponDamage: person.weaponDamage,
-      armor: person.armor,
-    },
-  };
-}
-
 /** COMBAT, Combat rating: which side a Combat rating rates, which decides its Team Combat rating adjustment. */
 export type RatedSide = 'agents' | 'enemies';
 

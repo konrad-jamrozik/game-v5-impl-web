@@ -25,6 +25,7 @@ import {
 } from '../../../gdr/index.ts';
 import { deepEqual, deepFreezeWhole, isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
+import type { RatingRules } from '../combat/combat-rating.ts';
 import { damageBounds } from '../combat/combat.ts';
 import {
   ATTRIBUTES,
@@ -93,9 +94,12 @@ export const COMBAT_MODE_NAMES: Readonly<Record<CombatMode, string>> = {
   turnBased: 'Turn-based',
 };
 
-/** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
+/** What a Tactical combat reads of the Game build at any moment, whatever it was started with. */
 export interface TacticalBuild {
+  /** COMBAT, CombatParameters: for the damage outcome and the Retreated check. */
   readonly combatParameters: CombatParametersGdr;
+  /** COMBAT, Combat rating: for the same check. */
+  readonly rating: RatingRules;
   /** TCOMBAT, PieceKind and PieceMaterial: the kinds of Piece of the Game build, with the Voxels of each. */
   readonly pieces: PieceCatalog;
   /** The Weapons of the Game build, by their identifiers. */

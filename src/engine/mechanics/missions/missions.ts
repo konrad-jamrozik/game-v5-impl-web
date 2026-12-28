@@ -25,35 +25,28 @@ import {
   type Person,
   type PersonGdrs,
 } from '../agents/agents.ts';
-import { ratedOf, rateSide, type RatedSide } from '../combat/combat.ts';
+import { ratingOfSide, ratingRulesOf, type RatingRulesGdrs } from '../combat/combat-rating.ts';
 import { conditionHolds, type ConditionWorld } from '../conditions/conditions.ts';
 
 /** The GDRs that the Combat rating of some persons taken as one side reads. */
-export type RatingGdrs = PersonGdrs & Pick<GdrCatalog, 'weapons' | 'armors' | 'combatParameters'>;
+export type RatingGdrs = PersonGdrs & RatingRulesGdrs & Pick<GdrCatalog, 'armors'>;
+
+/** Somebody to be rated; `armorPoints` is what is left of their armor, and all of it when absent. */
+export type PersonToRate = Person & { readonly armorPoints?: number };
 
 /**
  * COMBAT, Combat rating: that of some persons taken as one side, Agents or Enemies, as they are now: of those of them
- * who are Able to fight, with the damage of their Weapon and the points of their Armor.
+ * who are Able to fight.
  */
-export const personsCombatRating = (persons: readonly Person[], side: RatedSide, gdrs: RatingGdrs): number =>
-  rateSide(
+export const personsCombatRating = (persons: readonly PersonToRate[], gdrs: RatingGdrs): number =>
+  ratingOfSide(
     persons
       .filter((person) => isPersonAbleToFight(person, gdrs))
-      .map((person) =>
-        ratedOf(
-          {
-            shootingAccuracy: person.attributes.shootingAccuracy,
-            healthHundredths: person.healthHundredths,
-            mostHealthHundredths: person.mostHealthHundredths,
-            exactExhaustionHundredths: person.exactExhaustionHundredths,
-            weaponDamage: must(gdrs.weapons.get(person.weapon), `Weapon ${person.weapon}`).damage,
-            armor: must(gdrs.armors.get(person.armor), `Armor ${person.armor}`).armor,
-          },
-          gdrs.combatParameters,
-        ),
-      ),
-    gdrs.combatParameters,
-    side,
+      .map((person) => ({
+        ...person,
+        armorPoints: person.armorPoints ?? must(gdrs.armors.get(person.armor), `Armor ${person.armor}`).armor,
+      })),
+    ratingRulesOf(gdrs),
   );
 
 /** MISSION, Player-visible information: the Combat rating of some Agents taken as one side. */
@@ -63,9 +56,17 @@ export const agentsCombatRating = (
 ): number =>
   personsCombatRating(
     agents.map((agent) => personOfAgent(agent, gdrs)),
-    'agents',
     gdrs,
   );
+
+/**
+ * MISSION, Ground factor: the Combat rating of Enemies of a Mission site of the MissionSiteArchetype, on their ground,
+ * from the one they have anywhere.
+ */
+export const onTheirGround = (
+  rating: number,
+  { groundFactor }: Pick<MissionSiteArchetypeGdr, 'groundFactor'>,
+): number => Math.round((rating * groundFactor) / 100);
 
 /**
  * MISSION, Glossary, Capable for deployment: the Agent would be Able to fight as soon as their Tactical combat starts,
@@ -188,10 +189,7 @@ export function createMissionSite(input: {
         targetFaction: input.targetFaction,
         turnCreated: input.turn,
         // MISSION, Mission site creation: the Combat rating of its Enemies taken as one side, as created.
-        creationCombatRating: enemiesCombatRating(
-          enemies.map((enemy) => enemy.state),
-          input.gdrs,
-        ),
+        creationCombatRating: siteEnemiesCombatRating(enemies, input.archetype, input.gdrs),
       },
       state: {
         lifecycle: 'Active',
@@ -203,7 +201,7 @@ export function createMissionSite(input: {
   };
 }
 
-/** The GDRs that creating the Enemies of a MissionSiteArchetype and rating them reads. */
+/** The GDRs that rating Enemies reads, and creating those of a MissionSiteArchetype. */
 export type EnemyRatingGdrs = RatingGdrs & Pick<GdrCatalog, 'enemyArchetypes'>;
 
 /**
@@ -227,12 +225,25 @@ export function createArchetypeEnemies(
   return enemies;
 }
 
-/** REUSE, Combat ratings of Enemies: the Combat rating of some Enemies taken as one side, by the one rating of a side. */
-export const enemiesCombatRating = (enemies: readonly Enemy['state'][], gdrs: RatingGdrs): number =>
-  personsCombatRating(
-    enemies.map((enemy) => personOfEnemy(enemy, gdrs)),
-    'enemies',
-    gdrs,
+/** COMBAT, Combat rating: that of one Enemy, wherever they are. */
+export const enemyCombatRating = (enemy: Pick<Enemy, 'archetype' | 'state'>, gdrs: EnemyRatingGdrs): number =>
+  personsCombatRating([personOfEnemy(enemy, gdrs)], gdrs);
+
+/**
+ * REUSE, Combat ratings of Enemies: the Combat rating of the Enemies of a Mission site of the MissionSiteArchetype
+ * taken as one side, on their ground.
+ */
+export const siteEnemiesCombatRating = (
+  enemies: readonly Pick<Enemy, 'archetype' | 'state'>[],
+  archetype: Pick<MissionSiteArchetypeGdr, 'groundFactor'>,
+  gdrs: EnemyRatingGdrs,
+): number =>
+  onTheirGround(
+    personsCombatRating(
+      enemies.map((enemy) => personOfEnemy(enemy, gdrs)),
+      gdrs,
+    ),
+    archetype,
   );
 
 /**
@@ -243,9 +254,9 @@ export function archetypeEnemiesCombatRating(
   archetype: MissionSiteArchetypeGdr,
   gdrs: EnemyRatingGdrs,
 ): number {
-  const enemies = createArchetypeEnemies(archetype, 'rated', () => 'rated', gdrs);
-  return enemiesCombatRating(
-    enemies.map((enemy) => enemy.state),
+  return siteEnemiesCombatRating(
+    createArchetypeEnemies(archetype, 'rated', () => 'rated', gdrs),
+    archetype,
     gdrs,
   );
 }

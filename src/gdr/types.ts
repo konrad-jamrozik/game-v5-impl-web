@@ -52,6 +52,8 @@ export interface WeaponGdr {
   readonly ammoType: string | null;
   /** EQUIP, Unlocked Items: the Leads of which any one, once completed, unlocks it; null when Unlocked from the start. */
   readonly unlockedBy: readonly string[] | null;
+  /** COMBAT, Combat rating: what it multiplies the Combat rating of who has it by, in hundredths. */
+  readonly ratingFactor: number;
 }
 
 /** COMBAT, Weapon; CRPLAY, Shots: the values of `shot`: a blade, the kinetic shots, and the energy shots. */
@@ -161,6 +163,26 @@ export interface CombatParametersGdr {
   readonly ratingExhaustionSpan: number;
   /** COMBAT, Ammo: the Fallback Weapon, a Weapon with no price and no ammo_type. */
   readonly fallbackWeapon: string;
+}
+
+/**
+ * COMBAT, CombatRatingParameters: the values of the Combat rating that are not those of one Weapon, one Explosive, or
+ * the ground of one MissionSiteArchetype.
+ */
+export interface CombatRatingParametersGdr {
+  readonly type: 'CombatRatingParameters';
+  readonly id: string;
+  /** The Combat rating of whoever is at both bases, rested, without Explosives, and with a Weapon of factor 1. */
+  readonly baseRating: number;
+  /** An Attribute level, in hundredths. */
+  readonly baseLevel: number;
+  /** The points of Health and of armor, taken together. */
+  readonly baseHealth: number;
+  /** What each further level of an Attribute multiplies a Combat rating by, in hundredths. */
+  readonly levelGrowth: Readonly<Record<Attribute, number>>;
+  /** The exhaustion up to which a Combat rating is whole, and the points beyond it over which it falls to 0. */
+  readonly exhaustionFreePoints: number;
+  readonly exhaustionSpan: number;
 }
 
 export interface RecoveryParametersGdr {
@@ -354,6 +376,8 @@ export interface MissionSiteArchetypeGdr {
   readonly combatMap: string;
   /** MISSION, Team limit: the most Agents that a Mission at the Mission site can have. */
   readonly teamLimit: number;
+  /** MISSION, Ground factor: what the ground multiplies the Combat rating of its Enemies by, in hundredths. */
+  readonly groundFactor: number;
   /** The identifier of an EnemyArchetype and its count, in the authored order. */
   readonly enemies: readonly (readonly [string, number])[];
   /** What a Won Initiative Mission gives, from its `on_win` Effect list; an absent Effect kind means 0, or false. */
@@ -857,6 +881,7 @@ export type AnyGdr =
   | EquipmentParametersGdr
   | EnemyArchetypeGdr
   | CombatParametersGdr
+  | CombatRatingParametersGdr
   | RecoveryParametersGdr
   | EconomyParametersGdr
   | UpgradeGdr
@@ -935,6 +960,8 @@ export interface ExplosiveGdr {
   /** How long those Tiles burn; null exactly when `burnRadius` is. */
   readonly burnTime: number | null;
   readonly blast: BlastLook;
+  /** COMBAT, Combat rating: what each of them multiplies the Combat rating of who carries it by, in hundredths. */
+  readonly ratingFactor: number;
   /** EQUIP, Item: the money one costs; null for an Explosive that is no Item. */
   readonly price: number | null;
   /** EQUIP, Unlocked Items: as for a Weapon. */
@@ -1363,6 +1390,7 @@ export interface GdrCatalog {
   readonly agentArchetype: AgentArchetypeGdr;
   readonly agentParameters: AgentParametersGdr;
   readonly combatParameters: CombatParametersGdr;
+  readonly combatRatingParameters: CombatRatingParametersGdr;
   readonly recoveryParameters: RecoveryParametersGdr;
   readonly economy: EconomyParametersGdr;
   readonly agencyArchetype: AgencyArchetypeGdr;

@@ -7,19 +7,27 @@ import { bootstrapGdrCatalog, type GdrCatalog } from '../src/gdr/index.ts';
 import type { CombatMode, TacticalCombatantSetup } from '../src/engine/index.ts';
 import { GAME_BUILD } from '../src/engine/game-build.ts';
 import { personOfEnemy, type Person } from '../src/engine/mechanics/agents/agents.ts';
-import { allAt, mostHealthOf } from '../src/engine/mechanics/combat-v2/attributes.ts';
+import { ATTRIBUTES, mostHealthOf, type Attributes } from '../src/engine/mechanics/combat-v2/attributes.ts';
 import type { CombatantResult } from '../src/engine/mechanics/combat-v2/combat-result.ts';
 import { encodeTacticalSetupSeed } from '../src/engine/mechanics/combat-v2/setup-seed.ts';
 import { fightMission } from '../src/engine/mechanics/missions/mission-fight.ts';
-import { createArchetypeEnemies, personsCombatRating } from '../src/engine/mechanics/missions/missions.ts';
+import {
+  createArchetypeEnemies,
+  personsCombatRating,
+  siteEnemiesCombatRating,
+} from '../src/engine/mechanics/missions/missions.ts';
 import { must } from '../src/kernel/index.ts';
 import { serveJobs } from './side-by-side.ts';
 
-/** A team in which everybody is alike. */
-export interface AlikeTeam {
+/** Some Agents of a team who are all alike. */
+export interface AlikeAgents {
   readonly agents: number;
   /** Their level in each Attribute, in hundredths. */
   readonly level: number;
+  /** By how much single Attributes of theirs lie above or below that level, in hundredths. */
+  readonly offsets?: Partial<Attributes>;
+  /** Their exhaustion when the fight starts, in points; 0 when absent. */
+  readonly exhaustion?: number;
   readonly weapon: string;
   readonly armor: string;
   /** How many of which Explosives each of them carries. */
@@ -29,17 +37,20 @@ export interface AlikeTeam {
 export interface MissionFightJob {
   /** The `id` of a MissionSiteArchetype. */
   readonly site: string;
-  readonly team: AlikeTeam;
+  /** The Agents of the team, those who are alike together. */
+  readonly team: readonly AlikeAgents[];
   /** Whether the Enemies leave their Explosives at home. */
   readonly enemiesWithoutExplosives: boolean;
   readonly mode: CombatMode;
   readonly seed: string;
 }
 
-/** How many of a side were dead, and how many Incapacitated, when a fight ended. */
+/** What was left of a side when a fight ended. */
 export interface Losses {
   readonly dead: number;
   readonly incapacitated: number;
+  /** The Health and the armor that those of it who were still Able to fight had left, as a share of all it began with. */
+  readonly left: number;
 }
 
 export interface MissionFightResult {
@@ -52,41 +63,45 @@ export interface MissionFightResult {
   readonly took: number;
 }
 
-const teamOf = (team: AlikeTeam, gdrs: GdrCatalog): Person[] => {
-  const mostHealthHundredths = mostHealthOf(gdrs.tacticalCombatParameters, team.level);
-  return Array.from({ length: team.agents }, () => ({
-    attributes: allAt(team.level),
+/** One of some Agents who are alike. */
+export const agentOf = (alike: AlikeAgents, gdrs: GdrCatalog): Person => {
+  const attributes = Object.fromEntries(
+    ATTRIBUTES.map((attribute) => [attribute, alike.level + (alike.offsets?.[attribute] ?? 0)]),
+  ) as Attributes;
+  const mostHealthHundredths = mostHealthOf(gdrs.tacticalCombatParameters, attributes.toughness);
+  return {
+    attributes,
     mostHealthHundredths,
     healthHundredths: mostHealthHundredths,
-    exactExhaustionHundredths: 0,
-    weapon: team.weapon,
-    armor: team.armor,
-  }));
+    exactExhaustionHundredths: 100 * (alike.exhaustion ?? 0),
+    weapon: alike.weapon,
+    armor: alike.armor,
+    explosives: alike.explosives,
+  };
 };
 
-const enemiesAt = (site: string, gdrs: GdrCatalog) =>
-  createArchetypeEnemies(
-    must(
-      gdrs.missionSiteArchetypes.find(({ id }) => id === site),
-      `MissionSiteArchetype ${site}`,
-    ),
-    'site',
-    () => 'enemy',
-    gdrs,
+/** The Agents of a made-up team. */
+export const teamOf = (team: readonly AlikeAgents[], gdrs: GdrCatalog): Person[] =>
+  team.flatMap((alike) => Array<Person>(alike.agents).fill(agentOf(alike, gdrs)));
+
+const siteOf = (site: string, gdrs: GdrCatalog) =>
+  must(
+    gdrs.missionSiteArchetypes.find(({ id }) => id === site),
+    `MissionSiteArchetype ${site}`,
   );
 
-/** COMBAT, Combat rating: those of a team and of the Enemies of a MissionSiteArchetype. */
+/** The Enemies of a MissionSiteArchetype. */
+export const enemiesAt = (site: string, gdrs: GdrCatalog) =>
+  createArchetypeEnemies(siteOf(site, gdrs), 'site', () => 'enemy', gdrs);
+
+/** COMBAT, Combat rating: those of a team and of the Enemies of a MissionSiteArchetype on their ground. */
 export const ratingsOf = (
   site: string,
-  team: AlikeTeam,
+  team: readonly AlikeAgents[],
   gdrs: GdrCatalog,
 ): { agents: number; enemies: number } => ({
-  agents: personsCombatRating(teamOf(team, gdrs), 'agents', gdrs),
-  enemies: personsCombatRating(
-    enemiesAt(site, gdrs).map(({ state }) => personOfEnemy(state, gdrs)),
-    'enemies',
-    gdrs,
-  ),
+  agents: personsCombatRating(teamOf(team, gdrs), gdrs),
+  enemies: siteEnemiesCombatRating(enemiesAt(site, gdrs), siteOf(site, gdrs), gdrs),
 });
 
 /** The Tactical setup seed of such a fight. */
@@ -99,23 +114,19 @@ export function setupSeedOfJob(
     attributes: person.attributes,
     weapon: person.weapon,
     armor: person.armor,
+    explosives: person.explosives,
+    ...(person.exactExhaustionHundredths === 0 ? {} : { exhaustion: person.exactExhaustionHundredths / 100 }),
   });
   return encodeTacticalSetupSeed({
     gameBuild: GAME_BUILD,
-    map: must(
-      gdrs.missionSiteArchetypes.find(({ id }) => id === site),
-      `MissionSiteArchetype ${site}`,
-    ).combatMap,
-    agents: teamOf(team, gdrs).map((person, place) => ({
-      ...setupOf(`Agent ${place + 1}`, person),
-      explosives: team.explosives,
-    })),
-    enemies: enemiesAt(site, gdrs).map(({ archetype, state }, place) => {
-      const { name, terror, explosives } = must(gdrs.enemyArchetypes.get(archetype), archetype);
+    map: siteOf(site, gdrs).combatMap,
+    agents: teamOf(team, gdrs).map((person, place) => setupOf(`Agent ${place + 1}`, person)),
+    enemies: enemiesAt(site, gdrs).map((enemy, place) => {
+      const { name, terror } = must(gdrs.enemyArchetypes.get(enemy.archetype), enemy.archetype);
       return {
-        ...setupOf(`${name} ${place + 1}`, personOfEnemy(state, gdrs)),
+        ...setupOf(`${name} ${place + 1}`, personOfEnemy(enemy, gdrs)),
         terror,
-        explosives: enemiesWithoutExplosives ? {} : explosives,
+        ...(enemiesWithoutExplosives ? { explosives: {} } : {}),
       };
     }),
     seed,
@@ -126,10 +137,25 @@ export function setupSeedOfJob(
   });
 }
 
-const lossesOf = (side: readonly CombatantResult[]): Losses => ({
-  dead: side.filter(({ condition }) => condition === 'dead').length,
-  incapacitated: side.filter(({ condition }) => condition === 'incapacitated').length,
-});
+function lossesOf(
+  side: readonly CombatantResult[],
+  before: readonly Person[],
+  armors: GdrCatalog['armors'],
+): Losses {
+  const had = before.reduce(
+    (sum, person) =>
+      sum + person.healthHundredths + 100 * must(armors.get(person.armor), `Armor ${person.armor}`).armor,
+    0,
+  );
+  const has = side
+    .filter(({ condition }) => condition === 'ableToFight')
+    .reduce((sum, { healthHundredths, armorPoints }) => sum + healthHundredths + 100 * armorPoints, 0);
+  return {
+    dead: side.filter(({ condition }) => condition === 'dead').length,
+    incapacitated: side.filter(({ condition }) => condition === 'incapacitated').length,
+    left: has / had,
+  };
+}
 
 let gdrs: GdrCatalog | null = null;
 
@@ -141,8 +167,12 @@ serveJobs((job: MissionFightJob): MissionFightResult => {
   return {
     outcome,
     time,
-    agents: lossesOf(agents),
-    enemies: lossesOf(enemies),
+    agents: lossesOf(agents, teamOf(job.team, gdrs), gdrs.armors),
+    enemies: lossesOf(
+      enemies,
+      enemiesAt(job.site, gdrs).map((enemy) => personOfEnemy(enemy, gdrs as GdrCatalog)),
+      gdrs.armors,
+    ),
     took: performance.now() - began,
   };
 });

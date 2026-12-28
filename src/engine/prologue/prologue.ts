@@ -152,7 +152,7 @@ function arrangedResult(
 ): TacticalCombatResult {
   const won = outcome === 'Won';
   const armorPoints = (armor: string): number => must(gdrs.armors.get(armor), `Armor ${armor}`).armor;
-  const opponents = enemies.map((enemy) => personOfEnemy(enemy.state, gdrs));
+  const opponents = enemies.map((enemy) => personOfEnemy(enemy, gdrs));
   const agents = team.map((agent, place): CombatantResult => {
     const person = personOfAgent(agent.state, gdrs);
     const { condition, healthPct, exertion } = fates[agent.id] ?? UNHURT;

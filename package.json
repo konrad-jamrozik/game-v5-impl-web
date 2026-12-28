@@ -38,6 +38,8 @@
     "ai:same": "node scripts/ai-same.ts",
     "ai:test:draw": "node scripts/ai-test-draw.ts",
     "missions:fight": "node scripts/mission-fights.ts",
+    "fights:sample": "node scripts/sample-fights.ts",
+    "rating:fit": "node scripts/rating-fit.ts",
     "perf:tactical": "node scripts/perf-tactical.ts",
     "perf:versus": "node scripts/perf-versus.ts",
     "perf:browser": "node scripts/perf-browser.ts",

@@ -347,8 +347,11 @@ export interface Armory {
   readonly store: ReadonlyMap<string, number>;
   /** The kind of each Item, of the fallbacks, and of `NO_EXPLOSIVES`. */
   readonly kinds: ReadonlyMap<string, ItemKind>;
-  /** The `base_weapon_damage`, `base_armor`, or `damage` of each Item and of the fallbacks. */
-  readonly stats: ReadonlyMap<string, number>;
+  /**
+   * How good each Weapon and each Armor is, the fallbacks among them: the `rating_factor` of a Weapon, in hundredths,
+   * and the `base_armor` of an Armor.
+   */
+  readonly worth: ReadonlyMap<string, number>;
   /** The weight of each Item and of the fallbacks, in hundredths of a kilogram. */
   readonly weights: ReadonlyMap<string, number>;
   /** The `price` of each Item. */
@@ -369,8 +372,8 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
     [equipment.fallbackArmor, 'armor'],
     [NO_EXPLOSIVES, 'explosive'],
   ]);
-  const stats = new Map<string, number>([
-    [equipment.fallbackWeapon, equipment.fallbackWeaponDamage],
+  const worth = new Map<string, number>([
+    [equipment.fallbackWeapon, equipment.fallbackWeaponRatingFactorHundredths],
     [equipment.fallbackArmor, equipment.fallbackArmorValue],
   ]);
   const weights = new Map<string, number>([
@@ -381,7 +384,7 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
     if (item.kind !== 'ammo') {
       store.set(item.id, item.available);
       kinds.set(item.id, item.kind);
-      stats.set(item.id, item.stat ?? 0);
+      worth.set(item.id, (item.kind === 'armor' ? item.stat : item.ratingFactorHundredths) ?? 0);
       weights.set(item.id, item.weightHundredths);
       prices.set(item.id, item.price);
     }
@@ -389,7 +392,7 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
   return {
     store,
     kinds,
-    stats,
+    worth,
     weights,
     prices,
     fallbackWeapon: equipment.fallbackWeapon,
@@ -637,17 +640,18 @@ export type Fitted = Pick<AgentView, 'id' | 'averageLevel' | 'loadHundredths' | 
 
 /**
  * AVIEW, Equip table, Best kit: each of the Agents, from the highest Average level down and then by Instance ID, puts on
- * the Weapon of the highest `base_weapon_damage` and then the Armor of the highest `base_armor` that Storage holds or
- * one of the `donors` wears, each only when it beats what they wear. Then they take one more Explosive each in turn,
- * until none is left or they carry as many as they may: one of the kinds they have fewest of, the dearest of those
- * first. Nothing brings a Load above the Carrying capacity. One plan for one `equipAgents`.
+ * the Weapon of the highest `rating_factor`, i.e. the one that raises a Combat rating most, and then the Armor of the
+ * highest `base_armor` that Storage holds or one of the `donors` wears, each only when it beats what they wear. Then
+ * they take one more Explosive each in turn, until none is left or they carry as many as they may: one of the kinds
+ * they have fewest of, the dearest of those first. Nothing brings a Load above the Carrying capacity. One plan for one
+ * `equipAgents`.
  */
 export function planBestKit(armory: Armory, agents: readonly Fitted[], donors: readonly string[]): EquipPlan {
   const fitting = new Fitting(armory);
   const equipped = new Set<string>();
   const members = [...agents].sort((a, b) => b.averageLevel - a.averageLevel || byInstanceId(a.id, b.id));
   const outside = donors.filter((id) => !members.some((member) => member.id === id));
-  const stat = (item: string | null) => (item === null ? 0 : (armory.stats.get(item) ?? 0));
+  const worth = (item: string | null) => (item === null ? 0 : (armory.worth.get(item) ?? 0));
   const weight = (item: string | null) => (item === null ? 0 : (armory.weights.get(item) ?? 0));
   const itemsOf = (wanted: ItemKind) =>
     [...armory.kinds]
@@ -662,10 +666,10 @@ export function planBestKit(armory: Armory, agents: readonly Fitted[], donors: r
       const best = itemsOf(kind)
         .filter(
           (item) =>
-            stat(item) > stat(worn) &&
+            worth(item) > worth(worn) &&
             (without + weight(item) <= member.carryingCapacityHundredths || weight(item) <= weight(worn)),
         )
-        .sort((a, b) => stat(b) - stat(a))
+        .sort((a, b) => worth(b) - worth(a))
         .find((item) => fitting.put(member.id, item, outside) === 'got');
       if (best !== undefined) {
         loads.set(member.id, without + weight(best));

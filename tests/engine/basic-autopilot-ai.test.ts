@@ -1,8 +1,8 @@
 /**
  * Tests of BASICAI: the Required rating share; the Equipping plan, which gives a Weapon only while Storage has rounds
  * for it; the Next rung and the Strike team; and one Turn routine of a new Campaign, which keeps the Strike team in
- * base, investigates the Lead that unlocks Contracting first, and sells surplus Items. Every Tuning parameter a test
- * depends on is read from BASIC_AI_THRESHOLDS.
+ * base, investigates the Lead that unlocks Contracting first, sends everybody who is free on the first Mission, and
+ * sells surplus Items. Every Tuning parameter a test depends on is read from BASIC_AI_THRESHOLDS.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
@@ -69,14 +69,19 @@ describe('BASICAI: Equipping', () => {
   it('gives a Weapon only while Storage holds its rounds for every Agent before, and the best first', async () => {
     const { live } = await newCampaign('equipping');
     const equipment = live.agency.equipment;
-    // A Weapon whose Ammo is not Unlocked yet, e.g. one taken as Spoils of war.
+    const pistol = live.agents[0]?.weapon;
+    const factorOf = (id: string | null | undefined): number =>
+      equipment.items.find((item) => item.id === id)?.ratingFactorHundredths ?? 0;
+    // A better Weapon whose Ammo is not Unlocked yet, e.g. one taken as Spoils of war.
     const looted = equipment.items.find(
-      (item) => item.kind === 'weapon' && item.ammoType !== null && !item.unlocked,
+      (item) =>
+        item.kind === 'weapon' &&
+        factorOf(item.id) > factorOf(pistol) &&
+        equipment.items.some((ammo) => ammo.id === item.ammoType && !ammo.unlocked),
     );
     if (looted === undefined) {
-      throw new Error('The Game build has no Weapon whose Ammo starts locked.');
+      throw new Error('The Game build has no better Weapon whose Ammo starts locked.');
     }
-    const pistol = live.agents[0]?.weapon;
     const per = equipment.ammoShortMagazinesPerAgent * looted.magazine;
     // Three of them in Storage and rounds for two and a half.
     const items = equipment.items.map((item) =>
@@ -91,7 +96,7 @@ describe('BASICAI: Equipping', () => {
       (a, b) => b.averageLevel - a.averageLevel || instance(a.id) - instance(b.id),
     );
     const weapons = (mode: 'storage' | 'buying' | 'unlimited') => {
-      const plan = planEquipment(live.agents, view, mode);
+      const plan = planEquipment(live.agents, view, mode, new Map());
       return ordered.slice(0, 4).map((agent) => plan.kit.get(agent.id)?.weapon);
     };
     expect(weapons('storage')).toEqual([looted.id, looted.id, pistol, pistol]);
@@ -240,7 +245,7 @@ async function routine(engine: Engine): Promise<CurrentLiveWorldStateView> {
 }
 
 describe('BASICAI: one Turn routine', () => {
-  // CTEST, Limits: each test plays one Turn of one Campaign.
+  // CTEST, Limits: each test plays a few Turns of one Campaign.
   it('keeps the Strike team in base and investigates the Lead that unlocks Contracting first', async () => {
     const { engine, live: start } = await newCampaign('routine');
     const retired = ok(engine.player.queries.getCurrentRetiredWorldState());
@@ -251,6 +256,30 @@ describe('BASICAI: one Turn routine', () => {
     for (const agent of live.agents.filter((item) => plan.strikeIds.has(item.id))) {
       expect(['Standby', 'Training']).toContain(agent.assignment?.kind);
     }
+  });
+
+  it('sends everybody who is free along with a Winning team, as many as may go there', async () => {
+    const { engine } = await newCampaign('filling');
+    const now = () => ok(engine.player.queries.getCurrentLiveWorldState());
+    const active = () => now().missionSites.find((item) => item.lifecycle === 'Active');
+    for (let turn = 1; turn < 20 && active() === undefined; turn += 1) {
+      await createBasicAutopilotAi().step({ player: engine.player });
+    }
+    const site = active();
+    if (site === undefined) {
+      throw new Error('No Mission site appeared.');
+    }
+    const free = now().agents.filter((agent) => agent.deployable && agent.fitForWork);
+    const ratings = free.map((agent) => agent.combatRating ?? 0).sort((a, b) => b - a);
+    const fewer = ratings.slice(0, -1).reduce((sum, rating) => sum + rating, 0);
+    // The test shows something only when a Winning team of fewer Agents could be formed as well.
+    expect(meetsRequiredShare(fewer, site.enemiesCombatRating, BASIC_AI_THRESHOLDS.combatMarginPct)).toBe(
+      true,
+    );
+    const places = Math.min(site.teamLimit, now().agency.transportCap);
+    const after = await routine(engine);
+    const deployed = after.agents.filter((agent) => agent.assignment?.kind === 'Deployed');
+    expect(deployed.length).toBe(Math.min(places, free.length));
   });
 
   it('sells the Items no Agent is to wear beyond Spare Items of each', async () => {

@@ -23676,6 +23676,96 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "combat/combat_rating_parameters.yaml",
+    "gdrs": [
+      {
+        "id": "combat_rating_parameters",
+        "type": "CombatRatingParameters",
+        "base_rating": 100,
+        "base_level": 5,
+        "base_health": 50,
+        "level_growth": {
+          "$entries": [
+            [
+              "toughness",
+              {
+                "$decimal": "1.01"
+              }
+            ],
+            [
+              "strength",
+              {
+                "$decimal": "1.01"
+              }
+            ],
+            [
+              "speed",
+              {
+                "$decimal": "1.01"
+              }
+            ],
+            [
+              "endurance",
+              {
+                "$decimal": "1.01"
+              }
+            ],
+            [
+              "shooting_accuracy",
+              {
+                "$decimal": "1.11"
+              }
+            ],
+            [
+              "throwing_accuracy",
+              {
+                "$decimal": "1.01"
+              }
+            ],
+            [
+              "melee_skill",
+              {
+                "$decimal": "1.01"
+              }
+            ],
+            [
+              "stealth",
+              {
+                "$decimal": "1.02"
+              }
+            ],
+            [
+              "perception",
+              {
+                "$decimal": "1.03"
+              }
+            ],
+            [
+              "composure",
+              {
+                "$decimal": "1.07"
+              }
+            ],
+            [
+              "willpower",
+              {
+                "$decimal": "1.01"
+              }
+            ],
+            [
+              "reflexes",
+              {
+                "$decimal": "1.04"
+              }
+            ]
+          ]
+        },
+        "exhaustion_free_points": 70,
+        "exhaustion_span": 30
+      }
+    ]
+  },
+  {
     "path": "combat/detached_combat_teams.yaml",
     "gdrs": [
       {
@@ -24179,6 +24269,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Knife",
         "base_weapon_damage": 5,
+        "rating_factor": {
+          "$decimal": "0.2"
+        },
         "shot": "blade"
       },
       {
@@ -24186,6 +24279,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Basic pistol",
         "base_weapon_damage": 8,
+        "rating_factor": {
+          "$decimal": "0.85"
+        },
         "shot": "light_pistol",
         "price": 6,
         "ammo_type": "pistol_ammo"
@@ -24195,6 +24291,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Combat pistol",
         "base_weapon_damage": 10,
+        "rating_factor": {
+          "$decimal": "1.05"
+        },
         "shot": "heavy_pistol",
         "price": 10,
         "ammo_type": "pistol_ammo"
@@ -24204,6 +24303,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Rifle",
         "base_weapon_damage": 14,
+        "rating_factor": 1,
         "shot": "rifle",
         "price": 30,
         "ammo_type": "rifle_ammo",
@@ -24218,6 +24318,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Augmented rifle",
         "base_weapon_damage": 16,
+        "rating_factor": {
+          "$decimal": "1.1"
+        },
         "shot": "sighted_rifle",
         "price": 80,
         "ammo_type": "rifle_ammo",
@@ -24232,6 +24335,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Machine gun",
         "base_weapon_damage": 20,
+        "rating_factor": {
+          "$decimal": "1.1"
+        },
         "shot": "machine_gun",
         "price": 140,
         "ammo_type": "machine_gun_ammo",
@@ -24246,6 +24352,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Submachine gun",
         "base_weapon_damage": 9,
+        "rating_factor": {
+          "$decimal": "1.25"
+        },
         "shot": "submachine_gun",
         "price": 20,
         "ammo_type": "pistol_ammo",
@@ -24260,6 +24369,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Shotgun",
         "base_weapon_damage": 18,
+        "rating_factor": {
+          "$decimal": "1.15"
+        },
         "shot": "shotgun",
         "price": 25,
         "ammo_type": "shotgun_shells",
@@ -24274,6 +24386,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Sniper rifle",
         "base_weapon_damage": 26,
+        "rating_factor": {
+          "$decimal": "0.8"
+        },
         "shot": "sighted_rifle",
         "price": 120,
         "ammo_type": "rifle_ammo",
@@ -24288,6 +24403,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Laser pistol",
         "base_weapon_damage": 22,
+        "rating_factor": {
+          "$decimal": "1.45"
+        },
         "shot": "laser_pistol",
         "price": 300,
         "ammo_type": "laser_pistol_battery",
@@ -24302,6 +24420,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Laser rifle",
         "base_weapon_damage": 28,
+        "rating_factor": {
+          "$decimal": "1.35"
+        },
         "shot": "laser_rifle",
         "price": 800,
         "ammo_type": "laser_rifle_battery",
@@ -24316,6 +24437,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Weapon",
         "name": "Augmented laser rifle",
         "base_weapon_damage": 32,
+        "rating_factor": {
+          "$decimal": "1.25"
+        },
         "shot": "focused_laser_rifle",
         "price": 1000,
         "ammo_type": "laser_rifle_battery",
@@ -27254,44 +27378,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "Combat rating",
           "Combat ratings"
         ],
-        "body": "A Combat rating measures how strong a side is in a fight, so that you can weigh your team against the Enemies before you deploy it. Shooting accuracy carries most of it, and a rating factor adjusts it for how hard a Combatant hits, how much harm they can take, and how much their armor absorbs. Your team also weighs it during a Tactical combat, to decide whether to retreat.",
+        "body": "A Combat rating tells how much somebody counts for in a fight, so that you can weigh your team against the Enemies before you deploy it. Two sides of the same Combat rating have about even odds. Your team also weighs it during a Tactical combat, to decide whether to retreat.",
         "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Shooting"
-              ],
-              [
-                "text",
-                "{combat_parameters.rating_points_per_level} × Shooting accuracy × the share of their Health that a Combatant has left, rounded down to hundredths"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Rating factor"
-              ],
-              [
-                "text",
-                "Half the sum of weapon damage ÷ {combat_parameters.rating_base_weapon_damage}, Health ÷ {combat_parameters.rating_base_health}, and armor ÷ {combat_parameters.rating_base_armor}"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Exhaustion factor"
-              ],
-              [
-                "text",
-                "1 up to exhaustion {combat_parameters.rating_exhaustion_free_points}; each point above it takes 1/{combat_parameters.rating_exhaustion_span} of the whole Combat rating"
-              ]
-            ]
-          },
           {
             "$entries": [
               [
@@ -27300,7 +27388,67 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "Their shooting × their rating factor × their exhaustion factor, rounded down"
+                "{combat_rating_parameters.base_rating}, for somebody rested of level {combat_rating_parameters.base_level} in every Attribute, with {combat_rating_parameters.base_health} points of Health and armor together, a {rifle.name}, and no Explosives"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Attributes"
+              ],
+              [
+                "text",
+                "Each further level multiplies it: one of Shooting accuracy most, one of Composure, Reflexes, or Perception less, and one of any other Attribute a little"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Health and armor"
+              ],
+              [
+                "text",
+                "It grows with the square root of what is left of both together, so four times as many points double it"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Weapon"
+              ],
+              [
+                "text",
+                "{knife.name} × {knife.rating_factor}, {combat_pistol.name} × {combat_pistol.rating_factor}, {rifle.name} × {rifle.rating_factor}, and so on; the price and the damage do not tell which is best"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Explosives"
+              ],
+              [
+                "text",
+                "Each one carried multiplies it, e.g. a {frag_grenade.name} × {frag_grenade.rating_factor}"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Exhaustion"
+              ],
+              [
+                "text",
+                "No effect up to {combat_rating_parameters.exhaustion_free_points}; the {combat_rating_parameters.exhaustion_span} points above that take it down to 0"
               ]
             ]
           },
@@ -27312,7 +27460,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "text",
-                "The sum of shooting × rating factor × exhaustion factor over its Combatants able to fight, × its Team Combat rating adjustment, rounded down once"
+                "The sum over its Combatants able to fight"
               ]
             ]
           },
@@ -27320,11 +27468,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Enemies: Team Combat rating adjustment"
+                "Enemies at a Mission site"
               ],
               [
                 "text",
-                "n ^ ({combat_parameters.rating_team_size_exponent} − 1), where n is the number of Combatants able to fight, so that a larger side counts for more than its sum"
+                "Count for more where they wait in rooms they know; the Combat rating you see there includes it"
               ]
             ]
           },
@@ -27332,30 +27480,17 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "label",
-                "Your team: Team Combat rating adjustment"
+                "The odds"
               ],
               [
                 "text",
-                "The Enemies' adjustment × (1 − {combat_parameters.rating_agent_skill_gini_penalty} × the Gini coefficient of your Agents' shooting), so that a team carried by a few good Agents counts for less"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Incapacitated Combatants"
-              ],
-              [
-                "text",
-                "Add nothing to the Combat rating of their side"
+                "At 80% of the Enemies' Combat rating your team wins about three Missions of ten, at 100% half of them, at 120% two of three, and at 150% five of six"
               ]
             ]
           }
         ],
         "see_also": [
           "mechanics_combat",
-          "mechanics_team_combat_rating_adjustment",
           "mechanics_retreat",
           "mechanics_damage",
           "mechanics_attributes",
@@ -29785,90 +29920,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_combat",
           "mechanics_combat_outcome",
           "mechanics_missions"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_team_combat_rating_adjustment.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_team_combat_rating_adjustment",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "combat",
-        "title": "Team Combat rating adjustment",
-        "terms": [
-          "Team Combat rating adjustment",
-          "team size factor",
-          "skill evenness factor"
-        ],
-        "body": "A side is worth more than the sum of its Combatants, because more Combatants share the fire of the other side. Your team is also worth less when a few good Agents carry it, because every Agent falls to a few hits whoever they are, so such a team is worth little once the first few of them are dead. The Team Combat rating adjustment multiplies the Combat rating of a side by both.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Team size factor"
-              ],
-              [
-                "text",
-                "n ^ ({combat_parameters.rating_team_size_exponent} − 1), where n is the number of Combatants of the side able to fight"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Skill evenness factor"
-              ],
-              [
-                "text",
-                "1 − {combat_parameters.rating_agent_skill_gini_penalty} × the Gini coefficient of your Agents' shooting, as the Combat rating counts it"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Gini coefficient"
-              ],
-              [
-                "text",
-                "0 when every Agent shoots equally well, and nearer 1 the more of it a few Agents hold: Agents of Shooting accuracy 9, 1, 1, and 1 have 0.5"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Enemies"
-              ],
-              [
-                "text",
-                "The team size factor"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Your team"
-              ],
-              [
-                "text",
-                "The team size factor × the skill evenness factor"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_combat_rating",
-          "mechanics_attributes"
         ]
       }
     ]
@@ -45797,6 +45848,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "motel",
         "team_limit": 12,
+        "ground_factor": {
+          "$decimal": "1.7"
+        },
         "enemies": {
           "$entries": [
             [
@@ -45829,6 +45883,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "suburban_house",
         "team_limit": 16,
+        "ground_factor": {
+          "$decimal": "1.2"
+        },
         "enemies": {
           "$entries": [
             [
@@ -45881,6 +45938,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "forest_outpost",
         "team_limit": 24,
+        "ground_factor": {
+          "$decimal": "1.4"
+        },
         "enemies": {
           "$entries": [
             [
@@ -45941,6 +46001,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "logistics_hub",
         "team_limit": 40,
+        "ground_factor": {
+          "$decimal": "1.1"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46009,6 +46072,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "stone_fort",
         "team_limit": 40,
+        "ground_factor": {
+          "$decimal": "1.25"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46069,6 +46135,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "temple",
         "team_limit": 60,
+        "ground_factor": {
+          "$decimal": "1.7"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46133,6 +46202,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "community_hall",
         "team_limit": 12,
+        "ground_factor": {
+          "$decimal": "1.15"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46155,6 +46227,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "medical_depot",
         "team_limit": 16,
+        "ground_factor": {
+          "$decimal": "1.2"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46177,6 +46252,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "restaurant_street",
         "team_limit": 16,
+        "ground_factor": {
+          "$decimal": "1.2"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46203,6 +46281,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "substation",
         "team_limit": 16,
+        "ground_factor": {
+          "$decimal": "1.4"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46233,6 +46314,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "country_hotel",
         "team_limit": 16,
+        "ground_factor": {
+          "$decimal": "1.25"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46259,6 +46343,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "agency_office",
         "team_limit": 24,
+        "ground_factor": {
+          "$decimal": "1.45"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46293,6 +46380,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "bank_square",
         "team_limit": 40,
+        "ground_factor": {
+          "$decimal": "1.5"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46327,6 +46417,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "desert_airstrip",
         "team_limit": 40,
+        "ground_factor": {
+          "$decimal": "1.1"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46361,6 +46454,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "waterworks",
         "team_limit": 40,
+        "ground_factor": {
+          "$decimal": "1.1"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46403,6 +46499,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "prison",
         "team_limit": 60,
+        "ground_factor": 1,
         "enemies": {
           "$entries": [
             [
@@ -46445,6 +46542,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "nuclear_plant",
         "team_limit": 60,
+        "ground_factor": 1,
         "enemies": {
           "$entries": [
             [
@@ -46483,6 +46581,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 1,
         "combat_map": "city_centre",
         "team_limit": 80,
+        "ground_factor": {
+          "$decimal": "1.1"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46525,6 +46626,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "research_campus",
         "team_limit": 80,
+        "ground_factor": {
+          "$decimal": "1.4"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46567,6 +46671,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "missile_base",
         "team_limit": 60,
+        "ground_factor": {
+          "$decimal": "1.2"
+        },
         "enemies": {
           "$entries": [
             [
@@ -46601,6 +46708,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expires_in_turns": 3,
         "combat_map": "agency_headquarters",
         "team_limit": 80,
+        "ground_factor": {
+          "$decimal": "1.9"
+        },
         "enemies": {
           "$entries": [
             [
@@ -254661,6 +254771,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.4"
         },
         "blast": "frag",
+        "rating_factor": {
+          "$decimal": "1.3"
+        },
         "price": 10
       },
       {
@@ -254687,6 +254800,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.6"
         },
         "blast": "incendiary",
+        "rating_factor": {
+          "$decimal": "1.15"
+        },
         "price": 20,
         "unlocked_by": [
           "interrogate_red_dawn_handler",
@@ -254713,6 +254829,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.3"
         },
         "blast": "flash",
+        "rating_factor": {
+          "$decimal": "1.1"
+        },
         "price": 8
       },
       {
@@ -254734,6 +254853,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "stun": 25,
         "weight": 6,
         "blast": "rocket",
+        "rating_factor": {
+          "$decimal": "1.3"
+        },
         "price": 120,
         "unlocked_by": [
           "interrogate_red_dawn_commander",
@@ -254760,6 +254882,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "stun": 50,
         "weight": 4,
         "blast": "charge",
+        "rating_factor": {
+          "$decimal": "1.35"
+        },
         "price": 60,
         "unlocked_by": [
           "interrogate_red_dawn_lieutenant",
@@ -495707,7 +495832,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "TutorialBubble",
         "anchor": "missions_view.deploy_combat_rating",
         "title": "Combat rating",
-        "text": "How strong the checked Agents are as a team, and what share that is of the Enemies' Combat rating. The Enemies wait on ground they know, so at 200% the odds are about even, and at 300% your team has a good chance to win. No share guarantees it.",
+        "text": "How strong the checked Agents are as a team, and what share that is of the Enemies' Combat rating. At 100% the odds are about even, at 120% your team wins two Missions of three, and at 150% five of six. No share guarantees it.",
         "article": "mechanics_combat_rating"
       }
     ]

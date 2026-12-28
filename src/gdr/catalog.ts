@@ -5,9 +5,15 @@
  */
 import { z } from 'zod';
 import { EngineDefect, Rational, q } from '../kernel/index.ts';
-import { parseCompendiumArticle, validateCompendiumArticles, type RawGdr } from './compendium-articles.ts';
+import {
+  authoredName,
+  parseCompendiumArticle,
+  validateCompendiumArticles,
+  type RawGdr,
+} from './compendium-articles.ts';
 import { SPECIAL_EVENT_POINT_ICONS, validateTutorialBubbles } from './tutorial-bubbles.ts';
 import {
+  ATTRIBUTES,
   BIOME_SITES,
   BLAST_LOOKS,
   COMBATANT_SIDES,
@@ -29,6 +35,7 @@ import type {
   AgentArchetypeGdr,
   AgentParametersGdr,
   AnyGdr,
+  Attribute,
   AttributeParametersGdr,
   BackgroundArtworkGdr,
   BiomeGdr,
@@ -402,6 +409,8 @@ const schemas = {
       type: z.literal('Weapon'),
       name,
       base_weapon_damage: whole(1),
+      // COMBAT, Combat rating: a factor is more than 0, i.e. at least 0.01.
+      rating_factor: hundredths(1),
       shot: z.enum(WEAPON_SHOTS),
       price: whole(1).optional(),
       ammo_type: id.optional(),
@@ -419,6 +428,7 @@ const schemas = {
       price: g.price ?? null,
       ammoType: g.ammo_type ?? null,
       unlockedBy: g.unlocked_by ?? null,
+      ratingFactor: g.rating_factor,
     })),
   // COMBAT, Armor: base_armor is a whole number of at least 0.
   Armor: z
@@ -526,6 +536,32 @@ const schemas = {
       ratingExhaustionFreePoints: g.rating_exhaustion_free_points,
       ratingExhaustionSpan: g.rating_exhaustion_span,
       fallbackWeapon: g.fallback_weapon,
+    })),
+  CombatRatingParameters: z
+    .strictObject({
+      id,
+      type: z.literal('CombatRatingParameters'),
+      base_rating: whole(1),
+      base_level: hundredths(0),
+      base_health: whole(1),
+      // A better level never lowers a Combat rating.
+      level_growth: mapping(
+        Object.fromEntries(ATTRIBUTES.map((attribute) => [authoredName(attribute), hundredths(100)])),
+      ),
+      exhaustion_free_points: whole(0),
+      exhaustion_span: whole(1),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      baseRating: g.base_rating,
+      baseLevel: g.base_level,
+      baseHealth: g.base_health,
+      levelGrowth: Object.fromEntries(
+        ATTRIBUTES.map((attribute) => [attribute, g.level_growth[authoredName(attribute)]]),
+      ) as Record<Attribute, number>,
+      exhaustionFreePoints: g.exhaustion_free_points,
+      exhaustionSpan: g.exhaustion_span,
     })),
   RecoveryParameters: z
     .strictObject({
@@ -787,6 +823,7 @@ const schemas = {
       expires_in_turns: whole(1),
       combat_map: id,
       team_limit: whole(1),
+      ground_factor: hundredths(1),
       enemies: entries(whole(1)),
       on_win: effectList.optional(),
       can_exist_when: condition.optional(),
@@ -832,6 +869,7 @@ const schemas = {
         expiresInTurns: g.expires_in_turns,
         combatMap: g.combat_map,
         teamLimit: g.team_limit,
+        groundFactor: g.ground_factor,
         enemies: g.enemies,
         onWin: {
           money: onWin.data.money ?? 0,
@@ -1212,6 +1250,7 @@ const schemas = {
       burn_radius: hundredths(1).optional(),
       burn_time: whole(1).optional(),
       blast: z.enum(BLAST_LOOKS),
+      rating_factor: hundredths(1),
       price: whole(1).optional(),
       unlocked_by: z.array(id).min(1).optional(),
     })
@@ -1233,6 +1272,7 @@ const schemas = {
       burnRadius: g.burn_radius ?? null,
       burnTime: g.burn_time ?? null,
       blast: g.blast,
+      ratingFactor: g.rating_factor,
       price: g.price ?? null,
       unlockedBy: g.unlocked_by ?? null,
     })),
@@ -3287,6 +3327,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const agentArchetype = single<GdrCatalog['agentArchetype']>('AgentArchetype');
   const agentParameters = single<GdrCatalog['agentParameters']>('AgentParameters');
   const combatParameters = single<GdrCatalog['combatParameters']>('CombatParameters');
+  const combatRatingParameters = single<GdrCatalog['combatRatingParameters']>('CombatRatingParameters');
   const tacticalCombatParameters = single<GdrCatalog['tacticalCombatParameters']>('TacticalCombatParameters');
   const tacticalAiParameters = single<GdrCatalog['tacticalAiParameters']>('TacticalAiParameters');
   const tacticalDetectionParameters = single<TacticalDetectionParametersGdr>('TacticalDetectionParameters');
@@ -3675,6 +3716,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     !agentArchetype ||
     !agentParameters ||
     !combatParameters ||
+    !combatRatingParameters ||
     !tacticalCombatParameters ||
     !tacticalAiParameters ||
     !tacticalDetectionParameters ||
@@ -3697,6 +3739,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     agentArchetype,
     agentParameters,
     combatParameters,
+    combatRatingParameters,
     recoveryParameters,
     economy,
     agencyArchetype,

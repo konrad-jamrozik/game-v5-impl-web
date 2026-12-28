@@ -368,7 +368,14 @@ function SiteDetails(props: {
             <div className="enemies-block" data-testid="site-enemies">
               <div className="sit-group-head pane-sub">
                 <span className="label">Enemies</span>
-                <CombatRating value={site.enemiesCombatRating} testId="enemies-combat-rating" />
+                <CombatRating
+                  value={site.enemiesCombatRating}
+                  testId="enemies-combat-rating"
+                  title={groundText(
+                    snapshot.gameData?.missionSiteArchetypes.find(({ id }) => id === site.archetype)
+                      ?.groundFactorHundredths ?? 100,
+                  )}
+                />
               </div>
               <EnemyLines
                 site={site}
@@ -574,6 +581,12 @@ function Combatants(props: {
     </>
   );
 }
+
+/** MISSION, Glossary, Ground factor: what the tooltip of the Enemies' Combat rating says of it, or nothing at 1. */
+const groundText = (factorHundredths: number): string | undefined =>
+  factorHundredths === 100
+    ? undefined
+    : `${decimalText(factorHundredths)} times as high as elsewhere, because the Enemies wait on this ground`;
 
 /** The Combat rating of Agents taken as one side, as the engine computes it. */
 function teamCombatRating(player: ReturnType<typeof theEngine>['player'], agents: readonly string[]): number {

@@ -26,7 +26,14 @@ import {
   type Faction,
 } from '../../src/engine/state/types.ts';
 import { newInstanceId, type ProcessingOrder } from '../../src/engine/turn/advance.ts';
-import { RAW_GDR_FILES, buildGdrCatalog, type GdrCatalog, type RawGdrFile } from '../../src/gdr/index.ts';
+import { authoredName } from '../../src/gdr/compendium-articles.ts';
+import {
+  ATTRIBUTES,
+  RAW_GDR_FILES,
+  buildGdrCatalog,
+  type GdrCatalog,
+  type RawGdrFile,
+} from '../../src/gdr/index.ts';
 import { must, seedRng } from '../../src/kernel/index.ts';
 import { ending, type Fate, type Fight } from './fights.ts';
 
@@ -245,8 +252,8 @@ export function useLegacyCatalog(): void {
 /**
  * The Retunable values that the Mechanics tests built on the former Acceptance examples, and the worked examples of
  * the Mechanics specifications, were worked out on, set as Fixture values by GDR identifier (TESTVAL, Expected
- * values): every value of the AgentParameters, AttributeParameters, CombatParameters, RecoveryParameters,
- * EconomyParameters, EndingParameters, and InvestigationParameters, what the TacticalCombatParameters say of Health,
+ * values): every value of the AgentParameters, AttributeParameters, CombatParameters, CombatRatingParameters,
+ * RecoveryParameters, EconomyParameters, EndingParameters, and InvestigationParameters, what the TacticalCombatParameters say of Health,
  * the AgentArchetype, every Upgrade, the Weapons and Armors of the Agents and of the Enemies the tests fight, those
  * EnemyArchetypes, and the operation countdowns and weights of the two FactionActivityLevels the tests drive. A test
  * whose file uses `useExampleCatalog` expects what follows from
@@ -283,6 +290,20 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
     rating_exhaustion_span: 30,
     rating_points_per_level: 20,
   },
+  // Only Shooting accuracy counts, so that the Combat ratings of a test can be worked out by hand.
+  combat_rating_parameters: {
+    base_rating: 100,
+    base_level: 5,
+    base_health: 50,
+    level_growth: {
+      $entries: ATTRIBUTES.map((attribute) => [
+        authoredName(attribute),
+        attribute === 'shootingAccuracy' ? { $decimal: '1.25' } : 1,
+      ]),
+    },
+    exhaustion_free_points: 70,
+    exhaustion_span: 30,
+  },
   recovery: { health_recovery_pct_per_turn: 2, exhaustion_recovery_per_turn: 5 },
   economy: {
     hire_cost: 50,
@@ -315,7 +336,9 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
   exhaustion_recovery: { price: 1000, effect: 'exhaustion_recovery', increment: 1 },
   health_recovery: { price: 1000, effect: 'health_recovery', increment: 1 },
   basic_pistol: { base_weapon_damage: 8 },
-  combat_pistol: { base_weapon_damage: 10 },
+  combat_pistol: { base_weapon_damage: 10, rating_factor: 1 },
+  frag_grenade: { rating_factor: { $decimal: '1.2' } },
+  apprehend_member: { ground_factor: { $decimal: '1.5' } },
   rifle: { base_weapon_damage: 14 },
   laser_pistol: { base_weapon_damage: 22 },
   standard_uniform: { base_armor: 0 },

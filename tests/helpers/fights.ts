@@ -63,19 +63,17 @@ export function ending(outcome: CombatOutcome, fates: Readonly<Record<string, Fa
         id: agent.id,
         person: personOfAgent(agent.state, gdrs),
         rounds: rounds[place] ?? null,
-        explosives: agent.state.explosives,
       })),
       enemies: enemies.map((enemy) => ({
         id: enemy.id,
-        person: personOfEnemy(enemy.state, gdrs),
+        person: personOfEnemy(enemy, gdrs),
         rounds: null,
-        explosives: must(gdrs.enemyArchetypes.get(enemy.archetype), 'EnemyArchetype').explosives,
       })),
     };
     const sideResult = (side: 'agents' | 'enemies'): CombatantResult[] => {
       const other = side === 'agents' ? 'enemies' : 'agents';
       const falls = outcome === (side === 'agents' ? 'Wiped' : 'Won');
-      return sides[side].map(({ id, person, rounds: had, explosives }): CombatantResult => {
+      return sides[side].map(({ id, person, rounds: had }): CombatantResult => {
         const fate = fates[id] ?? {};
         const condition = fate.condition ?? (falls ? 'dead' : 'ableToFight');
         const lost =
@@ -97,7 +95,7 @@ export function ending(outcome: CombatOutcome, fates: Readonly<Record<string, Fa
           damageDealtHundredths: 0,
           damageTakenHundredths: lost,
           rounds: had === null ? null : had - (fate.shot ?? 0),
-          explosives: leftOf(explosives, fate.used ?? {}),
+          explosives: leftOf(person.explosives, fate.used ?? {}),
         };
       });
     };

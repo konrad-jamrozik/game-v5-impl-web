@@ -9,12 +9,20 @@ import type {
   GameDataView,
   LeadView,
 } from '../../engine/player-api.ts';
-import { byAgentOrder, byDeployedFirst, planEquipment, statOf, type EquipmentPlan } from './equipping.ts';
 import {
-  memberWeight,
+  armorOf,
+  byAgentOrder,
+  byDeployedFirst,
+  planEquipment,
+  planExplosives,
+  type EquipmentPlan,
+  type ExplosivesPlan,
+} from './equipping.ts';
+import {
+  kitOn,
+  memberOf,
+  ratingOf,
   ratingParameters,
-  restedMember,
-  sideRating,
   type RatedMember,
   type RatingParameters,
 } from './rating.ts';
@@ -129,10 +137,23 @@ export function nextRungs(
   return rungs;
 }
 
+/** An Eligible Agent, rested and in the kit of the Equipping plan, and their Rested rating. */
+export interface Eligible {
+  readonly agent: AgentView;
+  readonly member: RatedMember;
+  readonly rating: number;
+}
+
+/** The Combat rating of a team: the sum of those of its members. */
+export const teamRating = (members: readonly { readonly rating: number }[]): number =>
+  members.reduce((sum, { rating }) => sum + rating, 0);
+
 /** What the Basic Autopilot AI derives from one World state. */
 export interface Plan {
   /** Serving Agents in Agent order. */
   readonly order: readonly AgentView[];
+  /** The Explosives that the Equipping plan has each Serving Agent carry. */
+  readonly explosives: ExplosivesPlan;
   readonly storage: EquipmentPlan;
   readonly buying: EquipmentPlan;
   readonly unlimited: EquipmentPlan;
@@ -146,8 +167,8 @@ export interface Plan {
     readonly enemies: number;
     readonly teamLimit: number;
   } | null;
-  /** Eligible Agents in Agent order, rested and in the kit of the Equipping plan. */
-  readonly eligible: readonly { readonly agent: AgentView; readonly member: RatedMember }[];
+  /** Eligible Agents in Agent order. */
+  readonly eligible: readonly Eligible[];
   readonly strike: readonly AgentView[];
   /**
    * BASICAI, Glossary, Strike team size: the Agents the Strike goal asks for, at most the Transport cap and the Team
@@ -160,20 +181,24 @@ export interface Plan {
   readonly gap: boolean;
 }
 
-/** The Agent rested, in the kit a plan gives them. */
-export function plannedMember(
+/** The Agent rested, in the kit that a plan gives them. */
+function plannedMember(
   agent: AgentView,
   plan: EquipmentPlan,
-  data: CurrentLiveWorldStateView,
-  rating: RatingParameters,
+  explosives: ExplosivesPlan,
+  live: CurrentLiveWorldStateView,
 ): RatedMember {
   const kit = plan.kit.get(agent.id);
-  const equipment = data.agency.equipment;
-  return restedMember(
+  return memberOf(
     agent,
-    kit === undefined ? agent.weaponDamage : statOf(equipment, kit.weapon),
-    kit === undefined ? agent.armorPoints : statOf(equipment, kit.armor),
-    rating,
+    0,
+    kit === undefined
+      ? kitOn(agent)
+      : {
+          weapon: kit.weapon,
+          armor: armorOf(live.agency.equipment, kit.armor),
+          explosives: explosives.get(agent.id) ?? {},
+        },
   );
 }
 
@@ -187,7 +212,8 @@ export function makePlan(
   const equipment = live.agency.equipment;
   // BASICAI, Equipping: the gear goes to the Deployed Agents first, then to the others, each in Agent order.
   const kitOrder = byDeployedFirst;
-  const storage = planEquipment(order, equipment, 'storage', kitOrder);
+  const explosives = planExplosives(order, equipment, data.explosives, t.explosivesEach, kitOrder);
+  const storage = planEquipment(order, equipment, 'storage', explosives, kitOrder);
   const rating = ratingParameters(data);
   const found = threat(live, retired, data, t.threatWindowTurns, t.threatLevelsAhead);
   const won = wonAgainst(retired);
@@ -206,7 +232,10 @@ export function makePlan(
       : { combatRating: Math.ceil((setter.combatRating * t.combatMarginPct) / 100), enemies, teamLimit };
   const eligible = order
     .filter((agent) => agent.assignment?.kind !== 'Investigation')
-    .map((agent) => ({ agent, member: plannedMember(agent, storage, live, rating) }));
+    .map((agent): Eligible => {
+      const member = plannedMember(agent, storage, explosives, live);
+      return { agent, member, rating: ratingOf(member, rating) };
+    });
   // BASICAI, Glossary, Strike team: the first Eligible Agents, as few as reach the Strike goal, at most as many as may
   // go together, by the Transport cap and the Team limit; the Strike team size is that many, or as many as may go when
   // even they fall short. The Strike team is never more than the Roster size less the Contracting cap and one
@@ -217,36 +246,22 @@ export function makePlan(
   let wanted = places;
   let sum = 0;
   for (const [index, item] of eligible.slice(0, most).entries()) {
-    const k = index + 1;
-    sum += memberWeight(item.member, rating);
-    if (
-      goal !== null &&
-      k >= needed &&
-      sideRating(
-        k,
-        sum,
-        rating,
-        eligible.slice(0, k).map((member) => member.member.effectiveSkill),
-      ) >= goal.combatRating
-    ) {
-      wanted = k;
+    sum += item.rating;
+    if (goal !== null && index + 1 >= needed && sum >= goal.combatRating) {
+      wanted = index + 1;
       break;
     }
   }
   const room = Math.max(0, live.agency.servingAgents - live.agency.contractingCap - t.researchTeamSize);
   const size = Math.min(wanted, most, room);
   const strike = eligible.slice(0, size).map((item) => item.agent);
-  const strikeRating = sideRating(
-    size,
-    eligible.slice(0, size).reduce((total, item) => total + memberWeight(item.member, rating), 0),
-    rating,
-    eligible.slice(0, size).map((item) => item.member.effectiveSkill),
-  );
+  const strikeRating = teamRating(eligible.slice(0, size));
   return {
     order,
+    explosives,
     storage,
-    buying: planEquipment(order, equipment, 'buying', kitOrder),
-    unlimited: planEquipment(order, equipment, 'unlimited', kitOrder),
+    buying: planEquipment(order, equipment, 'buying', explosives, kitOrder),
+    unlimited: planEquipment(order, equipment, 'unlimited', explosives, kitOrder),
     rating,
     threat: found,
     rungs,
@@ -282,19 +297,13 @@ export function strikeCanWin(
   if (team.length < agentsNeeded(enemies, t.enemiesPerAgent)) {
     return false;
   }
-  const rating = sideRating(
-    team.length,
-    team.reduce((sum, item) => sum + memberWeight(item.member, plan.rating), 0),
-    plan.rating,
-    team.map((item) => item.member.effectiveSkill),
-  );
   const required = requiredRatingSharePct(
     t,
     [...retired.missionSites, ...live.missionSites],
     retired.missions,
     archetypeId,
   );
-  return meetsRequiredShare(rating, archetype.enemiesCombatRating, required);
+  return meetsRequiredShare(teamRating(team), archetype.enemiesCombatRating, required);
 }
 
 /**

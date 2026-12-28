@@ -14,14 +14,13 @@ import { hypot, ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom, type Random } from '../../random.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import {
-  ratedOf,
-  rateSide,
   damageBounds,
   damageEffects,
   resolveHit,
   retreatedCheckHolds,
   type HitResolution,
 } from '../combat/combat.ts';
+import { ratingOfSide } from '../combat/combat-rating.ts';
 import {
   blastHarm,
   blastPlaceOf,
@@ -469,29 +468,22 @@ function givenAway(
 
 /**
  * TAI, Retreat of the Agents' side: the Combat rating (COMBAT, Combat rating) of a side of a Tactical combat as it
- * stands, i.e. of its Combatants Able to fight.
+ * stands, i.e. of its Combatants Able to fight, with the Health, the armor, and the Explosives they have left.
  */
-export function ratingOf(sim: Sim, side: Side): number {
-  return rateSide(
+export const ratingOf = (sim: Sim, side: Side): number =>
+  ratingOfSide(
     sim.units
       .filter((unit) => unit.able && !unit.standIn && unit.c.side === side)
-      .map(({ c }) =>
-        ratedOf(
-          {
-            shootingAccuracy: c.attributes.shootingAccuracy,
-            healthHundredths: c.healthHundredths,
-            mostHealthHundredths: c.mostHealthHundredths,
-            exactExhaustionHundredths: c.exhaustionHundredths,
-            weaponDamage: c.weaponDamage,
-            armor: c.effectiveArmor,
-          },
-          sim.build.combatParameters,
-        ),
-      ),
-    sim.build.combatParameters,
-    side,
+      .map(({ c }) => ({
+        attributes: c.attributes,
+        healthHundredths: c.healthHundredths,
+        armorPoints: c.currentArmor,
+        exactExhaustionHundredths: c.exhaustionHundredths,
+        weapon: c.weapon,
+        explosives: c.explosives,
+      })),
+    sim.build.rating,
   );
-}
 
 function end(sim: Sim, outcome: CombatOutcome): void {
   sim.stage = 'ended';

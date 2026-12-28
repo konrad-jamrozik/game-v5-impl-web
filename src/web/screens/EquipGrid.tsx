@@ -51,6 +51,7 @@ import {
   DEFAULT_DEPLOY_SORT,
   DEFAULT_EQUIP_SORT,
   EQUIP_ORDERS,
+  NO_EXPLOSIVES,
   armoryOf,
   calledFor,
   countOn,
@@ -779,8 +780,8 @@ type Drag =
       readonly x: number;
       readonly y: number;
       /**
-       * The change of CR the Item would make to each Agent shown, as the engine previews it; empty for an Explosive, which
-       * no Combat rating counts.
+       * The change of CR the Item would make to each Agent shown, as the engine previews it: for an Explosive, that of
+       * one more of it. Empty for `NO_EXPLOSIVES`.
        */
       readonly deltas: Readonly<Record<string, number>>;
       readonly over: string | null;
@@ -943,10 +944,10 @@ export function EquipGrid(props: {
         return;
       }
       if (started.rack !== null) {
-        // AVIEW, Equip grid: while a Weapon or an Armor is dragged, each Equip badge shows the change of CR it would
-        // make, as the engine previews it.
+        // AVIEW, Equip grid: while an Item is dragged, each Equip badge shows the change of CR it would make, as the
+        // engine previews it.
         const preview =
-          started.rack.kind === 'explosive' ? null : player.queries.previewEquipment(started.rack.id, shown);
+          started.rack.id === NO_EXPLOSIVES ? null : player.queries.previewEquipment(started.rack.id, shown);
         const deltas: Record<string, number> = {};
         if (preview?.ok === true) {
           for (const id of shown) {
@@ -1312,14 +1313,15 @@ export function EquipGrid(props: {
             <strong>{drag.rack.name}</strong> →{' '}
             {one === undefined ? `${groupDigits(targets.length)} Agents` : one.name}
           </span>
-          {rack.kind !== 'explosive' ? (
+          {rack.id === NO_EXPLOSIVES ? null : (
             <span>
               CR{' '}
               <span className={`figure ${sum > 0 ? 'tone-good' : sum < 0 ? 'tone-bad' : 'muted'}`}>
                 {signedText(sum)}
               </span>
             </span>
-          ) : one === undefined ? null : (
+          )}
+          {rack.kind !== 'explosive' || one === undefined ? null : (
             <span>
               Explosives{' '}
               <span className={plan.full.length > 0 ? 'figure tone-bad' : 'figure'}>

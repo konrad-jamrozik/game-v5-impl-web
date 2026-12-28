@@ -24,7 +24,7 @@ import {
   workCapacity,
   workContribution,
 } from '../mechanics/agents/agents.ts';
-import { mostHealthOf } from '../mechanics/combat-v2/attributes.ts';
+import { allAt, mostHealthOf } from '../mechanics/combat-v2/attributes.ts';
 import { carryingCapacityOf } from '../mechanics/combat-v2/stats.ts';
 import { damageBounds } from '../mechanics/combat/combat.ts';
 import { missionSiteEnemyArchetypes } from '../mechanics/combat/detached-combat.ts';
@@ -65,8 +65,10 @@ import {
   archetypeEnemiesCombatRating,
   consequencesOf,
   createEnemy,
-  enemiesCombatRating,
+  enemyCombatRating,
   isDeployableAgent,
+  personsCombatRating,
+  siteEnemiesCombatRating,
   type ConsequenceAmounts,
 } from '../mechanics/missions/missions.ts';
 import { healthRecoveryRateHundredths, recoveryTurnsRemaining } from '../mechanics/recovery/recovery.ts';
@@ -74,6 +76,7 @@ import {
   ammoNeeds,
   equipmentGdr,
   equippedCounts,
+  explosivesCarried,
   magazineOf,
   roundsTakenAlong,
   storageCount,
@@ -139,9 +142,9 @@ function ratesOf(world: CurrentWorldState, gdrs: GdrCatalog): UpgradedRates {
 }
 
 /**
- * COMBAT, Combat rating, Rested Combat rating, and Equipment Combat rating of one Agent, each that of a side which holds
- * them alone: as they are; with exhaustion 0 and no Health lost; and what they have over the same Agent with the
- * AgentArchetype's `weapon` and `armor`. A Terminated Agent has none of them.
+ * COMBAT, Combat rating, Rested Combat rating, and Equipment Combat rating of one Agent: as they are; with exhaustion 0
+ * and no Health lost; and what they have over the same Agent with the AgentArchetype's `weapon` and `armor` and without
+ * Explosives. A Terminated Agent has none of them.
  */
 function agentRatings(
   agent: Agent['state'],
@@ -157,7 +160,7 @@ function agentRatings(
   return {
     combatRating: now,
     restedCombatRating: rate({ exactExhaustionHundredths: 0, healthLostHundredths: 0 }),
-    equipmentCombatRating: now - rate({ weapon, armor }),
+    equipmentCombatRating: now - rate({ weapon, armor, explosives: {} }),
   };
 }
 
@@ -176,6 +179,7 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
     price: number,
     stat: number | null,
     ammoType: string | null,
+    ratingFactor: number | null,
   ): EquipmentItemView => {
     const available = storageCount(world, id);
     const used = equipped.get(id) ?? 0;
@@ -186,6 +190,7 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
       name,
       price,
       stat,
+      ratingFactorHundredths: ratingFactor,
       effects: null,
       ammoType,
       magazine: kind === 'weapon' ? magazineOf(id, gdrs) : 0,
@@ -200,24 +205,27 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
     };
   };
   const items: EquipmentItemView[] = [];
-  for (const weapon of gdrs.weapons.values()) {
-    if (weapon.price !== null) {
-      items.push(row(weapon.id, 'weapon', weapon.name, weapon.price, weapon.damage, weapon.ammoType));
+  for (const { id, name, price, damage, ammoType, ratingFactor } of gdrs.weapons.values()) {
+    if (price !== null) {
+      items.push(row(id, 'weapon', name, price, damage, ammoType, ratingFactor));
     }
   }
   for (const armor of gdrs.armors.values()) {
     if (armor.price !== null) {
-      items.push(row(armor.id, 'armor', armor.name, armor.price, armor.armor, null));
+      items.push(row(armor.id, 'armor', armor.name, armor.price, armor.armor, null, null));
     }
   }
   for (const explosive of gdrs.explosives) {
-    const { id, name, price, damage } = explosive;
+    const { id, name, price, damage, ratingFactor } = explosive;
     if (price !== null) {
-      items.push({ ...row(id, 'explosive', name, price, damage, null), effects: effectsOf(explosive) });
+      items.push({
+        ...row(id, 'explosive', name, price, damage, null, ratingFactor),
+        effects: effectsOf(explosive),
+      });
     }
   }
   for (const ammo of gdrs.ammoTypes.values()) {
-    items.push(row(ammo.id, 'ammo', ammo.name, ammo.price, null, null));
+    items.push(row(ammo.id, 'ammo', ammo.name, ammo.price, null, null, null));
   }
   return {
     items,
@@ -234,6 +242,8 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
     fallbackWeaponName: gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.name ?? '',
     fallbackArmorName: gdrs.armors.get(gdrs.equipment.fallbackArmor)?.name ?? '',
     fallbackWeaponDamage: gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.damage ?? 0,
+    fallbackWeaponRatingFactorHundredths:
+      gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.ratingFactor ?? 0,
     fallbackArmorValue: gdrs.armors.get(gdrs.equipment.fallbackArmor)?.armor ?? 0,
     fallbackWeaponWeightHundredths: weightOf('weapon', gdrs.combatParameters.fallbackWeapon, gdrs),
     fallbackArmorWeightHundredths: weightOf('armor', gdrs.equipment.fallbackArmor, gdrs),
@@ -396,7 +406,7 @@ function agentViews(agents: readonly Agent[], world: CurrentWorldState, gdrs: Gd
 
 function enemyView(enemy: Enemy, gdrs: GdrCatalog): EnemyView {
   const s = enemy.state;
-  const person = personOfEnemy(s, gdrs);
+  const person = personOfEnemy(enemy, gdrs);
   return {
     id: enemy.id,
     archetype: enemy.archetype,
@@ -409,7 +419,7 @@ function enemyView(enemy: Enemy, gdrs: GdrCatalog): EnemyView {
     mostHealthHundredths: person.mostHealthHundredths,
     exhaustion: exhaustionOf(s),
     ...equippedOf(s, gdrs),
-    combatRating: enemiesCombatRating([s], gdrs),
+    combatRating: enemyCombatRating(enemy, gdrs),
   };
 }
 
@@ -464,10 +474,7 @@ function missionSiteView(
     turnsUntilExpiration: site.state.turnsUntilExpiration,
     enemies: enemies.map((enemy) => enemyView(enemy, gdrs)),
     // REUSE, Combat ratings of Enemies.
-    enemiesCombatRating: enemiesCombatRating(
-      enemies.map((enemy) => enemy.state),
-      gdrs,
-    ),
+    enemiesCombatRating: siteEnemiesCombatRating(enemies, archetype, gdrs),
     rewards: consequenceView(consequencesOf('Won', archetype, level)),
     penalties: consequenceView(consequencesOf('Lost', archetype, level)),
     mission:
@@ -1072,7 +1079,6 @@ export function previewDeployment(
   const rejection =
     site === undefined ? null : tryAction(world, gdrs, 'deployAgents', { missionSite: site.id, agents: ids });
   return {
-    // COMBAT, Combat rating: an Agents' side, with its Team Combat rating adjustment.
     teamCombatRating: agentsCombatRating(
       team.map((agent) => agent.state),
       gdrs,
@@ -1080,8 +1086,12 @@ export function previewDeployment(
     enemiesCombatRating:
       site === undefined
         ? null
-        : enemiesCombatRating(
-            site.state.enemies.map((id) => must(world.enemies[id], `Enemy ${id}`).state),
+        : siteEnemiesCombatRating(
+            site.state.enemies.map((id) => must(world.enemies[id], `Enemy ${id}`)),
+            must(
+              gdrs.missionSiteArchetypes.find(({ id }) => id === site.archetype),
+              `MissionSiteArchetype ${site.archetype}`,
+            ),
             gdrs,
           ),
     rounds: Object.fromEntries([...rounds].filter(([id]) => ids.includes(id))),
@@ -1093,9 +1103,9 @@ export function previewDeployment(
 
 /**
  * AVIEW, Equip grid: the Combat rating each of these Serving Agents would have with the Weapon or Armor `equipment` in
- * place of what they wear of that kind, by Agent; an Agent who already wears it keeps their own, and so does everybody
- * with an Explosive, which the Combat rating does not read. It is the Combat rating that their Agent view would report
- * after `equipAgent`, because Storage changes no Combat rating.
+ * place of what they wear of that kind, or with one more of the Explosive `equipment`, by Agent; an Agent who already
+ * wears it, or can carry no more Explosives, keeps their own. It is the Combat rating that their Agent view would
+ * report after `equipAgent`, because Storage changes no Combat rating.
  */
 export function previewEquipment(
   state: CampaignState,
@@ -1119,11 +1129,17 @@ export function previewEquipment(
       `These Instance IDs identify no Serving Agent: ${notServing.join(', ')}.`,
     );
   }
+  const withIt = (agent: Agent['state']): Agent['state'] => {
+    if (gdr.type !== 'Explosive') {
+      return wearing(agent, gdr);
+    }
+    const { explosives } = agent;
+    return explosivesCarried(agent) < gdrs.equipment.explosivesPerAgent
+      ? { ...agent, explosives: { ...explosives, [gdr.id]: (explosives[gdr.id] ?? 0) + 1 } }
+      : agent;
+  };
   return Object.fromEntries(
-    ids.map((id) => {
-      const { state: agent } = must(world.agents[id], `Agent ${id}`);
-      return [id, agentsCombatRating([gdr.type === 'Explosive' ? agent : wearing(agent, gdr)], gdrs)];
-    }),
+    ids.map((id) => [id, agentsCombatRating([withIt(must(world.agents[id], `Agent ${id}`).state)], gdrs)]),
   );
 }
 
@@ -1183,7 +1199,27 @@ export function compendiumArticlesView(
 
 /** MISSION, Mission site creation: the Combat rating of an Enemy of an EnemyArchetype as created. */
 const createdEnemyCombatRating = (enemy: EnemyArchetypeGdr, gdrs: GdrCatalog): number =>
-  enemiesCombatRating([createEnemy('rated', 'rated', enemy).state], gdrs);
+  enemyCombatRating(createEnemy('rated', 'rated', enemy), gdrs);
+
+/** COMBAT, Combat rating: that of a newly hired Agent with the `weapon` and the `armor` of the AgentArchetype. */
+function recruitCombatRating(gdrs: GdrCatalog): number {
+  const { level, weapon, armor } = gdrs.agentArchetype;
+  const mostHealthHundredths = mostHealthOf(gdrs.tacticalCombatParameters, level);
+  return personsCombatRating(
+    [
+      {
+        attributes: allAt(level),
+        mostHealthHundredths,
+        healthHundredths: mostHealthHundredths,
+        exactExhaustionHundredths: 0,
+        weapon,
+        armor,
+        explosives: {},
+      },
+    ],
+    gdrs,
+  );
+}
 
 const subjectOrderCache = new WeakMap<GdrCatalog, ReadonlyMap<string, ReadonlyMap<string, number>>>();
 
@@ -1363,6 +1399,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         mostHealthHundredths: mostHealthOf(gdrs.tacticalCombatParameters, gdrs.agentArchetype.level),
         weapon: gdrs.agentArchetype.weapon,
         armor: gdrs.agentArchetype.armor,
+        combatRating: recruitCombatRating(gdrs),
       },
       attributeParameters: {
         levelCost: gdrs.attributeParameters.levelCost,
@@ -1388,6 +1425,14 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         ratingExhaustionFreePoints: String(gdrs.combatParameters.ratingExhaustionFreePoints),
         ratingExhaustionSpan: String(gdrs.combatParameters.ratingExhaustionSpan),
       },
+      combatRatingParameters: {
+        baseRating: gdrs.combatRatingParameters.baseRating,
+        baseLevel: gdrs.combatRatingParameters.baseLevel,
+        baseHealth: gdrs.combatRatingParameters.baseHealth,
+        levelGrowth: { ...gdrs.combatRatingParameters.levelGrowth },
+        exhaustionFreePoints: gdrs.combatRatingParameters.exhaustionFreePoints,
+        exhaustionSpan: gdrs.combatRatingParameters.exhaustionSpan,
+      },
       collapseExhaustion: gdrs.tacticalStrainParameters.collapseExhaustion,
       recoveryParameters: numbers(gdrs.recoveryParameters),
       investigationParameters: {
@@ -1408,6 +1453,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
           price: weapon.price,
           ammoType: weapon.ammoType,
           shot: weapon.shot,
+          ratingFactorHundredths: weapon.ratingFactor,
         };
       }),
       armors: [...gdrs.armors.values()].map((armor) => ({
@@ -1428,6 +1474,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         ...effectsOf(explosive),
         weightHundredths: explosive.weight,
         price: explosive.price,
+        ratingFactorHundredths: explosive.ratingFactor,
       })),
       enemyArchetypes: [...gdrs.enemyArchetypes.values()].map((enemy) => ({
         id: enemy.id,
@@ -1449,6 +1496,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         expiresInTurns: archetype.expiresInTurns,
         combatMap: archetype.combatMap,
         teamLimit: archetype.teamLimit,
+        groundFactorHundredths: archetype.groundFactor,
         enemies: archetype.enemies.map(([enemyArchetype, count]) => ({ enemyArchetype, count })),
         enemiesCombatRating: archetypeEnemiesCombatRating(archetype, gdrs),
         onWin:

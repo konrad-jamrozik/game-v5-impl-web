@@ -178,7 +178,7 @@ describe('CSIM2: What each side knows', () => {
   });
 
   it('tells the Plans and Jobs of a side unless only what the other side knows is shown', () => {
-    const state = after(begun(placing()), 200);
+    const state = after(begun(placing()), 100);
     const told = (knowledge: KnowledgeChoice): readonly string[] => {
       const marks = commandMarksOf({
         state,

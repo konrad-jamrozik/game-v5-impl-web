@@ -1,8 +1,9 @@
 /**
  * BASICAI, Equipping: which Weapon, which Armor, and which Explosives each Serving Agent is to have on them. The best
- * gear goes to the strongest Agents, and an Agent gets a Weapon only while Storage has `ammo_short_magazines_per_agent`
+ * gear goes to the strongest Agents. An Agent gets a Weapon only while Storage has `ammo_short_magazines_per_agent`
  * Magazines of its rounds for it on top of those of the Agents before it, because a Combat rating reads the Weapon,
- * never the Ammo.
+ * never the Ammo; and nobody gets an Armor that brings their Load above their Carrying capacity, because a Combat
+ * rating does not read that either.
  */
 import type { AgentView, EquipmentItemView, EquipmentView, GameDataView } from '../../engine/player-api.ts';
 
@@ -38,11 +39,45 @@ export const byAgentOrder = (a: AgentView, b: AgentView): number =>
 export const byDeployedFirst = (a: AgentView, b: AgentView): number =>
   Number(b.assignment?.kind === 'Deployed') - Number(a.assignment?.kind === 'Deployed') || byAgentOrder(a, b);
 
-/** The Equipping plan of `agents`, which are given out in Agent order, or in the order `compare` gives. */
+/** How many of which Explosives each Agent is to carry, by Agent ID. */
+export type ExplosivesPlan = ReadonlyMap<string, Readonly<Record<string, number>>>;
+
+/** BASICAI, Equipping: the best Weapon first, i.e. the highest `rating_factor` first, then the highest `base_weapon_damage`. */
+export const byBestWeapon = (a: EquipmentItemView, b: EquipmentItemView): number =>
+  (b.ratingFactorHundredths ?? 0) - (a.ratingFactorHundredths ?? 0) || (b.stat ?? 0) - (a.stat ?? 0);
+
+/** What an Item weighs, or the Fallback Weapon or Fallback Armor, in hundredths of a kilogram. */
+export function weightOf(equipment: EquipmentView, id: string): number {
+  if (id === equipment.fallbackWeapon) {
+    return equipment.fallbackWeaponWeightHundredths;
+  }
+  if (id === equipment.fallbackArmor) {
+    return equipment.fallbackArmorWeightHundredths;
+  }
+  return equipment.items.find((item) => item.id === id)?.weightHundredths ?? 0;
+}
+
+/** TSTRAIN, Load: the heaviest Armor, in hundredths of a kilogram, that an Agent carries with ease beside the rest. */
+export const roomForArmor = (
+  agent: AgentView,
+  weapon: string,
+  explosives: Readonly<Record<string, number>>,
+  equipment: EquipmentView,
+): number =>
+  Object.entries(explosives).reduce(
+    (room, [id, count]) => room - count * weightOf(equipment, id),
+    agent.carryingCapacityHundredths - weightOf(equipment, weapon),
+  );
+
+/**
+ * The Equipping plan of `agents`, who carry the Explosives of `carried` beside it: they are given out in Agent order, or
+ * in the order `compare` gives.
+ */
 export function planEquipment(
   agents: readonly AgentView[],
   equipment: EquipmentView,
   mode: AmmoMode,
+  carried: ExplosivesPlan,
   compare: (a: AgentView, b: AgentView) => number = byAgentOrder,
 ): EquipmentPlan {
   const ordered = [...agents].sort(compare);
@@ -53,13 +88,13 @@ export function planEquipment(
       left.set(item.id, unlimited ? Infinity : item.available);
     }
   }
-  const pool = (kind: 'weapon' | 'armor') =>
+  const pool = (kind: 'weapon' | 'armor', best: (a: EquipmentItemView, b: EquipmentItemView) => number) =>
     equipment.items
       .filter((item) => item.kind === kind && item.owned > 0)
       .map((item, index) => ({ item, index, left: item.owned }))
-      .sort((a, b) => (b.item.stat ?? 0) - (a.item.stat ?? 0) || a.index - b.index);
-  const weapons = pool('weapon');
-  const armors = pool('armor');
+      .sort((a, b) => best(a.item, b.item) || a.index - b.index);
+  const weapons = pool('weapon', byBestWeapon);
+  const armors = pool('armor', (a, b) => (b.stat ?? 0) - (a.stat ?? 0));
   const kit = new Map<string, Kit>();
   const wearers = new Map<string, number>();
   const rounds = new Map<string, number>();
@@ -82,7 +117,8 @@ export function planEquipment(
       break;
     }
     let armor = equipment.fallbackArmor;
-    const best = armors.find((entry) => entry.left > 0);
+    const room = roomForArmor(agent, weapon, carried.get(agent.id) ?? {}, equipment);
+    const best = armors.find((entry) => entry.left > 0 && entry.item.weightHundredths <= room);
     if (best !== undefined) {
       best.left -= 1;
       armor = best.item.id;
@@ -113,7 +149,7 @@ export function planExplosives(
   explosives: readonly ExplosiveData[],
   each: number,
   compare: (a: AgentView, b: AgentView) => number = byDeployedFirst,
-): ReadonlyMap<string, Readonly<Record<string, number>>> {
+): ExplosivesPlan {
   const left = new Map(
     equipment.items.filter((item) => item.kind === 'explosive').map((item) => [item.id, item.owned]),
   );
@@ -167,13 +203,8 @@ export function explosivesToBuy(
   });
 }
 
-/** The `base_weapon_damage` or `base_armor` of an Item, or of the Fallback Weapon or Fallback Armor. */
-export function statOf(equipment: EquipmentView, id: string): number {
-  if (id === equipment.fallbackWeapon) {
-    return equipment.fallbackWeaponDamage;
-  }
-  if (id === equipment.fallbackArmor) {
-    return equipment.fallbackArmorValue;
-  }
-  return equipment.items.find((item) => item.id === id)?.stat ?? 0;
-}
+/** The `base_armor` of an Armor, also of the Fallback Armor. */
+export const armorOf = (equipment: EquipmentView, id: string): number =>
+  id === equipment.fallbackArmor
+    ? equipment.fallbackArmorValue
+    : (equipment.items.find((item) => item.id === id)?.stat ?? 0);

@@ -21,6 +21,7 @@ import {
   type Layout,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
+import { ratingRulesOf } from '../../src/engine/mechanics/combat/combat-rating.ts';
 import type { Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
 import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import type { Facing } from '../../src/engine/mechanics/combat-v2/geometry.ts';
@@ -604,6 +605,7 @@ const TEST_WEAPONS: readonly WeaponGdr[] = [TEST_RIFLE, TEST_CARBINE, TEST_SHOTG
     price: null,
     ammoType: null,
     unlockedBy: null,
+    ratingFactor: 100,
   }),
 );
 
@@ -620,6 +622,8 @@ export const TEST_CLOTHING: ArmorGdr = {
 /** What the tests read of a Game build: the values of Combat of the Game build, and the Fixture values above. */
 export const CONTENT: TacticalContent = {
   combatParameters: gdrs.combatParameters,
+  // Whatever somebody carries counts for the same, also a Weapon or an Explosive that a test makes up.
+  rating: { ...ratingRulesOf(gdrs), ofItem: { get: () => 0 } },
   attributes: gdrs.attributeParameters,
   pieces: PIECES,
   rules: RULES,

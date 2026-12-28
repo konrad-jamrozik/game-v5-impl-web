@@ -6,11 +6,11 @@ import { groupDigits } from './format.ts';
 /**
  * MVIEW, Combat ratings: the one style the Combat ratings share, so that each stands out from the figures around it:
  * the Label "Combat rating" followed by the value in the Figure style and Accent text; a Concluded Mission site's at
- * Combat start and at Combat end, e.g. "240 → 0".
+ * Combat start and at Combat end, e.g. "240 → 0". `title` is its tooltip.
  */
-export function CombatRating(props: { value: number | string; testId: string }) {
+export function CombatRating(props: { value: number | string; testId: string; title?: string | undefined }) {
   return (
-    <span className="combat-rating" data-testid={props.testId}>
+    <span className="combat-rating" data-testid={props.testId} title={props.title}>
       <span className="label">Combat rating</span>
       <span className="figure tone-accent">
         {typeof props.value === 'number' ? groupDigits(props.value) : props.value}

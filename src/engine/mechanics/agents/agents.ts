@@ -2,7 +2,7 @@
  * AGENT (Agents): what an Agent is good at, by their Attributes, their Health and their exhaustion, which Agents can be
  * ordered, the start-work gate, the Work capacity, work exhaustion, what they learn, and Agent creation.
  */
-import { EngineDefect, Rational, seedRng } from '../../../kernel/index.ts';
+import { EngineDefect, must, Rational, seedRng } from '../../../kernel/index.ts';
 import type {
   AgentArchetypeGdr,
   AgentParametersGdr,
@@ -90,13 +90,20 @@ export interface Person {
   /** References to a Weapon GDR and an Armor GDR. */
   readonly weapon: string;
   readonly armor: string;
+  /** How many of which Explosives they carry, by the identifier of each. */
+  readonly explosives: Readonly<Record<string, number>>;
 }
 
 /** An Agent as a fight and the Combat rating (COMBAT) read them. */
 export const personOfAgent = (
   agent: Pick<
     AgentState,
-    'attributePoints' | 'healthLostHundredths' | 'exactExhaustionHundredths' | 'weapon' | 'armor'
+    | 'attributePoints'
+    | 'healthLostHundredths'
+    | 'exactExhaustionHundredths'
+    | 'weapon'
+    | 'armor'
+    | 'explosives'
   >,
   gdrs: Pick<GdrCatalog, 'attributeParameters' | 'tacticalCombatParameters'>,
 ): Person => ({
@@ -106,13 +113,15 @@ export const personOfAgent = (
   exactExhaustionHundredths: agent.exactExhaustionHundredths,
   weapon: agent.weapon,
   armor: agent.armor,
+  explosives: agent.explosives,
 });
 
 /** An Enemy as a fight and the Combat rating (COMBAT) read them. */
 export const personOfEnemy = (
-  { level, healthLostHundredths, exactExhaustionHundredths, weapon, armor }: Enemy['state'],
-  gdrs: Pick<GdrCatalog, 'tacticalCombatParameters'>,
+  { archetype, state }: Pick<Enemy, 'archetype' | 'state'>,
+  gdrs: Pick<GdrCatalog, 'tacticalCombatParameters' | 'enemyArchetypes'>,
 ): Person => {
+  const { level, healthLostHundredths, exactExhaustionHundredths, weapon, armor } = state;
   const mostHealthHundredths = mostHealthOf(gdrs.tacticalCombatParameters, level);
   return {
     attributes: allAt(level),
@@ -121,6 +130,7 @@ export const personOfEnemy = (
     exactExhaustionHundredths,
     weapon,
     armor,
+    explosives: must(gdrs.enemyArchetypes.get(archetype), `EnemyArchetype ${archetype}`).explosives,
   };
 };
 

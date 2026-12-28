@@ -20,19 +20,16 @@ import type {
   WorldStateChanges,
 } from '../../engine/player-api.ts';
 import { applyWorldStateChanges, type WorldStateViews } from '../world-state-changes.ts';
-import { explosivesToBuy, planExplosives, roundsFor } from './equipping.ts';
+import { byBestWeapon, explosivesToBuy, roomForArmor, roundsFor } from './equipping.ts';
 import {
-  memberWeight,
+  kitOn,
+  memberOf,
   ratingOf,
   ratingParameters,
-  sideRating,
-  skillNow,
-  skillOfLevel,
-  wholeHealth,
   type RatedMember,
   type RatingParameters,
 } from './rating.ts';
-import { leadsToInvestigate, makePlan, type Plan } from './strategy.ts';
+import { leadsToInvestigate, makePlan, teamRating, type Eligible, type Plan } from './strategy.ts';
 import {
   agentsNeeded,
   BASIC_AI_THRESHOLDS,
@@ -47,26 +44,25 @@ class EngagementOver extends Error {}
 const ceilDiv = (a: number, b: number): number => Math.floor((a + b - 1) / b);
 
 /**
- * One Agent as a team member: the skill by which the Combat rating reads them, the exhaustion they are judged by, and
- * in how many Advance turns they are a Deployable Agent; 0 for somebody who is one now.
+ * One Agent as a team member: the Combat rating and the exhaustion they are judged by, and in how many Advance turns
+ * they are a Deployable Agent; 0 for somebody who is one now.
  */
 interface Candidate {
   readonly agent: AgentView;
   readonly index: number;
-  /** COMBAT, Combat rating: what their Shooting accuracy counts for times what is left of their Health. */
-  readonly effectiveSkill: number;
+  readonly rating: number;
   readonly exhaustion: number;
   readonly turns: number;
   /** 0 for a Deployable Agent now, 1 for a Projected Agent who becomes one later, 2 for a Contractor. */
   readonly group: number;
 }
 
-/** BASICAI, Deploying and mustering: the lowest exhaustion first, then the best shooter, then roster order. */
+/** BASICAI, Deploying and mustering: the strongest first, then roster order. */
+const byStrength = (a: Candidate, b: Candidate): number => b.rating - a.rating || a.index - b.index;
+
+/** BASICAI, Deploying and mustering: the lowest exhaustion first, then the strongest, then roster order. */
 const byDeployPreference = (a: Candidate, b: Candidate): number =>
-  a.group - b.group ||
-  a.exhaustion - b.exhaustion ||
-  b.effectiveSkill - a.effectiveSkill ||
-  a.index - b.index;
+  a.group - b.group || a.exhaustion - b.exhaustion || byStrength(a, b);
 
 /** BASICAI, Glossary, Muster: its members and the Contractors among them that are recalled now. */
 type Muster = { readonly agents: ReadonlySet<string>; readonly recall: readonly string[] } | null;
@@ -217,11 +213,9 @@ class Turn {
         pending = pending.filter((agent) => worn.get(agent.id) !== target(agent));
       }
     }
-    const { explosives } = this.data;
-    const carried = planExplosives(serving, view, explosives, this.t.explosivesEach);
     const given = serving.flatMap((agent) =>
-      explosives.map(({ id }) => ({
-        change: { agent: agent.id, equipment: id, count: carried.get(agent.id)?.[id] ?? 0 },
+      this.data.explosives.map(({ id }) => ({
+        change: { agent: agent.id, equipment: id, count: pass.plan.explosives.get(agent.id)?.[id] ?? 0 },
         had: agent.explosives[id] ?? 0,
       })),
     );
@@ -235,9 +229,9 @@ class Turn {
 
   // ---- Step 2: deploy and muster ------------------------------------------------------------------
 
-  /** COMBAT, Combat rating: what an unhurt Agent's Shooting accuracy counts for. */
-  private restedSkill(agent: AgentView): number {
-    return skillOfLevel(agent.attributes.shootingAccuracy, this.rating);
+  /** COMBAT, Combat rating: that of an Agent once they are unhurt and at an exhaustion, with what they have on them. */
+  private ratingAt(agent: AgentView, exhaustion: number): number {
+    return ratingOf(memberOf(agent, exhaustion, kitOn(agent)), this.rating);
   }
 
   /** MISSION, Glossary, Team limit, within what the Transport cap leaves: how many Agents may go to a Mission site. */
@@ -269,14 +263,8 @@ class Turn {
               agent.exactExhaustionHundredths - lookahead * state.agency.exhaustionRecoveryHundredths,
             )
           : agent.exactExhaustionHundredths;
-      return {
-        agent,
-        index,
-        effectiveSkill: this.restedSkill(agent),
-        exhaustion: Math.ceil(exact / 100),
-        turns: 0,
-        group: 0,
-      };
+      const exhaustion = Math.ceil(exact / 100);
+      return { agent, index, rating: this.ratingAt(agent, exhaustion), exhaustion, turns: 0, group: 0 };
     }
     const transit = agent.agentStatus === 'InTransit' ? 1 : 0;
     const healthRate =
@@ -299,38 +287,13 @@ class Turn {
     if (turns === null) {
       return null;
     }
-    return {
-      agent,
-      index,
-      effectiveSkill: this.restedSkill(agent),
-      exhaustion: Math.ceil(exact / 100),
-      turns,
-      group: 1,
-    };
+    const exhaustion = Math.ceil(exact / 100);
+    return { agent, index, rating: this.ratingAt(agent, exhaustion), exhaustion, turns, group: 1 };
   }
 
-  /** A Contractor as a member of a Muster: their current values, after one Advance turn of transit. */
-  private contractor(agent: AgentView, index: number): Candidate {
-    return {
-      agent,
-      index,
-      effectiveSkill: skillNow(agent, this.rating),
-      exhaustion: agent.exhaustion,
-      turns: 1,
-      group: 2,
-    };
-  }
-
-  /** The Combat rating of Candidates with the values they are judged by, as worn now. */
-  private candidateRating(members: readonly Candidate[]): number {
-    const rated: RatedMember[] = members.map((member) => ({
-      effectiveSkill: member.effectiveSkill,
-      weaponDamage: member.agent.weaponDamage,
-      maxHealth: wholeHealth(member.agent.mostHealthHundredths),
-      armor: member.agent.armorPoints,
-      exhaustion: member.exhaustion,
-    }));
-    return ratingOf(rated, this.rating);
+  /** An Agent as they are now, e.g. a Contractor as a member of a Muster, after one Advance turn of transit. */
+  private asNow(agent: AgentView, index: number, turns: number, group: number): Candidate {
+    return { agent, index, rating: agent.combatRating ?? 0, exhaustion: agent.exhaustion, turns, group };
   }
 
   /** The Required rating share of a MissionSiteArchetype, from the Retired Missions, where every Lost one is. */
@@ -351,7 +314,6 @@ class Turn {
     enemyCount: number,
     enemiesRating: number,
     requiredPct: number,
-    rate: (team: readonly Candidate[]) => number,
   ): Candidate[] | null {
     const needed = agentsNeeded(enemyCount, this.t.enemiesPerAgent);
     const team: Candidate[] = [];
@@ -360,21 +322,11 @@ class Turn {
         break;
       }
       team.push(candidate);
-      if (team.length >= needed && meetsRequiredShare(rate(team), enemiesRating, requiredPct)) {
+      if (team.length >= needed && meetsRequiredShare(teamRating(team), enemiesRating, requiredPct)) {
         return team;
       }
     }
     return null;
-  }
-
-  /** The Combat rating `previewDeployment` reports for Agents as they are now. */
-  private previewRating(team: readonly Candidate[]): number {
-    return this.unwrap(
-      this.player.queries.previewDeployment(
-        null,
-        team.map((member) => member.agent.id),
-      ),
-    ).teamCombatRating;
   }
 
   /** The Deployable Agents now, in the order of BASICAI, Deploying and mustering. */
@@ -382,14 +334,7 @@ class Turn {
     return state.agents
       .map((agent, index) => ({ agent, index }))
       .filter(({ agent }) => agent.deployable)
-      .map(({ agent, index }) => ({
-        agent,
-        index,
-        effectiveSkill: skillNow(agent, this.rating),
-        exhaustion: agent.exhaustion,
-        turns: 0,
-        group: 0,
-      }))
+      .map(({ agent, index }) => this.asNow(agent, index, 0, 0))
       .sort(byDeployPreference);
   }
 
@@ -400,7 +345,7 @@ class Turn {
   private deployTeam(state: CurrentLiveWorldStateView, site: MissionSiteView): string[] | null {
     const places = this.placesAt(state, site);
     const preferred = this.deployableNow(state);
-    const strongest = [...preferred].sort((a, b) => b.effectiveSkill - a.effectiveSkill || a.index - b.index);
+    const strongest = [...preferred].sort(byStrength);
     const requiredPct = this.requiredPct(state, site.archetype);
     for (const candidates of [preferred, strongest]) {
       const team = this.formTeam(
@@ -409,7 +354,6 @@ class Turn {
         site.enemies.length,
         site.enemiesCombatRating,
         requiredPct,
-        (members) => this.previewRating(members),
       );
       if (team !== null) {
         return team.map((member) => member.agent.id);
@@ -452,7 +396,7 @@ class Turn {
     const contractors = state.agents
       .map((agent, index) => ({ agent, index }))
       .filter(({ agent }) => agent.assignment?.kind === 'Contracting' && agent.canTakeOrders)
-      .map(({ agent, index }) => this.contractor(agent, index));
+      .map(({ agent, index }) => this.asNow(agent, index, 1, 2));
     for (const site of this.sitesByUrgency(state)) {
       if (site.kind !== 'Initiative' || this.deployTeam(state, site) !== null) {
         continue;
@@ -467,7 +411,6 @@ class Turn {
         site.enemies.length,
         site.enemiesCombatRating,
         this.requiredPct(state, site.archetype),
-        (members) => this.candidateRating(members),
       );
       if (team === null) {
         continue;
@@ -482,18 +425,41 @@ class Turn {
   }
 
   /**
-   * BASICAI, Deploying and mustering, Deploy now: once a Winning team exists for a Response Mission site whose loss
-   * loses the Campaign, the strongest Deployable Agents, as many as may go there, go in its place; every other Mission
-   * site gets the Winning team.
+   * BASICAI, Deploying and mustering, Deploy now: who goes to a Mission site once a Winning team exists for it. To a
+   * Response Mission site whose loss loses the Campaign the strongest Deployable Agents go, as many as may go there. To
+   * every other one the Winning team goes, and with it the strongest of those who are Fit to start work and whom no
+   * other Mission site needs, as many as may go there: a Mission teaches everybody on it, and a larger team loses fewer.
    */
   private strongerTeam(state: CurrentLiveWorldStateView, site: MissionSiteView, team: string[]): string[] {
-    if (site.kind !== 'Response' || !site.penalties.defeat) {
-      return team;
+    const places = this.placesAt(state, site);
+    const strongest = this.deployableNow(state).sort(byStrength);
+    if (site.kind === 'Response' && site.penalties.defeat) {
+      return strongest.slice(0, places).map((member) => member.agent.id);
     }
-    const strongest = this.deployableNow(state).sort(
-      (a, b) => b.effectiveSkill - a.effectiveSkill || a.index - b.index,
+    const taken = new Set(team);
+    for (const other of this.sitesByUrgency(state)) {
+      if (other.id !== site.id) {
+        const needed = this.formTeam(
+          this.deployableNow(state).filter(({ agent }) => !taken.has(agent.id)),
+          Math.max(
+            0,
+            Math.min(state.agency.transportCap - state.agency.deployedAgents - taken.size, other.teamLimit),
+          ),
+          other.enemies.length,
+          other.enemiesCombatRating,
+          this.requiredPct(state, other.archetype),
+        );
+        for (const { agent } of needed ?? []) {
+          taken.add(agent.id);
+        }
+      }
+    }
+    const room = Math.min(
+      site.teamLimit - team.length,
+      state.agency.transportCap - state.agency.deployedAgents - taken.size,
     );
-    return strongest.slice(0, this.placesAt(state, site)).map((member) => member.agent.id);
+    const more = strongest.filter(({ agent }) => agent.fitForWork && !taken.has(agent.id));
+    return [...team, ...more.slice(0, Math.max(0, room)).map((member) => member.agent.id)];
   }
 
   /** Step 2: deploy a Winning team of Deployable Agents, most urgent first. */
@@ -720,7 +686,7 @@ class Turn {
   private sidearm(state: CurrentLiveWorldStateView) {
     return state.agency.equipment.items
       .filter((item) => item.kind === 'weapon' && item.unlocked && item.price <= this.t.sidearmPrice)
-      .sort((a, b) => (b.stat ?? 0) - (a.stat ?? 0) || a.price - b.price)[0];
+      .sort((a, b) => byBestWeapon(a, b) || a.price - b.price)[0];
   }
 
   /** Step 6, BASICAI, Purchases: the first purchase due. */
@@ -859,28 +825,17 @@ class Turn {
       return bought;
     }
 
-    // 6. Strength while the Strength gap is open.
-    if (plan.gap) {
-      const choice = this.strengthPurchase(state, plan);
-      if (choice !== null) {
-        return this.buy(state, choice.key, choice.price, agency.projectedUpkeep, choice.action);
-      }
+    // 6. Strength: for the Strike team while the Strength gap is open, else for everybody who could go together.
+    const strength = this.strengthPurchase(
+      state,
+      plan,
+      plan.gap ? plan.eligible.slice(0, strike) : plan.eligible.slice(0, agency.transportCap),
+    );
+    if (strength !== null) {
+      return this.buy(state, strength.key, strength.price, agency.projectedUpkeep, strength.action);
     }
 
-    // 7. Kit: the next Weapon or Armor Kit level for the Eligible Agents due it.
-    const kit = this.kitPurchase(state, plan);
-    if (kit !== null) {
-      let count = kit.count;
-      while (count > 1 && !this.affordable(state, count * kit.price, agency.projectedUpkeep)) {
-        count -= 1;
-      }
-      const id = kit.id;
-      return this.buy(state, `kit ${id}:${count}`, count * kit.price, agency.projectedUpkeep, () =>
-        this.player.actions.buyItems([{ id, count }]),
-      );
-    }
-
-    // 8. The Training cap while the Strike team exceeds it, else the Rate Upgrade with the fewest acquisitions.
+    // 7. The Training cap while the Strike team exceeds it, else the Rate Upgrade with the fewest acquisitions.
     const training = this.upgradeOf(state, 'training_cap');
     if (training !== undefined && strike > agency.trainingCap) {
       return this.buy(state, `buy ${training.id}`, training.price, agency.projectedUpkeep, () =>
@@ -901,152 +856,88 @@ class Turn {
   }
 
   /**
-   * BASICAI, Purchases, Kit, with BASICAI, Glossary, Kit level: Weapon Items from 0 and Armor Items from 1 by
-   * their stat. Of the first Transport cap of the Eligible Agents, one whose Weapon Kit level, as the Buying plan gives
-   * it, is at most its Armor Kit level is due the Unlocked Weapon of the next Kit level; any other the best Unlocked
-   * Armor up to its Weapon Kit level. The first Agent due anything sets the Item, and every one due it is counted.
-   */
-  private kitPurchase(
-    state: CurrentLiveWorldStateView,
-    plan: Plan,
-  ): { id: string; price: number; count: number } | null {
-    const equipment = state.agency.equipment;
-    const ladder = (kind: 'weapon' | 'armor') =>
-      equipment.items
-        .filter((item) => item.kind === kind && item.stat !== null)
-        .sort((a, b) => (a.stat ?? 0) - (b.stat ?? 0) || a.id.localeCompare(b.id));
-    const weapons = ladder('weapon');
-    const armors = ladder('armor');
-    const weaponLevel = (id: string) =>
-      id === equipment.fallbackWeapon ? -1 : weapons.findIndex((i) => i.id === id);
-    const armorLevel = (id: string) =>
-      id === equipment.fallbackArmor ? 0 : armors.findIndex((i) => i.id === id) + 1;
-    const due = (agentId: string): string | null => {
-      const kit = plan.buying.kit.get(agentId);
-      if (kit === undefined) {
-        return null;
-      }
-      const w = weaponLevel(kit.weapon);
-      const a = armorLevel(kit.armor);
-      if (w <= a) {
-        const next = weapons.find((item, level) => level > w && item.unlocked);
-        return next?.id ?? null;
-      }
-      const armor = [...armors].reverse().find((item) => {
-        const level = armors.indexOf(item) + 1;
-        return level > a && level <= w && item.unlocked;
-      });
-      return armor?.id ?? null;
-    };
-    let id: string | null = null;
-    let count = 0;
-    const kitted = plan.eligible.slice(0, state.agency.transportCap);
-    for (const { agent } of kitted) {
-      const item = due(agent.id);
-      if (item === null) {
-        continue;
-      }
-      if (id === null) {
-        id = item;
-      }
-      if (item === id) {
-        count += 1;
-      }
-    }
-    if (id === null) {
-      return null;
-    }
-    const price = equipment.items.find((item) => item.id === id)?.price ?? 0;
-    return price > 0 ? { id, price, count } : null;
-  }
-
-  /**
-   * BASICAI, Purchases, Strength: the purchase that adds most Rested rating to the Strike team for its money: a Weapon or an
-   * Armor for the member who gains most, its Ammo reserve counted in a Weapon's cost; or a Transport cap Upgrade when
-   * the Strike team fills the Transport cap and more Agents may go together, with the hires that fill it counted in its
-   * cost.
+   * BASICAI, Purchases, Strength: the purchase that adds most Rested rating to `members` for its money: a Weapon or an
+   * Armor for everybody who gains by it and carries it with ease, as many as the money allows now, with its Ammo
+   * reserve counted in a Weapon's cost; or, while the Strength gap is open, a Transport cap Upgrade when the Strike team
+   * fills the Transport cap and more Agents may go together, with the hires that fill it counted in its cost.
    */
   private strengthPurchase(
     state: CurrentLiveWorldStateView,
     plan: Plan,
+    members: readonly Eligible[],
   ): { key: string; price: number; action: () => Promise<Result<CommitOutcome>> } | null {
-    const p = plan.rating;
-    const equipment = state.agency.equipment;
-    const size = plan.strike.length;
-    const teamFactor = size === 0 ? 0 : size ** (p.exponent - 1);
-    const members = plan.eligible.slice(0, size);
-    let best: {
-      ratio: number;
-      key: string;
-      price: number;
-      action: () => Promise<Result<CommitOutcome>>;
-    } | null = null;
+    const { equipment, projectedUpkeep, transportCap, hireCost } = state.agency;
+    interface Offer {
+      readonly ratio: number;
+      readonly key: string;
+      readonly price: number;
+      readonly action: () => Promise<Result<CommitOutcome>>;
+    }
+    let best: Offer | null = null;
     const consider = (
-      gain: number,
-      cost: number,
+      ratio: number,
       key: string,
       price: number,
       action: () => Promise<Result<CommitOutcome>>,
     ) => {
-      if (gain > 0 && cost > 0 && (best === null || gain / cost > best.ratio)) {
-        best = { ratio: gain / cost, key, price, action };
+      if (ratio > (best?.ratio ?? 0) && !this.rejected.has(key)) {
+        best = { ratio, key, price, action };
       }
     };
     for (const item of equipment.items) {
       if ((item.kind !== 'weapon' && item.kind !== 'armor') || !item.unlocked || item.stat === null) {
         continue;
       }
-      let gain = 0;
-      for (const { member } of members) {
-        const current = item.kind === 'weapon' ? member.weaponDamage : member.armor;
-        if (item.stat > current) {
-          const better: RatedMember =
-            item.kind === 'weapon' ? { ...member, weaponDamage: item.stat } : { ...member, armor: item.stat };
-          gain = Math.max(gain, teamFactor * (memberWeight(better, p) - memberWeight(member, p)));
-        }
+      const { id, kind, stat, price } = item;
+      const gains = members
+        .map(({ agent, member, rating }) => {
+          const { kit } = member;
+          const fits =
+            kind === 'weapon' ||
+            item.weightHundredths <= roomForArmor(agent, kit.weapon, kit.explosives, equipment);
+          const better: RatedMember = {
+            ...member,
+            kit: kind === 'weapon' ? { ...kit, weapon: id } : { ...kit, armor: stat },
+          };
+          return fits ? ratingOf(better, plan.rating) - rating : 0;
+        })
+        .filter((gain) => gain > 0);
+      if (gains.length === 0) {
+        continue;
       }
-      const ammoPrice =
-        item.ammoType === null
-          ? 0
-          : (equipment.items.find((other) => other.id === item.ammoType)?.price ?? 0);
+      const ammoPrice = equipment.items.find((other) => other.id === item.ammoType)?.price ?? 0;
       const reserve = this.t.ammoReserve * roundsFor(item, equipment);
-      const cost = item.price + (reserve * ammoPrice) / equipment.ammoPackRounds;
-      const id = item.id;
-      consider(gain, cost, `strength ${id}`, item.price, () =>
-        this.player.actions.buyItems([{ id, count: 1 }]),
+      const cost = price + (reserve * ammoPrice) / equipment.ammoPackRounds;
+      let count = gains.length;
+      while (count > 1 && !this.affordable(state, count * price, projectedUpkeep)) {
+        count -= 1;
+      }
+      consider(Math.max(...gains) / cost, `strength ${id}:${count}`, count * price, () =>
+        this.player.actions.buyItems([{ id, count }]),
       );
     }
     const transport = this.upgradeOf(state, 'transport_cap');
+    const size = plan.strike.length;
     const room = (plan.goal?.teamLimit ?? Infinity) - size;
-    if (transport !== undefined && size === state.agency.transportCap && room > 0) {
+    if (plan.gap && transport !== undefined && size === transportCap && room > 0) {
       const increment = Math.min(room, Math.floor(transport.incrementHundredths / 100));
-      const extra = plan.eligible.slice(size, size + increment).map((item) => item.member);
-      const sidearm = this.sidearm(state);
-      const rookie: RatedMember = {
-        effectiveSkill: skillOfLevel(this.data.agentArchetype.level, p),
-        weaponDamage: sidearm?.stat ?? equipment.fallbackWeaponDamage,
-        maxHealth: wholeHealth(this.data.agentArchetype.mostHealthHundredths),
-        armor: equipment.fallbackArmorValue,
-      };
+      const extra = plan.eligible.slice(size, size + increment);
       const rookies = increment - extra.length;
-      const grown = [
-        ...members.map((item) => item.member),
-        ...extra,
-        ...Array.from({ length: rookies }, () => rookie),
-      ];
-      const gain =
-        sideRating(
-          grown.length,
-          grown.reduce((sum, m) => sum + memberWeight(m, p), 0),
-          p,
-          grown.map((m) => m.effectiveSkill),
-        ) - plan.strikeRating;
-      const id = transport.id;
-      consider(gain, transport.price + rookies * state.agency.hireCost, `buy ${id}`, transport.price, () =>
+      const gain = teamRating(extra) + rookies * this.rookieRating(state);
+      const { id, price } = transport;
+      consider(gain / (price + rookies * hireCost), `buy ${id}`, price, () =>
         this.player.actions.purchaseUpgrade(id),
       );
     }
     return best;
+  }
+
+  /** COMBAT, Combat rating: that of a newly hired Agent once they have a sidearm. */
+  private rookieRating(state: CurrentLiveWorldStateView): number {
+    const { fallbackWeapon } = state.agency.equipment;
+    const { weapon, combatRating } = this.data.agentArchetype;
+    const factorOf = (id: string) => this.rating.factors.get(id) ?? 1;
+    return (combatRating * factorOf(this.sidearm(state)?.id ?? fallbackWeapon)) / factorOf(weapon);
   }
 
   // ---- Step 7: sell -------------------------------------------------------------------------------

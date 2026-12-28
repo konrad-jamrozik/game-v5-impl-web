@@ -208,7 +208,22 @@ its options.
 
 ```sh
 npm run missions:fight -- --sites raid_safehouse --agents 8,12 --missions 0,5 --weapon rifle   # teams of 8 and of 12
-npm run missions:fight -- --rating 150,300                                                     # every kind of Mission site
+npm run missions:fight -- --rating 80,120                                                      # every kind of Mission site
+```
+
+The values of the Combat rating are measured. `npm run fights:sample` fights Tactical combats of drawn teams, each
+unlike the others in number, levels, exhaustion, Weapons, Armors, and Explosives, and writes one line of JSON for each
+fight. `npm run rating:fit` reads such files. It tells how often teams of each share of the Enemies' Combat rating won
+beside how often the Combat rating foretells it, and what each value would be by these fights, with its standard error.
+Measure anew after a change of a Weapon, an Explosive, a Combat map, or the rules of the Tactical combat, and judge the
+new values by fights that were not used to find them. The values themselves are content, e.g. `rating_factor` of a
+Weapon and `ground_factor` of a MissionSiteArchetype.
+
+```sh
+npm run fights:sample -- --out sample.jsonl --fights 40                # 40 fights at every kind of Mission site
+npm run fights:sample -- --out fresh.jsonl --fights 10 --from 5000     # other teams, to judge the values by
+npm run fights:sample -- --out after.jsonl --again sample.jsonl        # the same teams once more, after a change
+npm run rating:fit -- sample.jsonl --free weapon,explosive             # only the rating factors are left free
 ```
 
 ## The terminal CLI

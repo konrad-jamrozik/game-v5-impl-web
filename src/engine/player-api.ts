@@ -449,6 +449,8 @@ export interface EquipmentItemView {
   readonly price: number;
   /** The `base_weapon_damage` of a Weapon, the `base_armor` of an Armor, or the `damage` of an Explosive; else null. */
   readonly stat: number | null;
+  /** COMBAT, Combat rating: the `rating_factor` of a Weapon or an Explosive, in hundredths; else null. */
+  readonly ratingFactorHundredths: number | null;
   /** What an Explosive does beside its damage; null otherwise. */
   readonly effects: ExplosiveEffectsView | null;
   /** The AmmoType of the rounds that a Weapon shoots; null otherwise. */
@@ -489,6 +491,8 @@ export interface EquipmentView {
   /** The `base_weapon_damage` of the Fallback Weapon and the `base_armor` of the Fallback Armor. */
   readonly fallbackWeaponDamage: number;
   readonly fallbackArmorValue: number;
+  /** COMBAT, Combat rating: the `rating_factor` of the Fallback Weapon, in hundredths. */
+  readonly fallbackWeaponRatingFactorHundredths: number;
   /** What each of the two adds to a Load, in hundredths of a kilogram. */
   readonly fallbackWeaponWeightHundredths: number;
   readonly fallbackArmorWeightHundredths: number;
@@ -596,6 +600,8 @@ export interface GameDataView {
     readonly mostHealthHundredths: number;
     readonly weapon: string;
     readonly armor: string;
+    /** COMBAT, Combat rating: that of a newly hired Agent with `weapon` and `armor`. */
+    readonly combatRating: number;
   };
   /** ATTR, Attribute points: what a level costs, and what a Mission brings; `levelCostGrowth` is in hundredths. */
   readonly attributeParameters: {
@@ -605,6 +611,15 @@ export interface GameDataView {
   };
   readonly agentParameters: Readonly<Record<string, number>>;
   readonly combatParameters: Readonly<Record<string, string>>;
+  /** COMBAT, CombatRatingParameters: `baseLevel` and each `levelGrowth` are in hundredths. */
+  readonly combatRatingParameters: {
+    readonly baseRating: number;
+    readonly baseLevel: number;
+    readonly baseHealth: number;
+    readonly levelGrowth: Readonly<Record<Attribute, number>>;
+    readonly exhaustionFreePoints: number;
+    readonly exhaustionSpan: number;
+  };
   /** TSTRAIN, Exhaustion of a fight: nobody of this exhaustion or more is Able to fight. */
   readonly collapseExhaustion: number;
   readonly recoveryParameters: Readonly<Record<string, number>>;
@@ -628,6 +643,8 @@ export interface GameDataView {
     readonly ammoType: string | null;
     /** Display content: how an attack with it looks and sounds, which the Combat replay draws. */
     readonly shot: WeaponShot;
+    /** COMBAT, Combat rating: its `rating_factor`, in hundredths. */
+    readonly ratingFactorHundredths: number;
   }[];
   /** COMBAT, Armor: every Armor GDR, with its `base_armor` as `armor`. */
   readonly armors: readonly {
@@ -651,6 +668,8 @@ export interface GameDataView {
     /** In hundredths of a kilogram. */
     readonly weightHundredths: number;
     readonly price: number | null;
+    /** COMBAT, Combat rating: its `rating_factor`, in hundredths. */
+    readonly ratingFactorHundredths: number;
   })[];
   readonly enemyArchetypes: readonly {
     readonly id: string;
@@ -677,6 +696,8 @@ export interface GameDataView {
     readonly expiresInTurns: number;
     readonly combatMap: string;
     readonly teamLimit: number;
+    /** MISSION, Ground factor, in hundredths. */
+    readonly groundFactorHundredths: number;
     readonly enemies: readonly { readonly enemyArchetype: string; readonly count: number }[];
     readonly enemiesCombatRating: number;
     readonly onWin: ConsequenceView | null;
