@@ -14,8 +14,12 @@
  *   on the next load.
  *
  * Many may ask for a file at once that is not in the cache yet, e.g. the Web Workers of the Autopilot simulator after a
- * deploy. It is then fetched and written once, and all of them are answered from the cache. Were it written once for
- * each of them, a copy would take the place of the one before while that is still read, and the reader would fail.
+ * deploy. It is then fetched and written once, and all of them are answered from the cache, so that they are ready
+ * sooner than if the same 4 MB were written once for each of them.
+ *
+ * A test of this worker with a browser profile on the disk needs a short path for it. Windows does not let the browser
+ * replace a kept file whose path is almost 260 characters long, nor open one whose path is longer, and then files fail
+ * to load that load for every Player.
  *
  * Music asks for parts of a file, which a cache cannot hold. The first part asked for sends the whole file to the
  * cache behind the music, and from then on every part is cut from the cached file.
