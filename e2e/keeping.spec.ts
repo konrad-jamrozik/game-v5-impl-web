@@ -99,6 +99,26 @@ test('a page left open still gets the files of its Game build once a newer one i
   expect(await page.evaluate(async (url) => await (await fetch(url)).text(), old)).toBe('older');
 });
 
+test('a file that many ask for at once is fetched from the server once, and each gets it', async ({
+  page,
+}) => {
+  await controlledPage(page);
+  const file = (await buildFiles(page)).find((path) => /^assets\/run-worker-.*\.js$/.test(path)) ?? '';
+  let asked = 0;
+  page.context().on('request', (request) => {
+    // The service worker answers the page, and alone asks the server.
+    if (request.serviceWorker() !== null && request.url().endsWith(file)) {
+      asked += 1;
+    }
+  });
+  const lengths = await page.evaluate(async (path) => {
+    const ask = async () => (await (await fetch(new URL(path, location.href))).text()).length;
+    return await Promise.all(Array.from({ length: 16 }, ask));
+  }, file);
+  expect(new Set(lengths).size).toBe(1);
+  expect(asked).toBe(1);
+});
+
 test('music asked for in parts is kept whole and answered in parts from the cache', async ({ page }) => {
   await controlledPage(page);
   const track = (await buildFiles(page)).find((file) => /\.(opus|mp3)$/.test(file));

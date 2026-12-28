@@ -21,6 +21,7 @@ import {
   type Run,
   type RunBody,
   type RunCombat,
+  type RunGame,
   type RunHead,
   type RunSetup,
   type RunState,
@@ -179,8 +180,8 @@ function endRun(id: string, end: Omit<Extract<RunAnswer, { kind: 'over' }>, 'kin
         : { run: run.replay.of.head.id, otherwiseFrom: run.replay.otherwise?.turn ?? null },
   };
   changeRun(id, (was) => ({ ...was, state: end.state, failure, head, ms: head.ms, underWay: null }));
-  // A Replay that went as its run did has nothing new to keep.
-  if (run.replay === null || run.replay.otherwise !== null) {
+  // A run that never began has nothing to keep, and a Replay that went as its run did has nothing new.
+  if (run.body.now !== null && (run.replay === null || run.replay.otherwise !== null)) {
     if (players !== null && !players.kept) {
       players.kept = true;
       keepLaunch(current.head);
@@ -214,8 +215,10 @@ async function endLaunch(): Promise<void> {
       keepLaunch(current.head);
     }
   };
-  if (own.runs.length === 1) {
-    finish(elapsed);
+  const played = own.runs.filter(({ ms }) => ms.turns > 0).length;
+  if (played < 2) {
+    // One run took as long as the launch, and where none began there is nothing to measure.
+    finish(played === 0 ? null : elapsed);
     return;
   }
   const worked = own.runs.reduce((sum, { ms }) => sum + ms.turns + ms.combats, 0);
@@ -243,10 +246,8 @@ async function endLaunch(): Promise<void> {
   finish(share === null ? null : worked * Math.min(1, share));
 }
 
-function hear(worker: Worker, answer: RunAnswer): void {
+function hear(worker: Worker, answer: Exclude<RunAnswer, { kind: 'ready' }>): void {
   switch (answer.kind) {
-    case 'ready':
-      return;
     case 'news': {
       const { run, news, msOfTurns } = answer;
       changeRun(run, (was) => {
@@ -338,31 +339,39 @@ export function launchRuns(plans: readonly RunPlan[]): void {
   const own: Players = { workers, workerOf, combats: new Map(), kept: false };
   players = own;
   combatPool().takeBusiest();
-  let ready = 0;
+  const starting = new Set(workers);
+  let game: RunGame | null = null;
+  /**
+   * Takes that a Worker has read the game data, which takes it a second, or that it could not be loaded. After the last
+   * of them the clock starts, and with it every run that was not stopped meanwhile.
+   */
+  const started = (worker: Worker): void => {
+    if (!starting.delete(worker) || starting.size > 0 || current === null || current.state !== 'starting') {
+      return;
+    }
+    current = {
+      ...current,
+      state: 'playing',
+      begunAt: performance.now(),
+      runs: current.runs.map((run) => ({ ...run, body: { ...run.body, game } })),
+    };
+    show(true);
+    for (const { id: run, setup, head } of current.runs) {
+      if (head === null) {
+        workerOf.get(run)?.postMessage({ kind: 'play', run, setup } satisfies RunRequest);
+      }
+    }
+  };
   for (const worker of workers) {
     worker.addEventListener('message', ({ data }: MessageEvent<RunAnswer>) => {
       if (players !== own || current === null) {
         return;
       }
-      hear(worker, data);
       if (data.kind === 'ready') {
-        ready += 1;
-        if (ready === workers.length) {
-          const { game } = data;
-          // The clock starts once every Worker has read the game data, which takes it a second.
-          current = {
-            ...current,
-            state: 'playing',
-            begunAt: performance.now(),
-            runs: current.runs.map((run) => ({ ...run, body: { ...run.body, game } })),
-          };
-          show(true);
-          for (const run of runs) {
-            workerOf
-              .get(run.id)
-              ?.postMessage({ kind: 'play', run: run.id, setup: run.setup } satisfies RunRequest);
-          }
-        }
+        ({ game } = data);
+        started(worker);
+      } else {
+        hear(worker, data);
       }
     });
     worker.addEventListener('error', (event) => {
@@ -376,11 +385,12 @@ export function launchRuns(plans: readonly RunPlan[]): void {
             failure: workerFailure(event),
             campaignSetupSeed: run.setup.seed,
             ending: null,
-            turn: run.body.stats?.turn ?? 0,
+            turn: run.body.stats?.turn ?? 1,
             msOfTurns: run.ms.turns,
           });
         }
       }
+      started(worker);
     });
   }
   show(true);
@@ -388,6 +398,20 @@ export function launchRuns(plans: readonly RunPlan[]): void {
 
 /** Stops a run after what it has played so far, which is kept. */
 export function stopRun(id: string): void {
+  const run = runWith(id);
+  if (run !== null && current?.state === 'starting') {
+    // Its Worker still reads the game data, and does not know the run yet.
+    const { seed } = run.setup;
+    endRun(id, {
+      state: 'stopped',
+      failure: null,
+      campaignSetupSeed: seed,
+      ending: null,
+      turn: 1,
+      msOfTurns: 0,
+    });
+    return;
+  }
   players?.workerOf.get(id)?.postMessage({ kind: 'stop', run: id } satisfies RunRequest);
   players?.combats.get(id)?.stop();
 }

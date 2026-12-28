@@ -96,8 +96,10 @@ export function GainTiles({ launch }: { launch: Launch }) {
   const { head, runs, state } = launch;
   const now = useClock(state === 'playing');
   const over = runs.filter((run) => run.head !== null).length;
+  // One that was stopped before it began took no part.
+  const played = runs.filter(({ ms }) => ms.turns > 0).length;
   const { times } = head;
-  const gain = times === null ? null : gainOf(times, runs.length);
+  const gain = times === null ? null : gainOf(times, played);
   const elapsed = times?.elapsed ?? (state === 'playing' ? now - launch.begunAt : null);
   const measured =
     head.combats === 'tactical'
@@ -134,9 +136,9 @@ export function GainTiles({ launch }: { launch: Launch }) {
         note={
           times === null || times.alone === null
             ? unmeasured
-            : runs.length === 1
+            : played < 2
               ? null
-              : `${groupDigits(runs.length)} × ${durationText(times.alone / runs.length)}`
+              : `${groupDigits(played)} × ${durationText(times.alone / played)}`
         }
       />
       <Tile
@@ -156,7 +158,7 @@ export function GainTiles({ launch }: { launch: Launch }) {
         tooltip="How many times faster the runs were at once than one after the other"
         testId="auto-speed-up"
         value={gain === null ? NOT_YET : speedUpText(gain.speedUp)}
-        note={gain === null ? unmeasured : `of ${groupDigits(runs.length)}× at best`}
+        note={gain === null ? unmeasured : `of ${groupDigits(played)}× at best`}
       />
       <Tile
         main
@@ -271,6 +273,19 @@ const UnderWay = memo(function UnderWay({
   );
 });
 
+/** Which of the columns that the stats of a run fill give way in a narrower table. */
+const statColumns = (fighting: boolean): readonly string[] => [
+  '',
+  'auto-wide',
+  '',
+  '',
+  'auto-roomy',
+  'auto-wide',
+  'auto-wide',
+  fighting ? 'auto-wide' : 'auto-roomy',
+  'auto-roomy',
+];
+
 const RunRow = memo(function RunRow(props: {
   run: PlayedRun;
   turns: number;
@@ -330,9 +345,12 @@ const RunRow = memo(function RunRow(props: {
       </td>
       <td className="num">{groupDigits(turn)}</td>
       {stats === null ? (
-        <td colSpan={9} className="muted">
-          {isRead(run) ? '' : 'Reading'}
-        </td>
+        // A cell for each, since one across all of them would count those that gave way as well.
+        statColumns(props.fighting).map((column, place) => (
+          <td key={place} className={`muted ${column}`}>
+            {place === 0 && !isRead(run) ? 'Reading' : null}
+          </td>
+        ))
       ) : (
         <>
           <td className="num">{panicText(stats.panicHundredths)}</td>

@@ -29,6 +29,17 @@ import { combatCalled, type AskedCombat, type WhatIf, type WhatIfCombat } from '
 export const valueText = ({ isShare }: Pick<Measure, 'isShare'>, value: number): string =>
   isShare ? shareText(value) : Number.isInteger(value) ? String(value) : value.toFixed(1);
 
+/** Two values of a measure with `between` between them, e.g. "3–7", or the one value that both are. */
+export function rangeText(
+  measure: Pick<Measure, 'isShare'>,
+  from: number,
+  to: number,
+  between = '–',
+): string {
+  const [first, last] = [valueText(measure, from), valueText(measure, to)];
+  return first === last ? first : `${first}${between}${last}`;
+}
+
 /** How the Combat outcomes of a kind came out, e.g. "Won in 22 of 25, Retreated in 3". */
 function outcomesText({ outcomes, usual, n }: Pick<Steadiness, 'outcomes' | 'usual' | 'n'>): string {
   const others = OUTCOMES.filter((outcome) => outcome !== usual && outcomes[outcome] > 0);
@@ -79,10 +90,11 @@ function steadinessVerdict(kind: CombatKind, ends: readonly CombatEnd[]): Verdic
   }
   const { agentsOut, lossesVary } = steady;
   const agents = ends[0]?.agents.length ?? 0;
+  const { least, most, lowerQuarter, upperQuarter } = agentsOut;
   const range =
-    agentsOut.least === agentsOut.most
-      ? `always ${valueText({ isShare: false }, agentsOut.least)} of ${agents} Agents out of the fight`
-      : `${agentsOut.least} to ${agentsOut.most} of ${agents} Agents out of the fight, and ${valueText({ isShare: false }, agentsOut.lowerQuarter)} to ${valueText({ isShare: false }, agentsOut.upperQuarter)} in the middle half`;
+    least === most
+      ? `always ${least} of ${agents} Agents out of the fight`
+      : `${least} to ${most} of ${agents} Agents out of the fight, and ${rangeText({ isShare: false }, lowerQuarter, upperQuarter, ' to ')} in the middle half`;
   return {
     id: kind,
     title: `${COMBAT_KIND_NAMES[kind]}s: losses vary ${lossesVary}`,

@@ -13,6 +13,10 @@
  * - Everything else, e.g. the page itself, goes to the network as without a worker, so a deploy reaches the Player
  *   on the next load.
  *
+ * Many may ask for a file at once that is not in the cache yet, e.g. the Web Workers of the Autopilot simulator after a
+ * deploy. It is then fetched and written once, and all of them are answered from the cache. Were it written once for
+ * each of them, a copy would take the place of the one before while that is still read, and the reader would fail.
+ *
  * Music asks for parts of a file, which a cache cannot hold. The first part asked for sends the whole file to the
  * cache behind the music, and from then on every part is cut from the cached file.
  *
@@ -60,7 +64,10 @@ const RETIRED_FOR = 2 * 24 * 60 * 60 * 1000;
 /** The entry of the build cache that tells since when, as a time in milliseconds, each file is one of an older build. */
 const RETIRED = new URL('retired-files.json', scope).href;
 
-/** The whole files being fetched for the cache, by address, so that two parts asked for at once fetch one file. */
+/**
+ * The files of this build that were fetched into the cache since this worker started, or are being fetched, by address.
+ * One that is there stays noted, so that whoever looked for it just before it was there does not write it again.
+ */
 const filling = new Map<string, Promise<void>>();
 
 worker.addEventListener('install', (event) => {
@@ -127,23 +134,24 @@ async function fromOlderBuild(request: Request, address: string): Promise<Respon
   return range === null ? cached : await partOf(cached, range);
 }
 
-/** A file of this build: from the cache, or from the network once and then from the cache. */
+/** A file of this build: from the cache, which fetches it from the network the first time it is asked for. */
 async function fromBuildCache(event: FetchEvent, address: string): Promise<Response> {
   const cache = await caches.open(BUILD_CACHE);
-  const cached = await cache.match(address);
   const range = event.request.headers.get('range');
-  if (cached !== undefined) {
-    return range === null ? cached : await partOf(cached, range);
+  let cached = await cache.match(address);
+  if (cached === undefined) {
+    const filled = fill(cache, address);
+    event.waitUntil(filled);
+    // Music does not wait for the whole file: its first part comes from the network.
+    if (range === null) {
+      await filled;
+      cached = await cache.match(address);
+    }
   }
-  if (range !== null) {
-    event.waitUntil(fill(cache, address));
+  if (cached === undefined) {
     return await fetch(event.request);
   }
-  const response = await fetch(event.request);
-  if (response.status === 200) {
-    event.waitUntil(cache.put(address, response.clone()));
-  }
-  return response;
+  return range === null ? cached : await partOf(cached, range);
 }
 
 /** A globe map: from the cache when it is there, fetched again behind it either way. */
@@ -163,18 +171,19 @@ async function fromGlobeCache(event: FetchEvent, address: string): Promise<Respo
   return await fresh;
 }
 
-/** Fetches the whole file at `address` into `cache`, once however many parts of it are asked for meanwhile. */
+/** Fetches the whole file at `address` into `cache`, once however many ask for it. */
 function fill(cache: Cache, address: string): Promise<void> {
   let pending = filling.get(address);
   if (pending === undefined) {
     pending = fetch(address)
       .then(async (response) => {
-        if (response.status === 200) {
-          await cache.put(address, response);
+        if (response.status !== 200) {
+          throw new Error(`The server answered ${response.status}`);
         }
+        await cache.put(address, response);
       })
-      .catch(() => undefined)
-      .finally(() => {
+      .catch(() => {
+        // Whoever asks for it next tries again.
         filling.delete(address);
       });
     filling.set(address, pending);

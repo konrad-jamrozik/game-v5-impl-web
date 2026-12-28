@@ -39,6 +39,7 @@ import {
   countsText,
   namesText,
   referenceText,
+  rangeText,
   valueText,
   verdictsOf,
 } from '../autopilot-runs/what-if-lines.ts';
@@ -342,6 +343,8 @@ const MeasurePlot = memo(function MeasurePlot(
     [combats, measure, roundTime],
   );
   const own = measure.of(asked.end, roundTime);
+  // The marker of the Combat of the run stays whole at both ends of the scale.
+  const marker = Math.min(width - 7, Math.max(7, scene?.asked ?? 0));
   return (
     <figure className="auto-plot" data-testid={`auto-measure-${measure.id}`}>
       <figcaption title={measure.tooltip}>
@@ -398,20 +401,23 @@ const MeasurePlot = memo(function MeasurePlot(
               y1={scene.axis + AXIS_BAND - 1}
               y2={scene.axis + AXIS_BAND - 1}
             />
-            {scene.ticks.map(({ x, value }) => (
-              <text
-                key={value}
-                className="chart-tick"
-                x={Math.min(width - 2, Math.max(2, x))}
-                y={scene.axis + AXIS_BAND / 2 + 4}
-                textAnchor={x < 12 ? 'start' : x > width - 16 ? 'end' : 'middle'}
-              >
-                {valueText(measure, value)}
-              </text>
-            ))}
+            {scene.ticks.map(({ x, value }) =>
+              // The marker would cover a figure so near to it.
+              Math.abs(x - marker) < (measure.isShare ? 24 : 14) ? null : (
+                <text
+                  key={value}
+                  className="chart-tick"
+                  x={Math.min(width - 2, Math.max(2, x))}
+                  y={scene.axis + AXIS_BAND / 2 + 4}
+                  textAnchor={x < 12 ? 'start' : x > width - 16 ? 'end' : 'middle'}
+                >
+                  {valueText(measure, value)}
+                </text>
+              ),
+            )}
             <path
               className="auto-asked"
-              d={`M${scene.asked} ${scene.axis - 1}l6 6v${AXIS_BAND - 10}l-6 6l-6 -6v${10 - AXIS_BAND}z`}
+              d={`M${marker} ${scene.axis - 1}l6 6v${AXIS_BAND - 10}l-6 6l-6 -6v${10 - AXIS_BAND}z`}
             >
               <title>{`In the run, as a ${COMBAT_KIND_NAMES[asked.kind]}: ${valueText(measure, own)}`}</title>
             </path>
@@ -444,8 +450,8 @@ const MeasurePlot = memo(function MeasurePlot(
           >
             <i className={`auto-kind auto-kind-${kind}`} />
             median <b>{valueText(measure, spread.median)}</b>, middle half{' '}
-            {valueText(measure, spread.lowerQuarter)}–{valueText(measure, spread.upperQuarter)}, all{' '}
-            {valueText(measure, spread.least)}–{valueText(measure, spread.most)}
+            {rangeText(measure, spread.lowerQuarter, spread.upperQuarter)}, all{' '}
+            {rangeText(measure, spread.least, spread.most)}
           </span>
         ))}
       </p>
