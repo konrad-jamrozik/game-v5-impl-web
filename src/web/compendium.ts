@@ -23,8 +23,8 @@ export const MECHANICS = 'Mechanics';
 /** COMPV, Panes, Category tabs: the category of the articles listed under the topic `combat`, right after Agents. */
 export const COMBAT = 'Combat';
 const COMBAT_TOPIC = 'combat';
-/** COMPV, Article sections: the article on how a Tactical combat is fought, alone in the Overview of Combat. */
-const COMBAT_OVERVIEW = 'mechanics_combat';
+/** COMPV, Article sections: the articles on how each kind of Combat is fought, which are the Overview of Combat, in this order. */
+const COMBAT_OVERVIEW: readonly string[] = ['mechanics_combat', 'mechanics_quick_combat'];
 /** COMPV, Subject data sheets: the category of a Subject article whose subject has a Type without a Data sheet. */
 export const OTHER = 'Other';
 
@@ -57,13 +57,17 @@ const TYPE_ORDER = Object.keys(SUBJECT_TYPES);
  * COMPV, Panes and Subject order: Subject articles first, in Subject order, i.e. by the order of their Types in the
  * table of Subject data sheets and, within a Type, by the place Player API reports; then Subject articles of a Type
  * without a Data sheet, and then the other articles, each by displayed title ignoring case, except that the articles
- * about an Attribute come last, in the order of the Attributes.
+ * about an Attribute come last, in the order of the Attributes, and those of the Overview of Combat first, in theirs.
  */
 function listOrder(a: Article, b: Article): number {
   const rank = (article: Article): readonly number[] => {
     const type = TYPE_ORDER.indexOf(article.subjectType ?? '');
     if (type >= 0 && article.subjectOrder !== null) {
       return [0, type, article.subjectOrder];
+    }
+    const overview = COMBAT_OVERVIEW.indexOf(article.id);
+    if (overview >= 0) {
+      return [2, overview - COMBAT_OVERVIEW.length];
     }
     return article.attribute === null
       ? [article.category === 'subject' ? 1 : 2]
@@ -174,7 +178,7 @@ export function sectioning(sources: SectionSources): SectionOf {
         return lead.investigatedOnlyOnce ? 'One-time' : null;
       }
       case COMBAT:
-        return article.id === COMBAT_OVERVIEW ? 'Overview' : 'Combat mechanics';
+        return COMBAT_OVERVIEW.includes(article.id) ? 'Overview' : 'Combat mechanics';
       default:
         return null;
     }
@@ -403,6 +407,9 @@ const MINUS = '−';
 /** A value held in hundredths as its GDR states it and as a Placeholder shows it, e.g. 150 as "1.5". */
 const factorText = (hundredths: number): string => groupDigits(hundredths / 100);
 
+/** A share from 0 to 1 as a percentage with at most one decimal, e.g. 0.294 as "29.4%". */
+const shareText = (share: number): string => `${groupDigits(Math.round(1000 * share) / 10)}%`;
+
 function figure(value: number | string): SheetPart {
   return { text: typeof value === 'number' ? groupDigits(value) : value, style: 'figure' };
 }
@@ -592,6 +599,17 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           rows.push(['Tracking', [degrees(shooting.trackingHundredths), { text: ' in a Time Unit' }]]);
           rows.push(['Time to raise it', [figure(shooting.raise), { text: ' Ticks' }]]);
           rows.push(['Aim half-time', [figure(shooting.aimHalfTime), { text: ' Ticks' }]]);
+        }
+        if (weapon.quickCombat !== null) {
+          const { often, fires, spread } = weapon.quickCombat;
+          rows.push([
+            'In a Quick combat',
+            joined([
+              [{ text: 'odds ' }, figure(often)],
+              [figure(fires), { text: ' shots in a Phase' }],
+              [{ text: 'Spread ' }, figure(`${groupDigits(spread)}°`)],
+            ]),
+          ]);
         }
         if (weapon.handling !== null) {
           rows.push(['Weight', [figure(weightText(weapon.handling.weightHundredths)), { text: ' kg' }]]);
@@ -824,6 +842,26 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
               retired.leads.some((lead) => lead.id === id && lead.createsMissionSite === subject),
             ),
           ]);
+        }
+        // Last, since only whoever works out a Quick combat by hand needs them.
+        if (site.quickCombat !== null) {
+          const { people, distance, cover, room, first, retreatRounds } = site.quickCombat;
+          const ofSides = (agents: string, enemies: string): SheetPart[] =>
+            joined([
+              [figure(agents), { text: ' for Agents' }],
+              [figure(enemies), { text: ' for Enemies' }],
+            ]);
+          rows.push([
+            'In a Quick combat',
+            joined([
+              [{ text: 'measured for sides of ' }, figure(people)],
+              [{ text: 'distance ' }, figure(distance), { text: ' Tiles' }],
+              [{ text: 'your team is first ' }, figure(shareText(first)), { text: ' of the time' }],
+              [figure(retreatRounds), { text: ' Phases of the Enemies during a retreat' }],
+            ]),
+          ]);
+          rows.push(['Room in a Quick combat', ofSides(groupDigits(room.agents), groupDigits(room.enemies))]);
+          rows.push(['Cover in a Quick combat', ofSides(shareText(cover.agents), shareText(cover.enemies))]);
         }
       }
       break;

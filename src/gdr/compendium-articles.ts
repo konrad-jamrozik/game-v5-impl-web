@@ -395,7 +395,17 @@ const PLACEHOLDER_SOURCES: Readonly<
   TacticalCombatParameters: { properties: 'every', subjectOnly: false },
   TacticalDetectionParameters: { properties: 'every', subjectOnly: false },
   TacticalStrainParameters: { properties: 'every', subjectOnly: false },
-  TacticalAiParameters: { properties: ['reaction_delay', 'unseen_reaction_delay'], subjectOnly: false },
+  TacticalAiParameters: {
+    properties: [
+      'reaction_delay',
+      'unseen_reaction_delay',
+      'least_explosive_tokens',
+      'combatants_per_explosive_token',
+      'explosive_token_time',
+    ],
+    subjectOnly: false,
+  },
+  QuickCombatModel: { properties: 'every', subjectOnly: false },
   EconomyParameters: { properties: 'every', subjectOnly: false },
   Upgrade: { properties: 'every', subjectOnly: false },
   InvestigationParameters: { properties: 'every', subjectOnly: false },

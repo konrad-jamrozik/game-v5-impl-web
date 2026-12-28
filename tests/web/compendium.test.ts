@@ -435,19 +435,24 @@ describe('COMPV: Article sections', () => {
     ]);
   });
 
-  it('Combat: Overview for the article on how a Tactical combat is fought, then Combat mechanics', () => {
+  it('Combat: Overview for the articles on how each kind of Combat is fought, then Combat mechanics', () => {
     const list = [
       article('mechanics_retreat', 'Retreat', { category: 'mechanics', listedUnder: 'combat' }),
+      article('mechanics_quick_combat', 'Quick combat', { category: 'mechanics', listedUnder: 'combat' }),
       article('mechanics_combat', 'Tactical combat', { category: 'mechanics', listedUnder: 'combat' }),
       article('mechanics_damage', 'Damage', { category: 'mechanics', listedUnder: 'combat' }),
     ];
+    // The Tactical combat comes first whatever the titles are, since it decides nearly every Mission.
     expect(shownSections(list, 'Combat')).toEqual([
-      ['Overview', ['Tactical combat']],
+      ['Overview', ['Tactical combat', 'Quick combat']],
       ['Combat mechanics', ['Damage', 'Retreat']],
     ]);
-    // The Game build has that article too, so its Overview is never left out.
+    // The Game build has these articles too, so its Overview is never left out.
     const build = sectionsOf(revealedCompendiumView(newCampaign(), gdrs).articles, 'Combat', plain);
-    expect(build[0]).toMatchObject({ name: 'Overview', articles: [{ id: 'mechanics_combat' }] });
+    expect(build[0]).toMatchObject({
+      name: 'Overview',
+      articles: [{ id: 'mechanics_combat' }, { id: 'mechanics_quick_combat' }],
+    });
     expect(build[1]!.name).toBe('Combat mechanics');
   });
 
@@ -753,12 +758,17 @@ describe('COMPV: Subject data sheets', () => {
       'Aim half-time': `${rifle.aimHalfTime} Ticks`,
       Weight: `${rifle.weight / 100} kg`,
     });
+    const quick = gdrs.quickCombatModel.weapons['rifle']!;
+    expect(rows('rifle')['In a Quick combat']).toBe(
+      `odds ${quick.often} · ${quick.fires} shots in a Phase · Spread ${quick.spread}°`,
+    );
     // Nobody shoots with a Knife, so it has none of the values of a shot.
     const knife = rows('knife');
     expect(knife['Rating factor']).toBe(String(gdrs.weapons.get('knife')!.ratingFactor / 100));
     expect(knife['Weight']).toMatch(/ kg$/);
     expect(knife['Best Spread']).toBeUndefined();
     expect(knife['Full magazine']).toBeUndefined();
+    expect(knife['In a Quick combat']).toBeUndefined();
   });
 
   it('Explosive data sheet: what it does, how far, and which Enemies carry it', () => {
@@ -893,6 +903,19 @@ describe('COMPV: Subject data sheets', () => {
     // MISSION: the most Agents that a Mission there can have.
     expect(rows['Team limit']).toBe(`${site.teamLimit} Agents`);
     expect(rows['Ground factor']).toBe(String(site.groundFactor / 100));
+    // QCOMBAT, QuickCombatGround: the numbers that the formulas of the article Quick combat read of its Combat map.
+    const ground = gdrs.quickCombatGrounds.get(site.combatMap)!;
+    const percent = (share: number) => `${Math.round(1000 * share) / 10}%`;
+    expect(rows['In a Quick combat']).toBe(
+      `measured for sides of ${ground.people} · distance ${ground.distance} Tiles · your team is first ` +
+        `${percent(ground.first)} of the time · ${ground.retreatRounds} Phases of the Enemies during a retreat`,
+    );
+    expect(rows['Room in a Quick combat']).toBe(
+      `${ground.room.agents} for Agents · ${ground.room.enemies} for Enemies`,
+    );
+    expect(rows['Cover in a Quick combat']).toBe(
+      `${percent(ground.cover.agents)} for Agents · ${percent(ground.cover.enemies)} for Enemies`,
+    );
     // COMPV, Subject order: by the Combat rating of an Enemy of each EnemyArchetype as created, ties in the
     // EnemyArchetype order.
     const enemyOrder = gameDataView(gdrs).enemyArchetypes;

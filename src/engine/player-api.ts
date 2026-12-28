@@ -3,7 +3,7 @@
  * value here is Player-visible information, and no Type has a property for a hidden value, e.g. the Campaign seed
  * or a Faction's countdowns; see PAPI, Player-visible information.
  */
-import type { Attribute, WeaponShot } from '../gdr/types.ts';
+import type { Attribute, QuickCombatGroundGdr, QuickShooting, WeaponShot } from '../gdr/types.ts';
 import type { ProbabilityPair } from '../kernel/index.ts';
 import type { Attributes } from './mechanics/combat-v2/attributes.ts';
 import type { Result } from './result.ts';
@@ -638,6 +638,8 @@ export interface GameDataView {
         readonly magazine: number;
       } | null;
     } | null;
+    /** QCOMBAT, QuickCombatModel: how somebody shoots with it in a Quick combat; null where nobody shoots with it. */
+    readonly quickCombat: QuickShooting | null;
   }[];
   /** COMBAT, Armor: every Armor GDR, with its `base_armor` as `armor`. */
   readonly armors: readonly {
@@ -693,6 +695,11 @@ export interface GameDataView {
     readonly teamLimit: number;
     /** MISSION, Ground factor, in hundredths. */
     readonly groundFactorHundredths: number;
+    /** QCOMBAT, QuickCombatGround: the numbers for its Combat map; null for one on which no Quick combat can be fought. */
+    readonly quickCombat: Pick<
+      QuickCombatGroundGdr,
+      'people' | 'distance' | 'cover' | 'room' | 'first' | 'retreatRounds'
+    > | null;
     readonly enemies: readonly { readonly enemyArchetype: string; readonly count: number }[];
     readonly enemiesCombatRating: number;
     readonly onWin: ConsequenceView | null;
