@@ -257,6 +257,29 @@ const effectsOf = ({ stun, blastRadius, burnRadius }: ExplosiveGdr): ExplosiveEf
   burnRadiusHundredths: burnRadius,
 });
 
+/** TCOMBAT, WeaponHandling: what Game data tells of how a Weapon handles, or null for a Weapon without one. */
+function handlingView(weapon: string, gdrs: GdrCatalog): GameDataView['weapons'][number]['handling'] {
+  const handling = gdrs.weaponHandlings.find((item) => item.weapon === weapon);
+  if (handling === undefined) {
+    return null;
+  }
+  return {
+    weightHundredths: handling.weight,
+    shooting:
+      handling.shotTypes.length === 0
+        ? null
+        : {
+            raise: handling.raise,
+            aimHalfTime: handling.aimHalfTime,
+            startSpreadHundredths: handling.startSpread,
+            bestSpreadHundredths: handling.bestSpread,
+            kickHundredths: handling.kick,
+            trackingHundredths: handling.tracking,
+            magazine: handling.magazine,
+          },
+  };
+}
+
 /** The damage of a Weapon and the points of an Armor, with their names. */
 function equippedOf(
   worn: Pick<Agent['state'], 'weapon' | 'armor'>,
@@ -1441,6 +1464,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
           ammoType: weapon.ammoType,
           shot: weapon.shot,
           ratingFactorHundredths: weapon.ratingFactor,
+          handling: handlingView(weapon.id, gdrs),
         };
       }),
       armors: [...gdrs.armors.values()].map((armor) => ({
@@ -1460,6 +1484,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         damage: explosive.damage,
         ...effectsOf(explosive),
         weightHundredths: explosive.weight,
+        range: explosive.range,
         price: explosive.price,
         ratingFactorHundredths: explosive.ratingFactor,
       })),

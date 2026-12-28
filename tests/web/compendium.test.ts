@@ -712,6 +712,14 @@ describe('COMPV: Subject data sheets', () => {
     expect(explosivesOf(none.id)).toBeUndefined();
   });
 
+  it('Enemy data sheet: the Terror of an Enemy who has some, and no such row for any other', () => {
+    for (const enemy of gdrs.enemyArchetypes.values()) {
+      expect(rowsOf(revealedSheetOf(newCampaign(), enemy.id))['Terror'], enemy.id).toBe(
+        enemy.terror > 0 ? String(enemy.terror) : undefined,
+      );
+    }
+  });
+
   it('Weapon data sheet: its damage, the range of a hit, and who carries it', () => {
     const sidearm = gdrs.weapons.get(gdrs.agentArchetype.weapon)!;
     const sheet = sheetOf(newCampaign(), sidearm.id);
@@ -731,6 +739,28 @@ describe('COMPV: Subject data sheets', () => {
     expect(rows['Carried by']).toContain(`[${gdrs.agentArchetype.name}]`);
   });
 
+  it('Weapon data sheet: every value that a formula of a Mechanics article reads of it', () => {
+    const rows = (id: string) => rowsOf(revealedSheetOf(newCampaign(), id));
+    const rifle = gdrs.weaponHandlings.find((handling) => handling.weapon === 'rifle')!;
+    expect(rows('rifle')).toMatchObject({
+      'Rating factor': String(gdrs.weapons.get('rifle')!.ratingFactor / 100),
+      'Full magazine': `${rifle.magazine} rounds`,
+      'Spread before an Aim': `${rifle.startSpread / 100}°`,
+      'Best Spread': `${rifle.bestSpread / 100}°`,
+      Kick: `${rifle.kick / 100}°`,
+      Tracking: `${rifle.tracking / 100}° in a Time Unit`,
+      'Time to raise it': `${rifle.raise} Ticks`,
+      'Aim half-time': `${rifle.aimHalfTime} Ticks`,
+      Weight: `${rifle.weight / 100} kg`,
+    });
+    // Nobody shoots with a Knife, so it has none of the values of a shot.
+    const knife = rows('knife');
+    expect(knife['Rating factor']).toBe(String(gdrs.weapons.get('knife')!.ratingFactor / 100));
+    expect(knife['Weight']).toMatch(/ kg$/);
+    expect(knife['Best Spread']).toBeUndefined();
+    expect(knife['Full magazine']).toBeUndefined();
+  });
+
   it('Explosive data sheet: what it does, how far, and which Enemies carry it', () => {
     const rows = (id: string) => rowsOf(revealedSheetOf(newCampaign(), id));
     const { damage, stun, price } = gdrs.explosives.find((item) => item.id === 'frag_grenade')!;
@@ -744,6 +774,9 @@ describe('COMPV: Subject data sheets', () => {
     expect(frag['Radius of its flames']).toBeUndefined();
     expect(rows('incendiary_grenade')['Radius of its flames']).toMatch(/^\d+(\.\d)? Tiles$/);
     expect(rows('stun_grenade')['Damage']).toBe('None');
+    // What the formulas of the Mechanics articles read of it.
+    const { range, ratingFactor } = gdrs.explosives.find((item) => item.id === 'frag_grenade')!;
+    expect(frag).toMatchObject({ Range: `${range} Tiles`, 'Rating factor': String(ratingFactor / 100) });
   });
 
   it('Armor data sheet: its armor and who wears it', () => {
@@ -859,6 +892,7 @@ describe('COMPV: Subject data sheets', () => {
     expect(rows['Expires in']).toBe(expiresText(site.expiresInTurns));
     // MISSION: the most Agents that a Mission there can have.
     expect(rows['Team limit']).toBe(`${site.teamLimit} Agents`);
+    expect(rows['Ground factor']).toBe(String(site.groundFactor / 100));
     // COMPV, Subject order: by the Combat rating of an Enemy of each EnemyArchetype as created, ties in the
     // EnemyArchetype order.
     const enemyOrder = gameDataView(gdrs).enemyArchetypes;
@@ -883,7 +917,7 @@ describe('COMPV: Subject data sheets', () => {
       .map((lead) => `[${lead.name}]`);
     expect(revealers.length).toBeGreaterThan(0);
     expect(rows['Revealed by']).toBe(revealers.join(' · '));
-    expect(rows['If lost or expired']).toBeUndefined();
+    expect(rows['Full penalty']).toBeUndefined();
     // No Initiative Mission site eliminates a Faction any more: a Terminate Lead does.
     expect(rowsOf(sheetOf(state, 'raid_hq'))['Reward for a win']).not.toMatch(/Eliminates/);
 
@@ -921,7 +955,7 @@ describe('COMPV: Subject data sheets', () => {
     expect(responseRows['Reward for a win']).toBe(
       effectText({ money: level.onWin.money, funding: level.onWin.funding }),
     );
-    expect(responseRows['If lost or expired']).toBe(
+    expect(responseRows['Full penalty']).toBe(
       effectText({
         funding: level.onIgnoredOrLost.funding,
         panicHundredths: level.onIgnoredOrLost.panicIncreaseHundredths,

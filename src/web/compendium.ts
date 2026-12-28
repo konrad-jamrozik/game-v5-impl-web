@@ -400,6 +400,9 @@ export interface SheetSources {
 const SEPARATOR: SheetPart = { text: ' · ', separator: true };
 const MINUS = '−';
 
+/** A value held in hundredths as its GDR states it and as a Placeholder shows it, e.g. 150 as "1.5". */
+const factorText = (hundredths: number): string => groupDigits(hundredths / 100);
+
 function figure(value: number | string): SheetPart {
   return { text: typeof value === 'number' ? groupDigits(value) : value, style: 'figure' };
 }
@@ -547,6 +550,9 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
         rows.push(['Weapon', weaponValue(enemy.weapon)]);
         rows.push(['Armor', armorValue(enemy.armor)]);
         rows.push(['Explosives', explosivesValue(enemy.explosives)]);
+        if (enemy.terror > 0) {
+          rows.push(['Terror', [figure(enemy.terror)]]);
+        }
         rows.push([
           'Appears at',
           listed(
@@ -574,6 +580,22 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           'Ammo',
           ammo === undefined ? [{ text: 'None' }] : [reference('AmmoType', ammo.id, ammo.name)],
         ]);
+        // COMP, Formulas in full: each value of a Weapon that a formula of a Mechanics article names.
+        rows.push(['Rating factor', [figure(factorText(weapon.ratingFactorHundredths))]]);
+        const shooting = weapon.handling?.shooting ?? null;
+        if (shooting !== null) {
+          const degrees = (hundredths: number) => figure(`${factorText(hundredths)}°`);
+          rows.push(['Full magazine', [figure(shooting.magazine), { text: ' rounds' }]]);
+          rows.push(['Spread before an Aim', [degrees(shooting.startSpreadHundredths)]]);
+          rows.push(['Best Spread', [degrees(shooting.bestSpreadHundredths)]]);
+          rows.push(['Kick', [degrees(shooting.kickHundredths)]]);
+          rows.push(['Tracking', [degrees(shooting.trackingHundredths), { text: ' in a Time Unit' }]]);
+          rows.push(['Time to raise it', [figure(shooting.raise), { text: ' Ticks' }]]);
+          rows.push(['Aim half-time', [figure(shooting.aimHalfTime), { text: ' Ticks' }]]);
+        }
+        if (weapon.handling !== null) {
+          rows.push(['Weight', [figure(weightText(weapon.handling.weightHundredths)), { text: ' kg' }]]);
+        }
         rows.push([
           'Carried by',
           listed(['AgentArchetype', 'EnemyArchetype'], (id) =>
@@ -620,7 +642,11 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
         if (explosive.burnRadiusHundredths !== null) {
           rows.push(['Radius of its flames', tiles(explosive.burnRadiusHundredths)]);
         }
+        if (explosive.range !== null) {
+          rows.push(['Range', [figure(explosive.range), { text: ' Tiles' }]]);
+        }
         rows.push(['Weight', [figure(weightText(explosive.weightHundredths)), { text: ' kg' }]]);
+        rows.push(['Rating factor', [figure(factorText(explosive.ratingFactorHundredths))]]);
         if (explosive.price !== null) {
           rows.push(['Price', [figure(explosive.price), { text: ' money' }]]);
         }
@@ -743,6 +769,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           [figure(site.expiresInTurns), { text: site.expiresInTurns === 1 ? ' turn' : ' turns' }],
         ]);
         rows.push(['Team limit', [figure(site.teamLimit), { text: ' Agents' }]]);
+        rows.push(['Ground factor', [figure(factorText(site.groundFactorHundredths))]]);
         // COMPV, Subject order: by the Combat rating of an Enemy of each EnemyArchetype as created, ties in the
         // EnemyArchetype order, i.e. the order Game data reports them in.
         const enemyPlace = (id: string) => {
@@ -771,7 +798,8 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           if (level !== undefined) {
             rows.push(['Reward for a win', effectParts(level.onWin)]);
             rows.push([
-              'If lost or expired',
+              // MISSION, Loss severity: an expired Mission site costs all of it, and a lost Mission may cost less.
+              'Full penalty',
               effectParts({
                 panicHundredths: level.onIgnoredOrLost.panicIncreaseHundredths,
                 funding: level.onIgnoredOrLost.funding,

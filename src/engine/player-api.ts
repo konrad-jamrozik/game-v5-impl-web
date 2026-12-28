@@ -621,6 +621,23 @@ export interface GameDataView {
     readonly shot: WeaponShot;
     /** COMBAT, Combat rating: its `rating_factor`, in hundredths. */
     readonly ratingFactorHundredths: number;
+    /** TCOMBAT, WeaponHandling: what the formulas of the Mechanics articles read of it; null for a Weapon without one. */
+    readonly handling: {
+      /** In hundredths of a kilogram. */
+      readonly weightHundredths: number;
+      /** What a shot with it reads; null for a Weapon with which nobody shoots, e.g. a Knife. Each time is in Ticks. */
+      readonly shooting: {
+        readonly raise: number;
+        readonly aimHalfTime: number;
+        /** Each in hundredths of a degree; `tracking` for each Time Unit. */
+        readonly startSpreadHundredths: number;
+        readonly bestSpreadHundredths: number;
+        readonly kickHundredths: number;
+        readonly trackingHundredths: number;
+        /** How many rounds a full Magazine holds. */
+        readonly magazine: number;
+      } | null;
+    } | null;
   }[];
   /** COMBAT, Armor: every Armor GDR, with its `base_armor` as `armor`. */
   readonly armors: readonly {
@@ -643,6 +660,8 @@ export interface GameDataView {
     readonly damage: number;
     /** In hundredths of a kilogram. */
     readonly weightHundredths: number;
+    /** The greatest distance of the Tile it is sent to, in Tiles; null for one that is set down. */
+    readonly range: number | null;
     readonly price: number | null;
     /** COMBAT, Combat rating: its `rating_factor`, in hundredths. */
     readonly ratingFactorHundredths: number;

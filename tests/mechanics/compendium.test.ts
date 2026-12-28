@@ -286,11 +286,12 @@ describe('COMP: Placeholders', () => {
   });
 
   it('follows the brace rules', () => {
-    expect(parseTemplate('+{a_b.c} for {{each}} of {subject.list.2}')).toEqual([
+    expect(parseTemplate('+{a_b.c} for {{each}} of {subject.list.2}{a.b.c_1}')).toEqual([
       { kind: 'text', text: '+' },
-      { kind: 'placeholder', gdr: 'a_b', property: 'c', index: null },
+      { kind: 'placeholder', gdr: 'a_b', property: 'c', entry: null },
       { kind: 'text', text: ' for {each} of ' },
-      { kind: 'placeholder', gdr: 'subject', property: 'list', index: 2 },
+      { kind: 'placeholder', gdr: 'subject', property: 'list', entry: 2 },
+      { kind: 'placeholder', gdr: 'a', property: 'b', entry: 'c_1' },
     ]);
     for (const invalid of [
       'a } b',
@@ -301,7 +302,7 @@ describe('COMP: Placeholders', () => {
       '{a.b.01}',
       '{a .b}',
       '{}',
-      '{a.b.c}',
+      '{a.b.C}',
       '{a.{b}',
     ]) {
       expect(typeof parseTemplate(invalid), invalid).toBe('string');
@@ -317,7 +318,8 @@ describe('COMP: Placeholders', () => {
         body:
           'Hire for {economy.hire_cost}, armed with a {field_agent.weapon}; a hit deals ' +
           '{combat_parameters.weapon_damage_range} either way, and a win raises the cap by ' +
-          '{economy.contracting_cap_per_initiative_level.2}.',
+          '{economy.contracting_cap_per_initiative_level.2}; a sprint goes at ' +
+          '{tactical_combat_parameters.sprint_step.pace}.',
       });
       addArticle(raw, 'test_subject', {
         category: 'subject',
@@ -333,7 +335,8 @@ describe('COMP: Placeholders', () => {
     const weapon = catalog.weapons.get(catalog.agentArchetype.weapon)!.name;
     expect(shown(view.find((article) => article.id === 'test_values')!.body).join('')).toBe(
       `Hire for <${economy}>, armed with a <${weapon}>; a hit deals <0.5> either way, and a win raises the cap by ` +
-        `<${catalog.economy.contractingCapPerInitiativeLevel[1]}>.`,
+        `<${catalog.economy.contractingCapPerInitiativeLevel[1]}>; a sprint goes at ` +
+        `<${catalog.tacticalCombatParameters.sprintStep.pace / 100}>.`,
     );
     const initiate = catalog.enemyArchetypes.get('initiate')!;
     const subject = view.find((article) => article.id === 'test_subject')!;
@@ -359,6 +362,11 @@ describe('COMP: Placeholders', () => {
       ['{economy.contracting_cap_per_initiative_level}', /names a list and has no index/],
       ['{economy.contracting_cap_per_initiative_level.9}', /has an index beyond the/],
       ['{economy.hire_cost.1}', /has an index and names no list/],
+      // A key exactly when the value is a mapping, and then one that the mapping has.
+      ['{tactical_combat_parameters.sprint_step}', /names a mapping and has no key/],
+      ['{tactical_combat_parameters.sprint_step.1}', /names a mapping and has no key/],
+      ['{tactical_combat_parameters.sprint_step.speed}', /has a key that the mapping lacks/],
+      ['{economy.hire_cost.pace}', /has a key and names no mapping/],
       // The brace rules.
       ['a lone } brace', /closes no Placeholder/],
       ['{economy}', /is not a Placeholder/],

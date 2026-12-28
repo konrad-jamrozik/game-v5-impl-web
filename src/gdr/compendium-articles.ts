@@ -285,11 +285,15 @@ type AuthoredPart =
       readonly kind: 'placeholder';
       readonly gdr: string;
       readonly property: string;
-      readonly index: number | null;
+      /** The index of an entry of a list, or the key of an entry of a mapping. */
+      readonly entry: number | string | null;
     };
 
-/** COMP, Placeholders: neither part contains a full stop, a brace, or white space; an index has no leading zero. */
-const PLACEHOLDER = /^([^.{}\s]+)\.([^.{}\s]+)(?:\.([1-9][0-9]*))?$/u;
+/**
+ * COMP, Placeholders: neither part contains a full stop, a brace, or white space; an index has no leading zero, and a
+ * key begins with a letter.
+ */
+const PLACEHOLDER = /^([^.{}\s]+)\.([^.{}\s]+)(?:\.([1-9][0-9]*|[a-z][a-z0-9_]*))?$/u;
 
 /**
  * COMP, Placeholders: splits templated text into authored text and Placeholders. `{{` stands for one literal `{` and
@@ -316,6 +320,7 @@ export function parseTemplate(text: string): readonly AuthoredPart[] | string {
     } else if (character === '{') {
       const end = text.indexOf('}', position);
       const match = end < 0 ? null : PLACEHOLDER.exec(text.slice(position + 1, end));
+      const entry = match?.[3];
       if (match === null) {
         return `${JSON.stringify(text.slice(position, end < 0 ? undefined : end + 1))} is not a Placeholder`;
       }
@@ -324,7 +329,7 @@ export function parseTemplate(text: string): readonly AuthoredPart[] | string {
         kind: 'placeholder',
         gdr: match[1] ?? '',
         property: match[2] ?? '',
-        index: match[3] === undefined ? null : Number(match[3]),
+        entry: entry === undefined ? null : /^[0-9]/.test(entry) ? Number(entry) : entry,
       });
       position = end + 1;
     } else {
@@ -382,7 +387,7 @@ const PLACEHOLDER_SOURCES: Readonly<
     properties: ['name', 'damage', 'stun', 'blast_radius', 'burn_radius', 'rating_factor', 'weight', 'price'],
     subjectOnly: false,
   },
-  WeaponHandling: { properties: ['blow_damage'], subjectOnly: false },
+  WeaponHandling: { properties: ['blow_damage', 'pellets', 'pellet_spread'], subjectOnly: false },
   EquipmentParameters: { properties: 'every', subjectOnly: false },
   CombatParameters: { properties: 'every', subjectOnly: false },
   CombatRatingParameters: { properties: 'every', subjectOnly: false },
@@ -390,6 +395,7 @@ const PLACEHOLDER_SOURCES: Readonly<
   TacticalCombatParameters: { properties: 'every', subjectOnly: false },
   TacticalDetectionParameters: { properties: 'every', subjectOnly: false },
   TacticalStrainParameters: { properties: 'every', subjectOnly: false },
+  TacticalAiParameters: { properties: ['reaction_delay', 'unseen_reaction_delay'], subjectOnly: false },
   EconomyParameters: { properties: 'every', subjectOnly: false },
   Upgrade: { properties: 'every', subjectOnly: false },
   InvestigationParameters: { properties: 'every', subjectOnly: false },
@@ -423,7 +429,7 @@ function resolvePlaceholder(
   subject: RawGdr | null,
   gdrs: RawGdrs,
 ): { readonly text: string } | { readonly problem: string } {
-  const written = `{${part.gdr}.${part.property}${part.index === null ? '' : `.${part.index}`}}`;
+  const written = `{${part.gdr}.${part.property}${part.entry === null ? '' : `.${part.entry}`}}`;
   // `subject` never names a GDR whose identifier is `subject`.
   const ofSubject = part.gdr === 'subject';
   let gdr: RawGdr | null;
@@ -453,17 +459,29 @@ function resolvePlaceholder(
     return { problem: `${written} names a property that Placeholder sources does not allow` };
   }
   let value = gdr[part.property];
+  const mapping = entriesOf(value);
   if (Array.isArray(value)) {
     const list: readonly unknown[] = value;
-    if (part.index === null) {
+    if (typeof part.entry !== 'number') {
       return { problem: `${written} names a list and has no index` };
     }
-    if (part.index > list.length) {
+    if (part.entry > list.length) {
       return { problem: `${written} has an index beyond the ${list.length} entries of the list` };
     }
-    value = list[part.index - 1];
-  } else if (part.index !== null) {
+    value = list[part.entry - 1];
+  } else if (mapping !== null) {
+    if (typeof part.entry !== 'string') {
+      return { problem: `${written} names a mapping and has no key` };
+    }
+    const found = mapping.find(([key]) => key === part.entry);
+    if (found === undefined) {
+      return { problem: `${written} has a key that the mapping lacks` };
+    }
+    value = found[1];
+  } else if (typeof part.entry === 'number') {
     return { problem: `${written} has an index and names no list` };
+  } else if (part.entry !== null) {
+    return { problem: `${written} has a key and names no mapping` };
   }
   const referencedType = REFERENCE_PROPERTIES[type]?.[part.property];
   if (referencedType !== undefined) {
