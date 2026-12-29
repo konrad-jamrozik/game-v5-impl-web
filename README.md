@@ -218,22 +218,31 @@ the Simulators dialog of the Main menu. `npm run ai:flag` without anything else 
 `--folder <folder>` names. With `--cut-out` it writes the moment as the draft of a Tactical AI test, and with `--fight`
 it also says what comes of that draft on the seeds of a Test run.
 
-## What the Autopilot simulator kept
+## Whole Campaigns by Autopilot
 
-The Autopilot simulator of the Main menu plays whole Campaigns with Autopilot, many at once, and fights any Combat of them
-again as a What-if. The game writes its Autopilot runs, and each What-if that was persisted to disk, into `autopilot_runs`
-in the same folder as the Tactical recordings. `npm run autopilot:read` tells them in text, by the names and the
-addresses that the game gives them.
+The Autopilot simulator of the Main menu plays whole Campaigns with Autopilot, up to 500 in one launch, sums them up, and
+fights any Combat of them again as a What-if. `npm run autopilot:run` launches Autopilot runs as well, by the same code,
+so that the same seed gives the same run in both. Both keep them in `autopilot_runs` in the folder that is named under
+[What is played for the Game designer](#what-is-played-for-the-game-designer), and each finds there what the other
+played. `npm run autopilot:read` tells it in text, by the names and the addresses that the game gives.
 
 ```sh
+npm run autopilot:run -- --why "<what for>" --runs 12 --seed one            # 12 Campaigns with Quick combats
+npm run autopilot:run -- --why "<what for>" --combats tactical --turns 100  # one with Tactical combats, for 100 Turns
+npm run autopilot:run -- --why "<what for>" --variant bolder-teams.yaml     # with other values than those of the game
 npm run autopilot:read                              # what the folder holds
-npm run autopilot:read -- k3f9-7                    # an Autopilot run: its stats at the end, and its Combats
-npm run autopilot:read -- k3f9-7/12 --again         # its twelfth Combat, fought again by the code here, blow by blow
+npm run autopilot:read -- k3f9                      # a launch: its runs all together, and one by one
+npm run autopilot:read -- k3f9 m2x1                 # two launches beside each other
+npm run autopilot:read -- k3f9-7 --turns            # an Autopilot run: its stats at the end, its Combats, and its Turns
+npm run autopilot:read -- k3f9-7/12 --log           # its twelfth Combat, blow by blow
 npm run autopilot:read -- p2w8                      # a What-if: how far its Combats differ, and in what
 npm run ai:flag -- p2w8/T7@57.5 --who agents-1      # who stood where in its seventh Tactical combat at 57.5 TU
 ```
 
-`--json` gives what a file holds, for a script that computes with it.
+Whatever measures or tunes the balance needs the approval of the Game designer first, as BALANCE says.
+[Run a study](https://github.com/konrad-jamrozik/game-v5/blob/main/.claude/skills/run-a-study.md) in the Spec repo says
+how a question is answered with these commands, and VARIANT says how the file with other values is written. `--json`
+gives what a file of the folder holds, for a script that computes with it.
 
 ## Fights of Missions
 

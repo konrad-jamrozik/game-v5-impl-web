@@ -28,11 +28,15 @@ export function ChartDot(props: { x: number; y: number; color?: string; classNam
   );
 }
 
-/** `fitted` draws the plot at the size that the style sheet gives it, e.g. in a narrow column, and not scaled to it. */
-export function SeriesChart({ chart, fitted = false }: { chart: AgencyChart; fitted?: boolean }) {
+/**
+ * `fitted` draws the plot at the size that the style sheet gives it, e.g. in a narrow column, and not scaled to it. A
+ * chart of `allTurns` is one of several Campaigns, which end at different Turns, so it has no Last 100 Turns checkbox.
+ */
+export function SeriesChart(props: { chart: AgencyChart; fitted?: boolean; allTurns?: boolean }) {
+  const { chart, fitted = false, allTurns = false } = props;
   const [lastOnly, setLastOnly] = useLastTurns(chart.key);
   // VIS, Charts: while the Last 100 Turns checkbox is checked, only the last 100 of the Turns it would show.
-  const shown = shownChart(chart, lastOnly);
+  const shown = shownChart(chart, lastOnly && !allTurns);
   const [hover, setHover] = useState<number | null>(null);
   // VIS, Charts: while the chart is shown full screen, its plot is drawn at the size it takes on screen.
   const screen = useChartFullScreen(chart.key);
@@ -45,7 +49,7 @@ export function SeriesChart({ chart, fitted = false }: { chart: AgencyChart; fit
   const caption = (
     <figcaption>
       <h4>{chart.title}</h4>
-      <LastTurnsCheckbox chart={chart.key} on={lastOnly} onChange={setLastOnly} />
+      {allTurns ? null : <LastTurnsCheckbox chart={chart.key} on={lastOnly} onChange={setLastOnly} />}
       {screen.full ? null : <FullScreenButton onPress={screen.open} testId={chart.key} />}
     </figcaption>
   );

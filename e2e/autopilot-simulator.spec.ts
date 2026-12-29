@@ -29,7 +29,7 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
       (await navigator.storage.getDirectory()).getDirectoryHandle('chosen', { create: true });
   });
   await page.goto('/?autopilot-simulator');
-  await id(page, 'auto-runs-at-once').fill('2');
+  await id(page, 'auto-runs-count').fill('2');
   await id(page, 'auto-combats-quick').click();
   await id(page, 'auto-seed').fill('browser');
   await id(page, 'auto-launch').click();
@@ -94,7 +94,7 @@ async function said(command: string, ...options: readonly string[]): Promise<str
   return stdout;
 }
 
-test('TREC, ASIM: on the computer that holds the folder, the game shows a run of a command, and a command reads one of the game', async ({
+test('TREC, ASIM: on the computer that holds the folder, the game shows a run of a command and plays it just so, and a command reads one of the game', async ({
   page,
   baseURL,
 }) => {
@@ -105,8 +105,11 @@ test('TREC, ASIM: on the computer that holds the folder, the game shows a run of
   await expect(id(page, 'auto-run-seed')).toHaveText('command');
   await id(page, 'auto-watch-1').click();
   await id(page, 'sim-replay-close').click();
+  // One seed gives the same Campaign on the screen and by a command.
+  await id(page, 'auto-replay').click();
+  await expect(id(page, 'auto-replay-line')).toContainText('went exactly the same', { timeout: 60_000 });
 
-  await id(page, 'auto-runs-at-once').fill('1');
+  await id(page, 'auto-runs-count').fill('1');
   await id(page, 'auto-combats-quick').click();
   await id(page, 'auto-seed').fill('game');
   await id(page, 'auto-launch').click();

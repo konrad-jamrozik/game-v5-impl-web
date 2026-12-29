@@ -3,23 +3,10 @@
  * entries, the Open History entry, and the Turn series of money, as AGENT, Turn report, MISSION, Turn report, and ECON,
  * Turn report declare them, and from the Creation Combat ratings of the Mission sites. Colours are the Chart series
  * colours of VIS.
- *
- * The Autopilot Bench of the Spec repo draws these same charts: it loads this module and `series-chart-scene.ts` into
- * its page with their types stripped, so both import types alone and nothing else, and every chart decision made here
- * reaches the bench too.
  */
 import type { StateSummary, TurnSeriesValue } from '../engine/index.ts';
 import type { BandRank, ChartEntry, ChartOpenEntry, ChartSite } from '../simulators/runs/turn-entry.ts';
-
-/**
- * GUI, Digit grouping: a whole number with a comma between each group of three digits, e.g. 45817 as "45,817". A copy
- * of `groupDigits` of `format.ts`, since this module imports types alone.
- */
-function groupDigits(n: number): string {
-  const [whole = '', fraction] = String(Math.abs(n)).split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${n < 0 ? '-' : ''}${fraction === undefined ? grouped : `${grouped}.${fraction}`}`;
-}
+import { groupDigits } from './format.ts';
 
 export interface Series {
   readonly name: string;
@@ -38,11 +25,15 @@ export interface Bar {
 interface Point {
   readonly turn: number;
   readonly value: number;
+  /** Between which values it lies, where it stands for many, e.g. for all runs of a Launch. */
+  readonly range?: readonly [lower: number, upper: number];
 }
 
 export interface LineSeries extends Series {
   readonly points: readonly Point[];
   readonly axis?: 'left' | 'right';
+  /** Whether it only draws an end of the range of another line, whose points tell it. */
+  readonly isEdge?: boolean;
 }
 
 /** One Agency chart: what a chart with several series draws. */
@@ -151,6 +142,7 @@ const COMBAT_LINE_SERIES = {
 interface ReadoutItem {
   readonly name: string;
   readonly value: number;
+  readonly range?: Point['range'];
   /** None for the Total. */
   readonly color: string | null;
   readonly line: boolean;
@@ -159,7 +151,7 @@ interface ReadoutItem {
 /**
  * VIS, Charts: the values that the line below a chart with a legend reads for the hovered Turn: each series with its
  * value in legend order, the bar series first, those below the baseline as negative values, leaving out every series
- * whose value is 0. With `total`, for a chart whose stacked bars all count one quantity above the baseline, the list
+ * whose value is 0, unless it has a range. With `total`, for a chart whose stacked bars all count one quantity above the baseline, the list
  * starts with "Total" and the sum of the bar, without the series outside the total. None while no Turn is hovered.
  */
 function readout(input: {
@@ -176,19 +168,27 @@ function readout(input: {
   const bar = input.bars.find((item) => item.turn === turn);
   const barValues = bar === undefined ? [] : [...bar.above, ...bar.below.map((value) => -value)];
   const details: ReadoutItem[] = [
-    ...barValues.map((value, index) => ({
+    ...barValues.map((value, index): ReadoutItem => ({
       name: input.barSeries[index]?.name ?? '',
       value,
       color: input.barSeries[index]?.color ?? null,
       line: false,
     })),
-    ...input.lines.flatMap((line) => {
-      const point = line.points.find((p) => p.turn === turn);
-      return point === undefined
+    ...input.lines.flatMap(({ name, points, color, isEdge }): readonly ReadoutItem[] => {
+      const point = points.find((p) => p.turn === turn);
+      return point === undefined || isEdge === true
         ? []
-        : [{ name: line.name, value: point.value, color: line.color, line: true }];
+        : [
+            {
+              name,
+              value: point.value,
+              ...(point.range === undefined ? {} : { range: point.range }),
+              color,
+              line: true,
+            },
+          ];
     }),
-  ].filter((detail) => detail.value !== 0);
+  ].filter(({ value, range }) => value !== 0 || range !== undefined);
   const total =
     input.total === true && bar !== undefined
       ? [
@@ -208,15 +208,23 @@ function readout(input: {
 
 /**
  * VIS, Charts: the line below a chart with a legend that reads the hovered Turn's values: "Turn" and its number, then
- * the values of `readout`, e.g. "Turn 94: Total 40 · Standby 8". A single space while no Turn is hovered, so that the
- * line keeps its height.
+ * the values of `readout`, e.g. "Turn 94: Total 40 · Standby 8", or "Turn 94: k3f9 12 (9–15)" with a range. A single
+ * space while no Turn is hovered, so that the line keeps its height.
  */
 export function readoutText(input: Parameters<typeof readout>[0]): string {
   const items = readout(input);
   if (items === null || input.turn === null) {
     return ' ';
   }
-  const text = items.map((item) => `${item.name} ${groupDigits(item.value)}`).join(' · ');
+  const text = items
+    .map(({ name, value, range }) =>
+      [
+        name,
+        groupDigits(value),
+        ...(range === undefined ? [] : [`(${range.map(groupDigits).join('–')})`]),
+      ].join(' '),
+    )
+    .join(' · ');
   return `Turn ${groupDigits(input.turn)}:${text === '' ? '' : ` ${text}`}`;
 }
 

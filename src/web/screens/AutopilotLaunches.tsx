@@ -4,10 +4,17 @@
  */
 import { useState } from 'react';
 import { shortNameOf } from '../../simulators/runs/addresses.ts';
-import { MOST_RUNS, within, type Choices } from '../autopilot-runs/choices.ts';
+import {
+  MOST_AT_ONCE,
+  MOST_RUNS,
+  NOTHING_CHANGED,
+  turnLimit,
+  within,
+  type Choices,
+} from '../autopilot-runs/choices.ts';
 import { askForRunsFolder, useKept, type KeptLaunch } from '../autopilot-runs/kept-runs.ts';
 import type { Launch } from '../autopilot-runs/launching.ts';
-import { several, sizeText, speedUpText } from '../autopilot-runs/run-lines.ts';
+import { playedWithFacts, several, sizeText, speedUpText } from '../autopilot-runs/run-lines.ts';
 import {
   COMBAT_KINDS,
   COMBAT_KIND_NAMES,
@@ -17,39 +24,102 @@ import {
 } from '../../simulators/runs/run.ts';
 import { RUNS_FOLDER } from '../../simulators/runs/run-files.ts';
 import type { WhatIfHead } from '../../simulators/runs/what-if.ts';
+import { changesIn, nameOfValues } from '../../simulators/variants/variant.ts';
 import type { ShownWhatIf } from '../autopilot-runs/what-ifs.ts';
-import { newSeed } from '../tactical-combat/combat-model.ts';
 import { groupDigits } from '../format.ts';
 import { whenText } from '../recordings/recording-lines.ts';
 import { useRecordings } from '../recordings/recordings.ts';
 import { Button, NumberField } from '../ui.tsx';
+import { VariantDialog } from './VariantDialog.tsx';
 
-const QUICK_COUNTS = [1, 10, 25, MOST_RUNS] as const;
+const QUICK_COUNTS = [1, 10, 50, 200, MOST_RUNS] as const;
+/** After how many Turns runs are often stopped; null for the Campaign ending. */
+const QUICK_TURNS = [100, 200, null] as const;
 
-/** ASIM, Launch: how many runs, with which kind of Combat, from which seed. */
+/** VARIANT, ASIM, Launch: what of the game is changed for the runs. */
+function ChangedValues({ choices, onChoices }: { choices: Choices; onChoices: (choices: Choices) => void }) {
+  const [open, setOpen] = useState(false);
+  const { changed } = choices;
+  const changes = changesIn(changed.values);
+  const onChange = (next: Choices['changed']) => {
+    onChoices({ ...choices, changed: next });
+  };
+  return (
+    <div className="field">
+      <span title="With which values the runs are played. The game itself keeps its own">Values</span>
+      <div className="auto-field-row">
+        <Button
+          testId="auto-variant"
+          tooltip="Play the runs with other values, e.g. of the Basic Autopilot AI"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          Change
+        </Button>
+        <span
+          className={changes.length === 0 ? 'secondary' : 'tone-accent auto-variant-name'}
+          title={changes.map(({ name, value, was }) => `${name}: ${value} in place of ${was}`).join('\n')}
+          data-testid="auto-variant-name"
+        >
+          {changes.length === 0
+            ? 'as in the game'
+            : changed.name === ''
+              ? nameOfValues(changed.values)
+              : changed.name}
+        </span>
+        {changes.length === 0 ? null : (
+          <Button
+            testId="auto-variant-clear"
+            tooltip="Play the runs with the values of the game again"
+            onClick={() => {
+              onChange(NOTHING_CHANGED);
+            }}
+          >
+            ✕
+          </Button>
+        )}
+      </div>
+      {open ? (
+        <VariantDialog
+          changed={changed}
+          onChange={onChange}
+          onClose={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** ASIM, Launch: how many runs, for how many Turns, with which kind of Combat and which values, from which seed. */
 export function LaunchForm(props: {
   choices: Choices;
   onChoices: (choices: Choices) => void;
+  seed: string;
+  onSeed: (seed: string) => void;
+  onNewSeed: () => void;
   /** The launch whose runs go on now, or null. */
   goesOn: Launch | null;
   onLaunch: (seed: string) => void;
   onStop: () => void;
 }) {
-  const { choices, onChoices, goesOn } = props;
-  const [seed, setSeed] = useState(() => newSeed(Math.random(), ''));
-  const again = () => {
-    setSeed((was) => newSeed(Math.random(), was));
-  };
+  const { choices, onChoices, seed, goesOn } = props;
   const typed = seed.trim();
   return (
     <section className="pane auto-launch" aria-label="Launch">
       <h2>Launch</h2>
       <div className="field">
-        <span title={`How many Campaigns Autopilot plays at once, at most ${MOST_RUNS}`}>Runs at once</span>
+        <span
+          title={`How many Campaigns Autopilot plays, at most ${MOST_RUNS}. At most ${MOST_AT_ONCE} of them go on at once, and the next one begins as soon as one is over`}
+        >
+          Runs
+        </span>
         <div className="auto-field-row">
           <NumberField
-            label="Runs at once"
-            testId="auto-runs-at-once"
+            label="Runs"
+            testId="auto-runs-count"
             stored={String(choices.runs)}
             onCommit={(text) => {
               onChoices({ ...choices, runs: within(text, 1, MOST_RUNS, choices.runs) });
@@ -66,6 +136,35 @@ export function LaunchForm(props: {
               }}
             >
               {runs}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span title="After how many Turns a run is stopped. Without a number each goes on until its Campaign ending">
+          Turns
+        </span>
+        <div className="auto-field-row">
+          <NumberField
+            label="Turns"
+            testId="auto-turns"
+            stored={choices.turns === null ? '' : String(choices.turns)}
+            placeholder="all"
+            onCommit={(text) => {
+              onChoices({ ...choices, turns: turnLimit(text) });
+            }}
+          />
+          {QUICK_TURNS.map((turns) => (
+            <Button
+              key={turns}
+              testId={`auto-turns-${turns ?? 'all'}`}
+              sound="select"
+              pressed={choices.turns === turns}
+              onClick={() => {
+                onChoices({ ...choices, turns });
+              }}
+            >
+              {turns ?? 'To the end'}
             </Button>
           ))}
         </div>
@@ -90,6 +189,7 @@ export function LaunchForm(props: {
           ))}
         </div>
       </div>
+      <ChangedValues choices={choices} onChoices={onChoices} />
       <label className="field">
         <span title="The Campaign seed. The same seed gives the same run again. Of several runs, each has this seed with its own number after it, e.g. 4711-3">
           Seed
@@ -99,10 +199,10 @@ export function LaunchForm(props: {
             data-testid="auto-seed"
             value={seed}
             onChange={(event) => {
-              setSeed(event.target.value);
+              props.onSeed(event.target.value);
             }}
           />
-          <Button testId="auto-new-seed" tooltip="Another seed, chosen at random" onClick={again}>
+          <Button testId="auto-new-seed" tooltip="Another seed, chosen at random" onClick={props.onNewSeed}>
             New seed
           </Button>
         </span>
@@ -112,7 +212,11 @@ export function LaunchForm(props: {
           kind="primary"
           main
           testId="auto-launch"
-          tooltip="Autopilot plays each Campaign from its start to its Campaign ending"
+          tooltip={
+            choices.turns === null
+              ? 'Autopilot plays each Campaign from its start to its Campaign ending'
+              : `Autopilot plays each Campaign for ${several(choices.turns, 'Turn')}, or to its Campaign ending before`
+          }
           disabledReason={
             goesOn !== null
               ? 'The runs of the last launch still go on'
@@ -122,7 +226,6 @@ export function LaunchForm(props: {
           }
           onClick={() => {
             props.onLaunch(typed);
-            again();
           }}
         >
           Launch {several(choices.runs, 'run')}
@@ -161,6 +264,7 @@ const launchFacts = (head: LaunchHead, kept: KeptLaunch | null, replays: boolean
     replays ? 'Replay' : null,
     several(kept?.runs.length ?? head.runs, 'run'),
     `${COMBAT_KIND_NAMES[head.combats]}s`,
+    ...playedWithFacts(head).map(({ text }) => text),
     gainText(head),
     kept === null ? null : sizeText(kept.bytes),
   ]

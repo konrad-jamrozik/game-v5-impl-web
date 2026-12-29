@@ -16,6 +16,7 @@ import {
   standingOf,
   standingText,
   type Part,
+  type Standing,
 } from '../autopilot-runs/run-lines.ts';
 import {
   STRIP_HEIGHT,
@@ -24,7 +25,14 @@ import {
   stripPaths,
   stripTurns,
 } from '../autopilot-runs/run-strip.ts';
-import { COMBAT_KIND_NAMES, gainOf, setupOf, shortRunId, type RunCombat } from '../../simulators/runs/run.ts';
+import {
+  COMBAT_KIND_NAMES,
+  gainOf,
+  playedWith,
+  setupOf,
+  shortRunId,
+  type RunCombat,
+} from '../../simulators/runs/run.ts';
 import { combatMapCalled } from '../combat-maps.ts';
 import { groupDigits, panicText } from '../format.ts';
 import { theEngine } from '../store.ts';
@@ -126,7 +134,7 @@ export function GainTiles({ launch }: { launch: Launch }) {
         tooltip="From the start of the runs to the end of the last one"
         testId="auto-elapsed"
         value={elapsed === null ? NOT_YET : durationText(elapsed)}
-        note={times === null ? null : several(times.threads, 'thread')}
+        note={times === null || times.threads === 0 ? null : several(times.threads, 'thread')}
       />
       <Tile
         label="One by one"
@@ -158,12 +166,12 @@ export function GainTiles({ launch }: { launch: Launch }) {
         tooltip="How many times faster the runs were at once than one after the other"
         testId="auto-speed-up"
         value={gain === null ? NOT_YET : speedUpText(gain.speedUp)}
-        note={gain === null ? unmeasured : `of ${groupDigits(played)}× at best`}
+        note={gain === null ? unmeasured : `of ${groupDigits(gain.atOnce)}× at best`}
       />
       <Tile
         main
         label="Efficiency"
-        tooltip="The Speed-up divided by the number of runs: the share of a computer of its own that each run had"
+        tooltip="The Speed-up divided by how many runs went on at once: the share of a computer of its own that each run had"
         testId="auto-efficiency"
         value={gain === null ? NOT_YET : shareText(gain.efficiency, 1)}
         note={
@@ -297,9 +305,15 @@ const RunRow = memo(function RunRow(props: {
 }) {
   const { run, onSelect } = props;
   const { stats, combats } = run.body;
-  const standing = standingOf(run.state, run.head?.ending ?? null);
   // The Advance turn that ends a Campaign begins one more Turn, in which nobody plays.
   const turn = run.head?.ending?.turn ?? stats?.turn ?? run.head?.turn ?? 0;
+  const stands: Standing = {
+    ...playedWith(run.setup),
+    state: run.state,
+    ending: run.head?.ending ?? null,
+    turn,
+  };
+  const standing = standingOf(stands);
   const replayed = run.replay !== null || run.head?.replayOf != null;
   const otherwise = run.replay?.otherwise?.turn ?? run.head?.replayOf?.otherwiseFrom ?? null;
   return (
@@ -315,7 +329,7 @@ const RunRow = memo(function RunRow(props: {
       <th scope="row" className="num" title={`${shortRunId(run.id)}, seed ${run.setup.seed}`}>
         {run.place}
       </th>
-      <td title={run.failure ?? standingText(run.state, run.head?.ending ?? null, turn)}>
+      <td title={run.failure ?? standingText(stands)}>
         <span className={standing.tone === undefined ? undefined : `tone-${standing.tone}`}>
           {standing.text}
         </span>

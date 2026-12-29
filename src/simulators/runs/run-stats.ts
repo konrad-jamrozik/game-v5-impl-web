@@ -3,9 +3,6 @@
  * its Agency, the work of its Agents, its strength, and its Missions. Everything is read through queries of Player API,
  * but for the names of the Initiative Mission sites by their Initiative operation levels, which are data of the Game
  * build.
- *
- * The Autopilot Bench of the Spec repo loads this module from the clone of the Implementation too, so that both show
- * the same stats.
  */
 import { makePlan, type BasicAiThresholds } from '../../ai/index.ts';
 import {
@@ -87,6 +84,8 @@ export interface RunStats {
   readonly averageLevel: number;
   /** How often each Upgrade was acquired, by its identifier. */
   readonly upgrades: Readonly<Record<string, number>>;
+  /** How many Leads were discovered, and how many of them completed; absent in a run that an earlier Game build kept. */
+  readonly leads?: { readonly discovered: number; readonly completed: number };
   /** The Combat rating, as `previewDeployment` reports it, of the Deployable Agents, and how many they are. */
   readonly ratingReady: number;
   readonly ready: number;
@@ -110,7 +109,7 @@ export interface RunStats {
 }
 
 /** What the stats read of the Game build beside a Campaign. */
-interface StatsData {
+export interface StatsData {
   readonly game: GameDataView;
   readonly upgrades: RunGame['upgrades'];
   readonly panicLimit: RunGame['panicLimit'];
@@ -160,7 +159,7 @@ export async function statsDataOfGameBuild(): Promise<StatsData> {
 const isRestedDeployable = (agent: AgentView): boolean => agent.deployable && agent.fitForWork;
 
 /** The Combat rating of some Agents taken as one side; 0 for none. */
-const ratingOf = (player: PlayerApi, agents: readonly AgentView[]): number =>
+export const ratingOf = (player: PlayerApi, agents: readonly AgentView[]): number =>
   agents.length === 0
     ? 0
     : value(
@@ -316,6 +315,10 @@ export function statsOf(
         ? 0
         : agents.reduce((sum, { averageLevel }) => sum + averageLevel, 0) / agents.length / 100,
     upgrades: Object.fromEntries(agency.upgrades.map(({ id, acquisitions }) => [id, acquisitions])),
+    leads: {
+      discovered: retired.leads.length,
+      completed: retired.leads.filter(({ completionCount }) => completionCount > 0).length,
+    },
     ratingReady: ratingOf(player, ready),
     ready: ready.length,
     ratingFresh: Math.round(sumRested * (sumNow > 0 ? ratingNow / sumNow : 1)),

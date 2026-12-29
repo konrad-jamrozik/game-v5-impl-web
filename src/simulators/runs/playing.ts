@@ -4,7 +4,7 @@
  * so that the same seed gives the same run in both. The engine fights the Quick combats itself; the Tactical combats are
  * fought by whoever has the run played, e.g. by other Web Workers. Nothing here reads a browser.
  */
-import { AUTOPILOT_AIS, BASIC_AI_THRESHOLDS } from '../../ai/index.ts';
+import { autopilotAisWith, type BasicAiThresholds } from '../../ai/index.ts';
 import {
   MemoryStorage,
   createEngine,
@@ -13,7 +13,9 @@ import {
   type Result,
   type TacticalCombatResult,
 } from '../../engine/index.ts';
+import { tuningOf, type Variant } from '../variants/variant.ts';
 import { foughtQuickly, quickPacked, type CombatFought } from './fighting.ts';
+import { TurnReader } from './turn-measures.ts';
 import {
   endOfReport,
   runId,
@@ -27,8 +29,10 @@ import {
   type RunSetup,
   type RunState,
   type RunTurn,
+  type SettledSite,
+  type TurnMeasures,
 } from './run.ts';
-import { statsDataOfGameBuild, statsOf, type RunStats } from './run-stats.ts';
+import { statsDataOfGameBuild, statsOf, type RunStats, type StatsData } from './run-stats.ts';
 import { chartEntryOf } from './turn-entry.ts';
 
 /** What was seen of a Combat, by its number in the run. */
@@ -36,30 +40,34 @@ type SeenCombat = readonly [n: number, seen: Uint8Array<ArrayBuffer>];
 
 /** What came about in a run since it was told last, and how it stands. */
 export interface RunNews {
+  readonly game: RunGame;
   readonly turns: readonly RunTurn[];
   readonly combats: readonly RunCombat[];
-  /** What was seen of these Combats. */
+  readonly settled: readonly SettledSite[];
+  /** What was seen of these Combats, where the run keeps them from beginning to end. */
   readonly seen: readonly SeenCombat[];
   readonly now: RunNow;
   readonly stats: RunStats;
 }
 
 /** What is known of a run before its first Turn has ended. */
-export const nothingPlayed = (game: RunGame | null): RunBody => ({
-  game,
+export const NOTHING_PLAYED: RunBody = {
+  game: null,
   turns: [],
   now: null,
   stats: null,
   combats: [],
-});
+  settled: [],
+};
 
 /** The same once its news has come. */
-export const withNews = (body: RunBody, { turns, combats, now, stats }: RunNews): RunBody => ({
-  game: body.game,
-  turns: [...body.turns, ...turns],
-  now,
-  stats,
-  combats: [...body.combats, ...combats],
+export const withNews = (body: RunBody, news: RunNews): RunBody => ({
+  game: news.game,
+  turns: [...body.turns, ...news.turns],
+  now: news.now,
+  stats: news.stats,
+  combats: [...body.combats, ...news.combats],
+  settled: [...(body.settled ?? []), ...news.settled],
 });
 
 /** How a run came to its end, whether that is its Campaign ending or not. */
@@ -77,6 +85,8 @@ export interface RunOver {
 
 /** What a run leaves to whoever has it played. */
 interface RunHost {
+  /** Whether it tells what was seen of its Combats, so that they are kept from beginning to end. */
+  readonly whole: boolean;
   /** Fights a Tactical combat of the run. */
   readonly fight: (setupSeed: string) => Promise<CombatFought>;
   /** Hears the news now and then, and at the end; `msOfTurns` is as in `RunOver`, so far. */
@@ -94,7 +104,7 @@ export interface RunPlayed {
 
 /** How often a run tells its news at most, in milliseconds. */
 const NEWS_EVERY = 300;
-/** No run reaches so many Turns: it goes on until its Campaign ending. */
+/** No run reaches so many Turns: one without a limit goes on until its Campaign ending. */
 const NO_LIMIT = 1_000_000;
 
 function value<T>(result: Result<T>): T {
@@ -104,23 +114,36 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
-let statsData: ReturnType<typeof statsDataOfGameBuild> | null = null;
+let statsData: Promise<StatsData> | null = null;
 /** What the stats read of the Game build, which takes a moment and is read once. */
-const dataOfGameBuild = (): ReturnType<typeof statsDataOfGameBuild> => (statsData ??= statsDataOfGameBuild());
+const dataOfGameBuild = (): Promise<StatsData> => (statsData ??= statsDataOfGameBuild());
 
-/** What is kept of the Game build with each run that it plays. */
-export async function gameOfRuns(): Promise<RunGame> {
-  const { upgrades, panicLimit, game } = await dataOfGameBuild();
-  const { combatMarginPct, enemiesPerAgent } = BASIC_AI_THRESHOLDS;
-  return {
-    upgrades,
-    ranks: game.ranks.map(({ name, minLevel }) => ({ name, minLevel })),
-    agentParameters: game.agentParameters,
-    panicLimit,
-    combatMarginPct,
-    enemiesPerAgent,
-  };
+/** Reads the game data, which takes a second, so that a run begins at once after it. */
+export async function readyToPlay(): Promise<void> {
+  await dataOfGameBuild();
 }
+
+/** What a run is played with and measured by: the values of the game, with those that its Variant changes. */
+interface Played {
+  readonly data: StatsData;
+  readonly thresholds: BasicAiThresholds;
+}
+
+const playedIn = async (variant: Variant | undefined): Promise<Played> => ({
+  data: await dataOfGameBuild(),
+  thresholds: tuningOf(variant),
+});
+
+/** What is kept of the values with which a run was played. */
+const gameOf = ({ data: { upgrades, panicLimit, game }, thresholds }: Played): RunGame => ({
+  upgrades,
+  ranks: game.ranks.map(({ name, minLevel }) => ({ name, minLevel })),
+  agentParameters: game.agentParameters,
+  ammoTypes: game.ammoTypes.map(({ id }) => id),
+  panicLimit,
+  combatMarginPct: thresholds.combatMarginPct,
+  enemiesPerAgent: thresholds.enemiesPerAgent,
+});
 
 /** The time that a thread works on one run, where others of the same thread go on whenever that one waits. */
 class Clock {
@@ -146,35 +169,43 @@ class Clock {
 /** Reads what came about in a Campaign, Turn by Turn. */
 class Reader {
   private readonly engine: Engine;
-  private readonly setup: RunSetup;
+  private readonly quick: boolean;
+  private readonly whole: boolean;
+  private readonly game: Played;
   private readonly clock: Clock;
   private readonly initialAgents: number;
+  private readonly turnReader: TurnReader;
   private turns = 0;
   private toldTurn = 0;
   private numbered = 0;
+  private measures = new Map<number, Omit<TurnMeasures, 'actions'>>();
   private combats: RunCombat[] = [];
   private seen: SeenCombat[] = [];
   private toldAt = -Infinity;
 
-  constructor(engine: Engine, setup: RunSetup, clock: Clock) {
+  constructor(engine: Engine, setup: RunSetup, whole: boolean, game: Played, clock: Clock) {
     this.engine = engine;
-    this.setup = setup;
+    this.quick = setup.combats === 'quick';
+    this.whole = whole;
+    this.game = game;
     this.clock = clock;
     this.initialAgents = value(engine.player.queries.getCurrentLiveWorldState()).agents.length;
+    this.turnReader = new TurnReader(engine.player, game.data.game, game.thresholds);
   }
 
-  /** Takes the Combats of the Advance turn that was the last; `fought` has its Tactical combats by their setup seeds. */
-  async readCombats(fought: ReadonlyMap<string, CombatFought>): Promise<void> {
+  /** Takes what the Turn that has just ended brought; `fought` has its Tactical combats by their setup seeds. */
+  async readTurn(fought: ReadonlyMap<string, CombatFought>): Promise<void> {
     const report = value(this.engine.player.queries.getTurnReport());
     if (report === null || report.turn === this.toldTurn) {
       return;
     }
     this.toldTurn = report.turn;
+    const live = value(this.engine.player.queries.getCurrentLiveWorldState());
+    const retired = value(this.engine.player.queries.getCurrentRetiredWorldState());
+    this.measures.set(report.turn, this.turnReader.measure(live, retired));
     if (report.tacticalCombats.length === 0) {
       return;
     }
-    const live = value(this.engine.player.queries.getCurrentLiveWorldState());
-    const retired = value(this.engine.player.queries.getCurrentRetiredWorldState());
     const sites = new Map([...retired.missionSites, ...live.missionSites].map((site) => [site.id, site]));
     const factions = new Map(live.factions.map(({ id, name }) => [id, name]));
     for (const mission of report.missions) {
@@ -200,9 +231,12 @@ class Reader {
         end: endOfReport(combat),
         ms: own?.ms ?? null,
       });
+      if (!this.whole) {
+        continue;
+      }
       if (own !== null) {
         this.seen.push([this.numbered, own.seen]);
-      } else if (this.setup.combats === 'quick') {
+      } else if (this.quick) {
         // The engine tells only how the Quick combat of a Mission ended. To fight it once more takes a millisecond.
         const quick = foughtQuickly(setupSeed);
         this.seen.push([this.numbered, await this.clock.pause(() => quickPacked(quick))]);
@@ -211,7 +245,7 @@ class Reader {
   }
 
   /** What has not been told yet, where it is time to tell it. */
-  async newsNow(atOnce: boolean): Promise<RunNews | null> {
+  newsNow(atOnce: boolean): RunNews | null {
     const at = performance.now();
     if (!atOnce && at - this.toldAt < NEWS_EVERY) {
       return null;
@@ -227,16 +261,23 @@ class Reader {
     const fresh = history.entries.slice(this.turns);
     this.turns += fresh.length;
     const { openEntry } = history;
-    const { combats, seen } = this;
+    const { combats, seen, measures } = this;
     this.combats = [];
     this.seen = [];
+    this.measures = new Map();
     return {
-      turns: fresh.map((entry) => ({
-        entry: chartEntryOf(entry),
-        moneyAtStart: money.get(entry.turn) ?? null,
-        panicAfterHundredths: entry.report.panicAfterHundredths,
-      })),
+      game: gameOf(this.game),
+      turns: fresh.map((entry): RunTurn => {
+        const measured = measures.get(entry.turn);
+        return {
+          entry: chartEntryOf(entry),
+          moneyAtStart: money.get(entry.turn) ?? null,
+          panicAfterHundredths: entry.report.panicAfterHundredths,
+          ...(measured === undefined ? {} : { measures: { ...measured, actions: entry.actions.length } }),
+        };
+      }),
       combats,
+      settled: this.turnReader.settledSince(live, retired),
       seen,
       now: {
         open: { turn: openEntry.turn, turnStart: openEntry.turnStart, turnEnd: openEntry.turnEnd },
@@ -245,7 +286,7 @@ class Reader {
           ({ id, turnCreated, creationCombatRating }) => ({ id, turnCreated, creationCombatRating }),
         ),
       },
-      stats: statsOf(player, await dataOfGameBuild(), BASIC_AI_THRESHOLDS, this.initialAgents),
+      stats: statsOf(player, this.game.data, this.game.thresholds, this.initialAgents),
     };
   }
 }
@@ -259,24 +300,24 @@ interface Stopping {
 async function played(
   run: string,
   setup: RunSetup,
-  { fight, hear, rest }: RunHost,
-  turns: number,
+  { whole, fight, hear, rest }: RunHost,
   stopping: Stopping,
 ): Promise<RunOver> {
+  const game = await playedIn(setup.variant);
   const clock = new Clock();
   let reader: Reader | null = null;
   let ids = 0;
   const fought = new Map<string, CombatFought>();
-  const tell = async (atOnce: boolean): Promise<void> => {
-    const news = (await reader?.newsNow(atOnce)) ?? null;
+  const tell = (atOnce: boolean): void => {
+    const news = reader?.newsNow(atOnce) ?? null;
     if (news !== null) {
       hear(news, clock.worked());
     }
   };
   const read = async (atOnce: boolean): Promise<void> => {
-    await reader?.readCombats(fought);
+    await reader?.readTurn(fought);
     fought.clear();
-    await tell(atOnce);
+    tell(atOnce);
   };
   let engine: Engine | null = null;
   let state: RunState;
@@ -295,7 +336,7 @@ async function played(
         // One after the other, so that a run is one thread's work, as it is where it is played alone.
         fightTacticalCombats: async (setupSeeds) => {
           // The run stands still until they are fought, so what it has not told yet is told before.
-          await tell(true);
+          tell(true);
           return clock.pause(async () => {
             const results: TacticalCombatResult[] = [];
             for (const setupSeed of setupSeeds) {
@@ -307,16 +348,16 @@ async function played(
           });
         },
       },
-      { autopilotAis: [...AUTOPILOT_AIS] },
+      { autopilotAis: autopilotAisWith(game.thresholds) },
     );
     const { globalConfiguration, campaign, autopilot } = engine.session;
     value(await globalConfiguration.set('autosaveLimit', 0));
     value(await campaign.create({ seed: setup.seed }));
-    reader = new Reader(engine, setup, clock);
+    reader = new Reader(engine, setup, whole, game, clock);
     const { engagementId } = value(
       await autopilot.engage(
         setup.ai,
-        { kind: 'turnAdvancements', count: turns },
+        { kind: 'turnAdvancements', count: setup.turns ?? NO_LIMIT },
         { quickCombats: setup.combats === 'quick' },
       ),
     );
@@ -352,14 +393,11 @@ async function played(
   };
 }
 
-/**
- * Plays a run with an identifier. With `turns` it is stopped after so many Turns; otherwise it goes on until its Campaign
- * ending.
- */
-export function playRun(run: string, setup: RunSetup, host: RunHost, turns = NO_LIMIT): RunPlayed {
+/** Plays a run with an identifier. */
+export function playRun(run: string, setup: RunSetup, host: RunHost): RunPlayed {
   const stopping: Stopping = { asked: false, disengage: () => undefined };
   return {
-    over: played(run, setup, host, turns, stopping),
+    over: played(run, setup, host, stopping),
     stop: () => {
       stopping.asked = true;
       stopping.disengage();

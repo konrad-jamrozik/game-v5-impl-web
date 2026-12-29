@@ -2,7 +2,7 @@
  * ASIM, An Autopilot run while it goes on: one Autopilot run in full: how its Campaign stands, the Combats it fought in
  * their order, each to be watched or asked a What-if about, and the charts of its Turns.
  */
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { GAME_BUILD } from '../../engine/index.ts';
 import { agencyCharts, capUpgradeIds } from '../agency-charts.ts';
 import { addressOf, shortNameOf } from '../../simulators/runs/addresses.ts';
@@ -15,15 +15,19 @@ import {
   durationText,
   factionCardsOf,
   missionDetails,
+  playedWithFacts,
   shareText,
   standingOf,
   standingText,
   statGroupsOf,
   textOf,
   workText,
+  type Standing,
 } from '../autopilot-runs/run-lines.ts';
 import {
   COMBAT_KIND_NAMES,
+  goesOnAfter,
+  playedWith,
   setupOf,
   shortRunId,
   type RunBody,
@@ -32,9 +36,10 @@ import {
 import { combatMapCalled } from '../combat-maps.ts';
 import { decimalText, groupDigits } from '../format.ts';
 import { ratingsRatioText } from '../quick-combat/replay.ts';
+import { useCalm } from '../calm.ts';
 import { Button } from '../ui.tsx';
+import { ChartGrid } from './AutopilotCharts.tsx';
 import { Parts, useRoundTime } from './AutopilotRuns.tsx';
-import { ChartsFullScreenContext, WholeScreen } from './ChartFullScreen.tsx';
 import { CopyLink } from './FightTimeline.tsx';
 import { LineChart } from './LineChart.tsx';
 import { SeriesChart } from './SeriesChart.tsx';
@@ -42,29 +47,6 @@ import { SeriesChart } from './SeriesChart.tsx';
 /** What the game's address is before its question mark. */
 export const wholeAddress = (end: string): string =>
   `${window.location.origin}${window.location.pathname}${end}`;
-
-/**
- * `value`, or what it was a moment ago while it changes all the time, so that what is costly to draw is drawn once a
- * second. Another `key` shows at once.
- */
-function useCalm<T>(value: T, key: string, every = 1000): T {
-  const [held, setHeld] = useState({ value, key, at: 0 });
-  const latest = useRef(value);
-  latest.current = value;
-  useEffect(() => {
-    if (held.key === key && held.value === value) {
-      return undefined;
-    }
-    const wait = held.key === key ? Math.max(0, held.at + every - performance.now()) : 0;
-    const timer = setTimeout(() => {
-      setHeld({ value: latest.current, key, at: performance.now() });
-    }, wait);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [value, key, held, every]);
-  return held.key === key ? held.value : value;
-}
 
 /* The stats */
 
@@ -343,8 +325,6 @@ function Combats(props: {
 
 const Charts = memo(function Charts({ body }: { body: RunBody }) {
   const { turns, now, game } = body;
-  // One chart alone on the whole screen, as in the Charts View.
-  const [fullKey, setFullKey] = useState<string | null>(null);
   const charts = useMemo(() => {
     const last = turns.at(-1)?.entry.turn ?? 0;
     const open = now !== null && now.open.turn > last ? now : null;
@@ -365,58 +345,24 @@ const Charts = memo(function Charts({ body }: { body: RunBody }) {
       agentParameters: game?.agentParameters ?? {},
     });
   }, [turns, now, game]);
-  useEffect(() => {
-    if (fullKey === null) {
-      return undefined;
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setFullKey(null);
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [fullKey]);
-  const full = fullKey !== null;
   return (
-    <ChartsFullScreenContext value={{ fullKey, open: setFullKey }}>
-      <WholeScreen active={full}>
-        {full ? (
-          <Button
-            testId="auto-chart-back"
-            keyHint="Esc"
-            sound="back"
-            className="auto-chart-back"
-            onClick={() => {
-              setFullKey(null);
-            }}
-          >
-            Back
-          </Button>
-        ) : null}
-        <div className={full ? 'detail-body charts-full' : 'auto-charts'} data-testid="auto-charts">
-          <LineChart
-            fitted
-            title="Panic"
-            unit="%"
-            points={turns.map(({ entry, panicAfterHundredths }) => ({
-              turn: entry.turn,
-              value: panicAfterHundredths / 100,
-            }))}
-            valueText={(value) => decimalText(Math.round(value * 100))}
-            testId="auto-panic"
-            {...(game === null ? {} : { limit: game.panicLimit })}
-          />
-          {charts.map((chart) => (
-            <SeriesChart key={chart.key} chart={chart} fitted />
-          ))}
-        </div>
-      </WholeScreen>
-    </ChartsFullScreenContext>
+    <ChartGrid testId="auto-charts">
+      <LineChart
+        fitted
+        title="Panic"
+        unit="%"
+        points={turns.map(({ entry, panicAfterHundredths }) => ({
+          turn: entry.turn,
+          value: panicAfterHundredths / 100,
+        }))}
+        valueText={(value) => decimalText(Math.round(value * 100))}
+        testId="auto-panic"
+        {...(game === null ? {} : { limit: game.panicLimit })}
+      />
+      {charts.map((chart) => (
+        <SeriesChart key={chart.key} chart={chart} fitted />
+      ))}
+    </ChartGrid>
   );
 });
 
@@ -435,12 +381,19 @@ function ReplayLine({ run }: { run: PlayedRun }) {
     of !== null && of.gameBuild !== GAME_BUILD
       ? ` That one was played by the Game build ${of.gameBuild}, this one by ${GAME_BUILD}.`
       : '';
+  // A run that was stopped says nothing of the Turns after its last one.
+  const goesOn = run.replay !== null && goesOnAfter(run.replay.of, run.body);
+  const last = groupDigits(run.replay?.of.body.turns.length ?? 0);
   const went =
-    from === null
-      ? run.head === null
-        ? `goes the same so far`
-        : 'went exactly the same, so it is not kept again'
-      : `goes otherwise from Turn ${groupDigits(from)}${otherwise === null || otherwise.combat === null ? '' : `, Combat ${otherwise.combat},`} on`;
+    from !== null
+      ? `goes otherwise from Turn ${groupDigits(from)}${otherwise === null || otherwise.combat === null ? '' : `, Combat ${otherwise.combat},`} on`
+      : goesOn
+        ? `${run.head === null ? 'goes' : 'went'} exactly the same to Turn ${last}, after which that one was stopped, and on from there`
+        : run.head === null
+          ? 'goes the same so far'
+          : run.replay === null
+            ? 'went the same as far as that one'
+            : 'went exactly the same, so it is not kept again';
   return (
     <p className={from === null ? 'tone-good' : 'tone-warning'} data-testid="auto-replay-line">
       A Replay of run {shortRunId(id)}: it {went}.{builds}
@@ -460,6 +413,7 @@ export function RunPane(props: {
   onWhatIf: (combat: RunCombat) => void;
   onStop: () => void;
   onReplay: () => void;
+  onCopy: () => void;
   onDownload: (() => void) | null;
   onDelete: () => void;
 }) {
@@ -467,7 +421,8 @@ export function RunPane(props: {
   const body = useCalm(run.body, run.id);
   const { head, state, setup } = run;
   const turn = run.body.stats?.turn ?? head?.turn ?? 0;
-  const standing = standingOf(state, head?.ending ?? null);
+  const stands: Standing = { ...playedWith(setup), state, ending: head?.ending ?? null, turn };
+  const standing = standingOf(stands);
   const otherBuild = head !== null && head.gameBuild !== GAME_BUILD;
   return (
     <section className="pane auto-run" aria-label={`Run ${shortRunId(run.id)}`} data-testid="auto-run">
@@ -479,7 +434,7 @@ export function RunPane(props: {
           className={standing.tone === undefined ? undefined : `tone-${standing.tone}`}
           data-testid="auto-run-standing"
         >
-          {standingText(state, head?.ending ?? null, turn)}
+          {standingText(stands)}
         </span>
         <span className="auto-run-buttons">
           {head === null ? (
@@ -500,6 +455,13 @@ export function RunPane(props: {
               Replay
             </Button>
           )}
+          <Button
+            testId="auto-copy-run"
+            tooltip="Put its seed and all with which it was played into the Launch form, e.g. to play it with another value"
+            onClick={props.onCopy}
+          >
+            Copy to Launch
+          </Button>
           <CopyLink
             testId="auto-run-link"
             tooltip="The address at which the game shows this run"
@@ -539,6 +501,11 @@ export function RunPane(props: {
           Seed <code data-testid="auto-run-seed">{setup.seed}</code>
         </span>
         <span>{COMBAT_KIND_NAMES[setup.combats]}s</span>
+        {playedWithFacts(setup).map(({ text, help }) => (
+          <span key={text} title={help}>
+            {text}
+          </span>
+        ))}
         <span title="How long the computer worked on the run: on its Turns, and on its Tactical combats">
           Work {durationText(run.ms.turns)}
           {setup.combats === 'tactical' ? ` + ${durationText(run.ms.combats)} on Tactical combats` : ''}

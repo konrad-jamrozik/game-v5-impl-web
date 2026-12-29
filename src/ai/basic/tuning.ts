@@ -1,44 +1,164 @@
 /** BASICAI, Tuning parameters and the Required rating share they set. */
 
-/** BASICAI, Tuning parameters. Percent values are whole percentages, e.g. 110 for 110%. */
+/**
+ * BASICAI, Tuning parameters: `TUNING_PARAMETERS` says what each of them sets. Percent values are whole percentages, e.g.
+ * 110 for 110%.
+ */
 export interface BasicAiThresholds {
-  /** Combat margin: the Required rating share before any Lost Mission of a MissionSiteArchetype, and of the Strike goal. */
   readonly combatMarginPct: number;
-  /** Loss margin step: percentage points each Lost Mission of a MissionSiteArchetype adds for later Mission sites. */
   readonly lossMarginStepPct: number;
-  /** Enemies per Agent: how many Enemies one Agent of a team answers for. */
   readonly enemiesPerAgent: number;
-  /** Recovery lookahead: Advance turns of recovery over which a Projected Agent is projected. */
   readonly recoveryLookaheadTurns: number;
-  /** Threat window: the Turns over which the Threat is read. */
   readonly threatWindowTurns: number;
-  /** Threat levels ahead: how many Faction operation levels above those seen the Threat looks. */
   readonly threatLevelsAhead: number;
-  /** Research team size: the Agents each Investigation is given while the Strength gap is open. */
   readonly researchTeamSize: number;
-  /** Late research team size: the Agents each Investigation is given once the Strength gap is closed. */
   readonly lateResearchTeamSize: number;
-  /** Most Investigations: the most Investigations run at once. */
   readonly mostInvestigations: number;
-  /** Farming Panic: the Panic, in percent, from which farming a Won rung qualifies even while a new rung does. */
   readonly farmingPanicPct: number;
-  /** Ammo reserve: the rounds of each AmmoType bought, as a multiple of its Ammo need. */
   readonly ammoReserve: number;
-  /** Sidearm price: the most a Weapon bought for an Agent with the Fallback Weapon may cost. */
   readonly sidearmPrice: number;
-  /** Explosives each: how many Explosives everybody who could be deployed together is to carry. */
   readonly explosivesEach: number;
-  /** Spare Items: the Items of each Weapon and Armor no Agent is to wear that are kept rather than sold. */
   readonly spareItems: number;
-  /** Rest share: the share of the roster expected to be resting or on Recovery, in percent. */
   readonly restSharePct: number;
-  /** Least net income: the least planned net income a hire may leave. */
   readonly leastNetIncome: number;
-  /** Recovery share: the share of Serving Agents on Recovery, in percent, above which a health recovery Upgrade is due. */
   readonly recoverySharePct: number;
-  /** Savings floor: Turns of the projected upkeep the Agency would have after a purchase. */
   readonly savingsFloorTurns: number;
 }
+
+/** BASICAI, Tuning parameters: one of them, as whoever changes it reads it. */
+export interface TuningParameter {
+  readonly key: keyof BasicAiThresholds;
+  /** Its name in the table of BASICAI. */
+  readonly name: string;
+  /** What of its play it is about, by which a screen sorts them. */
+  readonly about: 'Missions' | 'Research' | 'Purchases';
+  readonly sets: string;
+  /** Its value is a multiple of this. */
+  readonly step: number;
+  readonly least: number;
+}
+
+const parameter = (
+  key: TuningParameter['key'],
+  name: string,
+  about: TuningParameter['about'],
+  sets: string,
+  { step = 1, least = 0 }: Partial<Pick<TuningParameter, 'step' | 'least'>> = {},
+): TuningParameter => ({ key, name, about, sets, step, least });
+
+export const TUNING_PARAMETERS: readonly TuningParameter[] = [
+  parameter(
+    'combatMarginPct',
+    'Combat margin',
+    'Missions',
+    'The Required rating share, in percent, before any Mission at a Mission site of the same MissionSiteArchetype is Lost, and what the Strike goal adds to the strength of the Enemies. A higher one deploys stronger teams, and later',
+  ),
+  parameter(
+    'lossMarginStepPct',
+    'Loss margin step',
+    'Missions',
+    'How many percentage points each Lost Mission at a Mission site of the same MissionSiteArchetype adds to the Required rating share',
+  ),
+  parameter(
+    'enemiesPerAgent',
+    'Enemies per Agent',
+    'Missions',
+    'How many Enemies one Agent of a Winning team answers for. A higher one sends smaller teams against many Enemies',
+    { step: 0.5, least: 0.5 },
+  ),
+  parameter(
+    'recoveryLookaheadTurns',
+    'Recovery lookahead',
+    'Missions',
+    'Over how many Advance turns of recovery a Projected Agent is projected',
+  ),
+  parameter(
+    'threatWindowTurns',
+    'Threat window',
+    'Missions',
+    'Over how many past Turns the Threat reads the operations of the Factions',
+  ),
+  parameter(
+    'threatLevelsAhead',
+    'Threat levels ahead',
+    'Missions',
+    'How many Faction operation levels above those seen the Threat looks',
+  ),
+  parameter(
+    'researchTeamSize',
+    'Research team size',
+    'Research',
+    'How many Agents each Investigation is given while the Strength gap is open',
+  ),
+  parameter(
+    'lateResearchTeamSize',
+    'Late research team size',
+    'Research',
+    'How many Agents each Investigation is given once the Strength gap is closed',
+  ),
+  parameter(
+    'mostInvestigations',
+    'Most Investigations',
+    'Research',
+    'The most Investigations that run at once',
+  ),
+  parameter(
+    'farmingPanicPct',
+    'Farming Panic',
+    'Research',
+    'The Panic, in percent, from which a Won rung is farmed even while a new rung is in reach',
+  ),
+  parameter(
+    'ammoReserve',
+    'Ammo reserve',
+    'Purchases',
+    'How many rounds of each AmmoType are kept bought, as a multiple of the Ammo need',
+    { step: 0.5 },
+  ),
+  parameter(
+    'sidearmPrice',
+    'Sidearm price',
+    'Purchases',
+    'The most that a Weapon bought for an Agent with the Fallback Weapon may cost, in money',
+  ),
+  parameter(
+    'explosivesEach',
+    'Explosives each',
+    'Purchases',
+    'How many Explosives everybody who could be deployed together is to carry',
+  ),
+  parameter(
+    'spareItems',
+    'Spare Items',
+    'Purchases',
+    'How many Items of each Weapon and Armor that no Agent is to wear are kept rather than sold',
+  ),
+  parameter(
+    'restSharePct',
+    'Rest share',
+    'Purchases',
+    'The share of the Serving Agents, in percent, expected to be resting or on Recovery. A higher one hires more Agents for the same work',
+  ),
+  parameter(
+    'leastNetIncome',
+    'Least net income',
+    'Purchases',
+    'The least income in money each Turn, after upkeep, that a hire may leave',
+  ),
+  parameter(
+    'recoverySharePct',
+    'Recovery share',
+    'Purchases',
+    'The share of the Serving Agents on Recovery, in percent, above which a faster recovery of their Health is bought',
+  ),
+  parameter(
+    'savingsFloorTurns',
+    'Savings floor',
+    'Purchases',
+    'How many Turns of the projected upkeep after a purchase are kept as money',
+    { step: 0.5 },
+  ),
+];
 
 /** BASICAI, Game designer values. */
 export const BASIC_AI_THRESHOLDS: BasicAiThresholds = {

@@ -95,7 +95,7 @@ export interface Spread {
 }
 
 /** The value below which a share of some sorted values lies, between two of them where it falls there. */
-function quantile(sorted: readonly number[], share: number): number {
+export function quantile(sorted: ArrayLike<number>, share: number): number {
   const at = share * (sorted.length - 1);
   const [below, above] = [sorted[Math.floor(at)] ?? 0, sorted[Math.ceil(at)] ?? 0];
   return below + (above - below) * (at - Math.floor(at));
@@ -120,14 +120,12 @@ export function spreadOf(values: readonly number[]): Spread | null {
 
 /* Whether two kinds differ */
 
-const SHUFFLES = 4_000;
-
 /**
  * How often chance alone sets the means of two groups as far apart as they are, from 0 to 1: the values of both are dealt
- * out anew many times into two groups as large as they were. Null where a group is too small to tell. The same values
- * always give the same answer.
+ * out anew many times, `shuffles`, into two groups as large as they were. Null where a group is too small to tell. The
+ * same values always give the same answer.
  */
-export function chanceOfGap(a: readonly number[], b: readonly number[]): number | null {
+export function chanceOfGap(a: readonly number[], b: readonly number[], shuffles = 4_000): number | null {
   if (a.length < 3 || b.length < 3) {
     return null;
   }
@@ -146,7 +144,7 @@ export function chanceOfGap(a: readonly number[], b: readonly number[]): number 
     return (state >>> 0) / 2 ** 32;
   };
   let asFar = 0;
-  for (let shuffle = 0; shuffle < SHUFFLES; shuffle += 1) {
+  for (let shuffle = 0; shuffle < shuffles; shuffle += 1) {
     let sum = 0;
     for (let place = 0; place < a.length; place += 1) {
       const other = place + Math.floor(next() * (all.length - place));
@@ -159,7 +157,7 @@ export function chanceOfGap(a: readonly number[], b: readonly number[]): number 
       asFar += 1;
     }
   }
-  return asFar / SHUFFLES;
+  return asFar / shuffles;
 }
 
 /** What `chanceOfGap` means for the two kinds: they differ, they probably do, or nothing shows that they do. */

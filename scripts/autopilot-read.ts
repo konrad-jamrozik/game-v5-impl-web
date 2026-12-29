@@ -5,7 +5,8 @@
  *
  * Usage:
  *   npm run autopilot:read                     what the folder holds, that made last first
- *   npm run autopilot:read -- k3f9             a launch: its runs, and what they gained by going on at once
+ *   npm run autopilot:read -- k3f9             a launch: what its runs came to all together, and one by one
+ *   npm run autopilot:read -- k3f9 m2x1        two launches beside each other, and where chance does not explain the gap
  *   npm run autopilot:read -- k3f9-7           an Autopilot run: how it went, and its Combats in their order
  *   npm run autopilot:read -- k3f9-7/12        a Combat of a run, and how it left everybody
  *   npm run autopilot:read -- p2w8             a What-if: what its Combats came to, all together and one by one
@@ -14,6 +15,7 @@
  *
  * - `--folder <folder>`: the folder that was chosen in the game; `recordings-folder.ts` says where it is looked for
  *   without it.
+ * - `--runs`: the runs of a launch one by one also where they are more than 50.
  * - `--turns`: a run Turn by Turn as well.
  * - `--log`: what went on in a Combat, as it went, and whether the code of this checkout fights it the same, or else from
  *   when on it goes otherwise. Where the Combat is not kept from beginning to end, it tells how the code here fights it.
@@ -45,11 +47,13 @@ import {
 import { otherwiseFrom } from '../src/simulators/recordings/seen.ts';
 import { quickOtherwiseFrom, quickSeen, tacticalSeen } from '../src/simulators/runs/fighting.ts';
 import { RUNS_FOLDER, fileNameOf, type KeptHead } from '../src/simulators/runs/run-files.ts';
+import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import {
   durationText,
   endLine,
   factionCardsOf,
   missionDetails,
+  playedWithFacts,
   several,
   shareText,
   speedUpText,
@@ -75,6 +79,14 @@ import {
   type RunHead,
 } from '../src/simulators/runs/run.ts';
 import {
+  GAP_KEY,
+  cellText,
+  leftOutText,
+  summaryTables,
+  type Side,
+  type SummaryTable,
+} from '../src/web/autopilot-runs/summary-lines.ts';
+import {
   combatLine,
   countsText,
   gapsOf,
@@ -94,6 +106,7 @@ import {
   filesIn,
   keptNamed,
   mapNameOf,
+  readHead,
   readKept,
   seenKept,
   type FoundKept,
@@ -106,6 +119,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     folder: { type: 'string' },
+    runs: { type: 'boolean', default: false },
     turns: { type: 'boolean', default: false },
     log: { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
@@ -142,8 +156,24 @@ const indented = (lines: readonly string[]): string[] => lines.map((line) => `  
 
 const kindsFought = (kind: CombatKind): string => `${COMBAT_KIND_NAMES[kind]}s`;
 
-const launchLine = ({ id, begun, combats, ai, runs, gameBuild }: LaunchHead): string =>
-  `${whenText(begun)} · ${shortRunId(id)} · ${several(runs, 'Autopilot run')} with ${kindsFought(combats)} · ${aiName(ai)} · Game build ${gameBuild}`;
+const launchLine = (launch: LaunchHead): string =>
+  [
+    whenText(launch.begun),
+    shortRunId(launch.id),
+    `${several(launch.runs, 'Autopilot run')} with ${kindsFought(launch.combats)}`,
+    ...playedWithFacts(launch).map(({ text }) => text),
+    aiName(launch.ai),
+    `Game build ${launch.gameBuild}`,
+  ].join(' · ');
+
+/** What the Variant changes with which something was played; nothing for the game as it is. */
+const variantLines = ({ variant }: Pick<LaunchHead, 'variant'>): readonly string[] =>
+  variant === undefined
+    ? []
+    : playedWithFacts({ variant }).flatMap(({ text, help }) => [
+        `Variant ${text}`,
+        ...indented(help.split('\n')),
+      ]);
 
 /** Who launched runs by a command, and what for; null for those of the Autopilot simulator. */
 const launchedBy = ({ by, why }: LaunchHead): string | null =>
@@ -162,24 +192,15 @@ function gainLine({ times, runs }: LaunchHead): string | null {
       ].join(', ');
 }
 
-const runRow = ({
-  id,
-  state,
-  ending,
-  turn,
-  outcomes,
-  seed,
-  replayOf,
-  failure,
-}: RunHead): readonly string[] => [
-  shortRunId(id),
-  standingText(state, ending, turn),
-  countsText(outcomes),
-  `seed ${seed}`,
-  replayOf === null
+const runRow = (run: RunHead): readonly string[] => [
+  shortRunId(run.id),
+  standingText(run),
+  countsText(run.outcomes),
+  `seed ${run.seed}`,
+  run.replayOf === null
     ? ''
-    : `plays ${shortRunId(replayOf.run)} again${replayOf.otherwiseFrom === null ? '' : `, otherwise from Turn ${replayOf.otherwiseFrom} on`}`,
-  failure ?? '',
+    : `plays ${shortRunId(run.replayOf.run)} again${run.replayOf.otherwiseFrom === null ? '' : `, otherwise from Turn ${run.replayOf.otherwiseFrom} on`}`,
+  run.failure ?? '',
 ];
 
 const whatIfLine = ({ id, begun, asked, setup, outcomes }: WhatIfHead): string =>
@@ -200,11 +221,11 @@ function headsIn(folder: string): {
   const heads: KeptHead[] = [];
   const unread: string[] = [];
   for (const file of filesIn(folder)) {
-    const kept = readKept(folder, file);
-    if (kept === null) {
+    const head = readHead(folder, file);
+    if (head === null) {
       unread.push(file.name);
     } else {
-      heads.push(kept);
+      heads.push(head);
     }
   }
   return { heads, unread };
@@ -216,12 +237,95 @@ const headsOf = <Kind extends KeptHead['kind']>(
 ): readonly KeptHead<Kind>['head'][] =>
   heads.flatMap((each) => (each.kind === kind ? [each.head as KeptHead<Kind>['head']] : []));
 
-function tellRunsOf(launch: LaunchHead, runs: readonly RunHead[]): void {
+/** From how many runs on the list of the folder tells only how often a launch came to each end. */
+const MANY_IN_LIST = 10;
+/** The same for the launch by itself, unless all of its runs are asked for. */
+const MANY = 50;
+
+/** How often some runs came to each end, e.g. "Victory 12, Defeat 7, stopped 1". */
+function endsText(runs: readonly RunHead[]): string {
+  const counts = new Map<string, number>();
+  for (const { state, ending } of runs) {
+    const end = ending?.ending ?? state;
+    counts.set(end, (counts.get(end) ?? 0) + 1);
+  }
+  return [...counts].map(([end, count]) => `${end} ${count}`).join(', ');
+}
+
+function tellLaunchInList(launch: LaunchHead, runs: readonly RunHead[]): void {
+  const own = runs.filter((run) => run.launch === launch.id);
   say(
     launchLine(launch),
     ...indented([launchedBy(launch), gainLine(launch)].filter((line) => line !== null)),
-    ...indented(columns(runs.filter((run) => run.launch === launch.id).map(runRow))),
+    ...indented(own.length > MANY_IN_LIST ? [endsText(own)] : columns(own.map(runRow))),
   );
+}
+
+/* What the runs of a launch came to, all together */
+
+/** The runs of a launch, each reduced to its digest as soon as it was read. */
+function runsOf(
+  folder: string,
+  launch: LaunchHead,
+): { readonly heads: readonly RunHead[]; readonly digests: readonly RunDigest[] } {
+  const heads: RunHead[] = [];
+  const digests: RunDigest[] = [];
+  for (const file of filesIn(folder)) {
+    if (file.kind === 'run' && file.id.startsWith(`${launch.id}-`)) {
+      const kept = readKept(folder, file);
+      if (kept?.kind === 'run') {
+        heads.push(kept.head);
+        digests.push(digestOf(kept));
+      }
+    }
+  }
+  return { heads, digests };
+}
+
+function tableLines({ title, help, columns: heads, rows }: SummaryTable): readonly string[] {
+  const right = heads.flatMap(({ words }, place) => (words === true ? [] : [place]));
+  const heading = heads.map(({ name, side }) => (side === undefined ? name : `${side} ${name}`));
+  return [
+    title,
+    `  ${help}`,
+    ...indented(columns([heading, ...rows.map((cells) => cells.map(cellText))], right)),
+  ];
+}
+
+/** One launch, or two of them beside each other. */
+function tellLaunches(folder: string, launches: readonly LaunchHead[]): void {
+  const sides = launches.map((launch) => {
+    const { heads, digests } = runsOf(folder, launch);
+    const work = heads.reduce((sum, { ms }) => sum + ms.turns + ms.combats, 0);
+    const side: Side = { name: shortRunId(launch.id), digests };
+    say(
+      launchLine(launch),
+      ...indented(
+        [
+          launchedBy(launch),
+          ...variantLines(launch),
+          gainLine(launch),
+          heads.length === 0 ? null : `The computer worked ${durationText(work / heads.length)} on a run`,
+          leftOutText(side),
+        ].filter((line) => line !== null),
+      ),
+      '',
+    );
+    return { side, heads };
+  });
+  if (sides.length > 1) {
+    say(GAP_KEY, '');
+  }
+  for (const table of summaryTables(sides.map(({ side }) => side))) {
+    say(...tableLines(table), '');
+  }
+  for (const { side, heads } of sides) {
+    if (heads.length <= MANY || values.runs) {
+      say(`The runs of ${side.name}`, ...indented(columns(heads.map(runRow))), '');
+    } else {
+      say(`The ${groupDigits(heads.length)} runs of ${side.name} one by one: --runs`, '');
+    }
+  }
 }
 
 function tellFolder(folder: string): void {
@@ -236,7 +340,7 @@ function tellFolder(folder: string): void {
   );
   for (const launch of launches) {
     say('');
-    tellRunsOf(launch, runs);
+    tellLaunchInList(launch, runs);
   }
   // A run whose launch was deleted, or not written, still is one.
   const alone = runs.filter((run) => !launches.some(({ id }) => id === run.launch));
@@ -292,9 +396,10 @@ function tellRun(folder: string, run: Run): void {
   const launched = launch?.kind === 'launch' ? launchedBy(launch.head) : null;
   say(
     `Autopilot run ${name}, ID ${head.id}`,
-    standingText(head.state, head.ending, head.turn) + (head.failure === null ? '' : `: ${head.failure}`),
+    standingText(head) + (head.failure === null ? '' : `: ${head.failure}`),
     `Seed ${head.seed} · ${kindsFought(head.combats)} · ${aiName(head.ai)} · Game build ${head.gameBuild} · ended ${whenText(head.ended)}`,
     ...(launched === null ? [] : [launched]),
+    ...variantLines(head),
     `Campaign setup seed: ${head.campaignSetupSeed}`,
     `The computer worked on it for ${durationText(head.ms.turns + head.ms.combats)}${head.ms.combats === 0 ? '' : `, ${durationText(head.ms.combats)} of that on its Tactical combats`}.`,
     ...(head.replayOf === null
@@ -602,9 +707,20 @@ function tellWhatIf(whatIf: WhatIf): void {
 /* What is asked for */
 
 const folder = recordingsFolder(values.folder);
-const [name] = positionals;
+const [name, other] = positionals;
 if (name === undefined) {
   tellFolder(folder);
+} else if (other !== undefined) {
+  tellLaunches(
+    folder,
+    [name, other].map((each) => {
+      const { kept } = keptNamed(folder, each);
+      if (kept.kind !== 'launch') {
+        throw new Error(`${each} is no launch, and only two launches are told beside each other.`);
+      }
+      return kept.head;
+    }),
+  );
 } else {
   const found = keptNamed(folder, name);
   const { kept, combat } = found;
@@ -613,7 +729,7 @@ if (name === undefined) {
   } else if (combat !== null) {
     await tellCombat(folder, found, combat);
   } else if (kept.kind === 'launch') {
-    tellRunsOf(kept.head, headsOf(headsIn(folder).heads, 'run'));
+    tellLaunches(folder, [kept.head]);
   } else if (kept.kind === 'run') {
     tellRun(folder, kept);
   } else {

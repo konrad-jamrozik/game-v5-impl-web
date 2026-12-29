@@ -66,6 +66,16 @@ export const isRunsFile = (name: string): boolean =>
 export const fileTextOf = ({ kind, head, body }: Kept): string =>
   JSON.stringify({ format: FORMAT, kind, head, body });
 
+/**
+ * What a file holds beside its body, by the beginning of its text; null where that ends within the head, or where this Game
+ * build cannot read it. Quotes within a text of the head are escaped, so what separates it from the body is not found in it.
+ */
+export function headInText(text: string): KeptHead | null {
+  const end = text.indexOf(',"body":');
+  const kept = end < 0 ? null : keptInFile(`${text.slice(0, end)},"body":null}`);
+  return kept === null ? null : ({ kind: kept.kind, head: kept.head } as KeptHead);
+}
+
 /** What the text of a file holds; null where it is damaged, or where this Game build cannot read it. */
 export function keptInFile(text: string): Kept | null {
   try {

@@ -1,10 +1,12 @@
 /**
  * Tests of ASIM, Autopilot Simulator, on the modules that decide it without a page: what a Launch tells of its own speed,
- * from when on a Replay goes otherwise, what is kept of a Combat and what is told of it once it goes otherwise, what a
- * What-if fights and what it says of its Combats, and by which names all of it is found again. That Campaigns are played,
- * kept, and opened by their address is checked in `e2e/autopilot-simulator.spec.ts`.
+ * with which values its runs are played, what its Summary counts, from when on a Replay goes otherwise, what is kept of a
+ * Combat and what is told of it once it goes otherwise, what a What-if fights and what it says of its Combats, and by which
+ * names all of it is found again. That Campaigns are played, kept, and opened by their address is checked in
+ * `e2e/autopilot-simulator.spec.ts`.
  */
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
+import { AUTOPILOT_AIS, BASIC_AI_THRESHOLDS } from '../../src/ai/index.ts';
 import {
   encodeTacticalSetupSeed,
   fightQuickCombat,
@@ -21,19 +23,26 @@ import {
   quickSeen,
   tacticalSeen,
 } from '../../src/simulators/runs/fighting.ts';
+import { NOTHING_PLAYED, playRun, withNews } from '../../src/simulators/runs/playing.ts';
 import { fileNameOf, fileTextOf, heldIn, keptInFile } from '../../src/simulators/runs/run-files.ts';
 import {
   endOfResult,
   gainOf,
+  goesOnAfter,
   otherwiseIn,
   setupOf,
   type CombatEnd,
   type CombatKind,
   type PersonAfter,
   type RunCombat,
+  type RunHead,
   type RunTurn,
+  type SettledSite,
 } from '../../src/simulators/runs/run.ts';
 import { seenFileName, seenFileOf, seenInFile, seenToDrop } from '../../src/simulators/runs/seen-file.ts';
+import { digestOf, lossShareOf } from '../../src/simulators/runs/summary.ts';
+import { summaryTables } from '../../src/web/autopilot-runs/summary-lines.ts';
+import { tuningOf, variantIn } from '../../src/simulators/variants/variant.ts';
 import { verdictsOf } from '../../src/web/autopilot-runs/what-if-lines.ts';
 import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/simulators/runs/what-if.ts';
 import { firstSetup, foughtOf, simulatorContentOf } from '../../src/web/quick-combat/simulator.ts';
@@ -72,6 +81,51 @@ describe('ASIM: Speed-up', () => {
     const fifty = gainOf({ elapsed: 5 * minute, alone: 50 * minute, threads: 16 }, 50)!;
     expect(fifty.efficiency).toBeCloseTo(0.2, 5);
     expect(fifty.perThread).toBeCloseTo(0.625, 5);
+    // Of 500 runs, only 50 share the computer at once.
+    const many = gainOf({ elapsed: 50 * minute, alone: 500 * minute, threads: 50, atOnce: 50 }, 500)!;
+    expect(many.efficiency).toBeCloseTo(0.2, 5);
+  });
+});
+
+describe('VARIANT: the values with which a run is played', () => {
+  const given = (values: unknown): unknown => ({ name: 'bolder-teams', why: 'Whether it wins more', values });
+
+  it('changes what it names alone, and nothing where it names nothing or the value of the game', () => {
+    const { combatMarginPct } = BASIC_AI_THRESHOLDS;
+    expect(tuningOf(undefined)).toEqual(BASIC_AI_THRESHOLDS);
+    expect(tuningOf(variantIn(given({})))).toEqual(BASIC_AI_THRESHOLDS);
+    const same = variantIn(given({ basic_autopilot_ai: { combat_margin: combatMarginPct } }));
+    expect(tuningOf(same)).toEqual(BASIC_AI_THRESHOLDS);
+    const bolder = variantIn(given({ basic_autopilot_ai: { combat_margin: combatMarginPct - 10 } }));
+    expect(tuningOf(bolder)).toEqual({ ...BASIC_AI_THRESHOLDS, combatMarginPct: combatMarginPct - 10 });
+  });
+
+  it('is refused where it names what the game does not have, or a value that this cannot have', () => {
+    expect(() => variantIn(given({ basic_autopilot_ai: { combat_margn: 110 } }))).toThrow('combat_margn');
+    expect(() => variantIn(given({ basic_autopilot_ai: { combat_margin: 110.5 } }))).toThrow('110.5');
+    expect(() => variantIn(given({ basic_autopilot_ai: { enemies_per_agent: 0 } }))).toThrow(
+      'enemies_per_agent',
+    );
+    expect(() => variantIn(given({ basic_autopilot_ay: {} }))).toThrow('basic_autopilot_ay');
+  });
+
+  it('is what the Autopilot AI of the run plays with', async () => {
+    let body = NOTHING_PLAYED;
+    const variant = variantIn(given({ basic_autopilot_ai: { combat_margin: 90 } }));
+    const { over } = playRun(
+      'one-turn',
+      { seed: 'variant', combats: 'quick', ai: AUTOPILOT_AIS[0]!.id, turns: 1, variant },
+      {
+        whole: false,
+        fight: () => Promise.reject(new Error('Its Missions are Quick combats.')),
+        hear: (news) => {
+          body = withNews(body, news);
+        },
+        rest: () => Promise.resolve(),
+      },
+    );
+    expect(await over).toMatchObject({ state: 'stopped', failure: null, turn: 2 });
+    expect(body.game!.combatMarginPct).toBe(90);
   });
 });
 
@@ -86,10 +140,11 @@ describe('ASIM: Replay', () => {
     ({ n, turn: of, setupSeed, end }) as RunCombat;
   const turns = [turn(1, 500), turn(2, 450), turn(3, 400)];
   const combats = [combat(1, 2, ended('Won', 1)), combat(2, 3, ended('Wiped', 10))];
+  const body = { turns, combats };
+  const run = { head: { ending: { ending: 'Defeat', reasons: [], turn: 3 } }, body };
 
   it('tells the first Turn that went otherwise, and the Combat that did', () => {
-    const run = { turns, combats };
-    expect(otherwiseIn(run, structuredClone(run))).toBeNull();
+    expect(otherwiseIn(run, structuredClone(body))).toBeNull();
     // As far as a Replay has come, it goes the same.
     expect(otherwiseIn(run, { turns: turns.slice(0, 2), combats: combats.slice(0, 1) })).toBeNull();
     const [first] = combats;
@@ -101,6 +156,86 @@ describe('ASIM: Replay', () => {
       turn: 2,
       combat: null,
     });
+  });
+
+  it('goes on after the last Turn of a run that was stopped, but not after a Campaign ending', () => {
+    const further = { turns: [...turns, turn(4, 350)], combats };
+    expect(goesOnAfter(run, further)).toBe(true);
+    expect(otherwiseIn({ head: { ending: null }, body }, further)).toBeNull();
+    expect(otherwiseIn(run, further)).toEqual({ turn: 4, combat: null });
+  });
+});
+
+describe('ASIM: Summary', () => {
+  /** A Turn of which only its income and its upkeep are of interest. */
+  const turnOf = (turn: number, income: number, upkeep: number): RunTurn => ({
+    entry: {
+      turn,
+      actions: [],
+      report: { income, upkeep, missions: [] },
+      turnEnd: {
+        servingAgents: 0,
+        averageLevels: [],
+        wornAgents: {},
+        agentActivity: {},
+        caps: { contractingCap: 0 },
+      },
+    } as unknown as RunTurn['entry'],
+    moneyAtStart: 0,
+    panicAfterHundredths: 0,
+  });
+  const site = (result: SettledSite['result']): SettledSite => ({ result }) as SettledSite;
+  const victory = { ending: 'Victory', reasons: [], turn: 300 };
+  const digest = (
+    head: Partial<RunHead>,
+    body: { readonly turns?: readonly RunTurn[]; readonly settled?: readonly SettledSite[] } = {},
+  ) =>
+    digestOf({
+      head: { id: '20261228-091500-k3f9-1', failure: null, ending: null, ...head } as RunHead,
+      body: { ...NOTHING_PLAYED, ...body },
+    });
+
+  it('counts the runs that came to their Campaign ending or to the last Turn that they were to play', () => {
+    expect(digest({ state: 'ended', ending: victory }).leftOut).toBeNull();
+    expect(digest({ state: 'stopped', turn: 101, turns: 100 }).leftOut).toBeNull();
+    expect(digest({ state: 'stopped', turn: 60, turns: 100 }).leftOut).toBe('stopped');
+    expect(digest({ state: 'stopped', turn: 60 }).leftOut).toBe('stopped');
+    expect(digest({ state: 'failed', failure: 'It broke.' }).leftOut).toBe('failed');
+  });
+
+  it('counts Mission sites that Expired and Missions that were Lost into the Loss share', () => {
+    const settled = [site('Won'), site('Won'), site('Won'), site('Lost'), site('Expired')];
+    expect(lossShareOf(digest({ state: 'ended' }, { settled }))).toBe(0.4);
+    expect(lossShareOf(digest({ state: 'ended' }))).toBeNull();
+  });
+
+  it('takes an income below the upkeep for the sign of a defect once it lasts for 10 Turns', () => {
+    const inARow = (turns: number): readonly RunTurn[] =>
+      Array.from({ length: 30 }, (_, place) =>
+        turnOf(place + 1, place > 4 && place < 5 + turns ? 10 : 20, 15),
+      );
+    const signsOf = (turns: number) => digest({ state: 'ended' }, { turns: inARow(turns) }).signs;
+    expect([...signsOf(9)]).toEqual([]);
+    expect([...signsOf(12)]).toEqual([['incomeBelowUpkeep', { value: 12, turn: 17 }]]);
+  });
+
+  it('marks how a Launch lies apart from the one beside it only where chance does not explain it', () => {
+    const launch = (name: string, victories: number) => ({
+      name,
+      digests: Array.from({ length: 40 }, (_, place) =>
+        digest({
+          state: 'ended',
+          ending: place < victories ? victory : { ending: 'Defeat', reasons: ['money'], turn: 120 },
+        }),
+      ),
+    });
+    const victories = (first: number, second: number) =>
+      summaryTables([launch('k3f9', first), launch('m2x1', second)])[0]!.rows.find(
+        ([label]) => label!.text === 'Victory',
+      )!;
+    const [, before, after] = victories(30, 10);
+    expect([before!.gap, after!.gap]).toEqual([undefined, { higher: false, difference: 'certain' }]);
+    expect(victories(20, 21)[2]!.gap).toBeUndefined();
   });
 });
 
@@ -157,11 +292,7 @@ describe('ASIM: What-if', () => {
   it('never has more than 50 Combats of both kinds together', () => {
     expect(countsWith({ tactical: 25, quick: 25 }, 'tactical', 40)).toEqual({ tactical: 40, quick: 10 });
     expect(countsWith({ tactical: 5, quick: 5 }, 'quick', 99)).toEqual({ tactical: 0, quick: 50 });
-    expect(choicesOf('{"runs":80,"whatIf":{"tactical":30,"quick":30}}')).toEqual({
-      runs: 50,
-      combats: 'tactical',
-      whatIf: { tactical: 30, quick: 20 },
-    });
+    expect(choicesOf('{"whatIf":{"tactical":30,"quick":30}}').whatIf).toEqual({ tactical: 30, quick: 20 });
   });
 
   /** The Combats of a kind, each by its Combat outcome and how many of its ten Agents are out of the fight. */

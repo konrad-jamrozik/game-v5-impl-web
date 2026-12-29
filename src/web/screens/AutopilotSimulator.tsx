@@ -9,7 +9,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AUTOPILOT_AIS } from '../../ai/index.ts';
 import { isNamed, nameGiven, type Named } from '../../simulators/runs/addresses.ts';
-import { CHOICES_SETTING, choicesOf, type Choices } from '../autopilot-runs/choices.ts';
+import {
+  CHOICES_SETTING,
+  choicesOf,
+  choicesOfPlayed,
+  chosenToPlay,
+  type Choices,
+} from '../autopilot-runs/choices.ts';
 import { CombatStopped } from '../autopilot-runs/combat-pool.ts';
 import { closeKeptLaunch, openLaunch, useOpenedLaunch } from '../autopilot-runs/kept-launch.ts';
 import {
@@ -33,9 +39,19 @@ import {
   type PlayedRun,
   type RunPlan,
 } from '../autopilot-runs/launching.ts';
-import { several } from '../autopilot-runs/run-lines.ts';
+import { playedWithFacts, several } from '../autopilot-runs/run-lines.ts';
 import { fileNameOf } from '../../simulators/runs/run-files.ts';
-import { seedOfRun, setupOf, shortRunId, type Run, type RunCombat } from '../../simulators/runs/run.ts';
+import {
+  goesOnAfter,
+  seedOfLaunch,
+  seedOfRun,
+  setupIn,
+  setupOf,
+  shortRunId,
+  type PlayedWith,
+  type Run,
+  type RunCombat,
+} from '../../simulators/runs/run.ts';
 import { watchedCombat, type ToWatch, type WatchedCombat } from '../autopilot-runs/watching.ts';
 import {
   beginWhatIf,
@@ -53,10 +69,12 @@ import { askToConfirm } from '../confirm.ts';
 import { groupDigits } from '../format.ts';
 import { useRecordings } from '../recordings/recordings.ts';
 import { notify, setSetting, settingValue, useSnapshot } from '../store.ts';
+import { newSeed } from '../tactical-combat/combat-model.ts';
 import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { KeptList, LaunchForm, LaunchedBy } from './AutopilotLaunches.tsx';
 import { RunPane } from './AutopilotRun.tsx';
 import { GainTiles, OutcomeKey, RunsTable } from './AutopilotRuns.tsx';
+import { BesideChoice, LaunchSummary } from './AutopilotSummary.tsx';
 import { CombatPane, type Asked } from './AutopilotWhatIf.tsx';
 import { MissionScreen, QuickMissionScreen } from './MissionScreen.tsx';
 
@@ -96,9 +114,12 @@ interface CombatShown {
   readonly chosen: string | null;
 }
 
-/** By which run a Combat is named: a Replay that goes as its run does is not kept, and its Combats are those of the run. */
-const keptAs = (played: PlayedRun): string =>
-  played.replay !== null && played.replay.otherwise === null ? played.replay.of.head.id : played.id;
+/**
+ * By which run a Combat is named: a Replay that goes as its run does, and no further, is not kept, and its Combats are
+ * those of the run.
+ */
+const keptAs = ({ id, body, replay }: PlayedRun): string =>
+  replay !== null && replay.otherwise === null && !goesOnAfter(replay.of, body) ? replay.of.head.id : id;
 
 export function AutopilotSimulator({ opening, onClose }: { opening: Named | null; onClose: () => void }) {
   const configuration = useSnapshot().configuration;
@@ -112,6 +133,10 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   const launch = opened ?? now;
   const whatIfs = useWhatIfs();
   const { folder } = useRecordings();
+  const [seed, setSeed] = useState(() => newSeed(Math.random(), ''));
+  // What the middle pane shows of a launch: its runs one by one, or all together, with another launch beside it or none.
+  const [view, setView] = useState<'runs' | 'summary'>('runs');
+  const [beside, setBeside] = useState<string | null>(null);
 
   const [chosen, setChosen] = useState<{ readonly run: string; readonly combat: number | null } | null>(null);
   const [shown, setShown] = useState<CombatShown | null>(null);
@@ -216,6 +241,10 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   // ASIM, Names and addresses: what the address names is opened once what is kept has been read, and without such an
   // address the newest launch.
   const openedBefore = useRef<Named | 'newest' | null>(null);
+  /** From now on nothing opens by itself, however long the folder is still read: the user has chosen what shows. */
+  const nothingOpensItself = () => {
+    openedBefore.current = opening ?? 'newest';
+  };
   const open = useRef<() => void>(() => undefined);
   open.current = () => {
     const [newest] = kept.launches;
@@ -243,11 +272,17 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   }, [kept.read, allRead, opening]);
 
   const begin = (plans: readonly RunPlan[]) => {
-    openedBefore.current ??= 'newest';
+    nothingOpensItself();
     closeKeptLaunch();
     setShown(null);
     setChosen(null);
+    setView('runs');
     launchRuns(plans);
+  };
+  /** Puts into the form all with which some runs were played, so that they are played again with whatever is changed there. */
+  const copyToForm = (played: PlayedWith, from: string, runs: number) => {
+    setSeed(from);
+    setChoices(choicesOfPlayed(choices, played, runs));
   };
   /**
    * Has the browser allow the game to write into the folder again, which only a press may ask for, and with `choosing`
@@ -282,12 +317,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
       notify('error', `${several(which.length - runs.length, 'run')} could not be read.`);
     }
     if (runs.length > 0) {
-      begin(
-        runs.map((was) => ({
-          setup: { seed: was.head.seed, combats: was.head.combats, ai: was.head.ai },
-          was,
-        })),
-      );
+      begin(runs.map((was) => ({ setup: setupIn(was.head), was })));
     }
   };
   /** Deletes once the user has confirmed it, also from the folder, which the browser may have to be asked for first. */
@@ -391,6 +421,8 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
         (read?.head.id === shown.whatIf ? read : null));
 
   const goesOn = now !== null && now.state !== 'over' ? now : null;
+  const besideLaunch =
+    kept.launches.find(({ id }) => id === beside && id !== (launch?.head.id ?? null)) ?? null;
   return (
     <main className="simulator auto-simulator" data-testid="autopilot-simulator">
       <CloseControl
@@ -409,17 +441,23 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
           <LaunchForm
             choices={choices}
             onChoices={setChoices}
+            seed={seed}
+            onSeed={setSeed}
+            onNewSeed={() => {
+              setSeed((was) => newSeed(Math.random(), was));
+            }}
             goesOn={goesOn}
             onStop={stopLaunch}
-            onLaunch={(seed) => {
+            onLaunch={(from) => {
               void openFolder(false);
-              const ai = AUTOPILOT_AIS[0]?.id ?? '';
+              const played = chosenToPlay(choices, AUTOPILOT_AIS[0]?.id ?? '');
               begin(
                 Array.from({ length: choices.runs }, (_, place) => ({
-                  setup: { seed: seedOfRun(seed, place + 1, choices.runs), combats: choices.combats, ai },
+                  setup: { seed: seedOfRun(from, place + 1, choices.runs), ...played },
                   was: null,
                 })),
               );
+              setSeed((was) => newSeed(Math.random(), was));
             }}
           />
           <KeptList
@@ -427,12 +465,17 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
             shownLaunch={shown === null ? (launch?.head.id ?? null) : null}
             shownWhatIf={shown?.whatIf ?? null}
             whatIfs={whatIfs}
-            onLaunch={openKeptLaunch}
+            onLaunch={(which) => {
+              nothingOpensItself();
+              openKeptLaunch(which);
+            }}
             onNow={() => {
+              nothingOpensItself();
               setShown(null);
               closeKeptLaunch();
             }}
             onWhatIf={(id) => {
+              nothingOpensItself();
               void openWhatIf(id, null);
             }}
             onDeleteLaunch={(which) => {
@@ -547,8 +590,26 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
                     {launch.head.why}
                   </span>
                 )}
-                <OutcomeKey />
+                {playedWithFacts(launch.head).map(({ text, help }) => (
+                  <span key={text} className="secondary" title={help}>
+                    {text}
+                  </span>
+                ))}
                 <span className="auto-run-buttons">
+                  <Button
+                    testId="auto-copy-launch"
+                    tooltip="Put its seed, the number of its runs, and all with which they were played into the Launch form, e.g. to play the same Campaigns with another value"
+                    onClick={() => {
+                      const [first] = launch.runs;
+                      if (first !== undefined) {
+                        const { runs } = launch.head;
+                        const from = seedOfLaunch({ seed: first.setup.seed, place: first.place }, runs);
+                        copyToForm(launch.head, from, runs);
+                      }
+                    }}
+                  >
+                    Copy to Launch
+                  </Button>
                   {opened === null || launch.runs.length < 2 ? null : (
                     <Button
                       testId="auto-replay-all"
@@ -564,12 +625,61 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
                 </span>
               </header>
               <GainTiles launch={launch} />
-              <RunsTable
-                launch={launch}
-                selected={run.id}
-                selectedCombat={chosen?.run === run.id ? chosen.combat : null}
-                onSelect={select}
-              />
+              <div className="auto-views">
+                <Button
+                  testId="auto-view-runs"
+                  sound="select"
+                  tooltip="The runs one by one"
+                  pressed={view === 'runs'}
+                  onClick={() => {
+                    setView('runs');
+                  }}
+                >
+                  Runs
+                </Button>
+                <Button
+                  testId="auto-view-summary"
+                  sound="select"
+                  tooltip="What the runs came to, all together"
+                  pressed={view === 'summary'}
+                  onClick={() => {
+                    setView('summary');
+                  }}
+                >
+                  Summary
+                </Button>
+                {view === 'runs' ? (
+                  <OutcomeKey />
+                ) : (
+                  <BesideChoice
+                    launches={kept.launches.filter(({ id }) => id !== launch.head.id)}
+                    beside={besideLaunch?.id ?? null}
+                    onBeside={setBeside}
+                  />
+                )}
+              </div>
+              {view === 'runs' ? (
+                <RunsTable
+                  launch={launch}
+                  selected={run.id}
+                  selectedCombat={chosen?.run === run.id ? chosen.combat : null}
+                  onSelect={select}
+                />
+              ) : (
+                <LaunchSummary
+                  key={launch.head.id}
+                  launch={launch}
+                  beside={besideLaunch}
+                  onNamed={(named) => {
+                    if (launch.runs.some(({ id }) => id === named.id)) {
+                      select(named.id, named.combat === null ? null : Number(named.combat));
+                    } else {
+                      setView('runs');
+                      openNamed(named);
+                    }
+                  }}
+                />
+              )}
             </section>
             <RunPane
               key={run.id}
@@ -615,6 +725,9 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
               }}
               onReplay={() => {
                 void replay([{ id: keptAs(run) }]);
+              }}
+              onCopy={() => {
+                copyToForm(run.setup, run.setup.seed, 1);
               }}
               onDownload={downloadOf('run', run.id)}
               onDelete={() => {

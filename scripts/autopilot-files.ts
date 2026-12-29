@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { constants, gunzipSync } from 'node:zlib';
 import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
 import {
   isNamed,
@@ -19,9 +19,11 @@ import {
 } from '../src/simulators/runs/addresses.ts';
 import {
   RUNS_FOLDER,
+  headInText,
   heldIn,
   keptInFile,
   type Kept,
+  type KeptHead,
   type KeptKind,
 } from '../src/simulators/runs/run-files.ts';
 import type { CombatEnd, CombatKind, RunCombat } from '../src/simulators/runs/run.ts';
@@ -57,6 +59,20 @@ export function filesIn(folder: string): readonly KeptFile[] {
 export function readKept(folder: string, { name }: Pick<KeptFile, 'name'>): Kept | null {
   try {
     return keptInFile(gunzipSync(readFileSync(join(folder, RUNS_FOLDER, name))).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** How much of a file is unpacked for its head, in bytes. */
+const FOR_ITS_HEAD = 16_384;
+
+/** What a file holds beside its body, which is read much faster than all of it; null as for `readKept`. */
+export function readHead(folder: string, file: Pick<KeptFile, 'name'>): KeptHead | null {
+  try {
+    const bytes = readFileSync(join(folder, RUNS_FOLDER, file.name)).subarray(0, FOR_ITS_HEAD);
+    const beginning = gunzipSync(bytes, { finishFlush: constants.Z_SYNC_FLUSH }).toString('utf8');
+    return headInText(beginning) ?? readKept(folder, file);
   } catch {
     return null;
   }

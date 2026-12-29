@@ -60,10 +60,10 @@ export async function shareOfCombats(combats: readonly Timed[], fight: FightAlon
 }
 
 /**
- * The share of the time that `turns` Turns of a run with Quick combats took among the others that they take alone, in a
- * Worker of its own.
+ * The share of the time that the Turns of a run with Quick combats took among the others that they take alone, in a Worker
+ * of its own. Its limit in `setup` is how many it had, and `whole` is as it was.
  */
-export function shareOfRun(setup: RunSetup, turns: number, ms: number): Promise<number | null> {
+export function shareOfRun(setup: RunSetup, whole: boolean, ms: number): Promise<number | null> {
   return new Promise((resolve) => {
     const worker = new Worker(new URL('./run-worker.ts', import.meta.url), { type: 'module' });
     const end = (share: number | null) => {
@@ -75,7 +75,7 @@ export function shareOfRun(setup: RunSetup, turns: number, ms: number): Promise<
     });
     worker.addEventListener('message', ({ data }: MessageEvent<RunAnswer>) => {
       if (data.kind === 'ready') {
-        worker.postMessage({ kind: 'play', run: 'alone', setup, turns } satisfies RunRequest);
+        worker.postMessage({ kind: 'play', run: 'alone', setup, whole } satisfies RunRequest);
       } else if (data.kind === 'over') {
         end(data.over.state !== 'failed' && ms > 0 ? data.over.msOfTurns / ms : null);
       }

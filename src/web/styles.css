@@ -11283,6 +11283,179 @@ input.ssim-seed {
   background: var(--outcome-wiped);
 }
 
+/* ASIM, Summary: the runs of a launch one by one, or all together. */
+.auto-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.auto-simulator .auto-views .btn {
+  height: 30px;
+  padding: 0 12px;
+}
+
+.auto-views > .auto-key,
+.auto-beside {
+  margin-left: auto;
+}
+
+.auto-beside {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.auto-beside select {
+  width: 380px;
+  min-width: 0;
+  height: 30px;
+}
+
+.auto-summary {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-height: 0;
+  gap: 20px 36px;
+  overflow: auto;
+}
+
+.auto-summary > p,
+.auto-summary > .auto-time {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.auto-summary h3 {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+  gap: 16px;
+}
+
+.auto-summary table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.auto-summary th,
+.auto-summary td {
+  height: 24px;
+  padding: 0 14px 0 0;
+  border-bottom: 1px solid var(--raised);
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* The head stays above the rows of its table while they scroll; that of two launches has a line more. */
+.auto-summary thead tr:nth-child(2) th {
+  top: 25px;
+}
+
+/* The name of a launch is written as it is, e.g. in a file name. */
+.auto-summary thead .auto-side {
+  color: var(--text);
+  font-family: var(--font-figure);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* So is that of a run or of a Combat, which opens when it is pressed. */
+.auto-summary .link {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.auto-summary .link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auto-gap {
+  color: var(--accent-text);
+}
+
+.auto-charts.auto-time-charts {
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  overflow: visible;
+}
+
+/* One key above them says what the lines of all of them mean. */
+.auto-time-charts .chart-legend {
+  display: none;
+}
+
+/* The values of a pointed Turn have room for those of two launches, so that the plot keeps its height. */
+.auto-time-charts .chart-details {
+  min-height: 2.8em;
+}
+
+.auto-field-row .auto-variant-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* VARIANT: other values than those of the game, each in a line. */
+.dialog.variant-dialog {
+  max-width: 620px;
+}
+
+.variant-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 14px;
+}
+
+.variant-row {
+  display: grid;
+  grid-template-columns: 1fr 84px 124px 84px;
+  align-items: center;
+  min-height: 36px;
+  gap: 12px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 14px;
+}
+
+.variant-row input {
+  width: 100%;
+  height: 28px;
+}
+
+.variant-row .btn {
+  height: 28px;
+  padding: 0 10px;
+}
+
+.dialog-actions.variant-actions {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.variant-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+}
+
+.variant-name input {
+  flex: 1;
+}
+
 /* The run that is selected. */
 .auto-run {
   container: auto-run / inline-size;

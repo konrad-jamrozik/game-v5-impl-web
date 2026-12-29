@@ -16,6 +16,7 @@ import {
   type TacticalSetupSeed,
 } from '../../engine/index.ts';
 import { recordingId } from '../recordings/recording.ts';
+import type { Variant } from '../variants/variant.ts';
 import type { RunStats } from './run-stats.ts';
 import type { BandRank, ChartEntry, ChartOpenEntry, ChartSite } from './turn-entry.ts';
 
@@ -133,11 +134,64 @@ function sameSetup(a: string, b: string): boolean {
 
 /* Turns */
 
+/**
+ * ASIM, Summary: how the Agency stood once a Turn had ended, in what the History does not hold: how the Autopilot AI
+ * plays, and whether it plays as it should.
+ */
+export interface TurnMeasures {
+  /** How many Player actions the Autopilot AI made in the Turn. */
+  readonly actions: number;
+  /** The Projected progress gain of every Active Investigation together, in hundredths of a progress point. */
+  readonly researchHundredths: number;
+  /** BASICAI: the Rested rating of the Strike team, the Strike goal, 0 for none, and whether the Strength gap is open. */
+  readonly strikeRating: number;
+  readonly strikeGoal: number;
+  readonly strengthGap: boolean;
+  /** The damage of the Weapons of the Strike team and the points of its Armors, on average. */
+  readonly strikeDamage: number;
+  readonly strikeArmor: number;
+  /** The Agents who have only the Fallback Weapon although a Weapon lies in Storage. */
+  readonly unarmed: number;
+}
+
 /** An ended Turn of a run: what the game's charts read of it, and Panic after its Advance turn, in hundredths. */
 export interface RunTurn {
   readonly entry: ChartEntry;
   readonly moneyAtStart: number | null;
   readonly panicAfterHundredths: number;
+  /** Absent in a run that an earlier Game build kept. */
+  readonly measures?: TurnMeasures;
+}
+
+/** ASIM, Summary: a Mission site of a run that is over: its Mission was Won or Lost, or nobody came and it Expired. */
+export interface SettledSite {
+  /** The Turn in which it was created. */
+  readonly created: number;
+  readonly archetype: string;
+  readonly name: string;
+  readonly kind: MissionSiteKind;
+  /** The name of its Faction. */
+  readonly faction: string;
+  /** The Faction operation level of a Response Mission site, or the Initiative operation level; null for none. */
+  readonly level: number | null;
+  /** The Combat rating of its Enemies as it was created. */
+  readonly rating: number;
+  readonly result: 'Won' | 'Lost' | 'Expired';
+  /** The Turn in which its Mission was Deployed; null where it Expired. */
+  readonly deployed: number | null;
+  /** By how much it changed Panic, in hundredths; below 0 where it took some away. */
+  readonly panicHundredths: number;
+  /** ASIM, Ready rating of a Response Mission site; null for any other. */
+  readonly ready: Readiness | null;
+}
+
+/** ASIM, Ready rating: how ready the Agency was when a Response Mission site appeared. */
+export interface Readiness {
+  /** The Combat rating of the strongest Deployable Agents for whom there was room. */
+  readonly rating: number;
+  /** The Deployable Agents, and how many of them a Winning team needs for its Enemies. */
+  readonly agents: number;
+  readonly needed: number;
 }
 
 /** The Current Turn of a run, as its charts read it. */
@@ -153,6 +207,8 @@ export interface RunGame {
   readonly upgrades: readonly { readonly id: string; readonly name: string; readonly effect: string }[];
   readonly ranks: readonly BandRank[];
   readonly agentParameters: Readonly<Record<string, number>>;
+  /** The identifiers of the AmmoTypes; absent in a run that an earlier Game build kept. */
+  readonly ammoTypes?: readonly string[];
   /** In percent. */
   readonly panicLimit: number;
   /** BASICAI, Tuning parameters: by which the stats tell whether a team is a Winning team. */
@@ -162,15 +218,32 @@ export interface RunGame {
 
 /* Runs */
 
-/** What an Autopilot run is played from: with the Game build, that is all on which it depends. */
-export interface RunSetup {
-  /** The Campaign seed, or the Campaign setup seed. */
-  readonly seed: string;
-  /** Which kind of Combat each of its Missions is fought as. */
+/** With what all runs of a launch are played, whatever their seeds. */
+export interface PlayedWith {
+  /** Which kind of Combat each of their Missions is fought as. */
   readonly combats: CombatKind;
   /** The Autopilot AI, by its identifier. */
   readonly ai: string;
+  /** After how many Turns they are stopped; absent where they go on until their Campaign endings. */
+  readonly turns?: number;
+  /** VARIANT: absent for the game as it is. */
+  readonly variant?: Variant;
 }
+
+/** What an Autopilot run is played from: with the Game build, that is all on which it depends. */
+export interface RunSetup extends PlayedWith {
+  /** The Campaign seed, or the Campaign setup seed. */
+  readonly seed: string;
+}
+
+/** The same out of something that holds more, e.g. the head of a run. */
+export const playedWith = ({ combats, ai, turns, variant }: PlayedWith): PlayedWith => ({
+  combats,
+  ai,
+  ...(turns === undefined ? {} : { turns }),
+  ...(variant === undefined ? {} : { variant }),
+});
+export const setupIn = (held: RunSetup): RunSetup => ({ seed: held.seed, ...playedWith(held) });
 
 export interface RunEnding {
   readonly ending: string;
@@ -214,7 +287,17 @@ export interface RunBody {
   /** How the Agency stood at the end. */
   readonly stats: RunStats | null;
   readonly combats: readonly RunCombat[];
+  /** The Mission sites that are over, in the order in which they were; absent in a run that an earlier Game build kept. */
+  readonly settled?: readonly SettledSite[];
 }
+
+/** Whether a run was stopped since it had played all the Turns that it was to play. */
+export const isPlayedToItsLimit = ({
+  state,
+  turn,
+  turns,
+}: Pick<RunHead, 'state' | 'turn'> & Pick<PlayedWith, 'turns'>): boolean =>
+  state === 'stopped' && turns !== undefined && turn > turns;
 
 export interface Run {
   readonly head: RunHead;
@@ -232,15 +315,15 @@ export interface LaunchTimes {
   readonly alone: number | null;
   /** The most Web Workers that worked for it at once. */
   readonly threads: number;
+  /** The most of its runs that went on at once; absent where all of them did. */
+  readonly atOnce?: number;
 }
 
 /** Autopilot runs that were started together. */
-export interface LaunchHead {
+export interface LaunchHead extends PlayedWith {
   readonly id: string;
   /** When it was launched, as an ISO time. */
   readonly begun: string;
-  readonly combats: CombatKind;
-  readonly ai: string;
   readonly runs: number;
   readonly gameBuild: string;
   readonly times: LaunchTimes | null;
@@ -259,6 +342,16 @@ export const runId = (launch: string, place: number): string => `${launch}-${pla
 export const seedOfRun = (seed: string, place: number, runs: number): string =>
   runs === 1 ? seed : `${seed}-${place}`;
 
+/** The seed that a launch was given, by one of its runs. */
+export const seedOfLaunch = ({ seed, place }: Pick<RunHead, 'seed' | 'place'>, runs: number): string =>
+  runs > 1 && seed.endsWith(`-${place}`) ? seed.slice(0, -`-${place}`.length) : seed;
+
+/**
+ * ASIM, Keeping: the first runs of a launch, so many, keep their Combats from beginning to end. More of them would take
+ * the room of all earlier launches; what is not kept can still be fought again.
+ */
+export const WHOLE_RUNS = 50;
+
 /** The last letters of an identifier and what follows them, by which a run is called, e.g. "k3f9-7". */
 export const shortRunId = (id: string): string => id.split('-').slice(2).join('-');
 
@@ -269,9 +362,11 @@ interface Gain {
   readonly saved: number;
   /** How many times faster they were. */
   readonly speedUp: number;
-  /** The share of a computer of its own that each run had, from 0 to 1. */
+  /** How many of them went on at once. */
+  readonly atOnce: number;
+  /** The share of a computer of its own that each run had while it went on, from 0 to 1. */
   readonly efficiency: number;
-  /** The same for each Web Worker, where fewer of them worked at once than there were runs; null otherwise. */
+  /** The same for each Web Worker, where fewer of them worked at once than runs went on; null otherwise. */
   readonly perThread: number | null;
 }
 
@@ -279,16 +374,19 @@ interface Gain {
  * ASIM, Speed-up: that of `runs` Autopilot runs. E.g. 3 runs that take 1 minute each alone and 1 minute and 10 seconds at
  * once were 180 / 70 = 2.57 times faster, which is an efficiency of 85.7 % for each.
  */
-export function gainOf({ elapsed, alone, threads }: LaunchTimes, runs: number): Gain | null {
+export function gainOf(times: LaunchTimes, runs: number): Gain | null {
+  const { elapsed, alone, threads } = times;
   if (alone === null || elapsed <= 0 || runs === 0) {
     return null;
   }
   const speedUp = alone / elapsed;
+  const atOnce = Math.min(runs, times.atOnce ?? runs);
   return {
     saved: alone - elapsed,
     speedUp,
-    efficiency: speedUp / runs,
-    perThread: threads < runs ? speedUp / threads : null,
+    atOnce,
+    efficiency: speedUp / atOnce,
+    perThread: threads < atOnce ? speedUp / threads : null,
   };
 }
 
@@ -298,6 +396,10 @@ export function gainOf({ elapsed, alone, threads }: LaunchTimes, runs: number): 
 const courseOf = ({ entry, moneyAtStart, panicAfterHundredths }: RunTurn): string =>
   JSON.stringify([entry, moneyAtStart, panicAfterHundredths]);
 
+/** ASIM, Replay: whether it has played on after the Turn at which the run was stopped that it plays again. */
+export const goesOnAfter = ({ body }: PlayedBefore, now: Pick<RunBody, 'turns'>): boolean =>
+  now.turns.length > body.turns.length;
+
 /** In what a Replay first went otherwise than its run. */
 export interface Otherwise {
   readonly turn: number;
@@ -305,18 +407,25 @@ export interface Otherwise {
   readonly combat: number | null;
 }
 
+/** Of a run, what a Replay of it is compared with. */
+interface PlayedBefore {
+  readonly head: Pick<RunHead, 'ending'>;
+  readonly body: Pick<RunBody, 'turns' | 'combats'>;
+}
+
 /**
  * ASIM, Replay: where the Turns of a Replay from `from` on, by their places in the list, first go otherwise than those of
- * the run that it plays again; null while they go the same.
+ * the run that it plays again; null while they go the same. A run that was stopped tells nothing of the Turns after its
+ * last one, so a Replay that only goes on after it goes the same.
  */
 export function otherwiseIn(
-  was: Pick<RunBody, 'turns' | 'combats'>,
+  { head, body: was }: PlayedBefore,
   now: Pick<RunBody, 'turns' | 'combats'>,
   from = 0,
 ): Otherwise | null {
   for (let place = from; place < now.turns.length; place += 1) {
     const [a, b] = [was.turns[place], now.turns[place]];
-    if (b === undefined) {
+    if (b === undefined || (a === undefined && head.ending === null)) {
       return null;
     }
     const { turn } = b.entry;

@@ -231,6 +231,19 @@ async function letGo(names: readonly string[]): Promise<void> {
 /** How often the list shows what has come while many files are taken from the folder, in milliseconds. */
 const SHOWN_EVERY = 300;
 
+/** In which order the kinds of files are taken from the folder. */
+const KINDS_IN_ORDER: readonly KeptKind[] = ['launch', 'whatIf', 'run'];
+
+/** The files of a folder, the newest runs first, so that the list grows at its end and nothing in it moves away. */
+const inOrder = (names: Iterable<string>): readonly string[] =>
+  [...names]
+    .flatMap((name) => {
+      const held = heldIn(name);
+      return held === null ? [] : [{ name, id: held.id, kind: KINDS_IN_ORDER.indexOf(held.kind) }];
+    })
+    .sort((a, b) => a.kind - b.kind || newestFirst(a, b))
+    .map(({ name }) => name);
+
 /** Gives the folder what it lacks, and takes from it what the browser lacks. */
 async function meetFolder(): Promise<void> {
   const folder = await ownFolder();
@@ -263,8 +276,8 @@ async function meetFolder(): Promise<void> {
   }
   let come: (readonly [string, Listed])[] = [];
   let shownAt = performance.now();
-  for (const name of there) {
-    if (heldIn(name) !== null && (!listed.has(name) || isPlayed(listed.get(name)))) {
+  for (const name of inOrder(there)) {
+    if (!listed.has(name) || isPlayed(listed.get(name))) {
       const bytes = await folder.read(name);
       const kept = bytes === null ? null : keptInFile(await unpacked(bytes).catch(() => ''));
       if (bytes !== null && kept !== null) {

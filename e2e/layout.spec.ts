@@ -500,13 +500,16 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await page.goto('/?autopilot-simulator');
     await expect(id(page, 'auto-launch')).toBeVisible();
     await expectFits(page, 'the Autopilot simulator before its first Launch');
-    await id(page, 'auto-runs-at-once').fill('2');
+    await id(page, 'auto-runs-count').fill('2');
     await id(page, 'auto-combats-quick').click();
     await id(page, 'auto-seed').fill('layout');
     await id(page, 'auto-launch').click();
     await expect(id(page, 'auto-run-1')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });
     await expect(id(page, 'auto-run-2')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });
     await expectFits(page, 'the Autopilot simulator with its Autopilot runs');
+    await id(page, 'auto-view-summary').click();
+    await expect(id(page, 'auto-summary')).toBeVisible();
+    await expectFits(page, 'the Summary of a Launch');
     await id(page, 'auto-what-if-1').click();
     await expect(id(page, 'auto-count-quick')).toBeVisible();
     await expectFits(page, 'the What-ifs of a Combat');

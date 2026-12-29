@@ -5,15 +5,18 @@
 import type { CombatOutcome } from '../../engine/index.ts';
 import { endingReasonsText, groupDigits, panicText } from '../format.ts';
 import { ableOf, deadOf, incapacitatedOf } from '../../simulators/runs/comparing.ts';
-import type {
-  CombatEnd,
-  PersonAfter,
-  RunBody,
-  RunCombat,
-  RunEnding,
-  RunGame,
-  RunState,
+import {
+  isPlayedToItsLimit,
+  type CombatEnd,
+  type PersonAfter,
+  type PlayedWith,
+  type RunBody,
+  type RunCombat,
+  type RunEnding,
+  type RunGame,
+  type RunState,
 } from '../../simulators/runs/run.ts';
+import { changesIn } from '../../simulators/variants/variant.ts';
 import type { FactionStats, RunStats } from '../../simulators/runs/run-stats.ts';
 
 export type Tone = 'good' | 'warning' | 'bad' | 'accent' | 'muted';
@@ -92,15 +95,33 @@ export const missionDetails = ({
 
 /* A run */
 
-/** How a run stands or how it ended, e.g. "Defeat T148". */
-export function standingOf(state: 'playing' | RunState, ending: RunEnding | null): Part {
+/** How a run stands, or how it came to its end. */
+export interface Standing extends Pick<PlayedWith, 'turns'> {
+  /** `waiting` until it has begun. */
+  readonly state: 'waiting' | 'playing' | RunState;
+  readonly ending: RunEnding | null;
+  /** The Current Turn. */
+  readonly turn: number;
+}
+
+/** The limit of Turns that a run was played to; null for one that ended otherwise or still goes on. */
+const limitOf = ({ state, turn, turns }: Standing): number | null =>
+  turns !== undefined && state === 'stopped' && isPlayedToItsLimit({ state, turn, turns }) ? turns : null;
+
+/** How a run stands or how it ended, e.g. "Defeat T148", or "T100" for one that was to be played for 100 Turns. */
+export function standingOf(standing: Standing): Part {
+  const { state, ending } = standing;
   switch (state) {
+    case 'waiting':
+      return { text: 'waiting', tone: 'muted' };
     case 'playing':
       return { text: 'playing', tone: 'accent' };
     case 'failed':
       return { text: 'failed', tone: 'bad' };
-    case 'stopped':
-      return { text: 'stopped', tone: 'muted' };
+    case 'stopped': {
+      const limit = limitOf(standing);
+      return limit === null ? { text: 'stopped', tone: 'muted' } : { text: `to T${groupDigits(limit)}` };
+    }
     case 'ended':
       return ending === null
         ? { text: 'ended' }
@@ -112,17 +133,51 @@ export function standingOf(state: 'playing' | RunState, ending: RunEnding | null
 }
 
 /** The same in a sentence, e.g. "Defeat in Turn 148: Panic reached its limit". */
-export function standingText(state: 'playing' | RunState, ending: RunEnding | null, turn: number): string {
+export function standingText(standing: Standing): string {
+  const { state, ending, turn } = standing;
   if (state === 'ended' && ending !== null) {
     return `${ending.ending} in Turn ${groupDigits(ending.turn)}: ${endingReasonsText(ending.reasons)}`;
   }
+  const limit = limitOf(standing);
+  if (limit !== null) {
+    return `Played for ${several(limit, 'Turn')}`;
+  }
   const at = `in Turn ${groupDigits(turn)}`;
   return {
+    waiting: 'Waiting for its turn',
     playing: `Playing, ${at}`,
     stopped: `Stopped ${at}`,
     failed: `Failed ${at}`,
     ended: `Ended ${at}`,
   }[state];
+}
+
+/**
+ * With what runs are played beside the kind of their Combats, e.g. "for 100 Turns" and "combat-margin-110"; nothing for
+ * the game as it is until the Campaign ending.
+ */
+export function playedWithFacts({
+  turns,
+  variant,
+}: Pick<PlayedWith, 'turns' | 'variant'>): readonly { readonly text: string; readonly help: string }[] {
+  const changes = changesIn(variant?.values ?? {});
+  return [
+    ...(turns === undefined
+      ? []
+      : [{ text: `for ${several(turns, 'Turn')}`, help: 'After so many Turns a run is stopped' }]),
+    ...(variant === undefined
+      ? []
+      : [
+          {
+            text: variant.name,
+            help: [
+              ...(variant.why === '' ? [] : [variant.why]),
+              ...changes.map(({ name, value, was }) => `${name}: ${value} in place of ${was}`),
+              ...(changes.length === 0 ? ['Every value is as in the game'] : []),
+            ].join('\n'),
+          },
+        ]),
+  ];
 }
 
 /** A line of the stats of a run. */

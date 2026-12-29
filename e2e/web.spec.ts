@@ -250,6 +250,10 @@ test('CSCR, Status bar controls: the F5 key saves the Campaign instead of reload
 
 test('CSCR, Status bar values: no value after the money moves when the money changes', async ({ page }) => {
   await newCampaign(page, 'money-width');
+  // A value also moves once, when the fonts arrive.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   const funding = page.locator('.fact', { hasText: 'Funding' });
   const before = (await funding.boundingBox())!;
   // Hiring an Agent changes the money or its projected upkeep.

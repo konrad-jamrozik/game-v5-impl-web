@@ -1,15 +1,22 @@
 /**
  * ASIM, Launched by a command: the worker thread in which `npm run autopilot:run` plays its Autopilot runs, one after the
  * other, each with its Tactical combats. A run is written into the folder as soon as it has ended, after what was seen of
- * its Combats, so that whoever finds the run finds its Combats too.
+ * its Combats, so that whoever finds the run finds its Combats too. Once the time of the command is up, the run that goes
+ * on is stopped after its Turn, and no other one begins.
  */
 import './name-build.ts';
 import { join } from 'node:path';
 import { packed } from '../src/simulators/recordings/seen.ts';
 import { foughtWhole } from '../src/simulators/runs/fighting.ts';
-import { gameOfRuns, headOfRun, nothingPlayed, playRun, withNews } from '../src/simulators/runs/playing.ts';
+import { NOTHING_PLAYED, headOfRun, playRun, readyToPlay, withNews } from '../src/simulators/runs/playing.ts';
 import { fileNameOf, fileTextOf } from '../src/simulators/runs/run-files.ts';
-import { runId, type LaunchHead, type RunHead, type RunSetup } from '../src/simulators/runs/run.ts';
+import {
+  WHOLE_RUNS,
+  runId,
+  type LaunchHead,
+  type RunHead,
+  type RunSetup,
+} from '../src/simulators/runs/run.ts';
 import { seenFileName, seenFileOf } from '../src/simulators/runs/seen-file.ts';
 import { writeWhole } from './folder-here.ts';
 import { serveJobs } from './side-by-side.ts';
@@ -21,35 +28,43 @@ export interface RunJob {
   readonly launch: Pick<LaunchHead, 'id' | 'gameBuild'>;
   readonly place: number;
   readonly setup: RunSetup;
-  /** After how many Turns it is stopped; null where it goes on until its Campaign ending. */
-  readonly turns: number | null;
+  /** When the time of the command is up, by `Date.now`. */
+  readonly until: number;
 }
 
-serveJobs(async ({ folder, launch, place, setup, turns }: RunJob): Promise<RunHead> => {
+/** What came of a job: the head of its run, or null for one that never began. */
+export type RunDone = RunHead | null;
+
+serveJobs(async ({ folder, launch, place, setup, until }: RunJob): Promise<RunDone> => {
+  await readyToPlay();
+  if (Date.now() >= until) {
+    return null;
+  }
   const id = runId(launch.id, place);
   const seen = new Map<string, Uint8Array<ArrayBuffer>>();
-  let body = nothingPlayed(await gameOfRuns());
+  let body = NOTHING_PLAYED;
   let msOfCombats = 0;
-  const { over } = playRun(
-    id,
-    setup,
-    {
-      fight: async (setupSeed) => {
-        const fought = await foughtWhole({ setupSeed, kind: 'tactical' });
-        msOfCombats += fought.ms;
-        return fought;
-      },
-      hear: (news) => {
-        body = withNews(body, news);
-        for (const [n, bytes] of news.seen) {
-          seen.set(String(n), bytes);
-        }
-      },
-      rest: () => Promise.resolve(),
+  const played = playRun(id, setup, {
+    whole: place <= WHOLE_RUNS,
+    fight: async (setupSeed) => {
+      const fought = await foughtWhole({ setupSeed, kind: 'tactical' });
+      msOfCombats += fought.ms;
+      return fought;
     },
-    ...(turns === null ? [] : [turns]),
-  );
-  const ended = await over;
+    hear: (news) => {
+      body = withNews(body, news);
+      for (const [n, bytes] of news.seen) {
+        seen.set(String(n), bytes);
+      }
+    },
+    rest: () => {
+      if (Date.now() >= until) {
+        played.stop();
+      }
+      return Promise.resolve();
+    },
+  });
+  const ended = await played.over;
   const { combats } = body;
   const head = headOfRun({ launch, place, setup, replayOf: null, over: ended, combats, msOfCombats });
   if (seen.size > 0) {

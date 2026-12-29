@@ -1,21 +1,10 @@
 /**
- * VIS, Charts: the layout of a chart with several series, as plain shapes in the units of its viewBox, so that the
- * game's `SeriesChart` and the Autopilot Bench of the Spec repo draw the same chart from the same rules: stacked bars,
- * one per Turn and 70% as wide as a Turn's share of the plot, stacked outward from the baseline in legend order, and
- * lines with their latest point marked by a dot, on a left axis and optionally a right one. Like `agency-charts.ts`, it
- * imports types alone, so that the bench can load it into its page.
+ * VIS, Charts: the layout of a chart with several series, as plain shapes in the units of its viewBox, which
+ * `SeriesChart` draws: stacked bars, one per Turn and 70% as wide as a Turn's share of the plot, stacked outward from the
+ * baseline in legend order, and lines with their latest point marked by a dot, on a left axis and optionally a right one.
  */
 import type { Bar, LineSeries, Series } from './agency-charts.ts';
-
-/**
- * GUI, Digit grouping: a number with a comma between each group of three digits of its whole part, e.g. 45817 as
- * "45,817". A copy of `groupDigits` of `format.ts`, since this module imports types alone.
- */
-function groupDigits(n: number): string {
-  const [whole = '', fraction] = String(Math.abs(n)).split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${n < 0 ? '-' : ''}${fraction === undefined ? grouped : `${grouped}.${fraction}`}`;
-}
+import { groupDigits } from './format.ts';
 
 /** VIS, Charts: how many of the last Turns a chart shows while its Last 100 Turns checkbox is checked. */
 export const LAST_TURNS = 100;

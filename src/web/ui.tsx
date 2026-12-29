@@ -187,6 +187,9 @@ export function NumberField(props: {
   stored: string;
   placeholder?: string;
   testId?: string;
+  /** By how much its arrows change the value, 1 without it, and the least that they lead to. */
+  step?: number;
+  min?: number;
   onCommit: (text: string) => void;
 }) {
   const [draft, setDraft] = useState<{ from: string; text: string }>({
@@ -206,6 +209,8 @@ export function NumberField(props: {
       aria-label={props.label}
       data-testid={props.testId}
       placeholder={props.placeholder}
+      step={props.step}
+      min={props.min}
       value={text}
       onChange={(event) => {
         setDraft({ from: props.stored, text: event.target.value });
