@@ -309,40 +309,47 @@ npm run missions:fight -- --rating 80,120                                       
 npm run missions:fight -- --rating 80,120 --quick --seeds 1000                                 # by Quick combats, in seconds
 ```
 
-The values of the Combat rating are measured. `npm run fights:sample` fights Tactical combats of drawn teams, each
-unlike the others in number, levels, exhaustion, Weapons, Armors, and Explosives, and writes one line of JSON for each
-fight. `npm run rating:fit` reads such files. It tells how often teams of each share of the Enemies' Combat rating won
-beside how often the Combat rating foretells it, and what each value would be by these fights, with its standard error.
-Measure anew after a change of a Weapon, an Explosive, a Combat map, or the rules of the Tactical combat, and judge the
-new values by fights that were not used to find them. The values themselves are content, e.g. `rating_factor` of a
-Weapon and `ground_factor` of a MissionSiteArchetype.
+## Match-ups
+
+How well the Combat rating and the Odds of a Mission foretell who wins is measured by Match-ups. Teams that a Player might
+really send fight the same Combats again and again with a single thing changed, e.g. the Weapon of everybody in the team.
+The Spec repo says [which Match-ups count](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balancing.md#match-ups),
+and that nobody has them fought before the Game designer has approved it.
+
+`npm run match-ups:fight` builds the teams, has them fight, and keeps what came of it in the folder as one Match-up run,
+under a name such as `m-k3f9`. The other commands read a run by its name, or the newest one without a name.
+`npm run rating:compare` tells how often the teams should have won by each of the two numbers, and beside it how often they
+won, just as the tab "Match-ups" of the Values screen does. That tab also shows the Match-ups themselves, and what each team
+is taken to have. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
+error. The values themselves are content, e.g. `combat_rating` of a Weapon and `ground_factor` of a MissionSiteArchetype.
+Fight anew after a change of a Weapon, an Explosive, a Combat map, or the rules of the Tactical combat, and judge new values
+by a run that was not used to find them.
 
 ```sh
-npm run fights:sample -- --out sample.jsonl --fights 40                # 40 fights at every kind of Mission site
-npm run fights:sample -- --out fresh.jsonl --fights 10 --from 5000     # other teams, to judge the values by
-npm run fights:sample -- --out after.jsonl --again sample.jsonl        # the same teams once more, after a change
-npm run rating:fit -- sample.jsonl --free weapon,explosive             # only the rating factors are left free
+npm run match-ups:fight -- --why "How well the winner is foretold"            # 4 fights for each team, 2 hours at most
+npm run match-ups:fight -- --go-on m-k3f9 --fights 8                          # goes on with it, up to 8 for each
+npm run match-ups:fight -- --why "What Armors are worth" --change armors      # Armors are changed in place of Weapons
+npm run rating:compare                                                        # what the newest run tells
+npm run rating:compare -- m-k3f9 --variant plain-formula                      # the same fights, by another formula
+npm run rating:fit -- m-k3f9 --free weapon                                    # what each Weapon should be rated
 ```
 
 The values of a Quick combat are measured as well, from what each side did in every Combat round of such fights.
-`npm run fights:sample` keeps that course with `--course`. `npm run quick:fit` reads the files, fights the same Missions
-as Quick combats, corrects the values until both kinds of fight do the same, and writes them to the content of the Spec
-repo. `npm run quick:compare` lays both kinds of fight beside each other: how they end by Mission site and by the ratio
-of the Combat ratings, how well the Quick combats foretell who wins, what they take for too little or too much, and how
-long one takes to compute. Measure anew after the same changes as for the Combat rating, and judge the values by a sample
-that `quick:fit` never read. How far the two lie apart today, and what to try next, is written in the Spec repo's
+`npm run match-ups:fight` keeps that course with `--course`. `npm run quick:fit` reads the runs, fights the same Missions as
+Quick combats, corrects the values until both kinds of fight do the same, and writes them to the content of the Spec repo.
+`npm run quick:compare` lays both kinds of fight beside each other: how they end by Mission site and by the ratio of the
+Combat ratings, how well the Quick combats foretell who wins, what they take for too little or too much, and how long one
+takes to compute. Fight anew after the same changes as for the Combat rating, and judge the values by a run that
+`quick:fit` never read. How far the two lie apart today, and what to try next, is written in the Spec repo's
 [TODOs](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/governance/process/todos.md).
 
 ```sh
-npm run fights:sample -- --out measured.jsonl --fights 40 --course              # the sample that the values are taken from
-npm run fights:sample -- --out held.jsonl --fights 20 --from 5000 --course      # another one, to judge them by
-npm run quick:fit -- measured.jsonl --out ../game-v5/content/quick-combat       # measure, and write the content
-npm run quick:compare -- held.jsonl                                             # how far apart the two kinds of fight are
-npm run quick:compare -- held.jsonl --variant less-luck                         # with a Variant, before writing its values
+npm run match-ups:fight -- --why "To measure Quick combat" --course           # the run that the values are taken from
+npm run match-ups:fight -- --why "To judge Quick combat" --course --seed 2    # another one, to judge them by
+npm run quick:fit -- m-k3f9 --out ../game-v5/content/quick-combat             # measure, and write the content
+npm run quick:compare -- m-p2w8                                               # how far apart the two kinds of fight are
+npm run quick:compare -- m-p2w8 --variant less-luck                           # with a Variant, before writing its values
 ```
-
-A sample at the large Mission sites takes hours: a fight of 80 Agents against 99 Enemies takes more than a minute, and
-twelve are fought at once.
 
 ## The terminal CLI
 

@@ -1,5 +1,5 @@
 /**
- * QCOMBAT, Measured from Tactical combats: fights the Missions of samples as Quick combats, many times each and on
+ * QCOMBAT, Measured from Tactical combats: fights the Missions of Match-up runs as Quick combats, many times each and on
  * several threads, for `quick-fit.ts` and `quick-compare.ts`. Both can do so with a Variant in place of the game.
  */
 import type { GdrCatalog, QuickCombatGroundGdr, QuickCombatModelGdr } from '../src/gdr/index.ts';
@@ -15,8 +15,8 @@ import {
 import { foughtQuickly, type QuickBuild } from '../src/engine/mechanics/quick-combat/quick-combat.ts';
 import { isRejection } from '../src/engine/result.ts';
 import { addSums, noSums, type Sums, type WeaponSums } from './fight-sums.ts';
-import { setupSeedOfJob } from './mission-fight-setup.ts';
-import { fightsIn, type SampledFight } from './sample-fights.ts';
+import type { MatchUpFight } from './match-up-files.ts';
+import { setupSeedOfJob, type MissionFightJob } from './mission-fight-setup.ts';
 import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
 
 export const SIDES = ['agents', 'enemies'] as const satisfies readonly Side[];
@@ -45,22 +45,24 @@ interface QuickNumbers {
   readonly grounds: readonly QuickCombatGroundGdr[];
 }
 
+/** A Mission with its place among all that are fought, by which a thread knows it again. */
+interface PlacedFight {
+  readonly index: number;
+  readonly fight: MissionFightJob;
+}
+
 export interface QuickFightsJob extends QuickNumbers {
   /** VARIANT: with whose values, beside those numbers; with those of the game where it is undefined. */
   readonly variant: RulesVariant | undefined;
-  readonly files: readonly string[];
-  /** How many fights of each file. */
-  readonly counts: readonly number[];
+  readonly fights: readonly PlacedFight[];
   readonly times: number;
   /** By which the seeds of one run differ from those of another. */
   readonly salt: number;
-  readonly part: number;
-  readonly parts: number;
   readonly withCourse: boolean;
 }
 
 export interface QuickFightsResult {
-  /** In the order of the fights of the samples. */
+  /** In the order of the fights. */
   readonly each: readonly QuickOutcomes[];
   /** What the courses come to, where they were asked for: by Mission site, and by Weapon. */
   readonly sums: SitesSums;
@@ -68,8 +70,6 @@ export interface QuickFightsResult {
 }
 
 interface QuickFights {
-  /** The Tactical combats of the samples. */
-  readonly fights: readonly SampledFight[];
   readonly fight: (
     numbers: QuickNumbers,
     options: { readonly times: number; readonly salt?: number; readonly withCourse?: boolean },
@@ -77,29 +77,30 @@ interface QuickFights {
   readonly close: () => Promise<void>;
 }
 
-/** Reads samples and opens the threads that fight them as Quick combats, with a Variant or with the game. */
-export function openQuickFights(files: readonly string[], variant: RulesVariant | undefined): QuickFights {
-  const lots = files.map(fightsIn);
+/** Opens the threads that fight the Missions of some Tactical combats as Quick combats, with a Variant or with the game. */
+export function openQuickFights(
+  fights: readonly MatchUpFight[],
+  variant: RulesVariant | undefined,
+): QuickFights {
   const threads = openThreads<QuickFightsResult>(
     new URL('./quick-fights-fight.ts', import.meta.url),
     FIGHT_THREADS,
   );
-  const counts = lots.map(({ length }) => length);
+  const parts = 3 * FIGHT_THREADS;
+  const placed = fights.map(({ site, team, seed }, index): PlacedFight => ({
+    index,
+    fight: { site, team, seed },
+  }));
   return {
-    fights: lots.flat(),
     fight: async ({ model, grounds }, { times, salt = 0, withCourse = false }) => {
-      const parts = 3 * FIGHT_THREADS;
       const results = await threads.run(
         Array.from({ length: parts }, (_, part): QuickFightsJob => ({
           variant,
-          files,
-          counts,
+          fights: placed.filter(({ index }) => index % parts === part),
           model,
           grounds,
           times,
           salt,
-          part,
-          parts,
           withCourse,
         })),
       );
@@ -133,8 +134,8 @@ export const quickBuildOf = ({ model, grounds }: QuickNumbers, content: Tactical
   grounds: new Map(grounds.map((ground) => [ground.combatMap, ground])),
 });
 
-/** What a Mission of a sample is fought from. */
-export function setupOfFight(fight: SampledFight, gdrs: GdrCatalog): TacticalSetupSeed {
+/** What a Mission is fought from. */
+export function setupOfFight(fight: MissionFightJob, gdrs: GdrCatalog): TacticalSetupSeed {
   const setup = decodeTacticalSetupSeed(setupSeedOfJob(fight, gdrs));
   if (isRejection(setup)) {
     throw new Error(setup.message);
@@ -147,7 +148,7 @@ export function setupOfFight(fight: SampledFight, gdrs: GdrCatalog): TacticalSet
  * only warm the code up. It means something only while nothing else runs.
  */
 export function timesOf(
-  fight: SampledFight,
+  fight: MissionFightJob,
   numbers: QuickNumbers,
   gdrs: GdrCatalog,
   times: number,
@@ -166,7 +167,7 @@ export const chanceOf = ({ Won }: QuickOutcomes, times: number): number => (Won.
 
 /** The mean log loss of foretold chances: 0.69 is a guess, and less is better. */
 export const lossOf = (
-  fights: readonly Pick<SampledFight, 'outcome'>[],
+  fights: readonly Pick<MatchUpFight, 'outcome'>[],
   chances: readonly number[],
 ): number =>
   fights.reduce(

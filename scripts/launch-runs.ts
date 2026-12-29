@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { packed } from '../src/simulators/recordings/seen.ts';
 import { RUNS_FOLDER, fileNameOf, fileTextOf } from '../src/simulators/runs/run-files.ts';
 import {
-  launchId,
   playedWith,
   seedOfRun,
   type LaunchHead,
@@ -19,8 +18,8 @@ import {
 } from '../src/simulators/runs/run.ts';
 import { isSeenFile, seenToDrop } from '../src/simulators/runs/seen-file.ts';
 import type { RunDone, RunJob } from './autopilot-run-thread.ts';
-import { buildHere } from './build-here.ts';
 import { writeWhole } from './folder-here.ts';
+import { headNow } from './head-now.ts';
 import { FIGHT_THREADS, openThreads, type Threads } from './side-by-side.ts';
 
 /** Runs that a command launches: with what, how many, and what they are to show. */
@@ -33,21 +32,13 @@ interface Wanted {
 }
 
 /** The head of a launch that begins now. */
-export function newLaunch({ played, runs, why, by }: Wanted): LaunchHead {
-  const { name, changed } = buildHere();
-  const now = new Date();
-  return {
-    ...played,
-    id: launchId(now, Math.random()),
-    begun: now.toISOString(),
-    runs,
-    // Runs that were played with changes which no commit holds yet cannot be played again by the commit alone.
-    gameBuild: changed ? `${name} with changes` : name,
-    times: null,
-    by: by ?? (process.env['CLAUDECODE'] === undefined ? 'Command' : 'Claude'),
-    why,
-  };
-}
+export const newLaunch = ({ played, runs, why, by }: Wanted): LaunchHead => ({
+  ...played,
+  ...headNow(by),
+  runs,
+  times: null,
+  why,
+});
 
 /** On how many threads so many runs go on at once. */
 export const threadsFor = (runs: number): number => Math.min(FIGHT_THREADS, runs);

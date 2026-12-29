@@ -26,13 +26,9 @@ import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, TIME_UNIT, type CombatMode } from '../src/engine/index.ts';
 import { levelAfterMissions } from '../src/engine/mechanics/tactical-combat/attributes.ts';
-import {
-  ratingsOf,
-  type AlikeAgents,
-  type Losses,
-  type MissionFightJob,
-  type MissionFightResult,
-} from './mission-fight-setup.ts';
+import type { Losses } from '../src/simulators/match-ups/match-up.ts';
+import type { AlikeAgent, AlikeAgents } from '../src/simulators/teams.ts';
+import { ratingsOf, type MissionFightJob, type MissionFightResult } from './mission-fight-setup.ts';
 import { FIGHT_THREADS, sideBySide } from './side-by-side.ts';
 import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
@@ -80,12 +76,7 @@ const levels =
     : numbers(values.level).map((level) => Math.round(100 * level));
 
 /** As few Agents as bring the Combat rating to a share of the Enemies', or the most that the Team limit allows. */
-function agentsForRating(
-  site: string,
-  limit: number,
-  share: number,
-  alike: Omit<AlikeAgents, 'agents'>,
-): number {
+function agentsForRating(site: string, limit: number, share: number, alike: AlikeAgent): number {
   for (let agents = 1; agents < limit; agents += 1) {
     const ratings = ratingsOf(site, [{ ...alike, agents }], gdrs);
     if (100 * ratings.agents >= share * ratings.enemies) {

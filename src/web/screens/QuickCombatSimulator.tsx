@@ -1,9 +1,10 @@
 /**
- * QSIM: the Quick combat simulator, which the Combat simulator shows for Quick combats. Its two teams fight on the ground of
- * a Combat map: one Quick combat, which its replay then shows on the whole screen, or a hundred, whose odds it tells.
+ * QSIM: the Quick combat simulator, which the Combat simulator shows for Quick combats. Its two teams fight one Quick combat
+ * on the ground of a Combat map, which its replay then shows on the whole screen, and their odds follow every change of them.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ODDS_COMBATS,
   SIDES,
   type CombatOutcome,
   type QuickCombatReport,
@@ -13,10 +14,13 @@ import {
 } from '../../engine/index.ts';
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { groupDigits } from '../format.ts';
+import { useOdds, type OddsKnown } from '../odds/odds-fights.ts';
+import { ODDS_TOOLTIP, OddsTold } from '../odds/OddsTold.tsx';
 import {
   foughtOf,
   heldBySeed,
   holdsSetupSeed,
+  oddsSetupOf,
   optionsOfSetup,
   setupOfOptions,
   simulatorContentOf,
@@ -40,9 +44,6 @@ import { useViewOptions } from './fight/use-view-options.ts';
 import { QuickCombatOnScreen } from './QuickCombatReplay.tsx';
 import { VariantChoice } from './VariantChoice.tsx';
 
-/** QSIM, Odds: how many Quick combats its button fights. */
-const ODDS_FIGHTS = 100;
-
 const OUTCOMES: readonly { readonly outcome: CombatOutcome; readonly tone: string }[] = [
   { outcome: 'Won', tone: 'tone-good' },
   { outcome: 'Retreated', tone: 'tone-warning' },
@@ -51,19 +52,29 @@ const OUTCOMES: readonly { readonly outcome: CombatOutcome; readonly tone: strin
 
 const SIDE_WORDS: Readonly<Record<Side, string>> = { agents: 'Agents', enemies: 'Enemies' };
 
-/** QSIM, Odds: how the Quick combats of the same two teams ended, and what they cost each side on average. */
-function Odds({ totals }: { totals: QuickCombatTotals }) {
-  const { fought, outcomes, fallen } = totals;
-  const mean = (count: number): string => (count / fought).toFixed(2);
+/**
+ * QSIM, Odds of the teams: the odds, how the Quick combats ended by which they are told, and what those cost each side on
+ * average.
+ */
+function Odds({ known }: { known: OddsKnown }) {
+  const { totals } = known;
+  const mean = (of: (totals: QuickCombatTotals) => number): string =>
+    totals === null ? '–' : (of(totals) / totals.fought).toFixed(2);
   return (
     <>
+      <div className="quick-odds-told">
+        <span className="label" title={ODDS_TOOLTIP}>
+          Odds of a Mission
+        </span>
+        <OddsTold known={known} />
+      </div>
       <table className="quick-odds" data-testid="sim-odds">
         <tbody>
           {OUTCOMES.map(({ outcome, tone }) => (
             <tr key={outcome}>
               <th scope="row">{outcome}</th>
               <td className={`figure ${tone}`}>
-                {groupDigits(outcomes[outcome])} of {groupDigits(fought)}
+                {totals === null ? '–' : groupDigits(totals.outcomes[outcome])} of {groupDigits(ODDS_COMBATS)}
               </td>
             </tr>
           ))}
@@ -81,8 +92,8 @@ function Odds({ totals }: { totals: QuickCombatTotals }) {
           {SIDES.map((side) => (
             <tr key={side}>
               <th scope="row">{SIDE_WORDS[side]}</th>
-              <td className="figure">{mean(fallen[side].dead)}</td>
-              <td className="figure">{mean(fallen[side].incapacitated)}</td>
+              <td className="figure">{mean(({ fallen }) => fallen[side].dead)}</td>
+              <td className="figure">{mean(({ fallen }) => fallen[side].incapacitated)}</td>
             </tr>
           ))}
         </tbody>
@@ -141,9 +152,8 @@ function Simulator({
 
   const [fought, setFought] = useState<{ number: number; report: QuickCombatReport } | null>(null);
   const [replayShown, setReplayShown] = useState(false);
-  // What the setup and the Variant were when the odds were told or a Fight was rejected: neither says anything of others.
+  // What the setup and the Variant were when a Fight was rejected, which says nothing of others.
   const asked = JSON.stringify([setup, rules]);
-  const [odds, setOdds] = useState<{ of: string; totals: QuickCombatTotals } | null>(null);
   const [problem, setProblem] = useState<{ of: string; message: string } | null>(null);
 
   // QSIM, Layout, and CSIM, Opening the Combat simulator: the Escape key closes the replay, and never the screen.
@@ -167,6 +177,10 @@ function Simulator({
   const inForce = useMemo(() => foughtOf(content, setup), [content, setup]);
   const rated = useMemo(() => tools.rateSides(inForce), [tools, inForce]);
   const ratings = rated.ok ? rated.value : null;
+  const odds = useOdds(
+    useMemo(() => oddsSetupOf(inForce), [inForce]),
+    rules,
+  );
   const heldAsItIs = holdsSetupSeed(setup) ? heldBySeed(setup.seed) : null;
   const mapName = (id: string): string => content.maps.find((map) => map.id === id)?.name ?? id;
 
@@ -179,15 +193,6 @@ function Simulator({
     setProblem(null);
     setFought({ number: (fought?.number ?? 0) + 1, report: result.value });
     setReplayShown(true);
-  };
-  const tellOdds = () => {
-    const result = tools.fightQuickCombats(inForce, ODDS_FIGHTS);
-    if (!result.ok) {
-      setProblem({ of: asked, message: result.error.message });
-      return;
-    }
-    setProblem(null);
-    setOdds({ of: asked, totals: result.value });
   };
 
   if (replayShown && fought !== null) {
@@ -301,13 +306,6 @@ function Simulator({
             >
               New seed
             </Button>
-            <Button
-              testId="sim-fight-many"
-              tooltip={`Fights ${groupDigits(ODDS_FIGHTS)} Quick combats of these two teams, each with a seed of its own, and tells how they ended`}
-              onClick={tellOdds}
-            >
-              Fight {groupDigits(ODDS_FIGHTS)}
-            </Button>
           </div>
           {problem === null || problem.of !== asked ? null : (
             <p className="warning-text" data-testid="sim-problem">
@@ -335,7 +333,7 @@ function Simulator({
               </tr>
             </tbody>
           </table>
-          {odds === null || odds.of !== asked ? null : <Odds totals={odds.totals} />}
+          <Odds known={odds} />
         </section>
       </div>
     </main>

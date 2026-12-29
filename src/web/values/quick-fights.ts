@@ -13,8 +13,9 @@ import {
   type TeamFought,
 } from '../../simulators/values/site-fights.ts';
 import type { Changes } from '../../simulators/variants/variant.ts';
-import { workerFailure } from '../worker-failure.ts';
-import type { ProbeAnswer, ProbeAsk } from './quick-worker.ts';
+import { WorkerCrew } from '../worker-crew.ts';
+import type { WorkerAnswer } from '../worker-tools.ts';
+import type { ProbeAsk } from './quick-worker.ts';
 
 /** What is known of the Quick combats at the Mission sites. */
 export interface QuickKnown {
@@ -34,22 +35,12 @@ interface Wanted {
   readonly key: string;
 }
 
-/** What a Worker is at. */
-interface UnderWay {
-  readonly key: string;
-  readonly probe: Probe;
-}
-
 /** More Workers were no faster: all the Quick combats together take a thread only a few seconds. */
 const MOST_WORKERS = 8;
 /** Of so many Mission sites, each with all on which its Combats depend, it is kept what came of the teams. */
 const MOST_KEPT = 500;
 /** What is known is shown at most so often while it still grows, in milliseconds, so that the screen stays quick. */
 const SHOWN_EVERY = 60;
-
-/** How many Workers there are at most: two threads of the computer stay free for the screen and for everything else. */
-const workerCount = (): number =>
-  Math.max(1, Math.min(MOST_WORKERS, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2));
 
 const probeKey = ({ agents, whole }: Probe): string => `${agents}${whole ? ' whole' : ''}`;
 
@@ -58,7 +49,12 @@ class QuickFights {
   private variant: RulesVariant | null = null;
   /** What came of the teams at each Mission site, by the key of the site and then by the team; the oldest first. */
   private readonly known = new Map<string, Map<string, TeamFought>>();
-  private readonly workers = new Map<Worker, UnderWay | null>();
+  private readonly crew = new WorkerCrew<ProbeAsk, TeamFought>(
+    () => new Worker(new URL('./quick-worker.ts', import.meta.url), { type: 'module' }),
+    MOST_WORKERS,
+  );
+  /** Which teams fight right now, each with the key of its Mission site. */
+  private readonly underWay = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private shown: QuickKnown = { sites: new Map(), goesOn: false, fought: 0, ms: 0, failure: null };
   private showing: ReturnType<typeof setTimeout> | undefined;
@@ -97,10 +93,8 @@ class QuickFights {
   /** Ends the Workers, e.g. when the screen closes. What is known stays. */
   close(): void {
     this.wanted = [];
-    for (const worker of this.workers.keys()) {
-      worker.terminate();
-    }
-    this.workers.clear();
+    this.crew.close();
+    this.underWay.clear();
     clearTimeout(this.showing);
     this.showing = undefined;
   }
@@ -115,53 +109,37 @@ class QuickFights {
     if (this.failure !== null) {
       return;
     }
-    const underWay = new Set(
-      [...this.workers.values()].flatMap((at) => (at === null ? [] : [`${probeKey(at.probe)} ${at.key}`])),
-    );
     const next = this.wanted
       .flatMap(({ fight, key }) =>
         this.standingOf({ fight, key }).next.map((probe) => ({ fight, key, probe })),
       )
-      .filter(({ key, probe }) => !underWay.has(`${probeKey(probe)} ${key}`))
+      .filter(({ key, probe }) => !this.underWay.has(`${probeKey(probe)} ${key}`))
       .sort((a, b) => Number(b.probe.whole) - Number(a.probe.whole));
-    const idle = [...this.workers].flatMap(([worker, at]) => (at === null ? [worker] : []));
     for (const { fight, key, probe } of next) {
-      const worker = idle.pop() ?? (this.workers.size < workerCount() ? this.open() : null);
-      if (worker === null) {
+      if (!this.crew.isFree) {
         return;
       }
-      this.workers.set(worker, { key, probe });
-      worker.postMessage({ fight, probe, variant: this.variant } satisfies ProbeAsk);
+      this.underWay.add(`${probeKey(probe)} ${key}`);
+      void this.crew.ask({ fight, probe, variant: this.variant }).then((answer) => {
+        this.take(key, probe, answer);
+      });
     }
   }
 
-  private open(): Worker {
-    const worker = new Worker(new URL('./quick-worker.ts', import.meta.url), { type: 'module' });
-    worker.addEventListener('message', ({ data }: MessageEvent<ProbeAnswer>) => {
-      const at = this.workers.get(worker) ?? null;
-      this.workers.set(worker, null);
-      if (data.ok) {
-        if (at !== null) {
-          this.known.get(at.key)?.set(probeKey(at.probe), data.fought);
-        }
-        this.fought += data.fought.fought;
-      } else if (at !== null && this.wanted.some(({ key }) => key === at.key)) {
-        this.failure = data.message;
-      }
-      this.give();
-      this.show();
-    });
-    worker.addEventListener('error', (event) => {
-      worker.terminate();
-      this.workers.delete(worker);
-      this.failure = workerFailure(event);
-      this.show();
-    });
-    return worker;
+  private take(key: string, probe: Probe, answer: WorkerAnswer<TeamFought>): void {
+    this.underWay.delete(`${probeKey(probe)} ${key}`);
+    if (answer.ok) {
+      this.known.get(key)?.set(probeKey(probe), answer.value);
+      this.fought += answer.value.fought;
+    } else if (this.wanted.some((each) => each.key === key)) {
+      this.failure = answer.message;
+    }
+    this.give();
+    this.show();
   }
 
   private goesOn(): boolean {
-    return [...this.workers.values()].some((at) => at !== null);
+    return this.underWay.size > 0;
   }
 
   /** Shows what is known now: at once when nothing goes on any more, and otherwise in a moment, together with the next. */

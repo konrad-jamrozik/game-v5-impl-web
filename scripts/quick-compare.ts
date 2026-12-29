@@ -1,14 +1,16 @@
 /**
- * QCOMBAT, Measured from Tactical combats: lays Quick combats beside the Tactical combats of samples that
- * `sample-fights.ts` fought, and tells how far they lie apart. Judge the values of a Game build by fights that were not
- * used to measure them, i.e. by a sample that `quick-fit.ts` never read.
+ * QCOMBAT, Measured from Tactical combats: lays Quick combats beside the Tactical combats of Match-up runs, and tells how
+ * far they lie apart. Judge the values of a Game build by fights that were not used to measure them, i.e. by a run that
+ * `quick-fit.ts` never read.
  *
- * Usage: npm run quick:compare -- <file>... [options]
+ * Usage: npm run quick:compare -- [name]... [options]
  *
- * - `<file>...`: the files of the samples; what each side did in a fight is told only of those fought with `--course`.
+ * - `[name]...`: the Match-up runs, e.g. `m-k3f9`, by default the one that was begun last. What each side did in a fight is
+ *   told only of those that were fought with `--course`.
  * - `--times 60`: how many Quick combats of each Mission. The more, the surer the chance to win that they foretell.
  * - `--variant <name or file>`: fights the Quick combats with a Variant in place of the game, e.g. with another `luck` in
  *   its `quick_combat_model`; `variant-file.ts` says how one is named.
+ * - `--folder <folder>`: another folder; `folder-here.ts` says which it is without it.
  *
  * What it prints, of the Tactical combats first and of the Quick combats second:
  * - By Mission site and by the share of the Enemies' Combat rating that the team had: how many of 100 fights are Won,
@@ -21,15 +23,18 @@
  *   Weapon in place of a rifle, and so on, beyond what the Quick combats make of it. So one sees what they take for too
  *   little, above 0, and for too much, below 0. A star marks what is more than chance.
  * - What each side does in a Combat round, where the courses are known.
- * - How long a Quick combat of the largest Mission of the samples takes to compute, on one thread with no other beside it.
+ * - How long a Quick combat of the largest Mission of the runs takes to compute, on one thread with no other beside it.
  */
 import { parseArgs } from 'node:util';
 import { ATTRIBUTES } from '../src/gdr/index.ts';
 import type { Side } from '../src/engine/index.ts';
 import { must } from '../src/kernel/index.ts';
+import { chanceByShare } from '../src/simulators/match-ups/comparing.ts';
+import { sizeOf, type AlikeAgents } from '../src/simulators/teams.ts';
 import { logisticWeights } from './equations.ts';
 import { RATES, addSums, noSums, sumsOf, type CoursedFight, type Sums } from './fight-sums.ts';
-import { ratingsOf, type AlikeAgents } from './mission-fight-setup.ts';
+import { fightsOfRuns, type MatchUpFight } from './match-up-files.ts';
+import { ratingsOf } from './mission-fight-setup.ts';
 import {
   OUTCOMES,
   SIDES,
@@ -41,10 +46,10 @@ import {
   type QuickOutcomes,
   type SitesSums,
 } from './quick-fights.ts';
-import type { SampledFight } from './sample-fights.ts';
+import { recordingsFolder } from './recordings-folder.ts';
 import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
-const { values: options, positionals: files } = parseArgs({
+const { values: options, positionals: names } = parseArgs({
   allowPositionals: true,
   options: {
     times: { type: 'string', default: '60' },
@@ -55,11 +60,11 @@ const { values: options, positionals: files } = parseArgs({
 const variant =
   options.variant === undefined ? undefined : fightVariantNamed(options.variant, options.folder);
 const gdrs = gdrsWith(variant);
-const quick = openQuickFights(files, variant);
-const { fights } = quick;
+const fights = fightsOfRuns(names, recordingsFolder(options.folder));
 if (fights.length === 0) {
-  throw new Error('Name at least one file of fights that `npm run fights:sample` fought.');
+  throw new Error('No Tactical combat of these Match-up runs has been fought yet.');
 }
+const quick = openQuickFights(fights, variant);
 const times = Number(options.times);
 const numbers = { model: gdrs.quickCombatModel, grounds: [...gdrs.quickCombatGrounds.values()] };
 const { each: quicks } = await quick.fight(numbers, { times });
@@ -74,17 +79,17 @@ const chances = quicks.map((each) => chanceOf(each, times));
 const every = fights.map((_, index) => index);
 const total = (indices: readonly number[], of: (index: number) => number): number =>
   indices.reduce((sum, index) => sum + of(index), 0);
-const fightAt = (index: number): SampledFight => fights[index] as SampledFight;
+const fightAt = (index: number): MatchUpFight => fights[index] as MatchUpFight;
 const quickAt = (index: number): QuickOutcomes => quicks[index] as QuickOutcomes;
 const chanceAt = (index: number): number => chances[index] as number;
-const agentsOf = ({ team }: SampledFight): number => team.reduce((sum, { agents }) => sum + agents, 0);
+const agentsOf = ({ team }: MatchUpFight): number => sizeOf(team);
 const enemiesOf = new Map(
   gdrs.missionSiteArchetypes.map(({ id, enemies }) => [
     id,
     enemies.reduce((sum, [, count]) => sum + count, 0),
   ]),
 );
-const peopleOf = (fight: SampledFight, side: Side): number =>
+const peopleOf = (fight: MatchUpFight, side: Side): number =>
   side === 'agents' ? agentsOf(fight) : must(enemiesOf.get(fight.site), fight.site);
 const shares = fights.map(({ site, team }) => {
   const { agents, enemies } = ratingsOf(site, team, gdrs);
@@ -141,9 +146,7 @@ BOUNDS.slice(1).forEach((to, place) => {
 });
 tell('All', every);
 
-/** COMBAT, Combat rating: the slope by which the measured values of the Combat rating foretell who wins. */
-const RATING_SLOPE = 4;
-const byRating = shares.map((share) => 1 / (1 + share ** -RATING_SLOPE));
+const byRating = shares.map(chanceByShare);
 console.log(
   `Loss of the chances that the Quick combats foretell ${lossOf(fights, chances).toFixed(3)}, ` +
     `of those by the Combat ratings ${lossOf(fights, byRating).toFixed(3)}`,
@@ -181,12 +184,12 @@ for (const outcome of OUTCOMES) {
 }
 
 /** What is known of a team beyond the chance that the Quick combats foretell it. */
-const meanOf = (fight: SampledFight, of: (part: AlikeAgents) => number): number =>
+const meanOf = (fight: MatchUpFight, of: (part: AlikeAgents) => number): number =>
   fight.team.reduce((sum, part) => sum + part.agents * of(part), 0) / agentsOf(fight);
 const usual = 'rifle';
 interface Known {
   readonly name: string;
-  readonly of: (fight: SampledFight) => number;
+  readonly of: (fight: MatchUpFight) => number;
 }
 const EVERY_KNOWN: readonly Known[] = [
   ...ATTRIBUTES.map((attribute): Known => ({
@@ -217,7 +220,7 @@ const EVERY_KNOWN: readonly Known[] = [
     of: (fight) => meanOf(fight, (part) => part.explosives[id] ?? 0),
   })),
 ];
-/** What differs from fight to fight in the samples, and so can tell something. */
+/** What differs from fight to fight, and so can tell something. */
 const KNOWN = EVERY_KNOWN.filter(({ of }) => fights.some((fight) => of(fight) !== of(fightAt(0))));
 const HELD = 2;
 const { weights, errors } = logisticWeights(
@@ -266,7 +269,7 @@ if (allCoursed) {
   }
 }
 
-const everybodyIn = (fight: SampledFight): number => peopleOf(fight, 'agents') + peopleOf(fight, 'enemies');
+const everybodyIn = (fight: MatchUpFight): number => peopleOf(fight, 'agents') + peopleOf(fight, 'enemies');
 const largest = fights.reduce((held, each) => (everybodyIn(each) > everybodyIn(held) ? each : held));
 const TIMED = 300;
 const took = timesOf(largest, numbers, gdrs, TIMED).sort((a, b) => a - b);

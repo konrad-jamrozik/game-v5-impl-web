@@ -65,6 +65,12 @@ export interface QuickCombatTotals {
 /** The most Quick combats that are fought in one call. */
 export const QUICK_COMBATS_MOST = 10_000;
 
+/** QCOMBAT, Odds of a Mission: of how many Quick combats the wins are counted. */
+export const ODDS_COMBATS = 200;
+
+/** QCOMBAT, Odds of a Mission: the seed from which they get theirs, whoever fights where, so that the luck stays the same. */
+export const ODDS_SEED = 'odds';
+
 /** A Quick combat is fought in no time that passes for whoever leads the Agents: it takes Begin alone. */
 const BEGIN_ALONE = [{ time: 0, input: { kind: 'begin' } }] as const;
 
@@ -168,25 +174,30 @@ export function quickCombatReportOf(
   };
 }
 
+/** A whole number of at least 1. */
+const isPositive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+
 /**
- * Fights `count` Quick combats of the same two sides, number `i` of them with the seed `<seed>#<i>`, and adds up how they
- * ended.
+ * Fights `count` Quick combats of the same two sides, from number `first` on, number `i` of them with the seed
+ * `<seed>#<i>`, and adds up how they ended. So many of them can be fought in parts, by several threads.
  */
 export function quickCombatTotalsOf(
   build: QuickBuild,
   setup: QuickSetup,
   count: unknown,
+  first: unknown = 1,
 ): QuickCombatTotals | Rejection {
-  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1 || count > QUICK_COMBATS_MOST) {
+  if (!isPositive(count) || count > QUICK_COMBATS_MOST || !isPositive(first)) {
     return reject(
       'invalid_count',
-      `The number of Quick combats is a whole number from 1 to ${QUICK_COMBATS_MOST}.`,
+      `The number of Quick combats is a whole number from 1 to ${QUICK_COMBATS_MOST}, and they are counted from 1.`,
       'invalid_input',
     );
   }
   const outcomes: Record<CombatOutcome, number> = { Won: 0, Retreated: 0, Wiped: 0 };
   const fallen = { agents: { dead: 0, incapacitated: 0 }, enemies: { dead: 0, incapacitated: 0 } };
-  for (let i = 1; i <= count; i += 1) {
+  for (let i = first; i < first + count; i += 1) {
     const fought = foughtQuickly(build, { ...setup, seed: `${setup.seed}#${i}` });
     if (isRejection(fought)) {
       return fought;

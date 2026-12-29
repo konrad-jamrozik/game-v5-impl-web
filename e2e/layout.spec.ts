@@ -404,12 +404,11 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await id(page, 'sim-new-seed').click();
     await expect(id(page, 'sim-seed')).not.toHaveValue(seed);
     await expect(id(page, 'combat-replay')).toHaveCount(0);
-    // QSIM, Teams: the Mission with the most Enemies brings its Combat map. QSIM, Odds: the outcomes of many fights.
+    // QSIM, Teams: the Mission with the most Enemies brings its Combat map.
     const map = await id(page, 'sim-map').inputValue();
     await id(page, 'combat-team-enemies').selectOption('defend_against_hq_assault');
     await expect(id(page, 'sim-map')).not.toHaveValue(map);
-    await id(page, 'sim-fight-many').click();
-    await expect(id(page, 'sim-odds')).toContainText('of 100');
+    await expect(id(page, 'odds')).toHaveAttribute('data-settled', 'true');
     await expectFits(page, 'the Quick combat simulator');
     // QSIM, Layout: the Quick combat replay covers the teams, and its close control shows them again.
     await id(page, 'sim-fight').click();

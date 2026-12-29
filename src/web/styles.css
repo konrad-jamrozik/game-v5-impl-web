@@ -8260,6 +8260,27 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 8px 20px;
 }
 
+/* CSIM, Setup: how the two sides measure up. The Combat ratings keep their room, so that a change of the teams moves
+   nothing. */
+.sides-compared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 32px;
+  min-height: 26px;
+}
+
+.sides-compared > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.sides-compared-ratings > .figure:last-child {
+  min-width: 48px;
+}
+
 /* CSIM, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
    name, the health, and the Task of its Combatant. */
 .combat-panel-narrow {
@@ -8699,6 +8720,53 @@ label:has(> input[type='checkbox']:disabled) {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+}
+
+/* QSIM, Odds of the teams: the odds stand out over what else the same Quick combats tell. */
+.quick-odds-told {
+  display: grid;
+  gap: 6px;
+}
+
+.quick-odds-told .label {
+  margin: 0;
+}
+
+.quick-odds-told .odds {
+  display: grid;
+  gap: 8px;
+}
+
+.quick-odds-told .odds-text {
+  font-size: 17px;
+}
+
+.quick-odds-told .odds-bar {
+  width: auto;
+}
+
+/* QCOMBAT, How they are told: the label, the number, and a bar that fades from the least to the most the odds may be. */
+.odds {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: help;
+}
+
+.odds-text {
+  white-space: nowrap;
+}
+
+.odds-bar {
+  width: 180px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, currentcolor var(--least), transparent var(--most)), var(--divider);
+}
+
+/* The odds of the teams as they were a moment ago, until those of the teams as they are now are known. */
+.odds-old {
+  opacity: 0.55;
 }
 
 .quick-odds th,
@@ -11691,6 +11759,58 @@ select.value-refused {
 .values-answers dd {
   margin: 0;
   white-space: nowrap;
+}
+
+/* VALUES, How well the winner is foretold: a run that changed many kinds of things has more tables than fit in a row. */
+.values-results {
+  flex-wrap: wrap;
+}
+
+.values-table.values-made-table .values-text {
+  text-align: left;
+}
+
+.values-tab-match-ups .values-answers {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.values-gone,
+.values-line {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.values-means td {
+  max-width: 250px;
+  white-space: normal;
+}
+
+.values-means th,
+.values-means td {
+  vertical-align: top;
+}
+
+.values-table.values-means td {
+  text-align: left;
+}
+
+.values-sides {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+
+.values-sides dt {
+  color: var(--text-secondary);
+}
+
+.values-sides dd {
+  margin: 0 0 2px 12px;
+}
+
+/* The teams of the Match-up that is chosen stay in sight while the list of all of them scrolls. */
+.values-beside {
+  position: sticky;
+  top: 0;
 }
 
 .auto-charts.values-charts {

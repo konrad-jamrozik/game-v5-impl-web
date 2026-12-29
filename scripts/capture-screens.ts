@@ -503,7 +503,7 @@ async function captureMainMenu(page: Page): Promise<void> {
 
 /**
  * The Quick combat simulator, in a new page opened at the address that shows it at once: a team against the Enemies of a
- * Mission that it may beat or not, with the odds of a hundred fights, and then, QSIM, Layout, the Quick combat replay,
+ * Mission that it may beat or not, with the odds of the teams, and then, QSIM, Layout, the Quick combat replay,
  * which covers the teams once Fight is pressed, at rest half-way through its Attack list. CRPLAY, Playback: the slider
  * plays the attack it picks, so the picture waits until that attack has been played and the Pause button is disabled
  * again; it does not depend on how long anything took. The Player sees the replay too, so its picture is taken in the
@@ -515,8 +515,7 @@ async function captureQuickCombatSimulator(page: Page): Promise<void> {
   await expect(id(page, 'quick-combat-simulator')).toBeVisible();
   await id(page, 'combat-team-agents').selectOption('assault_team');
   await id(page, 'combat-team-enemies').selectOption('defend_against_office_raid');
-  await id(page, 'sim-fight-many').click();
-  await expect(id(page, 'sim-odds')).toBeVisible();
+  await expect(id(page, 'odds')).toHaveAttribute('data-settled', 'true');
   await shootWindow(page, 'quick-combat-simulator');
   await page.setViewportSize(WINDOW);
   await id(page, 'sim-fight').click();

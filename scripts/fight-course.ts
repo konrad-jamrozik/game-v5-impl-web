@@ -1,6 +1,6 @@
 /**
  * QCOMBAT, Measured from Tactical combats: the course of a Tactical combat, i.e. what each side did in each Combat round
- * of it, and what the Combatants of each kind did in all of it. `sample-fights.ts` keeps it with `--course`, and
+ * of it, and what the Combatants of each kind did in all of it. `match-ups.ts` keeps it with `--course`, and
  * `quick-fit.ts` reads from it what a Quick combat on the same Combat map has to come to, e.g. from how far off the
  * sides shoot, and how many of a side do so at once.
  *
@@ -454,7 +454,7 @@ function summedUp({
         shotTypes: types,
         ...sum(members.map((each) => sum(did[each] as Counts<Deed>[]))),
         taken: over(members, (each) => taken[each] as number),
-        // What they brought along is taken off by whoever knows it; see `sample-fights.ts`.
+        // What they brought along is taken off by whoever knows it; see `fight-sums.ts`.
         exhaustion: over(members, (each) => (left[each]?.exhaustionHundredths ?? 0) / 100),
         dead: conditionIs('dead'),
         incapacitated: conditionIs('incapacitated'),

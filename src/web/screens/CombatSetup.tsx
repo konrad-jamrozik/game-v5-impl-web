@@ -3,6 +3,7 @@
  * the Combatant archetypes tab, which the Tactics simulator has too, and under either the Combat mode, the seed, the
  * Plain view checkbox, and Place. What a row holds is decided in `tactical-combat/team-rows.ts`.
  */
+import type { ReactNode } from 'react';
 import {
   COMBAT_MODES,
   COMBAT_MODE_NAMES,
@@ -410,6 +411,8 @@ const COMBAT_MODE_TOOLTIP =
  * in reach of a long team and of the Combatant archetypes.
  */
 export function SetupFoot(props: {
+  /** What stays in sight over all of that. */
+  over?: ReactNode;
   mode: { readonly value: CombatMode; readonly onChoose: (mode: CombatMode) => void };
   seed: string;
   onSeed: (seed: string) => void;
@@ -423,6 +426,7 @@ export function SetupFoot(props: {
 }) {
   return (
     <section className="combat-panel-part combat-setup-foot" aria-label="Place">
+      {props.over}
       {props.line === null ? null : (
         <p className="combat-panel-line tone-warning" data-testid="combat-setup-message">
           {props.line}
@@ -505,6 +509,8 @@ export function CombatSetup(props: {
   mapValid: boolean;
   /** The message of the rejection of the setup; null while there is none. */
   message: string | null;
+  /** How the two sides measure up. */
+  compared: ReactNode;
   onPlace: () => void;
 }) {
   const { content, teams } = props;
@@ -529,6 +535,7 @@ export function CombatSetup(props: {
         <ArchetypesTab content={content} />
       )}
       <SetupFoot
+        over={props.compared}
         mode={{ value: props.mode, onChoose: props.onMode }}
         seed={props.seed}
         onSeed={props.onSeed}

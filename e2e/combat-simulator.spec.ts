@@ -100,6 +100,29 @@ test('CSIM, Both kinds of Combat: both have the same teams, Combat map, and seed
   await expect(id(page, 'combat-kind-quick')).toHaveCount(0);
 });
 
+test('CSIM, Setup: the Odds of a Mission follow the teams, are told only once all of their Quick combats are over, and are the same for both kinds of Combat', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator');
+  const odds = id(page, 'odds');
+  const settledFor = async (enemies: string): Promise<string> => {
+    await id(page, 'combat-team-enemies').selectOption(enemies);
+    await expect(odds).toHaveAttribute('data-settled', 'true');
+    return odds.innerText();
+  };
+  await id(page, 'combat-team-agents').selectOption('assault_team');
+  const against = { few: await settledFor('apprehend_member'), many: await settledFor('raid_hq') };
+  expect(against.many).not.toBe(against.few);
+  await id(page, 'combat-kind-quick').click();
+  // The Combat map of a Mission comes with its Enemies.
+  expect(await settledFor('apprehend_member')).toBe(against.few);
+  expect(await settledFor('raid_hq')).toBe(against.many);
+  // They hang on no seed.
+  await id(page, 'sim-new-seed').click();
+  await expect(odds).toHaveAttribute('data-settled', 'true');
+  expect(await odds.innerText()).toBe(against.many);
+});
+
 test('CSIM, Map selection: a Combat map is used alone or with the Enemies of its Mission, and going back changes nothing', async ({
   page,
 }) => {

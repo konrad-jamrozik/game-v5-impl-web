@@ -1,18 +1,20 @@
 /**
- * COMBAT, Combat rating: measures the values of the Combat rating from samples of fights that `sample-fights.ts` fought,
- * and tells how well those of the Game build foretell who wins.
+ * COMBAT, Combat rating: measures the values of the Combat rating from the Tactical combats of Match-up runs, and tells how
+ * well those of the Game build foretell who wins.
  *
- * Usage: npm run rating:fit -- <file>... [options]
+ * Usage: npm run rating:fit -- [name]... [options]
  *
- * - `<file>...`: the files of the samples.
+ * - `[name]...`: the Match-up runs, e.g. `m-k3f9`, by default the one that was begun last. Those that change one kind of
+ *   thing tell what that kind is worth, e.g. those that change Attributes what the levels are worth.
  * - `--free ground,weapon`: which values are measured, by group: `level` for the `level_growth` of each Attribute,
  *   `weapon` and `explosive` for the `combat_rating` of each, `ground` for the `ground_factor` of each
  *   MissionSiteArchetype, and `exhaustion`; all of them without the option. The others stay as the Game build has them,
  *   e.g. to measure the grounds once more after the levels were rounded.
  * - `--reference rifle`: the Weapon whose `combat_rating` stays, because fights only tell what a Weapon is worth beside
  *   another one.
- * - `--variant <name or file>`: judges the values of a Variant in place of those of the game, e.g. for a sample that was
+ * - `--variant <name or file>`: judges the values of a Variant in place of those of the game, e.g. for a run that was
  *   fought with it, or to measure the values for another form of the formula; `variant-file.ts` says how one is named.
+ * - `--folder <folder>`: another folder; `folder-here.ts` says which it is without it.
  *
  * It takes a team whose Combat rating is the share s of the Enemies' to win with the probability 1 ÷ (1 + s^−k), and
  * looks for the k and the values that make what became of the fights most likely. Each value is held near the one of the
@@ -21,8 +23,8 @@
  * What it prints:
  * - For the values of the Game build, how often the team won by its share of the Enemies' Combat rating, beside how often
  *   it should have, and the mean log loss: 0.69 is a guess, and less is better.
- * - The same loss for the measured values, each fight foretold by values measured without its fifth of the sample. A new
- *   value is worth taking only when this is clearly less than the loss of the Game build.
+ * - The same loss for the measured values, each fight foretold by values measured without its fifth of the Match-ups. A
+ *   new value is worth taking only when this is clearly less than the loss of the Game build.
  * - Each measured value beside the one of the Game build, with the bounds of one standard error.
  */
 import { parseArgs } from 'node:util';
@@ -34,16 +36,18 @@ import {
   type RatedPerson,
   type RatingRules,
 } from '../src/engine/mechanics/combat/combat-rating.ts';
+import { createArchetypeEnemies } from '../src/engine/mechanics/missions/missions.ts';
 import { must } from '../src/kernel/index.ts';
+import { personOf } from '../src/simulators/teams.ts';
 import { errorsOf, solved } from './equations.ts';
-import { agentOf, enemiesAt } from './mission-fight-setup.ts';
-import { fightsIn } from './sample-fights.ts';
+import { fightsOfRuns } from './match-up-files.ts';
+import { recordingsFolder } from './recordings-folder.ts';
 import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
 const GROUPS = ['level', 'weapon', 'explosive', 'ground', 'exhaustion'] as const;
 type Group = (typeof GROUPS)[number];
 
-const { values: options, positionals: files } = parseArgs({
+const { values: options, positionals: names } = parseArgs({
   allowPositionals: true,
   options: {
     free: { type: 'string', default: GROUPS.join(',') },
@@ -68,20 +72,23 @@ const alikeOf = (person: Person, count: number): Alike => ({
   person: { ...person, armorPoints: must(gdrs.armors.get(person.armor), `Armor ${person.armor}`).armor },
 });
 
-const fights = files.flatMap(fightsIn).map(({ site, team, outcome }) => ({
-  site,
-  won: outcome === 'Won',
-  team: team.map((alike) => alikeOf(agentOf(alike, gdrs), alike.agents)),
-}));
+const fights = fightsOfRuns(names, recordingsFolder(options.folder)).map(
+  ({ matchUp, site, team, outcome }) => ({
+    matchUp,
+    site,
+    won: outcome === 'Won',
+    team: team.map(({ agents, ...alike }) => alikeOf(personOf(alike, gdrs), agents)),
+  }),
+);
 if (fights.length === 0) {
-  throw new Error('Name at least one file of fights that `npm run fights:sample` fought.');
+  throw new Error('No Tactical combat of these Match-up runs has been fought yet.');
 }
 const sites = gdrs.missionSiteArchetypes.filter(({ id }) => fights.some((fight) => fight.site === id));
 /** The Enemies of each Mission site, those of one EnemyArchetype together. */
 const enemies = new Map(
   sites.map((site) => {
-    const there = enemiesAt(site.id, gdrs);
-    const personOf = (kind: string): Person =>
+    const there = createArchetypeEnemies(site, 'site', () => 'enemy', gdrs);
+    const enemyOf = (kind: string): Person =>
       personOfEnemy(
         must(
           there.find(({ archetype }) => archetype === kind),
@@ -89,7 +96,7 @@ const enemies = new Map(
         ),
         gdrs,
       );
-    return [site.id, site.enemies.map(([kind, count]) => alikeOf(personOf(kind), count))] as const;
+    return [site.id, site.enemies.map(([kind, count]) => alikeOf(enemyOf(kind), count))] as const;
   }),
 );
 
@@ -301,14 +308,17 @@ BOUNDS.slice(1).forEach((to, place) => {
 
 const measured = VALUES.filter(({ group }) => group === 'slope' || freeGroups.includes(group));
 const PARTS = 5;
+const matchUps = [...new Set(fights.map(({ matchUp }) => matchUp))];
+/** All fights of a Match-up are held out together: those of one tell too much of the others. */
+const partOf = fights.map(({ matchUp }) => matchUps.indexOf(matchUp) % PARTS);
 const heldOut = Array.from<number>({ length: fights.length });
 for (let part = 0; part < PARTS; part += 1) {
   const { at } = fitted(
     measured,
-    all.filter((index) => index % PARTS !== part),
+    all.filter((index) => partOf[index] !== part),
   );
   const odds = oddsOf(trialOf(measured, at));
-  all.filter((index) => index % PARTS === part).forEach((index) => (heldOut[index] = odds[index]!));
+  all.filter((index) => partOf[index] === part).forEach((index) => (heldOut[index] = odds[index]!));
 }
 const best = fitted(measured, all);
 console.log(`The measured values (${freeGroups.join(', ')}): loss ${lossOf(heldOut)}`);

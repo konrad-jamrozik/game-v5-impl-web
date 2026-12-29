@@ -7,12 +7,15 @@ import { Button } from '../ui.tsx';
 
 export function FolderLine({
   part,
+  alone = 'Kept in this browser alone',
   tooltip,
   failure,
   testId,
   onAsk,
 }: {
   part: string;
+  /** What there is without a folder. */
+  alone?: string;
   tooltip: string;
   /** What went wrong as something should have been kept; null where nothing did. */
   failure: string | null;
@@ -27,8 +30,8 @@ export function FolderLine({
         {state === 'open'
           ? `Folder: ${name}/${part}`
           : state === 'notOffered'
-            ? 'Kept in this browser alone'
-            : 'Kept in this browser alone until a folder is open'}
+            ? alone
+            : `${alone} until a folder is open`}
       </span>
       {state === 'open' || state === 'notOffered' ? null : (
         <Button

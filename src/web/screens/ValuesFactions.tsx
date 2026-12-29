@@ -4,7 +4,7 @@
  */
 import { useMemo, type ReactNode } from 'react';
 import type { GdrCatalog } from '../../engine/index.ts';
-import { ratingOfTeam } from '../../simulators/values/combat.ts';
+import { ratingOfTeam } from '../../simulators/teams.ts';
 import {
   RATING_SHARES,
   activityFigures,
@@ -395,11 +395,9 @@ export function ValuesFactions(props: ValuesTabProps) {
             <Answers testId="values-factions" lines={factionLines(forecast, last, gdrs.factionArchetypes)} />
           )}
           <ChartGrid testId="values-charts" className="values-charts">
-            {factionCharts(gdrs, forecast, turns, ratingOfTeam(options.team, options.team.agents, gdrs)).map(
-              (chart) => (
-                <SeriesChart key={chart.key} chart={chart} fitted allTurns />
-              ),
-            )}
+            {factionCharts(gdrs, forecast, turns, ratingOfTeam([options.team], gdrs)).map((chart) => (
+              <SeriesChart key={chart.key} chart={chart} fitted allTurns />
+            ))}
           </ChartGrid>
           <table className="values-table values-made-table" data-testid="values-forecast">
             <tbody>

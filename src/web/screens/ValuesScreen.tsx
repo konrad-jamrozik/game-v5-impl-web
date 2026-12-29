@@ -19,6 +19,7 @@ import { ValuesAgents, ValuesLeads, ValuesMoney } from './ValuesAgency.tsx';
 import { ValuesAll } from './ValuesAll.tsx';
 import { ValuesCombat, useSiteFights } from './ValuesCombat.tsx';
 import { ValuesFactions } from './ValuesFactions.tsx';
+import { ValuesMatchUps } from './ValuesMatchUps.tsx';
 import type { ValuesTabProps } from './ValuesParts.tsx';
 import { ValuesRating } from './ValuesRating.tsx';
 import { VariantChoice } from './VariantChoice.tsx';
@@ -26,6 +27,7 @@ import { VariantChoice } from './VariantChoice.tsx';
 const TABS: Readonly<Record<ValuesTab, ComponentType<ValuesTabProps>>> = {
   combat: ValuesCombat,
   rating: ValuesRating,
+  matchUps: ValuesMatchUps,
   agents: ValuesAgents,
   money: ValuesMoney,
   leads: ValuesLeads,

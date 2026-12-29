@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { VARIANTS_FOLDER, variantFileName } from '../src/simulators/variants/variant-files.ts';
 import { textOfVariant, variantInText } from '../src/simulators/variants/variant-text.ts';
+import { withFolder } from './commands.ts';
 import { storedConfiguration } from './stored-configuration.ts';
 import { DESIGNER_WINDOW } from './windows.ts';
 
@@ -29,8 +30,7 @@ test('MENU, The Variant that is tried: a Variant of the folder holds for every s
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, variantFileName(written.name)), textOfVariant(written));
 
-  // The server gives the folder to the game only at this name of the computer.
-  const game = baseURL?.replace('127.0.0.1', 'localhost') ?? '';
+  const game = withFolder(baseURL);
   const choice = id(page, 'variant-choice');
   const startSpread = id(page, 'value-weapon_handlings.rifle_handling.start_spread');
   await page.goto(`${game}/?shooting-simulator`);

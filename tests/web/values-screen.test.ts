@@ -7,21 +7,17 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  ODDS_COMBATS,
   createCombatTools,
   gdrsOfVariant,
   type RulesVariant,
   type TacticalCombatantSetup,
   type ValueGroups,
 } from '../../src/engine/index.ts';
+import { foughtForOdds } from '../../src/simulators/odds.ts';
 import { agentAnswers } from '../../src/simulators/values/agents.ts';
-import {
-  enemiesAt,
-  memberOf,
-  ratingOfTeam,
-  siteFigures,
-  teamOf,
-  type TestTeam,
-} from '../../src/simulators/values/combat.ts';
+import { agentsOf, enemiesAt, ratingOfTeam } from '../../src/simulators/teams.ts';
+import { siteFigures, type TestTeam } from '../../src/simulators/values/combat.ts';
 import { economyAnswers, standardStart } from '../../src/simulators/values/economy.ts';
 import { activityFigures } from '../../src/simulators/values/factions.ts';
 import { gainOf, turnsOfLead } from '../../src/simulators/values/leads.ts';
@@ -31,6 +27,7 @@ import {
   siteFights,
   siteStanding,
   type Probe,
+  type SiteFight,
   type TeamFought,
 } from '../../src/simulators/values/site-fights.ts';
 import { ok } from '../helpers/engine.ts';
@@ -209,7 +206,16 @@ describe('VALUES: The Test team', () => {
     GAME.combatantArchetypes.map(({ id }) => id),
     sitesOfKind,
   );
-  const [first] = GAME.missionSiteArchetypes;
+  /** The Mission site where it is least certain who wins, so that another ground surely shows in who does. */
+  const uncertain = ((): SiteFight => {
+    const tools = ok(createCombatTools(null));
+    const { combats } = asked;
+    const fromHalf = (fight: SiteFight): number =>
+      Math.abs(foughtBy(tools, fight, fight.sought, fight.agents, true).won - combats / 2);
+    return fightsWith({})
+      .map((fight) => ({ fight, far: fromHalf(fight) }))
+      .reduce((nearest, each) => (each.far < nearest.far ? each : nearest)).fight;
+  })();
 
   it.each<readonly [string, ValueGroups, readonly string[], readonly string[]]>([
     ['the price of what they carry, nowhere', { 'weapons.rifle': { price: 1 } }, [], []],
@@ -234,10 +240,8 @@ describe('VALUES: The Test team', () => {
     ],
     [
       'the ground of a Combat map, only for Quick combats, where the Combat map is',
-      { [`quick_combat_grounds.${first!.combatMap}_ground`]: { people: 1 } },
-      GAME.missionSiteArchetypes
-        .filter(({ combatMap }) => combatMap === first!.combatMap)
-        .map(({ id }) => id),
+      { [`quick_combat_grounds.${uncertain.map}_ground`]: { people: 1 } },
+      GAME.missionSiteArchetypes.filter(({ combatMap }) => combatMap === uncertain.map).map(({ id }) => id),
       [],
     ],
     [
@@ -309,6 +313,20 @@ describe('VALUES: The Test team', () => {
     }
   });
 
+  it('fights the Quick combats of the Odds of a Mission, so as many of them tell the same', () => {
+    const tools = ok(createCombatTools(null));
+    for (const { agents, map, enemies, member } of fightsWith({}).slice(0, 2)) {
+      const needed = { combats: ODDS_COMBATS, needed: 1 };
+      const { won, dead } = foughtBy(tools, { site: map, map, enemies, member }, needed, agents, true);
+      const odds = foughtForOdds(
+        tools,
+        { agents: agentsOf([{ ...member, agents }]), enemies, map },
+        { first: 1, count: ODDS_COMBATS },
+      );
+      expect([won, dead]).toEqual([odds.outcomes.Won, odds.fallen.agents.dead]);
+    }
+  });
+
   it('is known to win as often as asked, or not to, before all of its Quick combats are over', () => {
     const tools = ok(createCombatTools(null));
     for (const fight of fightsWith({}).slice(0, 2)) {
@@ -337,17 +355,17 @@ describe('VALUES: The formula of the Combat rating', () => {
       const tools = ok(createCombatTools(variant));
       for (const { site, agents, rating } of siteFigures(TEAM, catalog)) {
         const sides = {
-          agents: teamOf(memberOf(TEAM), agents),
+          agents: agentsOf([{ ...TEAM, agents }]),
           enemies: enemiesAt(site, catalog),
           map: site.combatMap,
           seed: '1',
         };
         expect(ok(tools.rateSides(sides)), site.id).toEqual({
-          agents: ratingOfTeam(TEAM, agents, catalog),
+          agents: ratingOfTeam([{ ...TEAM, agents }], catalog),
           enemies: rating,
         });
       }
     }
-    expect(ratingOfTeam(TEAM, 1, ok(gdrsOfVariant(added)))).not.toBe(ratingOfTeam(TEAM, 1, GAME));
+    expect(ratingOfTeam([TEAM], ok(gdrsOfVariant(added)))).not.toBe(ratingOfTeam([TEAM], GAME));
   });
 });

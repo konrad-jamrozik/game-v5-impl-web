@@ -12,6 +12,7 @@ import {
   type RulesVariant,
   type Side,
 } from '../../engine/index.ts';
+import type { OddsSetup } from '../../simulators/odds.ts';
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { newSeed } from '../tactical-combat/combat-model.ts';
 import {
@@ -175,6 +176,17 @@ export function foughtOf(content: SimulatorContent, setup: SimulatorSetup): stri
   return holdsSetupSeed(setup)
     ? setup.seed
     : { ...combatantsOfTeams(content.setup, setup.teams), map: setup.map, seed: setup.seed };
+}
+
+/** QSIM, Odds of the teams: who fights, whatever the seed; null where a Tactical setup seed is damaged. */
+export function oddsSetupOf(fought: string | QuickSetup): OddsSetup | null {
+  const held = typeof fought === 'string' ? decodeTacticalSetupSeed(fought) : null;
+  if (held !== null && !held.ok) {
+    return null;
+  }
+  const { agents, enemies, map, variant } = held?.value ?? (fought as QuickSetup);
+  // A Tactical setup seed says with which values it is fought, and the teams of the rows with those that are tried.
+  return { agents, enemies, map, ...(held === null ? {} : { variant: variant ?? null }) };
 }
 
 /**

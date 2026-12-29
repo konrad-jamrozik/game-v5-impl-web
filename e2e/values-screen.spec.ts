@@ -1,10 +1,12 @@
 /**
  * Browser tests of VALUES, the Values screen: that a value is changed where it is read, that what follows from it changes
- * with it, and that it stands beside every tab until it is taken back; and that the Test team fights at every kind of
- * Mission site. How what follows is worked out, and where the Test team fights again, is tested in
- * `tests/web/values-screen.test.ts`, and that a Variant holds for every simulator in `e2e/variants.spec.ts`.
+ * with it, and that it stands beside every tab until it is taken back; that the Test team fights at every kind of Mission
+ * site; and that the Match-ups which a command has fought show. How what follows is worked out, and where the Test team
+ * fights again, is tested in `tests/web/values-screen.test.ts`, what the Match-ups tell in `tests/web/match-ups.test.ts`,
+ * and that a Variant holds for every simulator in `e2e/variants.spec.ts`.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { said, withFolder } from './commands.ts';
 import { DESIGNER_WINDOW } from './windows.ts';
 
 test.use({ viewport: DESIGNER_WINDOW });
@@ -79,4 +81,34 @@ test('VALUES, The Test team: fights Quick combats at every kind of Mission site,
   await expect(id(page, 'made-mission_site_archetypes.apprehend_member.tactical-wins')).toHaveText(/%/, {
     timeout: 60_000,
   });
+});
+
+test('VALUES, How well the winner is foretold: the Match-ups that a command has fought are judged by a changed Combat rating at once, and no longer count once their Combats would go otherwise', async ({
+  page,
+  baseURL,
+}) => {
+  await said(
+    'match-ups',
+    ...['--why', 'For a browser test', '--sites', 'apprehend_member'],
+    ...['--change', 'explosives', '--fights', '1'],
+  );
+  await page.goto(`${withFolder(baseURL)}/?values`);
+  const tab = (name: string) => id(page, `values-tab-${name}`).click();
+  const foretold = id(page, 'match-ups-share');
+  await tab('rating');
+  // The command may count as another Game build, and then its Combats are fought again first.
+  await expect(foretold).toBeVisible({ timeout: 60_000 });
+  const before = await foretold.innerText();
+  // Every Agent has this Weapon at the first moment.
+  await enter(page, 'weapons.combat_pistol.combat_rating', '300');
+  await expect.poll(() => foretold.innerText()).not.toBe(before);
+  await expect(id(page, 'match-ups-gone')).toHaveCount(0);
+
+  await tab('combat');
+  await enter(page, 'weapons.combat_pistol.base_weapon_damage', '1');
+  await tab('matchUps');
+  await expect(id(page, 'match-ups-gone')).toBeVisible();
+  await expect(foretold).toHaveCount(0);
+  await id(page, 'values-reset-all').click();
+  await expect.poll(() => foretold.innerText()).toBe(before);
 });

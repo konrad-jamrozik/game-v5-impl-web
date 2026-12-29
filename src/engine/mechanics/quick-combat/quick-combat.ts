@@ -236,7 +236,10 @@ export function foughtQuickly(
   const mapId = mapOfQuickSetup(held);
   const ground = build.grounds.get(mapId);
   if (ground === undefined) {
-    return reject('no_quick_combat_ground', `No QuickCombatGround stands for the Combat map ${mapId}.`);
+    return reject(
+      'no_quick_combat_ground',
+      `No Quick combat can be fought on the Combat map ${mapId}, because it has no numbers for one.`,
+    );
   }
   const rng = seedRng(`${held.seed}#quick`);
   const draw = (): number => nextU32(rng) / 4_294_967_296;

@@ -39,6 +39,7 @@ import {
   type TacticalCombatResult,
   type TacticalSetupSeed,
 } from '../src/engine/index.ts';
+import { isBetween, sharesBetween } from '../src/simulators/match-ups/comparing.ts';
 import { spreadOf } from '../src/simulators/runs/comparing.ts';
 import { usualLosses, type FoughtCombat } from '../src/simulators/runs/dice.ts';
 import { fileNameOf } from '../src/simulators/runs/run-files.ts';
@@ -64,6 +65,7 @@ import {
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
 import { spreadText } from '../src/web/autopilot-runs/summary-lines.ts';
 import { endingReasonsText, groupDigits } from '../src/web/format.ts';
+import { sharesText } from '../src/web/match-ups/lines.ts';
 import { filesIn, keptNamed, readKept } from './autopilot-files.ts';
 import type { CombatDone, CombatJob } from './balance-limits-fight.ts';
 import { countOption } from './count-option.ts';
@@ -325,13 +327,6 @@ async function foughtThrice(read: readonly ReadRun[]): Promise<readonly FoughtTh
 /** The Combat ratings of the Agents at the start, as shares of that of the Enemies, by which the Combats are sorted. */
 const RATIOS = [0, 1, 1.5, 2, Infinity] as const;
 
-const ratioText = (from: number, to: number): string =>
-  from === 0
-    ? `Below ${shareText(to)}`
-    : to === Infinity
-      ? `From ${shareText(from)} on`
-      : `From ${shareText(from)} to ${shareText(to)}`;
-
 function tellAlwaysHit(fought: readonly FoughtThrice[]): void {
   const wonOf = (combats: readonly FoughtThrice[], place: number): string =>
     percentText(combats.filter(({ results }) => results[place]?.outcome === 'Won').length, combats.length);
@@ -344,10 +339,10 @@ function tellAlwaysHit(fought: readonly FoughtThrice[]): void {
     const all = fought.flatMap(({ results }) => results[place]?.[side] ?? []);
     return percentText(all.filter((person) => person.condition === condition).length, all.length);
   };
-  const ratios = RATIOS.slice(0, -1).map((from, place) => {
-    const to = RATIOS[place + 1] ?? Infinity;
-    return { from, to, combats: fought.filter(({ ratio }) => ratio >= from && ratio < to) };
-  });
+  const ratios = sharesBetween(RATIOS).map((between) => ({
+    between,
+    combats: fought.filter(({ ratio }) => isBetween(between, ratio)),
+  }));
   say(
     `Aim and numbers: ${several(fought.length, 'Tactical combat')} fought again, each once in every way`,
     ...indented(
@@ -368,8 +363,8 @@ function tellAlwaysHit(fought: readonly FoughtThrice[]): void {
       columns(
         [
           ['', 'Combats', ...SIDES.map(nameOfSide)],
-          ...ratios.map(({ from, to, combats }) => [
-            ratioText(from, to),
+          ...ratios.map(({ between, combats }) => [
+            sharesText(between),
             groupDigits(combats.length),
             ...SIDES.map((_, place) => wonOf(combats, place)),
           ]),

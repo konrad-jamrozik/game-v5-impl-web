@@ -1,6 +1,6 @@
 /**
  * QCOMBAT, Measured from Tactical combats: what the courses of many fights come to, so that Quick combats can be laid
- * beside Tactical combats. It reads fights as `sample-fights.ts` keeps them with `--course`, and adds up what each side
+ * beside Tactical combats. It reads fights as `match-ups.ts` keeps them with `--course`, and adds up what each side
  * did from the first Fire of a fight on, because until then only a Tactical combat has something to tell: the way there.
  */
 import type { GdrCatalog } from '../src/gdr/index.ts';

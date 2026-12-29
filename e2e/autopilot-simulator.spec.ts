@@ -4,10 +4,8 @@
  * that play the Campaigns, and the storage and the folder that keep them. The rules of its parts are checked in
  * `tests/web/autopilot-simulator.test.ts`.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { expect, test, type Page } from '@playwright/test';
-import { FOLDER_VARIABLE } from '../scripts/folder-here.ts';
+import { said, withFolder } from './commands.ts';
 import { DESIGNER_WINDOW } from './windows.ts';
 
 test.use({ viewport: DESIGNER_WINDOW });
@@ -83,24 +81,12 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
   ]);
 });
 
-/** What a command says that reads and writes the folder which the server of the tests gives the game. */
-async function said(command: string, ...options: readonly string[]): Promise<string> {
-  const folder = process.env['GAME_V5_E2E_FOLDER'];
-  // Its turn is taken for it, so that it does not wait for whatever else the computer plays.
-  const env = { ...process.env, [FOLDER_VARIABLE]: folder, GAME_V5_TURN: 'browser tests' };
-  const { stdout } = await promisify(execFile)(process.execPath, [`scripts/${command}.ts`, ...options], {
-    env,
-  });
-  return stdout;
-}
-
 test('TREC, ASIM: on the computer that holds the folder, the game shows a run of a command and plays it just so, and a command reads one of the game', async ({
   page,
   baseURL,
 }) => {
   await said('autopilot-run', '--why', 'For a browser test', '--turns', '25', '--seed', 'command');
-  // The server gives the folder to the game only at this name of the computer.
-  await page.goto(`${baseURL?.replace('127.0.0.1', 'localhost') ?? ''}/?autopilot-simulator`);
+  await page.goto(`${withFolder(baseURL)}/?autopilot-simulator`);
   await expect(id(page, 'auto-launch-why')).toHaveText('For a browser test');
   await expect(id(page, 'auto-run-seed')).toHaveText('command');
   await id(page, 'auto-watch-1').click();

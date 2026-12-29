@@ -1,23 +1,15 @@
 /**
  * VALUES, The Test team: the Quick combats of the Test team at a Mission site, and which changed values they depend on, so
- * that only those are fought again of which something can come out otherwise. Their seeds are always the same. Nothing here
- * reads a browser.
+ * that only those are fought again of which something can come out otherwise. They are those by which the Odds of a Mission
+ * are told, so as many as those tell the same. Nothing here reads a browser.
  */
-import {
-  GAME_BUILD,
-  encodeTacticalSetupSeed,
-  type CombatantSide,
-  type GdrCatalog,
-  type QuickCombatTotals,
-  type QuickSetup,
-  type Result,
-  type RulesVariant,
-  type TacticalCombatantSetup,
-} from '../../engine/index.ts';
-import { changesIn, groupsInGame, valueAt, type ValuePlace } from '../variants/values.ts';
+import type { CombatTools, GdrCatalog, RulesVariant, TacticalCombatantSetup } from '../../engine/index.ts';
+import { foughtForOdds, partsOf } from '../odds.ts';
+import { agentsOf, enemiesAt, ratingOfTeam, setupSeedOf, type AlikeAgent } from '../teams.ts';
 import type { Changes } from '../variants/variant.ts';
-import { enemiesAt, memberOf, ratingOfTeam, siteFigures, teamOf, type TestTeam } from './combat.ts';
+import { siteFigures, type TestTeam } from './combat.ts';
 import { nextStep, type TeamSought, type TeamTried } from './team-search.ts';
+import { valuesReadWith } from './values-read.ts';
 
 /** Who fights at a Mission site, and on which Combat map. */
 interface SiteSides {
@@ -26,7 +18,7 @@ interface SiteSides {
   readonly map: string;
   readonly enemies: readonly TacticalCombatantSetup[];
   /** One of the Test team, all of whom are alike. */
-  readonly member: Omit<TacticalCombatantSetup, 'name'>;
+  readonly member: AlikeAgent;
 }
 
 /** What the Test team is to fight at a Mission site. */
@@ -44,9 +36,9 @@ export function siteFights(
   team: TestTeam,
   { combats, wins, seeks }: { readonly combats: number; readonly wins: number; readonly seeks: boolean },
 ): readonly SiteFight[] {
-  const member = memberOf(team);
+  const { agents: _agents, ...member } = team;
   // Somebody may be worth nothing at all, e.g. when they are too exhausted.
-  const one = Math.max(ratingOfTeam(team, 1, gdrs), Number.EPSILON);
+  const one = Math.max(ratingOfTeam([{ ...member, agents: 1 }], gdrs), Number.EPSILON);
   return siteFigures(team, gdrs).map(({ site, rating, agents }) => ({
     site: site.id,
     map: site.combatMap,
@@ -73,32 +65,25 @@ export interface TeamFought extends TeamTried {
 const AT_ONCE = 10;
 
 /**
- * Has a team fight its Quick combats at a Mission site. Each ten of them have a seed of their own, made of the Mission
- * site, the size of the team, and which ten they are. Unless `whole`, it stops once it is certain whether the team wins as
- * often as asked. It fails with what is wrong where they cannot be fought.
+ * Has a team fight its Quick combats at a Mission site. Unless `whole`, it stops once it is certain whether the team wins
+ * as often as asked. It fails with what is wrong where they cannot be fought.
  */
 export function foughtBy(
-  tools: { readonly fightQuickCombats: (setup: QuickSetup, count: number) => Result<QuickCombatTotals> },
-  { site, map, enemies, member }: SiteSides,
+  tools: Pick<CombatTools, 'fightQuickCombats'>,
+  { map, enemies, member }: SiteSides,
   { combats, needed }: Pick<TeamSought, 'combats' | 'needed'>,
   agents: number,
   whole: boolean,
 ): TeamFought {
-  const team = teamOf(member, agents);
+  const setup = { agents: agentsOf([{ ...member, agents }]), enemies, map };
   let fought = 0;
   let won = 0;
   let dead = 0;
-  for (let ten = 1; fought < combats; ten += 1) {
-    const result = tools.fightQuickCombats(
-      { agents: team, enemies, map, seed: `${site}|${agents}|${ten}` },
-      Math.min(AT_ONCE, combats - fought),
-    );
-    if (!result.ok) {
-      throw new Error(result.error.message);
-    }
-    fought += result.value.fought;
-    won += result.value.outcomes.Won;
-    dead += result.value.fallen.agents.dead;
+  for (const part of partsOf(combats, AT_ONCE)) {
+    const totals = foughtForOdds(tools, setup, part);
+    fought += totals.fought;
+    won += totals.outcomes.Won;
+    dead += totals.fallen.agents.dead;
     if (!whole && (won >= needed || fought - won > combats - needed)) {
       break;
     }
@@ -106,27 +91,16 @@ export function foughtBy(
   return { agents, fought, won, dead, passes: won >= needed };
 }
 
-/**
- * The Tactical setup seed of a Tactical combat of the Test team at a Mission site, by its number: it is set up and
- * auto-resolved as that of a Mission is.
- */
+/** The Tactical setup seed of a Tactical combat of the Test team at a Mission site, by its number. */
 export const tacticalSeedOf = (
   { site, map, enemies, member, agents }: SiteFight,
   n: number,
   variant: RulesVariant | null,
 ): string =>
-  encodeTacticalSetupSeed({
-    gameBuild: GAME_BUILD,
-    map,
-    agents: teamOf(member, agents),
-    enemies,
-    seed: `${site}|${agents}|${n}`,
-    mode: 'simultaneous',
-    plainView: false,
-    ...(variant === null ? {} : { variant }),
-    values: {},
-    inputs: [{ time: 0, input: { kind: 'begin' } }],
-  });
+  setupSeedOf(
+    { map, agents: agentsOf([{ ...member, agents }]), enemies, seed: `${site}|${agents}|${n}` },
+    variant,
+  );
 
 /** A team that is to fight at a Mission site: how many they are, and whether they fight all of their Quick combats. */
 export interface Probe {
@@ -172,100 +146,6 @@ export function siteStanding(
   }
 }
 
-/** The kinds of values that no Combat reads, or only through who fights and where, which `SiteSides` tells anyway. */
-const NOT_READ: ReadonlySet<string> = new Set([
-  'agency_archetypes',
-  'agent_archetypes',
-  'agent_parameters',
-  'attribute_parameters',
-  'background_artworks',
-  'basic_autopilot_ai',
-  'campaign_configurations',
-  'compendium_articles',
-  'configuration_parameters',
-  'economy_parameters',
-  'ending_parameters',
-  'enemy_archetypes',
-  'equipment_parameters',
-  'faction_activity_levels',
-  'faction_archetypes',
-  'faction_operation_levels',
-  'investigation_archetypes',
-  'investigation_parameters',
-  'leads',
-  'mission_archetypes',
-  'mission_site_archetypes',
-  'name_lists',
-  'ranks',
-  'recovery_parameters',
-  'scheduled_mission_sites',
-  'special_events',
-  'tactical_combat_teams',
-  'tutorial_bubbles',
-  'upgrades',
-]);
-/**
- * The kinds that only one of the two kinds of Combat reads. A Quick combat knows nothing of the Tactical AI, of what
- * somebody notices, or of the Combat map but its ground, which in turn no Tactical combat needs.
- */
-const NOT_READ_BY: Readonly<Record<'quick' | 'tactical', ReadonlySet<string>>> = {
-  quick: new Set([
-    'biomes',
-    'combat_maps',
-    'piece_kinds',
-    'piece_materials',
-    'tactical_ai',
-    'tactical_detection_parameters',
-  ]),
-  tactical: new Set(['quick_combat_grounds']),
-};
-/** The kinds whose values count only where the thing is: a Weapon with whoever has it, a ground on its Combat map. */
-const OF_THINGS: ReadonlySet<string> = new Set([
-  'weapons',
-  'armors',
-  'explosives',
-  'weapon_handlings',
-  'quick_combat_grounds',
-]);
-/** What a thing costs and when it can be bought changes no Combat. */
-const NOT_READ_OF_THINGS: ReadonlySet<string> = new Set(['price', 'ammo_type', 'unlocked_by']);
-
-const kindOf = (group: string): string => group.split('.')[0] ?? group;
-
-/** Which thing a group is about, by its identifier: a Weapon handling is about its Weapon, a ground about its Combat map. */
-function thingOf({ group }: ValuePlace): string {
-  const named = ['weapon', 'combat_map']
-    .map((name) => valueAt(groupsInGame(), { group, path: [name] }))
-    .find((id) => typeof id === 'string');
-  return named ?? group.slice(group.indexOf('.') + 1);
-}
-
-/** All of the changed values, and of the Cheats, that the Combats of some people can read. */
-function valuesRead(
-  { values, cheats }: Changes,
-  { enemies, member, map }: SiteSides,
-  kind: 'quick' | 'tactical',
-): readonly unknown[] {
-  const there = new Set([
-    map,
-    ...[member, ...enemies].flatMap(({ weapon, armor, explosives = {} }) => [
-      weapon,
-      armor,
-      ...Object.keys(explosives),
-    ]),
-  ]);
-  const read = changesIn(values).filter((change) => {
-    const of = kindOf(change.group);
-    return (
-      !NOT_READ.has(of) &&
-      !NOT_READ_BY[kind].has(of) &&
-      (!OF_THINGS.has(of) || (there.has(thingOf(change)) && !NOT_READ_OF_THINGS.has(change.path[0] ?? '')))
-    );
-  });
-  const alwaysHit: CombatantSide | null = cheats?.always_hit ?? null;
-  return [alwaysHit, read.map(({ group, path, value }) => [group, path, value])];
-}
-
 /**
  * What the Combats of the Test team, and of the teams that are tried, at a Mission site depend on, as one text: as long as
  * it stays the same, each of them goes the same way. How many people a team has it does not say.
@@ -282,5 +162,5 @@ export const keyOfFight = (
     member,
     // A team stops as soon as it is certain whether it wins as often as asked.
     ...(kind === 'quick' ? [combats, needed] : []),
-    valuesRead(changes, { site, map, enemies, member }, kind),
+    valuesReadWith(changes, kind)({ map, people: [member, ...enemies] }),
   ]);

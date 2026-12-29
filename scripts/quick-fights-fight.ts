@@ -1,6 +1,6 @@
 /**
- * QCOMBAT, Measured from Tactical combats: the worker thread that `quick-fights.ts` hands a part of a sample to. It
- * fights each Mission of its part as a Quick combat, as often as asked for, and tells what became of them.
+ * QCOMBAT, Measured from Tactical combats: the worker thread that `quick-fights.ts` hands some of the Missions to. It
+ * fights each of them as a Quick combat, as often as asked for, and tells what became of them.
  */
 import type { GdrCatalog } from '../src/gdr/index.ts';
 import type { RulesVariant } from '../src/engine/index.ts';
@@ -14,7 +14,7 @@ import { foughtQuickly } from '../src/engine/mechanics/quick-combat/quick-combat
 import { isRejection } from '../src/engine/result.ts';
 import { courseOfQuickCombat } from './fight-course.ts';
 import { addSums, noSums, sumsOf, weaponSumsOf, type CoursedFight, type WeaponSums } from './fight-sums.ts';
-import { kindsOf } from './mission-fight-setup.ts';
+import { kindsOf, type MissionFightJob } from './mission-fight-setup.ts';
 import {
   SIDES,
   noOutcomes,
@@ -25,7 +25,6 @@ import {
   type QuickOutcomes,
   type SitesSums,
 } from './quick-fights.ts';
-import { fightsIn, type SampledFight } from './sample-fights.ts';
 import { serveJobs } from './side-by-side.ts';
 import { gdrsWith } from './variant-file.ts';
 
@@ -39,14 +38,13 @@ function valuesWith(variant: RulesVariant | undefined): NonNullable<typeof own> 
   return own;
 }
 
-/** The fights of the samples, read once, and what each of them is fought from, formed once. */
-const samples = new Map<string, readonly SampledFight[]>();
-const setups = new WeakMap<SampledFight, TacticalSetupSeed>();
-const setupOf = (fight: SampledFight, gdrs: GdrCatalog): TacticalSetupSeed => {
-  let setup = setups.get(fight);
+/** What each Mission is fought from, by its place among all of them, formed once. */
+const setups = new Map<number, TacticalSetupSeed>();
+const setupOf = (index: number, fight: MissionFightJob, gdrs: GdrCatalog): TacticalSetupSeed => {
+  let setup = setups.get(index);
   if (setup === undefined) {
     setup = setupOfFight(fight, gdrs);
-    setups.set(fight, setup);
+    setups.set(index, setup);
   }
   return setup;
 };
@@ -54,35 +52,14 @@ const countOf = (side: readonly CombatantResult[], condition: string): number =>
   side.filter((each) => each.condition === condition).length;
 
 serveJobs(
-  ({
-    variant,
-    files,
-    counts,
-    model,
-    grounds,
-    times,
-    salt,
-    part,
-    parts,
-    withCourse,
-  }: QuickFightsJob): QuickFightsResult => {
-    const key = JSON.stringify([files, counts]);
-    let fights = samples.get(key);
-    if (fights === undefined) {
-      // A sample may still grow while it is read, so only as many are taken as the main thread has read.
-      fights = files.flatMap((file, index) => fightsIn(file).slice(0, counts[index]));
-      samples.set(key, fights);
-    }
+  ({ variant, fights, model, grounds, times, salt, withCourse }: QuickFightsJob): QuickFightsResult => {
     const { gdrs, content } = valuesWith(variant);
     const build = quickBuildOf({ model, grounds }, content);
     const each: QuickOutcomes[] = [];
     const sums: SitesSums = {};
     const weapons: Record<'both' | 'agents', Record<string, WeaponSums>> = { both: {}, agents: {} };
-    fights.forEach((fight, index) => {
-      if (index % parts !== part) {
-        return;
-      }
-      const setup = setupOf(fight, gdrs);
+    for (const { index, fight } of fights) {
+      const setup = setupOf(index, fight, gdrs);
       const kindOf = kindsOf(fight, gdrs);
       const outcomes = noOutcomes();
       for (let time = 0; time < times; time += 1) {
@@ -130,7 +107,7 @@ serveJobs(
         }
       }
       each.push({ index, ...outcomes });
-    });
+    }
     return { each, sums, weapons };
   },
 );

@@ -1,20 +1,22 @@
 /**
  * QCOMBAT, Measured from Tactical combats: takes the values of the QuickCombatModel and of every QuickCombatGround
- * from Tactical combats that `sample-fights.ts` fought, and writes both files.
+ * from the Tactical combats of Match-up runs, and writes both files.
  *
- * Usage: npm run quick:fit -- <file>... [options]
+ * Usage: npm run quick:fit -- [name]... [options]
  *
- * - `<file>...`: the files of the samples, fought with `--course`.
+ * - `[name]...`: the Match-up runs, e.g. `m-k3f9`, all of them fought with `--course`; by default the one that was begun
+ *   last.
  * - `--out <folder>`: where `quick_combat_model.yaml` and `quick_combat_grounds.yaml` are written, e.g.
  *   `../game-v5/content/quick-combat`. Without it nothing is written, and only what came of it is told.
  * - `--variant <name or file>`: starts from the values of a Variant in place of those of the game, and fights with them;
  *   `variant-file.ts` says how one is named.
+ * - `--folder <folder>`: another folder; `folder-here.ts` says which it is without it.
  * - `--search 1`: how many times it then goes through the values that no count of a course gives, tries each a step
  *   higher and a step lower, and keeps what foretells the outcomes better. One time takes some ten minutes.
  * - `--steps 9 --times 3`: how often the values are corrected, and how often each Mission is fought for it.
  *
- * It fights the Missions of the samples as Quick combats and lays what both sides did beside what they did in the
- * Tactical combats. Then it corrects each value by how far the count that belongs to it is off, e.g. the odds of finding
+ * It fights the Missions of the runs as Quick combats and lays what both sides did beside what they did in the Tactical
+ * combats. Then it corrects each value by how far the count that belongs to it is off, e.g. the odds of finding
  * a place to shoot from by how many of a side shoot in a Combat round, and starts again:
  *
  * - Of each Combat map: how far off the sides shoot, how often somebody has cover, how many shoot, how often the Agents
@@ -45,10 +47,12 @@ import {
   type Sums,
   type WeaponSums,
 } from './fight-sums.ts';
+import { fightsOfRuns } from './match-up-files.ts';
 import { SIDES, chanceOf, lossOf, openQuickFights, type QuickFightsResult } from './quick-fights.ts';
+import { recordingsFolder } from './recordings-folder.ts';
 import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
-const { values: options, positionals: files } = parseArgs({
+const { values: options, positionals: names } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: 'string' },
@@ -62,11 +66,11 @@ const { values: options, positionals: files } = parseArgs({
 const variant =
   options.variant === undefined ? undefined : fightVariantNamed(options.variant, options.folder);
 const gdrs = gdrsWith(variant);
-const quick = openQuickFights(files, variant);
-const { fights } = quick;
+const fights = fightsOfRuns(names, recordingsFolder(options.folder));
 if (fights.length === 0 || fights.some(({ course }) => course === undefined)) {
-  throw new Error('Name files of fights that `npm run fights:sample -- --course` fought.');
+  throw new Error('Name Match-up runs whose Tactical combats were all fought with --course.');
 }
+const quick = openQuickFights(fights, variant);
 
 /** Some values open to be changed. */
 type Open<T> = { -readonly [K in keyof T]: T[K] extends object ? Open<T[K]> : T[K] };

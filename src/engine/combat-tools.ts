@@ -129,7 +129,7 @@ export function answerCombatTool(own: GdrCatalog, tool: string, args: unknown): 
     }
     const build = quickBuildOf(gdrs);
     return tool === 'fightQuickCombats'
-      ? quickCombatTotalsOf(build, setup, given['count'])
+      ? quickCombatTotalsOf(build, setup, given['count'], given['first'])
       : tool === 'rateSides'
         ? quickCombatRatingsOf(build, gdrs.missionSiteArchetypes, setup)
         : quickCombatReportOf(build, gdrs.missionSiteArchetypes, setup);

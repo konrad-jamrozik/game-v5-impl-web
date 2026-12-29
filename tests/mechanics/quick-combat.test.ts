@@ -4,6 +4,7 @@
  * Tactical combats.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import { createCombatTools } from '../../src/engine/index.ts';
 import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import {
   combatantOfArchetype,
@@ -12,6 +13,8 @@ import {
 import { retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
 import { quickBuildOf } from '../../src/engine/mechanics/missions/mission-fight.ts';
 import {
+  ODDS_COMBATS,
+  ODDS_SEED,
   QUICK_COMBATS_MOST,
   quickCombatRatingsOf,
   quickCombatReportOf,
@@ -26,6 +29,7 @@ import {
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import { bootstrapGdrCatalog, type MissionSiteArchetypeGdr } from '../../src/gdr/index.ts';
 import { must } from '../../src/kernel/index.ts';
+import { foughtForOdds, partsOf, together } from '../../src/simulators/odds.ts';
 import { errorCode, inspect, ok, startEngine } from '../helpers/engine.ts';
 import { expectDefective } from '../helpers/game.ts';
 
@@ -255,6 +259,16 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
     });
   });
 
+  it('tells the Odds of a Mission by the same Quick combats, whoever shares them', () => {
+    const setup = missionOf(sites[0]!, ODDS_SEED);
+    const tools = ok(createCombatTools(null));
+    const all = ok(tools.fightQuickCombats(setup, ODDS_COMBATS));
+    for (const most of [1, 7, ODDS_COMBATS]) {
+      const parts = partsOf(ODDS_COMBATS, most).map((part) => foughtForOdds(tools, setup, part));
+      expect(together(parts)).toEqual(all);
+    }
+  });
+
   it('fights nothing from a setup or a number that is none', () => {
     const reportOf = (value: unknown) => {
       const setup = quickSetupOf(value);
@@ -268,6 +282,7 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
     for (const count of [0, 1.5, '3', QUICK_COMBATS_MOST + 1]) {
       expect(reasonOf(quickCombatTotalsOf(build, even, count))).toBe('invalid_count');
     }
+    expect(reasonOf(quickCombatTotalsOf(build, even, 1, 0))).toBe('invalid_count');
   });
 
   it('needs no Campaign, and as a Developer tool Dev mode, and changes nothing of a Campaign', async () => {

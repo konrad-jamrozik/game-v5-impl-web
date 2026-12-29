@@ -6,7 +6,9 @@ import { RATING_FORMS, ratingOfArmor, ratingRulesOf } from '../../engine/index.t
 import { LEVELS_RATED, ratingsByWeapon, writtenFormula } from '../../simulators/values/rating.ts';
 import { groupOf } from '../../simulators/variants/values.ts';
 import { groupDigits } from '../format.ts';
-import { ValueTable, type ValueRow } from './ValueFields.tsx';
+import { useMatchUps } from '../match-ups/use-match-ups.ts';
+import { PropertyName, ValueTable } from './ValueFields.tsx';
+import { WinnerForetold, followingColumn, type ThingRow } from './ValuesMatchUps.tsx';
 import { GroupValues, ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
 
 const PARAMETERS = 'combat_rating_parameters';
@@ -83,9 +85,43 @@ function RatingsByWeapon({ gdrs }: Pick<ValuesTabProps, 'gdrs'>) {
   );
 }
 
-export function ValuesRating({ editing, gdrs }: ValuesTabProps) {
+function Armors({
+  gdrs,
+  following,
+}: Pick<ValuesTabProps, 'gdrs'> & { following: ReturnType<typeof followingColumn> }) {
+  return (
+    <ValuesPane title="Armors" help="The Combat rating of a Standard Agent who wears it">
+      <table className="values-table values-made-table">
+        <tbody>
+          <tr>
+            <th />
+            {[{ key: 'rating', head: 'Combat rating' }, ...following].map(({ key, head }) => (
+              <th key={key} scope="col" className="value-made-name">
+                <PropertyName name={head} />
+              </th>
+            ))}
+          </tr>
+          {[...gdrs.armors.values()].map(({ id, name, armor }) => (
+            <tr key={id}>
+              <th scope="row">{name}</th>
+              <td className="value-made">{groupDigits(ratingOfArmor(armor, ratingRulesOf(gdrs)))}</td>
+              {following.map(({ key, of }) => (
+                <td key={key} className="value-made">
+                  {of({ id })}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ValuesPane>
+  );
+}
+
+export function ValuesRating({ editing, gdrs, options }: ValuesTabProps) {
+  const matchUps = useMatchUps(options.matchUps, gdrs);
   const rowsOf = (kind: string, items: Iterable<{ readonly id: string; readonly name: string }>) =>
-    [...items].map(({ id, name }): ValueRow => ({ name, place: { group: groupOf(kind, id), path: [] } }));
+    [...items].map(({ id, name }): ThingRow => ({ id, name, place: { group: groupOf(kind, id), path: [] } }));
   return (
     <div className="values-row">
       <div className="values-stack">
@@ -134,6 +170,7 @@ export function ValuesRating({ editing, gdrs }: ValuesTabProps) {
             editing={editing}
             parts={[{ head: '', rows: rowsOf('weapons', gdrs.weapons.values()) }]}
             columns={[{ name: 'combat_rating' }]}
+            made={followingColumn(matchUps, 'weapons')}
           />
         </ValuesPane>
       </div>
@@ -143,24 +180,17 @@ export function ValuesRating({ editing, gdrs }: ValuesTabProps) {
             editing={editing}
             parts={[{ head: '', rows: rowsOf('explosives', gdrs.explosives) }]}
             columns={[{ name: 'combat_rating' }]}
+            made={followingColumn(matchUps, 'explosives')}
           />
         </ValuesPane>
-        <ValuesPane title="Armors" help="The Combat rating of a Standard Agent who wears it">
-          <table className="values-table values-made-table">
-            <tbody>
-              {[...gdrs.armors.values()].map(({ id, name, armor }) => (
-                <tr key={id}>
-                  <th scope="row">{name}</th>
-                  <td className="value-made">{groupDigits(ratingOfArmor(armor, ratingRulesOf(gdrs)))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ValuesPane>
+        <Armors gdrs={gdrs} following={followingColumn(matchUps, 'armors')} />
       </div>
       <div className="values-stack values-made">
         <Formula gdrs={gdrs} />
         <RatingsByWeapon gdrs={gdrs} />
+      </div>
+      <div className="values-stack">
+        <WinnerForetold shown={matchUps} gdrs={gdrs} />
       </div>
     </div>
   );

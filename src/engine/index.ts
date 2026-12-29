@@ -444,6 +444,8 @@ export type {
   QuickState,
 } from './mechanics/quick-combat/quick-combat.ts';
 export {
+  ODDS_COMBATS,
+  ODDS_SEED,
   type QuickCombatReport,
   type QuickCombatTotals,
 } from './mechanics/quick-combat/quick-combat-report.ts';
@@ -586,10 +588,10 @@ export interface Engine {
        */
       fightQuickCombat(setup: string | QuickSetup): Result<QuickCombatReport>;
       /**
-       * Fights `count` of them, at most `QUICK_COMBATS_MOST`, number `i` with the seed `<seed>#<i>`, and returns how
-       * they ended.
+       * Fights `count` of them, at most `QUICK_COMBATS_MOST`, from number `first` on, or else from the first, number `i`
+       * with the seed `<seed>#<i>`, and returns how they ended.
        */
-      fightQuickCombats(setup: string | QuickSetup, count: number): Result<QuickCombatTotals>;
+      fightQuickCombats(setup: string | QuickSetup, count: number, first?: number): Result<QuickCombatTotals>;
       /** COMBAT, Combat rating: that of each side before the fight, the Enemies' on the ground of the Combat map. */
       rateSides(setup: string | QuickSetup): Result<Readonly<Record<Side, number>>>;
       /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
@@ -970,10 +972,11 @@ type Answerer = (tool: string, args: unknown) => Result<unknown>;
 const combatToolsBy = (run: Answerer): CombatTools => ({
   getContent: () => run('getContent', null) as Result<CombatSimulatorContent>,
   fightQuickCombat: (setup) => run('fightQuickCombat', setup) as Result<QuickCombatReport>,
-  fightQuickCombats: (setup, count) =>
+  fightQuickCombats: (setup, count, first) =>
     run('fightQuickCombats', {
       setup,
       count,
+      first,
     }) as Result<QuickCombatTotals>,
   rateSides: (setup) => run('rateSides', setup) as Result<Record<Side, number>>,
   getCombatMaps: () => run('getCombatMaps', null) as Result<readonly CombatMap[]>,

@@ -47,6 +47,7 @@ import { useFight } from './fight/use-fight.ts';
 import { useViewOptions } from './fight/use-view-options.ts';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
 import { QuickCombatSimulator } from './QuickCombatSimulator.tsx';
+import { SidesCompared } from './SidesCompared.tsx';
 import { RestartButtons, SimulatorBar, endCombat } from './SimulatorBar.tsx';
 import { EDITOR_HELP_PARTS, useCustomMaps, useMapEditor } from './use-map-editor.tsx';
 import { useBuiltInMaps, useSetupContent } from './use-setup-content.ts';
@@ -478,6 +479,15 @@ function TacticalCombats({
                   }}
                   mapValid={mapValid}
                   message={setupMessage}
+                  compared={
+                    <SidesCompared
+                      tools={tools}
+                      rules={rules}
+                      content={setupContent}
+                      teams={shownTeams}
+                      map={map.id}
+                    />
+                  }
                   onPlace={place}
                 />
               )

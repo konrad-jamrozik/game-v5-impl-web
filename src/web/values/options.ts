@@ -15,6 +15,7 @@ export const VALUES_OPTIONS_SETTING = 'valuesScreenOptions';
 export const VALUES_TABS = [
   { tab: 'combat', label: 'Combat' },
   { tab: 'rating', label: 'Combat rating' },
+  { tab: 'matchUps', label: 'Match-ups' },
   { tab: 'agents', label: 'Agents' },
   { tab: 'money', label: 'Money' },
   { tab: 'leads', label: 'Leads' },
@@ -32,6 +33,8 @@ export interface ValuesOptions {
   /** Whether the smallest team is looked for that wins so many of a hundred. */
   readonly seeks: boolean;
   readonly wins: number;
+  /** The identifier of the Match-up run that shows; empty for the one that was begun last. */
+  readonly matchUps: string;
   /** Who investigates on the tab of the Leads. */
   readonly investigators: InvestigatingTeam;
   readonly factions: FactionAssumptions;
@@ -82,6 +85,7 @@ function opening({ agentArchetype: { weapon, armor } }: Pick<GdrCatalog, 'agentA
     tacticalCombats: 10,
     seeks: true,
     wins: 80,
+    matchUps: '',
     investigators: { agents: 4, level: 300 },
     factions: { won: 70, withStartingFunding: false, teams: 3, team: { agents: 4, level: 300 } },
     turns: 200,
@@ -136,6 +140,7 @@ export function valuesOptionsOf(
     tacticalCombats: numberWithin(held['tacticalCombats'], LIMITS.tacticalCombats, first.tacticalCombats),
     seeks: onOff(held['seeks'], first.seeks),
     wins: numberWithin(held['wins'], LIMITS.wins, first.wins),
+    matchUps: typeof held['matchUps'] === 'string' ? held['matchUps'] : first.matchUps,
     investigators: teamKept(held['investigators'], first.investigators),
     factions: {
       won: numberWithin(factions['won'], LIMITS.won, first.factions.won),

@@ -13,13 +13,13 @@ import {
 import {
   damageOf,
   figuresOf,
-  ratingOfTeam,
   siteFigures,
   transportFor,
   type PersonFigures,
   type SiteFigures,
   type TestTeam,
 } from '../../simulators/values/combat.ts';
+import { ratingOfTeam } from '../../simulators/teams.ts';
 import { ratingParts } from '../../simulators/values/rating.ts';
 import { siteFights, type SiteFight, type SiteStanding } from '../../simulators/values/site-fights.ts';
 import { groupOf } from '../../simulators/variants/values.ts';
@@ -313,10 +313,10 @@ function TeamOptions({ gdrs, options, onOptions }: ValuesTabProps) {
       </div>
       <p className="values-facts">
         <Fact label="Combat rating" testId="values-team-rating">
-          {groupDigits(ratingOfTeam(team, team.agents, gdrs))}
+          {groupDigits(ratingOfTeam([team], gdrs))}
         </Fact>
         <Fact label="of each" testId="values-one-rating">
-          {groupDigits(ratingOfTeam(team, 1, gdrs))}
+          {groupDigits(ratingOfTeam([{ ...team, agents: 1 }], gdrs))}
         </Fact>
         <span className="secondary">
           A Standard Agent has {roundedText(parts.standard)}, or once they are as one of the Test team:
@@ -420,7 +420,8 @@ function siteColumns({
   tactical: ReadonlyMap<string, TacticalStanding>;
 }): readonly MadeColumn<SiteRow>[] {
   const { team, tacticalCombats, wins } = options;
-  const one = ratingOfTeam(team, 1, gdrs);
+  const ratingOf = (agents: number): number => ratingOfTeam([{ ...team, agents }], gdrs);
+  const one = ratingOf(1);
   const standing = ({ figures }: SiteRow): SiteStanding | undefined => known.get(figures.site.id);
   /** The team that is needed at a Mission site, once it is known; what stands there until then, or where none is enough. */
   const needed = (row: SiteRow, told: (need: number) => ReactNode, none: ReactNode = '–'): ReactNode => {
@@ -495,13 +496,13 @@ function siteColumns({
     {
       key: 'need-rating',
       head: 'Its Combat rating',
-      of: (row) => needed(row, (need) => groupDigits(ratingOfTeam(team, need, gdrs))),
+      of: (row) => needed(row, (need) => groupDigits(ratingOf(need))),
     },
     {
       key: 'need-share',
       head: 'To theirs',
       note: 'The Combat rating of the team that is needed as a part of that of the Enemies',
-      of: (row) => needed(row, (need) => shareText(ratingOfTeam(team, need, gdrs) / row.figures.rating)),
+      of: (row) => needed(row, (need) => shareText(ratingOf(need) / row.figures.rating)),
     },
     {
       key: 'transport',
