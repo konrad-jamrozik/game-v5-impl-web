@@ -4,30 +4,25 @@ import type { GdrCatalog } from './types.ts';
 
 export {
   buildGdrCatalog,
-  COMBATANT_ARCHETYPES_FILES,
   combatantArchetypesGdrFile,
   LEVEL_MAX,
   MAP_GENERATOR_DOORWAY,
   MAP_GENERATOR_WALL,
-  SHOOTING_VALUES_FILES,
   shootingValuesGdrFiles,
   tacticalCombatParametersOfValue,
   TACTICAL_AI_PARAMETER_KEYS,
-  TACTICAL_AI_PARAMETERS_FILE,
   tacticalAiParametersGdrFile,
   tacticalAiParametersOfValue,
   TACTICAL_DETECTION_PARAMETER_KEYS,
-  TACTICAL_DETECTION_PARAMETERS_FILE,
   tacticalDetectionParametersGdrFile,
   tacticalDetectionParametersOfValue,
   TACTICAL_STRAIN_PARAMETER_KEYS,
-  TACTICAL_STRAIN_PARAMETERS_FILE,
   tacticalStrainParametersGdrFile,
   tacticalStrainParametersOfValue,
   weaponHandlingsOfValues,
   type RawGdrFile,
 } from './catalog.ts';
-export { TUTORIAL_ANCHORS, type TutorialAnchor } from './tutorial-bubbles.ts';
+export { type TutorialAnchor } from './tutorial-bubbles.ts';
 export { LISTED_UNDER_SECTIONS, MECHANICS_SECTIONS } from './compendium-articles.ts';
 export {
   ATTRIBUTES,
@@ -35,18 +30,10 @@ export {
   BLAST_LOOKS,
   COMBATANT_SIDES,
   DELIVERIES,
-  EDGE_PIECE_SITES,
-  GROUND_SITES,
   PARCEL_KINDS,
   TILE_OBJECT_SITES,
-  PIECE_AXES,
-  PIECE_COVERS,
-  PIECE_PATTERNS,
-  PIECE_RUBBLES,
-  PIECE_SHAPES,
   ROOF_SHAPES,
   SHOT_TYPES,
-  SHOT_TYPE_KEYS,
 } from './types.ts';
 export type * from './types.ts';
 

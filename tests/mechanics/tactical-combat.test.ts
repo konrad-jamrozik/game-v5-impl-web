@@ -40,15 +40,15 @@ import {
   type CombatMapRoof,
   type Side,
   type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import type { PieceCover } from '../../src/gdr/types.ts';
 import {
   TILE_SIZE_METRES,
   TILE_VOXELS,
   pieceCatalogOfGdrs,
-  type PieceCover,
   type PieceKind,
   type PieceMaterial,
-} from '../../src/engine/mechanics/combat-v2/pieces.ts';
+} from '../../src/engine/mechanics/tactical-combat/pieces.ts';
 import { EngineDefect } from '../../src/kernel/index.ts';
 import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';

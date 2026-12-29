@@ -21,10 +21,7 @@ import {
 /** VIS, Panels and cards: a Mission site that expires within this many Turns shows them in Accent text. */
 export const SOON_EXPIRING_TURNS = 2;
 
-/** The most lines a Leads group would show; SITP has no Leads group any more, so nothing reads it. */
-export const LEADS_SHOWN_MAX = 4;
-
-export interface ActiveInvestigationRow {
+interface ActiveInvestigationRow {
   readonly investigation: InvestigationView;
   readonly lead: LeadView | null;
   readonly circle: ProgressCircleModel;
@@ -35,7 +32,7 @@ export interface ActiveInvestigationRow {
  * SITP, Mission site urgency: how a Mission site line stands out. `next` is an Active Mission site that Expires in the
  * next Advance turn; `lost` one that became Expired or Cancelled in the most recent Advance turn.
  */
-export type MissionSiteUrgency = 'next' | 'lost' | 'other';
+type MissionSiteUrgency = 'next' | 'lost' | 'other';
 
 export interface MissionSiteRow {
   readonly site: MissionSiteView;

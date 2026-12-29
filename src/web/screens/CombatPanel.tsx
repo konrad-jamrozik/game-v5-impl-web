@@ -1,9 +1,9 @@
 /**
- * CSIM2, Combat panel: the panel at the right side of the Map view on which a Tactical combat is set up, placed,
+ * CSIM, Combat panel: the panel at the right side of the Map view on which a Tactical combat is set up, placed,
  * followed and steered as it runs, and watched again. It shows one of four parts, after how far the Tactical combat
  * has come: the setup, which the simulator hands it whole, e.g. that of `CombatSetup.tsx`, Placement, the fight, or
- * its replay, which shows at its end and whenever an earlier moment of the fight does. It draws what the Combat simulator V2 hands it and reports what the Game designer asks for; what it reads
- * is decided in `combat-v2/combat-model.ts`, and the rules are those of `session.combatSimulator`.
+ * its replay, which shows at its end and whenever an earlier moment of the fight does. It draws what the Combat simulator hands it and reports what the Game designer asks for; what it reads
+ * is decided in `tactical-combat/combat-model.ts`, and the rules are those of `session.combatSimulator`.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
@@ -80,30 +80,30 @@ import {
   TACTICIAN_MARKS_KEY,
   TASK_SYMBOLS_KEY,
   sideHeading,
-} from '../combat-v2/combat-model.ts';
-import { jobLine } from '../combat-v2/commands.ts';
-import { STRAIN_BARS_KEY, heldBackTag } from '../combat-v2/held-back.ts';
+} from '../tactical-combat/combat-model.ts';
+import { jobLine } from '../tactical-combat/commands.ts';
+import { STRAIN_BARS_KEY, heldBackTag } from '../tactical-combat/held-back.ts';
 import {
   CONTACTS_KEY,
   KNOWLEDGE_CHOICES,
   KNOWLEDGE_KEY,
   type KnowledgeChoice,
-} from '../combat-v2/known-view.ts';
+} from '../tactical-combat/known-view.ts';
 import {
   attributeValues,
   knownLine,
   strainBars,
   strainValues,
   type StrainValue,
-} from '../combat-v2/strain-lines.ts';
+} from '../tactical-combat/strain-lines.ts';
 import { sliderFill } from '../slider.ts';
 import { Button, letGo } from '../ui.tsx';
 
-/** CSIM2, Fight: the parts of the Combat panel, other than the rows of a side, that their heading folds away. */
-export type FoldedPart = 'sides' | 'selected' | 'strain';
+/** CSIM, Fight: the parts of the Combat panel, other than the rows of a side, that their heading folds away. */
+type FoldedPart = 'sides' | 'selected' | 'strain';
 
-/** CSIM2, Mission screen: what the Combat panel goes by where the Player leads the Agents' side alone. */
-export interface MissionPanel {
+/** MSCR: what the Combat panel goes by where the Player leads the Agents' side alone. */
+interface MissionPanel {
   /** The side whose knowledge alone the panel tells, until the Tactical combat has ended; null once it tells everything. */
   readonly knows: Side | null;
   /** How many opponents that side had at Begin. */
@@ -115,7 +115,7 @@ export interface MissionPanel {
 /** Whether the panel tells of a Combatant only what the side that the Player leads knows of them. */
 const isOpponentTo = (knows: Side | null, side: Side): boolean => knows !== null && side !== knows;
 
-/** CSIM2, Fight: the heading of a part, a button with an arrow that folds the part away and shows it again. */
+/** CSIM, Fight: the heading of a part, a button with an arrow that folds the part away and shows it again. */
 function PartHeading(props: {
   part: FoldedPart;
   name: string;
@@ -145,7 +145,7 @@ function PartHeading(props: {
 }
 
 /**
- * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with their current Health over the most,
+ * CSIM, Fight, Combatants: every Combatant, the Agents' side first, with their current Health over the most,
  * its current armor while it has any, and, in the fight, what it does, its Stance, and its Task or what holds
  * it back, or what it is when it is not Able to fight.
  */
@@ -154,7 +154,7 @@ function Combatants(props: {
   selected: string | null;
   /** Whether a row reads what its Combatant does and its Stance, as it does from the fight on. */
   doing: boolean;
-  /** CSIM2, Fight, Panel width: in a narrow Combat panel a row holds only the name, the health, and the Task. */
+  /** CSIM, Fight, Panel width: in a narrow Combat panel a row holds only the name, the health, and the Task. */
   narrow?: boolean;
   mission: MissionPanel | undefined;
   /** Which sides have their rows folded away, and what a press of the heading of a side asks for. */
@@ -164,12 +164,12 @@ function Combatants(props: {
   inSelection: readonly string[];
   /** Pressing a row selects its Combatant; with the Shift key held it adds it to the Selection or takes it out. */
   onSelect: (id: string, shift: boolean) => void;
-  /** CSIM2, Combatant menu: a click of the secondary mouse button on a row opens it; left out where it opens none. */
+  /** CSIM, Combatant menu: a click of the secondary mouse button on a row opens it; left out where it opens none. */
   onMenu?: (id: string, at: { readonly x: number; readonly y: number }) => void;
 }) {
   const { state, mission } = props;
   const knows = mission?.knows ?? null;
-  // CSIM2, Mission screen: before Begin nothing is known of the opponents, so nothing stands of them.
+  // MSCR: before Begin nothing is known of the opponents, so nothing stands of them.
   const sides = combatantsBySide(state).filter(
     ({ side }) => state.stage !== 'placement' || !isOpponentTo(knows, side),
   );
@@ -229,7 +229,7 @@ function Combatants(props: {
                   {armor === null || props.narrow === true ? null : (
                     <span className="combat-row-armor"> {armor}</span>
                   )}
-                  {/* CSIM2, Fight, Combatants: its Time left, in a Turn-based Tactical combat. */}
+                  {/* CSIM, Fight, Combatants: its Time left, in a Turn-based Tactical combat. */}
                   {timeLeft === null ? null : (
                     <span
                       className="combat-row-time"
@@ -281,7 +281,7 @@ function Combatants(props: {
   );
 }
 
-/** CSIM2, Fight, Strain and Attributes: values in columns, each with its tooltip. */
+/** CSIM, Fight, Strain and Attributes: values in columns, each with its tooltip. */
 function ValueGrid(props: { testId: string; values: readonly StrainValue[] }) {
   return (
     <dl className="combat-values" data-testid={props.testId}>
@@ -298,8 +298,8 @@ function ValueGrid(props: { testId: string; values: readonly StrainValue[] }) {
 }
 
 /**
- * CSIM2, Fight, Strain and Attributes: what the fight has done to the selected Combatant besides wounding it, its
- * twelve Attributes, and what the other side knows of it. CSIM2, Mission screen: a side knows of its opponents only what
+ * CSIM, Fight, Strain and Attributes: what the fight has done to the selected Combatant besides wounding it, its
+ * twelve Attributes, and what the other side knows of it. MSCR: a side knows of its opponents only what
  * their kind is like and what it has noticed, and does not know what they know of its own.
  */
 function StrainAndAttributes(props: {
@@ -354,7 +354,7 @@ function StrainAndAttributes(props: {
   );
 }
 
-/** CSIM2, Fight: the buttons of a Stance, for the Selection or for a side. */
+/** CSIM, Fight: the buttons of a Stance, for the Selection or for a side. */
 function StanceButtons(props: {
   testId: string;
   buttons: readonly StanceButton[];
@@ -384,7 +384,7 @@ function StanceButtons(props: {
 }
 
 /**
- * CSIM2, Log lines: the lines of the Tactical log, the latest first, each in the colour of what it tells. In the
+ * CSIM, Log lines: the lines of the Tactical log, the latest first, each in the colour of what it tells. In the
  * fight the latest is kept in view; in the replay the last line at or before the time of the slider has an Accent bar
  * and is kept in view, and the lines after that time are faded. Pressing a line marks the Combatants it names, and
  * in the replay moves the slider to its time too. The button in the head gives the part the whole Combat panel.
@@ -510,64 +510,64 @@ const TacticalLogLine = memo(function TacticalLogLine(props: {
 });
 
 /** What the Sight part holds, and what their fields ask for. */
-export interface SightControls {
+interface SightControls {
   readonly sightOf: SightChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   readonly spreadConeOn: boolean;
-  /** CSIM2, PoV view: the checkbox. */
+  /** CSIM, PoV view: the checkbox. */
   readonly povOn: boolean;
   readonly onPov: (on: boolean) => void;
-  /** CSIM2, Orders by pointer: the checkbox. */
+  /** CSIM, Orders by pointer: the checkbox. */
   readonly ordersByPointerOn: boolean;
   readonly onOrdersByPointer: (on: boolean) => void;
-  /** CSIM2, Fight, Selected Combatant: the Step type that a Go to by pointer names, and what its buttons ask for. */
+  /** CSIM, Fight, Selected Combatant: the Step type that a Go to by pointer names, and what its buttons ask for. */
   readonly stepType: StepType;
   readonly onStepType: (stepType: StepType) => void;
-  /** CSIM2, Fight, Selected Combatant: the Shot type that a Shoot by pointer names, and what its buttons ask for. */
+  /** CSIM, Fight, Selected Combatant: the Shot type that a Shoot by pointer names, and what its buttons ask for. */
   readonly shotType: ShotType;
   readonly onShotType: (shotType: ShotType) => void;
   /**
-   * CSIM2, Fight, Selected Combatant: whether Strike is marked in place of a Shot type, and what its button asks for.
+   * CSIM, Fight, Selected Combatant: whether Strike is marked in place of a Shot type, and what its button asks for.
    */
   readonly strikeMarked: boolean;
   readonly onStrikeMark: () => void;
   /**
-   * CSIM2, Fight, Selected Combatant: the Explosive marked for a Use explosive by pointer, or null, and what the button of an
+   * CSIM, Fight, Selected Combatant: the Explosive marked for a Use explosive by pointer, or null, and what the button of an
    * Explosive that is not set asks for: the mark, or to take it away.
    */
   readonly explosiveMarked: string | null;
   readonly onExplosiveMark: (explosive: string) => void;
   /**
-   * CSIM2, Fight, Selected Combatant: the Stance marked for the pointer, or null, and what its button asks for: the
+   * CSIM, Fight, Selected Combatant: the Stance marked for the pointer, or null, and what its button asks for: the
    * mark, or to take it away.
    */
   readonly stanceMarked: Stance | null;
   readonly onStanceMark: (stance: Stance) => void;
-  /** CSIM2, Fight, Selected Combatant: the Unsteadiness of the selected Combatant; null where it is not known. */
+  /** CSIM, Fight, Selected Combatant: the Unsteadiness of the selected Combatant; null where it is not known. */
   readonly unsteadiness: number | null;
   /**
-   * CSIM2, Fight, Selected Combatant: the outlook of the selected Combatant on its own Tile, by which a Lean button
+   * CSIM, Fight, Selected Combatant: the outlook of the selected Combatant on its own Tile, by which a Lean button
    * is disabled; null where it is not known.
    */
   readonly ownOutlook: TacticalOutlook | null;
-  /** CSIM2, Fight, Combatants: which sides have their rows folded away. */
+  /** CSIM, Fight, Combatants: which sides have their rows folded away. */
   readonly folded: Readonly<Record<Side, boolean>>;
   readonly onFold: (side: Side, folded: boolean) => void;
-  /** CSIM2, Fight: which of the parts with a heading of their own are folded away. */
+  /** CSIM, Fight: which of the parts with a heading of their own are folded away. */
   readonly partsFolded: Readonly<Record<FoldedPart, boolean>>;
   readonly onPartFold: (part: FoldedPart, folded: boolean) => void;
   /**
-   * CSIM2, Fight, Strain and Attributes: what `getTacticalStrain` gives for the state shown; null where it is not
+   * CSIM, Fight, Strain and Attributes: what `getTacticalStrain` gives for the state shown; null where it is not
    * asked.
    */
   readonly strain: readonly TacticalStrain[] | null;
-  /** CSIM2, What each side knows: the Show select and the Contacts checkbox. */
+  /** CSIM, What each side knows: the Show select and the Contacts checkbox. */
   readonly knowledge: KnowledgeChoice;
   readonly onKnowledge: (choice: KnowledgeChoice) => void;
   readonly contactsOn: boolean;
   readonly onContacts: (on: boolean) => void;
-  /** CSIM2, Symbols: the checkboxes. */
+  /** CSIM, Symbols: the checkboxes. */
   readonly strainBarsOn: boolean;
   readonly onStrainBars: (on: boolean) => void;
   readonly taskSymbolsOn: boolean;
@@ -586,7 +586,7 @@ export interface SightControls {
   readonly onHealthBars: (on: boolean) => void;
   readonly namesOn: boolean;
   readonly onNames: (on: boolean) => void;
-  /** CSIM2, Log lines: whether the Tactical log part is expanded. */
+  /** CSIM, Log lines: whether the Tactical log part is expanded. */
   readonly logExpanded: boolean;
   readonly onLogExpanded: (expanded: boolean) => void;
   readonly onGoToMarks: (on: boolean) => void;
@@ -612,7 +612,7 @@ export interface TacticsParts {
   readonly watched?: ReactNode;
 }
 
-/** CSIM2, Sight: the part, which the fight and the end both hold; without the Show select where only what a side knows shows. */
+/** CSIM, Sight: the part, which the fight and the end both hold; without the Show select where only what a side knows shows. */
 function SightPart({ sight, knows }: { sight: SightControls; knows: Side | null }) {
   const sightChoices = sightChoicesOf(knows);
   return (
@@ -910,7 +910,7 @@ function SightPart({ sight, knows }: { sight: SightControls; knows: Side | null 
   );
 }
 
-/** CSIM2, Orders by pointer: the lines of the outlook, and above them the line of the Path and that of a rejection. */
+/** CSIM, Orders by pointer: the lines of the outlook, and above them the line of the Path and that of a rejection. */
 function Readouts(props: {
   combatant: TacticalCombatant | null;
   goTo: string | null;
@@ -972,10 +972,10 @@ function Readouts(props: {
   );
 }
 
-/** CSIM2, Mission screen: the side whose Combatants the Player leads. */
+/** MSCR: the side whose Combatants the Player leads. */
 const LED: readonly Side[] = ['agents'];
 
-/** CSIM2, Mission screen: leaves the Tactical combat of a Mission before it has ended. */
+/** MSCR: leaves the Tactical combat of a Mission before it has ended. */
 function LeaveButton({ mission }: { mission: MissionPanel }) {
   return (
     <Button testId="mission-leave" sound="back" onClick={mission.onLeave}>
@@ -984,70 +984,85 @@ function LeaveButton({ mission }: { mission: MissionPanel }) {
   );
 }
 
+/** CSIM: what is done with a Tactical combat that was set up on a simulator, and not with one of a Mission. */
+interface TrialPanel {
+  /** Placement, Randomize: starts a Tactical combat of the same rows with the next seed. */
+  readonly onRandomize: () => void;
+  /** Back to setup, and New combat: drops it at once. End combat asks first. */
+  readonly onDrop: () => void;
+  readonly onEnd: () => void;
+}
+
+/** CSIM: ends the Tactical combat of a simulator, so that the setup shows again. */
+function EndButton({ trial }: { trial: TrialPanel }) {
+  return (
+    <Button testId="combat-end" onClick={trial.onEnd}>
+      End combat
+    </Button>
+  );
+}
+
 export function CombatPanel(props: {
-  /** CSIM2, Setup, or TSIM, Tactics panel, Setup: what shows while no Tactical combat is under way. */
-  setup: ReactNode;
+  /** CSIM, Setup, or TSIM, Tactics panel, Setup: what shows while no Tactical combat is under way. */
+  setup?: ReactNode;
   /** Whether it shows a table of the Combatants or of their kinds, of which a row is to stay one line. */
-  wide: boolean;
+  wide?: boolean;
   /** The Tactical combat under way or ended, as it stands, or null while the setup shows. */
   state: TacticalCombatState | null;
   /** The state shown: that one, or the one it had at the time of the slider. */
   shown: TacticalCombatState | null;
   /** The lines of the Tactical log of `state`. */
   logLines: readonly LogLine[];
-  /** CSIM2, Log lines: the place of the pressed line, and what pressing a line does. */
+  /** CSIM, Log lines: the place of the pressed line, and what pressing a line does. */
   pressedLine: number | null;
   onPressLine: (line: LogLine) => void;
   selected: string | null;
   /** The name of a Weapon, by its identifier. */
   weaponName: (weapon: string) => string;
-  /** CSIM2, Orders by pointer: the message of the rejection of a Tactical input, which stands among the readouts. */
+  /** CSIM, Orders by pointer: the message of the rejection of a Tactical input, which stands among the readouts. */
   rejection: string | null;
-  /** CSIM2, Orders by pointer: the Selection, of which `selected` is the selected Combatant. */
+  /** CSIM, Orders by pointer: the Selection, of which `selected` is the selected Combatant. */
   selection: Selection;
-  /** CSIM2, Orders by pointer, Set: the Use explosive a set by pointer waits to give the selected Combatant, e.g. "then C4 charge". */
+  /** CSIM, Orders by pointer, Set: the Use explosive a set by pointer waits to give the selected Combatant, e.g. "then C4 charge". */
   waitingUseExplosiveLine: string | null;
   goToReadout: string | null;
-  /** CSIM2, Orders by pointer, Blast: the readout of the Blast of the marked Explosive; null while none is marked. */
+  /** CSIM, Orders by pointer, Blast: the readout of the Blast of the marked Explosive; null while none is marked. */
   blastReadout: BlastReadout | null;
   outlookReadout: readonly string[] | null;
   outlookHeading: string | null;
   narrow: boolean;
   sight: SightControls;
   onSelect: (id: string, shift: boolean) => void;
-  /** CSIM2, Combatant menu: opens the menu of a Combatant where the pointer is in the window. */
+  /** CSIM, Combatant menu: opens the menu of a Combatant where the pointer is in the window. */
   onMenu: (id: string, at: { readonly x: number; readonly y: number }) => void;
   onRotate: (side: RotateSide) => void;
   onBegin: () => void;
-  /** CSIM2, Placement, Randomize. */
-  onRandomize: () => void;
-  onBackToSetup: () => void;
   /** Makes a Tactical input of the fight: Set Tactical AI, Set Stance, Start retreat, Cancel retreat, or Order. */
   onInput: (input: TacticalInput) => void;
   /** Makes a Tactical input for each Combatant of the Selection, e.g. Set Stance or the Order input of Cancel order. */
   onInputs: (inputs: readonly TacticalInput[]) => void;
-  onEndCombat: () => void;
-  /** CSIM2, End and replay: moves the slider to a time, in hundredths of a Time Unit. */
+  /** CSIM, End and replay: moves the slider to a time, in hundredths of a Time Unit. */
   onSeek: (time: number) => void;
-  onNewCombat: () => void;
-  /** What the Tactics simulator or the Test suite screen puts in it; none in the Combat simulator V2. */
+  /** Given where the Tactical combat was set up on the screen itself, i.e. on the two simulators that have a setup. */
+  trial?: TrialPanel | undefined;
+  /** What the Tactics simulator or the Test suite screen puts in it; none in the Combat simulator. */
   tactics?: TacticsParts | undefined;
-  /** CSIM2, Mission screen: given while the Player plays a Mission. */
+  /** MSCR: given while the Player plays a Mission. */
   mission?: MissionPanel | undefined;
   /** TREC, Flags: the part with the Flags of the Tactical combat, under what came of it. */
   flags?: ReactNode;
 }) {
-  const { state, mission } = props;
+  const { state, trial, mission } = props;
   const knows = mission?.knows ?? null;
   const shown = props.shown ?? state;
   const combatant = shown?.combatants.find((item) => item.id === props.selected) ?? null;
-  // CSIM2, Fight, Selected Combatant: the Stance buttons and Cancel order act for each Combatant of the Selection.
+  // CSIM, Fight, Selected Combatant: the Stance buttons and Cancel order act for each Combatant of the Selection.
   const group = shown === null ? [] : selectionCombatants(shown, props.selection);
   const ordered = group.filter((item) => item.order !== null);
   const reload = shown === null || combatant === null ? null : reloadButton(shown, combatant);
-  // CSIM2, Mission screen: the selected Combatant where they are an opponent, to whom the Player gives no order.
+  // MSCR: the selected Combatant where they are an opponent, to whom the Player gives no order.
   const opponent = combatant !== null && isOpponentTo(knows, combatant.side) ? combatant : null;
-  // CSIM2, Log lines: whether the Tactical log part takes the whole height of the Combat panel.
+  // CSIM, Log lines: whether the Tactical log part takes the whole height of the Combat panel.
   const { logExpanded, onLogExpanded: setLogExpanded } = props.sight;
   // The Tactical log is drawn anew only when what it shows changes, so what pressing a line does stays one function.
   const pressNow = useRef(props.onPressLine);
@@ -1057,12 +1072,12 @@ export function CombatPanel(props: {
   }, []);
   const expandedClass = logExpanded ? ' combat-log-expanded' : '';
   const watched = props.tactics?.watched;
-  // CSIM2, End and replay: the fight is steered only where its latest moment shows; else the panel shows the replay.
+  // CSIM, End and replay: the fight is steered only where its latest moment shows; else the panel shows the replay.
   const live = state !== null && state.stage === 'fight' && shown === state && watched === undefined;
   return (
     <aside
       className={`combat-panel${state === null ? ' combat-panel-setup' : ''}${
-        props.wide ? ' combat-panel-wide' : ''
+        props.wide === true ? ' combat-panel-wide' : ''
       }${props.narrow && state !== null && state.stage !== 'placement' ? ' combat-panel-narrow' : ''}`}
       data-testid="combat-panel"
       aria-label="Combat panel"
@@ -1134,15 +1149,13 @@ export function CombatPanel(props: {
               <Button kind="primary" testId="combat-begin" onClick={props.onBegin}>
                 Begin
               </Button>
-              {mission !== undefined ? (
-                <LeaveButton mission={mission} />
-              ) : (
+              {mission === undefined ? null : <LeaveButton mission={mission} />}
+              {trial === undefined ? null : (
                 <>
-                  {/* Placement, Randomize: starts a Tactical combat of the same rows with the next seed. */}
-                  <Button testId="combat-randomize" sound="select" onClick={props.onRandomize}>
+                  <Button testId="combat-randomize" sound="select" onClick={trial.onRandomize}>
                     Randomize
                   </Button>
-                  <Button testId="combat-back-to-setup" sound="back" onClick={props.onBackToSetup}>
+                  <Button testId="combat-back-to-setup" sound="back" onClick={trial.onDrop}>
                     Back to setup
                   </Button>
                 </>
@@ -1570,13 +1583,8 @@ export function CombatPanel(props: {
               />
               <section className="combat-panel-part combat-panel-end" aria-label="End">
                 <div className="combat-panel-buttons">
-                  {mission !== undefined ? (
-                    <LeaveButton mission={mission} />
-                  ) : (
-                    <Button testId="combat-end" onClick={props.onEndCombat}>
-                      End combat
-                    </Button>
-                  )}
+                  {mission === undefined ? null : <LeaveButton mission={mission} />}
+                  {trial === undefined ? null : <EndButton trial={trial} />}
                 </div>
               </section>
             </>
@@ -1624,14 +1632,12 @@ export function CombatPanel(props: {
                       ) : (
                         <LeaveButton mission={mission} />
                       )
-                    ) : state.stage === 'ended' ? (
-                      <Button kind="primary" testId="combat-new" onClick={props.onNewCombat}>
+                    ) : trial === undefined ? null : state.stage === 'ended' ? (
+                      <Button kind="primary" testId="combat-new" onClick={trial.onDrop}>
                         New combat
                       </Button>
                     ) : (
-                      <Button testId="combat-end" onClick={props.onEndCombat}>
-                        End combat
-                      </Button>
+                      <EndButton trial={trial} />
                     )}
                   </div>
                 </section>

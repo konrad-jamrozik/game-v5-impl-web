@@ -28,24 +28,24 @@ import {
   type TacticalCombatantSetup,
   type TilePosition,
 } from '../../engine/index.ts';
-import type { CameraState } from '../combat-v2/camera.ts';
-import { ableToFight, timeUnitsText } from '../combat-v2/combat-model.ts';
-import type { SetupContent } from '../combat-v2/team-rows.ts';
-import { kindOfName } from '../recordings/recording.ts';
+import type { CameraState } from '../tactical-combat/camera.ts';
+import { ableToFight, timeUnitsText } from '../tactical-combat/combat-model.ts';
+import type { SetupContent } from '../tactical-combat/team-rows.ts';
+import { kindOfName } from '../../simulators/recordings/recording.ts';
 import { withAreasAround, type Drill, type DrillCombatant } from './drill-ground.ts';
 
 /** The identifier of the Drill that a Cut-out is, which no other Drill has. */
-export const CUT_OUT_ID = 'cut_out';
+const CUT_OUT_ID = 'cut_out';
 
 /** How many Tiles of ground a Cut-out has round those it is about, unless it is asked for more or fewer. */
-export const CUT_OUT_MARGIN = 6;
+const CUT_OUT_MARGIN = 6;
 
 /** How many of the known opponents of each Combatant it is about it reaches to, the nearest first, and how far. */
 const OPPONENTS = 3;
 const REACH = 24;
 
 /** What a Cut-out is about. */
-export interface CutOutAbout {
+interface CutOutAbout {
   /** Combatants by their identifiers, e.g. those selected at a Flag. */
   readonly combatants?: readonly string[];
   /** A Tile and a number of Tiles round it, e.g. what the Map view showed; read where no such Combatant is left. */
@@ -108,7 +108,7 @@ function opponentsOf(
 type CombatMapObject = CombatMap['objects'][number];
 
 /** A rectangle of Tiles, by its first and its last column and row. */
-export interface Box {
+interface Box {
   readonly west: number;
   readonly east: number;
   readonly north: number;

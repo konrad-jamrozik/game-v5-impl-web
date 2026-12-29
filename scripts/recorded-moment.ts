@@ -16,9 +16,15 @@ import {
   type TacticalSetupSeed,
 } from '../src/engine/index.ts';
 import { buildInfo, gameBuildId } from '../src/engine/game-build.ts';
-import { playedOn } from '../src/web/combat-v2/tactical-runner.ts';
-import type { Findings, TacticalRecording } from '../src/web/recordings/recording.ts';
-import { SEEN_EVERY, SeenReader, otherwiseFrom, seenOf, unpacked } from '../src/web/recordings/seen.ts';
+import { playedOn } from '../src/web/tactical-combat/tactical-runner.ts';
+import type { Findings, TacticalRecording } from '../src/simulators/recordings/recording.ts';
+import {
+  SEEN_EVERY,
+  SeenReader,
+  otherwiseFrom,
+  seenOf,
+  unpacked,
+} from '../src/simulators/recordings/seen.ts';
 import { inputsOfFight, statesSeen } from '../src/web/recordings/states-seen.ts';
 import { workedOut } from '../src/web/recordings/work-out.ts';
 import { answered, type Arena } from '../src/web/tactics/test-fights.ts';

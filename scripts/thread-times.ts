@@ -1,6 +1,6 @@
 /**
  * PERF, Benchmark records: how busy each thread of the browser was in a Chrome trace, and with what, so that a trace of
- * the Combat simulator V2 tells the thread that draws the page, the Worker of the rules, and the graphics card apart.
+ * the Combat simulator tells the thread that draws the page, the Worker of the rules, and the graphics card apart.
  */
 
 /** An event of a Chrome trace; its times are in microseconds. */

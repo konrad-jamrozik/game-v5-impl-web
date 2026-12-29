@@ -1,7 +1,7 @@
 /**
  * TSIM, Layout, view options: what the controls of the Tactics simulator were last set to, which the Global
  * configuration setting Tactics simulator view options holds as the text of a JSON object, and empty text for the Game
- * build default. They hold what the view options of the Combat simulator V2 hold, the Drill in place of the Combat map
+ * build default. They hold what the view options of the Combat simulator hold, the Drill in place of the Combat map
  * and of the teams, and also what only the Tactics simulator has. TSUITE: the Test suite screen shares them, since both
  * screens look at fights of the same kind, and has a part of its own in them. Nothing here reads a browser.
  */
@@ -11,7 +11,7 @@ import {
   viewOptionsOf,
   viewOptionsText,
   type ViewOptions,
-} from '../combat-v2/view-options.ts';
+} from '../tactical-combat/view-options.ts';
 import { COMBAT_MODES, type TacticalParametersKind } from '../../engine/index.ts';
 import { OPENING_DRILL, drillOf } from './drills.ts';
 import { TEST_SEEDS, TEST_SUITE, isWatchedSeed } from './tactical-ai-tests.ts';
@@ -22,8 +22,8 @@ import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
 export const TACTICS_VIEW_OPTIONS_SETTING = 'tacticsSimulatorViewOptions';
 
 /** TSIM, Tactics panel: the tabs of the setup, and those of the fight and the end. */
-export type SetupTab = 'drill' | 'values' | 'archetypes';
-export type TacticsTab = 'fight' | 'tactician' | 'values' | 'archetypes';
+type SetupTab = 'drill' | 'values' | 'archetypes';
+type TacticsTab = 'fight' | 'tactician' | 'values' | 'archetypes';
 
 export const SETUP_TABS: readonly { readonly tab: SetupTab; readonly label: string }[] = [
   { tab: 'drill', label: 'Drill' },
@@ -39,7 +39,7 @@ export const TACTICS_TABS: readonly { readonly tab: TacticsTab; readonly label: 
 ];
 
 /** TSUITE: the tabs of the Combat panel on the Test suite screen. */
-export type SuiteTab = 'tests' | 'fight' | 'tactician';
+type SuiteTab = 'tests' | 'fight' | 'tactician';
 
 export const SUITE_TABS: readonly { readonly tab: SuiteTab; readonly label: string }[] = [
   { tab: 'tests', label: 'Tests' },
@@ -81,7 +81,7 @@ export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
 };
 
 /**
- * TSIM, Layout: the Game build defaults of the view options of the Combat simulator V2 that the Tactics simulator opens
+ * TSIM, Layout: the Game build defaults of the view options of the Combat simulator that the Tactics simulator opens
  * with otherwise: the mono colours look, and the Names checkbox on. The Plain view checkbox opens at what the Drill
  * says.
  */
@@ -139,7 +139,7 @@ function tacticsOf(value: unknown): TacticsOptions {
 }
 
 /**
- * The view options that the value of the setting holds: those of the Combat simulator V2, with the defaults of the
+ * The view options that the value of the setting holds: those of the Combat simulator, with the defaults of the
  * Tactics simulator for what it does not hold, and those of the Tactics simulator alone.
  */
 export function tacticsViewOptionsOf(value: unknown): {

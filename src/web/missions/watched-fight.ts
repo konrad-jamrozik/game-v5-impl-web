@@ -3,7 +3,12 @@
  * Turn report keeps the Tactical setup seed of the fight, from which it is fought again. Nothing here reads a browser.
  */
 import { decodeTacticalSetupSeed, type CombatMap, type TacticalCombatReport } from '../../engine/index.ts';
-import { RECORDING_FORMAT, shortHash, toldBySetup, type TacticalRecording } from '../recordings/recording.ts';
+import {
+  RECORDING_FORMAT,
+  shortHash,
+  toldBySetup,
+  type TacticalRecording,
+} from '../../simulators/recordings/recording.ts';
 
 /**
  * The Tactical recording of a Mission's Tactical combat, or null where it was never fought, i.e. in the Prologue.
@@ -24,7 +29,7 @@ export function recordingOfMission(
     // The same fight has the same identifier each time, so that a browser that watches it twice keeps it once.
     id: `00000000-000000-${shortHash(setupSeed).padStart(4, '0').slice(-4)}`,
     begun: now.toISOString(),
-    screen: 'combatSimulatorV2',
+    screen: 'combatSimulator',
     ground: typeof map === 'string' ? mapName(map) : map.name,
     setup: setupSeed,
     ...toldBySetup(held.value),

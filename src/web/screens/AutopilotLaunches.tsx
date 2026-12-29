@@ -3,7 +3,7 @@
  * kept: the launches with their runs, and the What-ifs, those of this Session among them.
  */
 import { useState } from 'react';
-import { shortNameOf } from '../autopilot-runs/addresses.ts';
+import { shortNameOf } from '../../simulators/runs/addresses.ts';
 import { MOST_RUNS, within, type Choices } from '../autopilot-runs/choices.ts';
 import { askForRunsFolder, useKept, type KeptLaunch } from '../autopilot-runs/kept-runs.ts';
 import type { Launch } from '../autopilot-runs/launching.ts';
@@ -14,11 +14,11 @@ import {
   gainOf,
   shortRunId,
   type LaunchHead,
-} from '../autopilot-runs/run.ts';
-import { RUNS_FOLDER } from '../autopilot-runs/run-files.ts';
-import type { WhatIfHead } from '../autopilot-runs/what-if.ts';
+} from '../../simulators/runs/run.ts';
+import { RUNS_FOLDER } from '../../simulators/runs/run-files.ts';
+import type { WhatIfHead } from '../../simulators/runs/what-if.ts';
 import type { ShownWhatIf } from '../autopilot-runs/what-ifs.ts';
-import { newSeed } from '../combat-v2/combat-model.ts';
+import { newSeed } from '../tactical-combat/combat-model.ts';
 import { groupDigits } from '../format.ts';
 import { whenText } from '../recordings/recording-lines.ts';
 import { useRecordings } from '../recordings/recordings.ts';

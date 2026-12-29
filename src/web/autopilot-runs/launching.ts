@@ -25,7 +25,7 @@ import {
   type RunHead,
   type RunSetup,
   type RunState,
-} from './run.ts';
+} from '../../simulators/runs/run.ts';
 import type { RunAnswer, RunRequest } from './run-worker.ts';
 
 /** How many Web Workers play the Campaigns of runs whose Tactical combats others fight: that is little work. */
@@ -34,7 +34,7 @@ const WORKERS_BESIDE_COMBATS = 4;
 const SHOWN_EVERY = 250;
 
 /** The Tactical combat that a run waits for: that of its Mission by its Tactical setup seed, and how it stands. */
-export interface CombatUnderWay {
+interface CombatUnderWay {
   readonly setupSeed: string;
   /** Null while no Web Worker has begun it. */
   readonly standing: CombatStanding | null;

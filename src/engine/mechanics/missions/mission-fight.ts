@@ -19,23 +19,27 @@ import type {
   TacticalCombatReport,
 } from '../../state/types.ts';
 import { agentName, exhaustionOf, personOfAgent, personOfEnemy, type Person } from '../agents/agents.ts';
-import { averageLevel } from '../combat-v2/attributes.ts';
-import { foughtOut, type CombatantResult, type TacticalCombatResult } from '../combat-v2/combat-result.ts';
-import { builtInCombatMaps } from '../combat-v2/map.ts';
+import { averageLevel } from '../tactical-combat/attributes.ts';
+import {
+  foughtOut,
+  type CombatantResult,
+  type TacticalCombatResult,
+} from '../tactical-combat/combat-result.ts';
+import { builtInCombatMaps } from '../tactical-combat/map.ts';
 import {
   decodeTacticalSetupSeed,
   encodeTacticalSetupSeed,
   tacticalSetupSeedOf,
   type SetupSeedBuild,
-} from '../combat-v2/setup-seed.ts';
-import { tacticalContentOf } from '../combat-v2/tactical-combat.ts';
+} from '../tactical-combat/setup-seed.ts';
+import { tacticalContentOf } from '../tactical-combat/tactical-combat.ts';
 import { roundsTakenAlong } from '../equipment/equipment.ts';
 import {
   isInputOfSide,
   type TacticalCombatState,
   type TacticalCombatantSetup,
   type TacticalInputRecord,
-} from '../combat-v2/tactical-state.ts';
+} from '../tactical-combat/tactical-state.ts';
 import { foughtQuickly, type QuickBuild } from '../quick-combat/quick-combat.ts';
 import { onTheirGround, personsCombatRating, type PersonToRate } from './missions.ts';
 

@@ -12,9 +12,9 @@ import {
   type AgentFate,
   type Measure,
   type Spread,
-} from './comparing.ts';
-import { COMBAT_KINDS, type CombatEnd, type CombatKind } from './run.ts';
-import { combatCalled, type WhatIfCombat } from './what-if.ts';
+} from '../../simulators/runs/comparing.ts';
+import { COMBAT_KINDS, type CombatEnd, type CombatKind } from '../../simulators/runs/run.ts';
+import { combatCalled, type WhatIfCombat } from '../../simulators/runs/what-if.ts';
 
 /* The plot of a measure */
 
@@ -26,14 +26,14 @@ export const AXIS_BAND = 22;
 /** Into how many cells the scale of a share is divided. */
 const SHARE_CELLS = 40;
 
-export interface Dot {
+interface Dot {
   readonly called: string;
   readonly x: number;
   readonly y: number;
 }
 
 /** The dots of one kind of Combat, and how their values lie. */
-export interface DotGroup {
+interface DotGroup {
   readonly kind: CombatKind;
   readonly dots: readonly Dot[];
   readonly spread: Spread;
@@ -42,7 +42,7 @@ export interface DotGroup {
   readonly half: readonly [from: number, to: number];
 }
 
-export interface MeasureScene {
+interface MeasureScene {
   readonly groups: readonly DotGroup[];
   readonly ticks: readonly { readonly x: number; readonly value: number }[];
   /** Where the Combat of the run lies. */
@@ -155,7 +155,7 @@ export function measureScene(input: {
 
 /* The grid of the Agents */
 
-export interface GridRow {
+interface GridRow {
   /** The place of the Agent in the Tactical setup seed. */
   readonly agent: number;
   readonly name: string;

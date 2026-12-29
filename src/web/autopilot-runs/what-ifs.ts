@@ -9,7 +9,7 @@ import { CombatStopped, type CombatAsked } from './combat-pool.ts';
 import type { CombatStanding } from './combat-worker.ts';
 import { keepWhatIf } from './kept-runs.ts';
 import { combatPool } from './launching.ts';
-import { COMBAT_KINDS, endOfResult, type CombatKind } from './run.ts';
+import { COMBAT_KINDS, endOfResult, type CombatKind } from '../../simulators/runs/run.ts';
 import {
   combatCalled,
   outcomesOf,
@@ -19,7 +19,7 @@ import {
   type WhatIf,
   type WhatIfCombat,
   type WhatIfSetup,
-} from './what-if.ts';
+} from '../../simulators/runs/what-if.ts';
 
 /** How often the screen hears what is new, in milliseconds. */
 const SHOWN_EVERY = 200;

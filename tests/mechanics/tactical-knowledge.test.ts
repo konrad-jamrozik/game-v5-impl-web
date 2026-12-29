@@ -6,30 +6,33 @@
  * each expected value from the rule. Nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { FACINGS } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { tileIndex } from '../../src/engine/mechanics/combat-v2/ground.ts';
+import { FACINGS } from '../../src/engine/mechanics/tactical-combat/geometry.ts';
+import { tileIndex } from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   allTiles,
   otherSide,
   tileObjectAt,
   type CombatMap,
   type Side,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
-import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { decisionsOf } from '../../src/engine/mechanics/combat-v2/live-ai.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { TICK, TIME_UNIT } from '../../src/engine/mechanics/tactical-combat/shots.ts';
+import { decisionsOf } from '../../src/engine/mechanics/tactical-combat/tactical-ai/live.ts';
 import {
   bestExplosiveOf,
   bestStrikeOf,
   shotChoices,
-} from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
-import { tacticalShots, type TacticalContent } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-ai/attacks.ts';
+import {
+  tacticalShots,
+  type TacticalContent,
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import {
   opponentsOf,
   pictureOf,
   simOf,
   type Sim,
   type Unit,
-} from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-sim.ts';
 import {
   UNDECIDED,
   type TacticalAiRules,
@@ -37,9 +40,9 @@ import {
   type TacticalCombatant,
   type TacticalContact,
   type TacticalOrderRequest,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
-import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
-import { command } from '../../src/engine/mechanics/combat-v2/tactician.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
+import { ratingOf } from '../../src/engine/mechanics/tactical-combat/tactical-ticks.ts';
+import { command } from '../../src/engine/mechanics/tactical-combat/tactical-ai/tactician.ts';
 import {
   AI,
   CONTENT,

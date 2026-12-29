@@ -15,9 +15,9 @@ import {
   mostHealthOf,
   pointsOfLevel,
   type Attributes,
-} from '../../src/engine/mechanics/combat-v2/attributes.ts';
-import { statsOf } from '../../src/engine/mechanics/combat-v2/stats.ts';
-import { startTacticalCombat } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/attributes.ts';
+import { statsOf } from '../../src/engine/mechanics/tactical-combat/stats.ts';
+import { startTacticalCombat } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';

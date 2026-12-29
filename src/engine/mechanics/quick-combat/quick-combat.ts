@@ -30,17 +30,22 @@ import {
   levelWounded,
   strikeChanceOf,
   type Attributes,
-} from '../combat-v2/attributes.ts';
-import type { CombatantResult, TacticalCombatResult } from '../combat-v2/combat-result.ts';
-import { lengthPlaceOf, openChance, spreadPlace, tableInTheOpen } from '../combat-v2/estimate.ts';
-import { chanceToPass } from '../combat-v2/fire.ts';
-import type { Side } from '../combat-v2/map.ts';
-import type { TacticalSetupSeed } from '../combat-v2/setup-seed.ts';
-import { TIME_UNIT, blowDamageOf } from '../combat-v2/shots.ts';
-import { statsOf, type Stats } from '../combat-v2/stats.ts';
-import { suppliedOf, type TacticalContent } from '../combat-v2/tactical-combat.ts';
-import type { Explosive } from '../combat-v2/explosives.ts';
-import { explosiveTokensAtBegin, type TacticalCondition } from '../combat-v2/tactical-state.ts';
+} from '../tactical-combat/attributes.ts';
+import type { CombatantResult, TacticalCombatResult } from '../tactical-combat/combat-result.ts';
+import {
+  lengthPlaceOf,
+  openChance,
+  spreadPlace,
+  tableInTheOpen,
+} from '../tactical-combat/tactical-ai/estimate.ts';
+import { chanceToPass } from '../tactical-combat/fire.ts';
+import type { Side } from '../tactical-combat/map.ts';
+import type { TacticalSetupSeed } from '../tactical-combat/setup-seed.ts';
+import { TIME_UNIT, blowDamageOf } from '../tactical-combat/shots.ts';
+import { statsOf, type Stats } from '../tactical-combat/stats.ts';
+import { suppliedOf, type TacticalContent } from '../tactical-combat/tactical-combat.ts';
+import type { Explosive } from '../tactical-combat/explosives.ts';
+import { explosiveTokensAtBegin, type TacticalCondition } from '../tactical-combat/tactical-state.ts';
 import type { QuickCombatGroundGdr, QuickCombatModelGdr, QuickShooting } from '../../../gdr/index.ts';
 import { reject, type Rejection } from '../../result.ts';
 import type { CombatOutcome } from '../../state/types.ts';

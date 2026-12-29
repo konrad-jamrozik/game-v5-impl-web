@@ -235,7 +235,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   const asked = autopilotActive || missionsAsked?.turn !== state.turn ? null : missionsAsked;
   /** Whether an Advance turn that the Player requested is worked out now. */
   const [turnEnding, setTurnEnding] = useState(false);
-  // CSIM2, Mission screen: the Tactical combat that it shows.
+  // MSCR: the Tactical combat that it shows.
   const [missionShown, setMissionShown] = useState<MissionOnScreen | null>(null);
   // CRPLAY, Whole screen: the Quick combat of a Mission that is watched.
   const [quickShown, setQuickShown] = useState<QuickMissionWatched | null>(null);

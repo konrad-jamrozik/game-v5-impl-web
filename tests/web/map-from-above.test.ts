@@ -8,7 +8,7 @@ import {
   type PieceKind,
   type Side,
 } from '../../src/engine/index.ts';
-import { mapFromAbove } from '../../src/web/combat-v2/map-from-above.ts';
+import { mapFromAbove } from '../../src/web/tactical-combat/map-from-above.ts';
 import { SANDBAGS_TOP, boxPart, piecesWith } from '../helpers/tactical-combat.ts';
 
 /** A Fixture kind of Tile object that fills 2 Tiles from west to east and stands on the east one alone. */

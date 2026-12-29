@@ -185,7 +185,7 @@ export function Load(props: { agent: AgentView }) {
 }
 
 /** What the pickers of a table equip its Agents from. */
-export interface EquipmentSource {
+interface EquipmentSource {
   readonly state: CurrentLiveWorldStateView;
   readonly locked: string | null;
   /** MVIEW, Deploy table: the Agents it shows; the Items of all others count as available. */

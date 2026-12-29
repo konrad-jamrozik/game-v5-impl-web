@@ -40,8 +40,8 @@ import {
   roundsOf,
   spreadOf,
   type Measure,
-} from '../src/web/autopilot-runs/comparing.ts';
-import { RUNS_FOLDER, type KeptHead } from '../src/web/autopilot-runs/run-files.ts';
+} from '../src/simulators/runs/comparing.ts';
+import { RUNS_FOLDER, type KeptHead } from '../src/simulators/runs/run-files.ts';
 import {
   durationText,
   endLine,
@@ -70,7 +70,7 @@ import {
   type Run,
   type RunCombat,
   type RunHead,
-} from '../src/web/autopilot-runs/run.ts';
+} from '../src/simulators/runs/run.ts';
 import {
   combatLine,
   countsText,
@@ -79,8 +79,8 @@ import {
   valueText,
   verdictsOf,
 } from '../src/web/autopilot-runs/what-if-lines.ts';
-import { combatCalled, type WhatIf, type WhatIfHead } from '../src/web/autopilot-runs/what-if.ts';
-import { logLines } from '../src/web/combat-v2/combat-model.ts';
+import { combatCalled, type WhatIf, type WhatIfHead } from '../src/simulators/runs/what-if.ts';
+import { logLines } from '../src/web/tactical-combat/combat-model.ts';
 import { decimalText, groupDigits, wholeText } from '../src/web/format.ts';
 import { attackFateText, attackOddsText, attackResultText } from '../src/web/quick-combat/attack-list.ts';
 import { buildReplay } from '../src/web/quick-combat/replay.ts';

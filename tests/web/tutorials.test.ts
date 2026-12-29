@@ -2,11 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
-import {
-  TUTORIAL_ANCHORS,
-  type CompendiumArticleView,
-  type TutorialBubbleView,
-} from '../../src/engine/index.ts';
+import { TUTORIAL_ANCHORS } from '../../src/gdr/tutorial-bubbles.ts';
+import { type CompendiumArticleView, type TutorialBubbleView } from '../../src/engine/index.ts';
 import { GlobalConfiguration } from '../../src/engine/session/global-configuration.ts';
 import { compendiumArticlesView, gameDataView, tutorialBubblesView } from '../../src/engine/views/views.ts';
 import { formatPlaceholderValue } from '../../src/gdr/compendium-articles.ts';

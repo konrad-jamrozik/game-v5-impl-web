@@ -1,4 +1,4 @@
-/** CSIM2, Setup, and TSIM, Tactics panel: a row of tabs at the top of the Combat panel. */
+/** CSIM, Setup, and TSIM, Tactics panel: a row of tabs at the top of the Combat panel. */
 import { letGo } from '../ui.tsx';
 
 export function PanelTabs<Tab extends string>(props: {

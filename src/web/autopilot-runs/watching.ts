@@ -10,7 +10,7 @@ import {
 } from '../missions/mission-on-screen.ts';
 import { theEngine } from '../store.ts';
 import { combatPool } from './launching.ts';
-import { endOfResult, sameEnd, type CombatEnd, type CombatKind } from './run.ts';
+import { endOfResult, sameEnd, type CombatEnd, type CombatKind } from '../../simulators/runs/run.ts';
 
 export type WatchedCombat =
   | { readonly kind: 'tactical'; readonly mission: MissionWatched }

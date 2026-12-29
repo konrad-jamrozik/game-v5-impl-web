@@ -71,7 +71,7 @@ export const endingReasonsText = (reasons: readonly string[]): string =>
   reasons.map((reason) => ENDING_REASONS[reason] ?? reason).join(' and ');
 
 /** One Consequence that applied, and whether it is good or bad for the Player. */
-export interface ConsequencePart {
+interface ConsequencePart {
   readonly text: string;
   readonly tone: 'good' | 'bad';
 }
@@ -111,13 +111,4 @@ export function consequenceParts(c: ConsequenceRecord): ConsequencePart[] {
 /** GUI, Decimal quantities shown: Panic, held in hundredths, shown with two decimals, e.g. 2435 as "24.35%". */
 export function panicText(hundredths: number): string {
   return `${decimalText(hundredths)}%`;
-}
-
-/** What one consequence of a Mission or a Mission site changed, e.g. "money +80, Panic −0.50". */
-export function consequenceText(c: ConsequenceRecord): string {
-  return (
-    consequenceParts(c)
-      .map((part) => part.text)
-      .join(', ') || 'no consequence'
-  );
 }

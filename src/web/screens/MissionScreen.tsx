@@ -1,10 +1,10 @@
 /**
- * CSIM2, Mission screen: the screen of a Tactical combat, over the Campaign screen, for the Tactical combat of a Mission that
- * the Player plays or watches; and CRPLAY, Whole screen: the Quick combat replay in the same place, for a Mission fought as
- * a Quick combat. The Campaign screen stays as it is beneath, so that it shows again as the Player left it.
+ * MSCR: the Mission screen, over the Campaign screen, for the Tactical combat of a Mission that the Player plays or
+ * watches, which `MissionFight.tsx` shows; and CRPLAY, Whole screen: the Quick combat replay in the same place, for a
+ * Mission fought as a Quick combat. The Campaign screen stays as it is beneath, so that it shows again as the Player left
+ * it.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
-import { musicControlShownAt } from '../combat-simulator-v2.ts';
 import {
   closeTitleOf,
   type MissionOnScreen,
@@ -13,11 +13,8 @@ import {
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { typingIn } from '../ui.tsx';
-import { CombatSimulatorV2 } from './CombatSimulatorV2.tsx';
+import { MissionFight } from './MissionFight.tsx';
 import { QuickCombatOnScreen } from './QuickCombatReplay.tsx';
-
-/** Nothing on this screen opens another Tactical recording. */
-const OPENS_NOTHING = (): void => undefined;
 
 /** What covers the whole Campaign screen for one Mission. */
 function OverCampaign({ name, children }: { name: string; children: ReactNode }) {
@@ -50,13 +47,7 @@ function OverCampaign({ name, children }: { name: string; children: ReactNode })
 export function MissionScreen({ mission, onClose }: { mission: MissionOnScreen; onClose: () => void }) {
   return (
     <OverCampaign name={mission.title.name}>
-      <CombatSimulatorV2
-        musicShown={musicControlShownAt(window.location.search)}
-        onClose={onClose}
-        opened={mission.does === 'watch' ? mission.opened : null}
-        onOpen={OPENS_NOTHING}
-        mission={mission}
-      />
+      <MissionFight mission={mission} onClose={onClose} />
     </OverCampaign>
   );
 }

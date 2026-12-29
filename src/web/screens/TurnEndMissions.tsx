@@ -10,7 +10,7 @@ import { keepFought, useMissionFights } from '../missions/mission-fights.ts';
 import { watchedMission, type MissionOnScreen } from '../missions/mission-on-screen.ts';
 import { missionsAhead, titleOfMission, type MissionAhead } from '../missions/missions-ahead.ts';
 import { isPlayed, keepPlayedFights, playedFights, type PlayedFight } from '../missions/played-missions.ts';
-import { kindOfName } from '../recordings/recording.ts';
+import { kindOfName } from '../../simulators/recordings/recording.ts';
 import { notify, type Snapshot } from '../store.ts';
 import { MissionsDialog } from './MissionsDialog.tsx';
 

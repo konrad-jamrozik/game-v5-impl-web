@@ -10,7 +10,7 @@ import type { JudgedAnswer } from './test-worker.ts';
 import { workerFailure } from '../worker-failure.ts';
 
 /** A Test run made on the screen: the step of `SUITE_STEPS` it is at, or at which it ended. */
-export interface SuiteRun {
+interface SuiteRun {
   readonly mode: CombatMode;
   readonly step: number;
   readonly state: 'plays' | 'passed' | 'failed' | 'stopped';

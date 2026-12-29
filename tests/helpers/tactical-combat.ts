@@ -18,19 +18,26 @@ import {
   withTileObject,
   type CombatMap,
   type Direction,
+  type EdgePosition,
   type Layout,
   type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
 import { ratingRulesOf } from '../../src/engine/mechanics/combat/combat-rating.ts';
-import type { Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
-import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
-import type { Facing } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { groundRulesFor } from '../../src/engine/mechanics/combat-v2/ground.ts';
+import type { Attribute } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
+import type { BrokenPiece, Explosive } from '../../src/engine/mechanics/tactical-combat/explosives.ts';
+import type { Facing } from '../../src/engine/mechanics/tactical-combat/geometry.ts';
+import {
+  groundOf,
+  groundRulesFor,
+  hasSight,
+  tileIndex,
+} from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   plainStepTimes,
   type StepTimes,
   type StepType,
-} from '../../src/engine/mechanics/combat-v2/movement.ts';
+} from '../../src/engine/mechanics/tactical-combat/movement.ts';
+import type { PiecePlace } from '../../src/gdr/types.ts';
 import {
   pieceCatalogOf,
   pieceCatalogOfGdrs,
@@ -38,14 +45,13 @@ import {
   type PieceKind,
   type PieceMaterial,
   type PiecePart,
-  type PiecePlace,
-} from '../../src/engine/mechanics/combat-v2/pieces.ts';
+} from '../../src/engine/mechanics/tactical-combat/pieces.ts';
 import {
   TICK,
   type ShotType,
   type SpreadOfShot,
   type WeaponHandling,
-} from '../../src/engine/mechanics/combat-v2/shots.ts';
+} from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   advanceTacticalCombat,
   applyTacticalInput,
@@ -53,7 +59,7 @@ import {
   tacticalBodies,
   type TacticalBody,
   type TacticalContent,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import {
   combatantOfArchetype,
   tacticalAiRulesOf,
@@ -67,8 +73,8 @@ import {
   type TacticalInput,
   type TacticalLogEntry,
   type TacticalOrderRequest,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
-import type { ShotRandom } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
+import type { ShotRandom } from '../../src/engine/mechanics/tactical-combat/tactical-ticks.ts';
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import type {
   ArmorGdr,
@@ -671,6 +677,29 @@ export const open = (width: number, height: number): CombatMap =>
 
 /** What stands where on a Combat map, with the Fixture kinds of Piece. */
 export const layout = (map: CombatMap): Layout => layoutOf(map, PIECES);
+
+/**
+ * TCOMBAT, Line of sight: whether one Tile of a Combat map would have another in sight, for a Combatant of these tests.
+ * The third argument may name the Open Doors, what is broken, as a state of a Tactical combat holds both, and the kinds
+ * of Piece, where they are not the Fixture kinds.
+ */
+export function wouldHaveInSight(
+  map: CombatMap,
+  from: TilePosition,
+  to: TilePosition,
+  {
+    openDoors = [],
+    broken = [],
+    pieces = PIECES,
+  }: {
+    readonly openDoors?: readonly EdgePosition[];
+    readonly broken?: readonly BrokenPiece[];
+    readonly pieces?: PieceCatalog;
+  } = {},
+): boolean {
+  const ground = groundOf(map, openDoors, GROUND_RULES, broken, pieces);
+  return hasSight(ground, tileIndex(ground, from), tileIndex(ground, to), SIGHT_RANGE);
+}
 
 /** A Combat map with an Edge piece of a Fixture kind on one side of a Tile, or with none there for null. */
 export const withPiece = (

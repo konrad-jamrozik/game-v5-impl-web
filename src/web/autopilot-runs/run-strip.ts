@@ -4,7 +4,7 @@
  * far as a Retreated one. Nothing here reads a browser.
  */
 import type { CombatOutcome } from '../../engine/index.ts';
-import type { RunCombat } from './run.ts';
+import type { RunCombat } from '../../simulators/runs/run.ts';
 
 /** How tall a strip is, and where its line runs, in pixels. */
 export const STRIP_HEIGHT = 24;

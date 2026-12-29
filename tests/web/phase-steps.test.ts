@@ -1,8 +1,16 @@
-/** Tests of CSIM2, End and replay: the run controls of a Turn-based Tactical combat, which go by what is done in it. */
+/** Tests of CSIM, End and replay: the run controls of a Turn-based Tactical combat, which go by what is done in it. */
 import { describe, expect, it } from 'vite-plus/test';
-import { TICK } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { isWaiting, type TacticalCombatState } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
-import { finished, phaseBack, phaseOn, type FinishWhat } from '../../src/web/combat-v2/phase-steps.ts';
+import { TICK } from '../../src/engine/mechanics/tactical-combat/shots.ts';
+import {
+  isWaiting,
+  type TacticalCombatState,
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
+import {
+  finished,
+  phaseBack,
+  phaseOn,
+  type FinishWhat,
+} from '../../src/web/tactical-combat/turn-based/phase-steps.ts';
 import {
   CONTENT,
   SEED,
@@ -47,7 +55,7 @@ const finish = (from: TacticalCombatState, what: FinishWhat, latest: number | nu
   return state as TacticalCombatState;
 };
 
-describe('CSIM2: End and replay, in a Turn-based Tactical combat', () => {
+describe('CSIM: End and replay, in a Turn-based Tactical combat', () => {
   it('finishes what a Combatant does next: all of its way, and then one attack after the other', () => {
     const arrived = finish(given, ACTION);
     expect(combatant(arrived, A1).tile).toEqual(at(4, 2));

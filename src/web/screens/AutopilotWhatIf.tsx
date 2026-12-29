@@ -5,7 +5,7 @@
  */
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GAME_BUILD } from '../../engine/index.ts';
-import { addressOf, shortNameOf } from '../autopilot-runs/addresses.ts';
+import { addressOf, shortNameOf } from '../../simulators/runs/addresses.ts';
 import { countsWith, type Choices } from '../autopilot-runs/choices.ts';
 import {
   MEASURES,
@@ -17,7 +17,7 @@ import {
   roundsOf,
   type AgentFate,
   type Measure,
-} from '../autopilot-runs/comparing.ts';
+} from '../../simulators/runs/comparing.ts';
 import {
   OUTCOME_TONES,
   durationText,
@@ -34,7 +34,7 @@ import {
   withSeed,
   type CombatEnd,
   type CombatKind,
-} from '../autopilot-runs/run.ts';
+} from '../../simulators/runs/run.ts';
 import {
   countsText,
   namesText,
@@ -52,14 +52,14 @@ import {
   type AskedCombat,
   type WhatIfCombat,
   type WhatIfSetup,
-} from '../autopilot-runs/what-if.ts';
+} from '../../simulators/runs/what-if.ts';
 import type { ShownWhatIf } from '../autopilot-runs/what-ifs.ts';
 import type { ToWatch } from '../autopilot-runs/watching.ts';
-import { newSeed } from '../combat-v2/combat-model.ts';
+import { newSeed } from '../tactical-combat/combat-model.ts';
 import { groupDigits } from '../format.ts';
 import { Button, NumberField } from '../ui.tsx';
 import { placeOf, wholeAddress } from './AutopilotRun.tsx';
-import { RUNS_FOLDER, fileNameOf } from '../autopilot-runs/run-files.ts';
+import { RUNS_FOLDER, fileNameOf } from '../../simulators/runs/run-files.ts';
 import { OutcomeKey, useRoundTime } from './AutopilotRuns.tsx';
 import { usePlotSize } from './ChartFullScreen.tsx';
 import { CopyLink } from './FightTimeline.tsx';

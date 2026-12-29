@@ -4,10 +4,10 @@
  *
  * - `ai`, `strain`, `detection`: a GDR property as a Tactical combat holds it, e.g. `strain.duckingThreshold=600` for a
  *   ducking_threshold of 6;
- * - `weigh`: a number of `TURN_AI` in `turn-weigh.ts`, by which a Combatant weighs what they do;
- * - `forecast`: a number of `LOOK_AHEAD` in `live-forecast.ts`, by which they look ahead in a Simultaneous Tactical combat.
+ * - `weigh`: a number of `WEIGHTS` in `tactical-ai/weigh.ts`, by which a Combatant weighs what they do;
+ * - `forecast`: a number of `LOOK_AHEAD` in `tactical-ai/forecast.ts`, by which they look ahead in a Simultaneous Tactical combat.
  */
-export const TRIED_OF = ['ai', 'strain', 'detection', 'weigh', 'forecast'] as const;
+const TRIED_OF = ['ai', 'strain', 'detection', 'weigh', 'forecast'] as const;
 
 export interface TriedValue {
   readonly of: (typeof TRIED_OF)[number];

@@ -18,15 +18,15 @@ import {
   type VoxelPoint,
   type WeaponHandling,
 } from '../../engine/index.ts';
-import type { ScenePoint, TileTint } from '../combat-v2/combat-view.ts';
-import { VOXEL } from '../combat-v2/map-model.ts';
-import type { SightsCamera } from '../combat-v2/map-scene.ts';
+import type { ScenePoint, TileTint } from '../tactical-combat/combat-view.ts';
+import { VOXEL } from '../tactical-combat/map-model.ts';
+import type { SightsCamera } from '../tactical-combat/map-scene.ts';
 import type { ShootingControls, ShootingValues } from './options.ts';
 
 /** SSIM, Shooter and target, Weapon: the select opens at the rifle. */
-export const OPENING_WEAPON = 'rifle';
+const OPENING_WEAPON = 'rifle';
 /** SSIM, Shooter and target, Shot type: the select opens at the Snap shot, or the first the Weapon offers. */
-export const OPENING_SHOT_TYPE: ShotType = 'snapShot';
+const OPENING_SHOT_TYPE: ShotType = 'snapShot';
 
 /** The Weapon handling the Weapon select names: the one it was set to, else that of the rifle, else the first. */
 export function handlingOf(
@@ -69,10 +69,10 @@ export const LEAN_OPTION_NAMES: Readonly<Record<Direction, string>> = {
 };
 
 /** The names of the Combatants. */
-export const SHOOTER_NAME = 'Shooter';
-export const TARGET_NAME = 'Target';
+const SHOOTER_NAME = 'Shooter';
+const TARGET_NAME = 'Target';
 /** SSIM, Glossary, Second Agent. */
-export const SECOND_AGENT_NAME = 'Second Agent';
+const SECOND_AGENT_NAME = 'Second Agent';
 
 /** SSIM, Shooter and target: the seed of the Tactical combat the screen measures in, in which no time passes. */
 export const PLACEMENT_SEED = '1';
@@ -155,7 +155,7 @@ const UP: ScenePoint = { x: 0, y: 1, z: 0 };
 const RADIANS = Math.PI / 180;
 
 /** The point of the Combat map in Voxels where a point of the scene is, in metres; see `scenePointOfVoxels`. */
-export function voxelPointOfScene(point: ScenePoint): VoxelPoint {
+function voxelPointOfScene(point: ScenePoint): VoxelPoint {
   return { x: point.x * TILE_VOXELS, y: point.z * TILE_VOXELS, z: Math.max(0, point.y / VOXEL) };
 }
 
@@ -226,7 +226,7 @@ export interface SightsZoom {
 export const SIGHTS_FIT: SightsZoom = { scale: 1, x: 0, y: 0 };
 
 /** SSIM, Sights view: the wheel zooms in up to 16 times; each notch of it zooms by this factor. */
-export const SIGHTS_ZOOM_MOST = 16;
+const SIGHTS_ZOOM_MOST = 16;
 const SIGHTS_ZOOM_STEP = 1.25;
 
 /** The zoom kept within its limits, so that the view never shows what lies beyond the fitted view. */

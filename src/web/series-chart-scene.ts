@@ -35,14 +35,14 @@ export function lastTurnsFrom(turns: readonly number[], on: boolean): number {
 export const LINE_OVER_BARS_OPACITY = 0.7;
 
 /** What a chart with several series draws. */
-export interface SeriesChartData {
+interface SeriesChartData {
   readonly barSeries: readonly Series[];
   readonly bars: readonly Bar[];
   readonly lines: readonly LineSeries[];
 }
 
 /** The chart with only the Turns from `from` on. */
-export function chartFrom<T extends SeriesChartData>(chart: T, from: number): T {
+function chartFrom<T extends SeriesChartData>(chart: T, from: number): T {
   return {
     ...chart,
     bars: chart.bars.filter((bar) => bar.turn >= from),
@@ -69,7 +69,7 @@ export function legendOf(
   ];
 }
 
-export interface SceneRect {
+interface SceneRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -77,7 +77,7 @@ export interface SceneRect {
   readonly color: string;
 }
 
-export interface SceneLine {
+interface SceneLine {
   readonly name: string;
   /** An SVG path. */
   readonly d: string;
@@ -91,7 +91,7 @@ export interface SceneLine {
 }
 
 /** The shapes of a chart, in the units of a `width` × `height` viewBox, drawn in this order. */
-export interface ChartScene {
+interface ChartScene {
   readonly width: number;
   readonly height: number;
   readonly first: number;

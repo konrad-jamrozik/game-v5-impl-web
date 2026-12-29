@@ -9,7 +9,7 @@
 export const UNSCALED_STUB_SHARE = 0.12;
 
 /** The caption that says the Investigation may complete, in Accent text. */
-export type CompletionCaption = 'may complete next turn' | 'may complete any turn';
+type CompletionCaption = 'may complete next turn' | 'may complete any turn';
 
 export interface ScaledBar {
   readonly kind: 'scaled';
@@ -32,7 +32,7 @@ export interface ScaledBar {
   readonly caption: CompletionCaption | null;
 }
 
-export interface UnscaledBar {
+interface UnscaledBar {
   readonly kind: 'unscaled';
   readonly stubShare: number;
   /** E.g. "assessed at 25% of required". */
@@ -40,7 +40,7 @@ export interface UnscaledBar {
   readonly projectedGain: number | null;
 }
 
-export interface CompletedBar {
+interface CompletedBar {
   readonly kind: 'completed';
   readonly requiredProgress: number;
   readonly rangeMax: number;

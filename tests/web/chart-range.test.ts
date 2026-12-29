@@ -1,6 +1,7 @@
 /** VIS, Charts: the Last 100 Turns checkbox. */
 import { describe, expect, it } from 'vite-plus/test';
-import { LAST_TURNS, lastTurnsFrom } from '../../src/web/chart-range.ts';
+import { LAST_TURNS } from '../../src/web/series-chart-scene.ts';
+import { lastTurnsFrom } from '../../src/web/chart-range.ts';
 
 describe('VIS: the Last 100 Turns checkbox', () => {
   it('shows only the last 100 Turns while checked, and every Turn otherwise', () => {

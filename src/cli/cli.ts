@@ -6,7 +6,7 @@
  */
 import type { AutopilotLimit, Engine, QuickSetup, Result } from '../engine/index.ts';
 
-export interface CliOutput {
+interface CliOutput {
   /** Whether to print each result as one line of JSON, for scripts and LLM players. */
   readonly json: boolean;
   write(text: string): void;
@@ -48,7 +48,7 @@ function table(rows: readonly Record<string, Scalar>[]): string {
  * The readable form of a value: every scalar, every key, and every list item it holds, so that it carries exactly what
  * its structured form carries. A list of flat records becomes a table.
  */
-export function readable(value: unknown, indent = ''): string {
+function readable(value: unknown, indent = ''): string {
   if (isScalar(value)) {
     return indent + scalarText(value);
   }

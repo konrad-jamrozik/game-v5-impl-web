@@ -3,10 +3,10 @@
  * its seed, and what its Result does to the Campaign and leaves in the Turn report and the History.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { advanceTurnOf } from '../../src/engine/game-rules.ts';
-import { allAt } from '../../src/engine/mechanics/combat-v2/attributes.ts';
-import { layoutOf, startingAreaTiles } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { decodeTacticalSetupSeed } from '../../src/engine/mechanics/combat-v2/setup-seed.ts';
+import { advanceTurnOf } from '../../src/engine/play.ts';
+import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
+import { layoutOf, startingAreaTiles } from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { decodeTacticalSetupSeed } from '../../src/engine/mechanics/tactical-combat/setup-seed.ts';
 import {
   fightMission,
   missionCombatSeed,

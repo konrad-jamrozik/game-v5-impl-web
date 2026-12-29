@@ -8,7 +8,7 @@ import type { Attribute } from '../../gdr/index.ts';
 import type { RngState } from '../../kernel/index.ts';
 import type { RandomOverride } from '../random.ts';
 
-export interface Instance<C, S> {
+interface Instance<C, S> {
   /** Instance ID. */
   readonly id: string;
   /** Archetype reference: the identifier of the Archetype GDR. */
@@ -19,7 +19,7 @@ export interface Instance<C, S> {
 
 // ---- Agency (ECON) -------------------------------------------------------------------------------
 
-export interface AgencyState {
+interface AgencyState {
   /** May be negative. */
   money: number;
   funding: number;
@@ -30,7 +30,7 @@ export interface AgencyState {
   /** EQUIP, Storage: for each Item and AmmoType, the count the Agency holds and no Agent wears; absent is 0. */
   storage: Record<string, number>;
 }
-export type Agency = Instance<Record<string, never>, AgencyState>;
+type Agency = Instance<Record<string, never>, AgencyState>;
 
 // ---- Agent (AGENT) -------------------------------------------------------------------------------
 
@@ -56,7 +56,7 @@ export interface Participation {
   readonly id: string;
 }
 
-export interface AgentConstants {
+interface AgentConstants {
   readonly agency: string;
   readonly turnHired: number;
   /** AGENT, Agent names: the two parts of the Agent name, kept apart because either can hold a space. */
@@ -102,7 +102,7 @@ export interface AgentState {
  * AGENT, Service record: the Mission site where an Agent was Killed, and the Enemy who killed them; null where nobody of
  * the Enemies did, e.g. a Blast of their own side.
  */
-export interface KilledBy {
+interface KilledBy {
   readonly enemy: string | null;
   readonly missionSite: string;
 }
@@ -129,7 +129,7 @@ export type Faction = Instance<Record<string, never>, FactionState>;
 
 export type InvestigationLifecycle = 'Active' | 'Completed' | 'Abandoned';
 
-export interface InvestigationConstants {
+interface InvestigationConstants {
   /** A reference to the Lead GDR. */
   readonly lead: string;
   readonly turnStarted: number;
@@ -137,7 +137,7 @@ export interface InvestigationConstants {
   readonly actualRequiredProgress: number;
 }
 
-export interface InvestigationState {
+interface InvestigationState {
   lifecycle: InvestigationLifecycle;
   /** Investigation progress, in hundredths of a progress point. */
   progress: number;
@@ -172,7 +172,7 @@ export type MissionSiteOrigin =
       readonly operationLevel: string;
     };
 
-export interface MissionSiteConstants {
+interface MissionSiteConstants {
   readonly kind: MissionSiteKind;
   readonly origin: MissionSiteOrigin;
   readonly targetFaction: string;
@@ -181,7 +181,7 @@ export interface MissionSiteConstants {
   readonly creationCombatRating: number;
 }
 
-export interface MissionSiteState {
+interface MissionSiteState {
   lifecycle: MissionSiteLifecycle;
   turnsUntilExpiration: number;
   /** The Enemies present, in their creation order. */
@@ -191,23 +191,23 @@ export type MissionSite = Instance<MissionSiteConstants, MissionSiteState>;
 
 export type MissionLifecycle = 'Deployed' | 'Won' | 'Lost';
 
-export interface MissionConstants {
+interface MissionConstants {
   readonly missionSite: string;
   readonly turnDeployed: number;
   readonly teamSent: readonly string[];
 }
 
-export interface MissionState {
+interface MissionState {
   lifecycle: MissionLifecycle;
   currentTeam: string[];
 }
 export type Mission = Instance<MissionConstants, MissionState>;
 
-export interface EnemyConstants {
+interface EnemyConstants {
   readonly missionSite: string;
 }
 
-export interface EnemyState {
+interface EnemyState {
   /** ATTR: their level in each of the twelve Attributes, in hundredths, which nothing changes. */
   level: number;
   /** AGENT, Health, and Exhaustion and Exact exhaustion: held as an Agent's are. */
@@ -222,7 +222,7 @@ export type Enemy = Instance<EnemyConstants, EnemyState>;
 // ---- How a Combat ends (COMBAT) ------------------------------------------------------------------
 
 export type CombatOutcome = 'Won' | 'Wiped' | 'Retreated';
-export type CombatantCondition = 'ableToFight' | 'incapacitated' | 'dead';
+type CombatantCondition = 'ableToFight' | 'incapacitated' | 'dead';
 
 // ---- Tactical combat of a Mission (MISSION, TCOMBAT) ---------------------------------------------
 
@@ -402,14 +402,14 @@ export interface GrowthRecord {
 }
 
 /** INVSTG, Turn report: one Investigation completed in an Advance turn. */
-export interface InvestigationCompletedRecord {
+interface InvestigationCompletedRecord {
   readonly investigation: string;
   /** The gain its Progress gain added in that Advance turn, in hundredths of a progress point. */
   readonly gain: number;
 }
 
 /** INVSTG, Turn report: one Investigation completed in an Advance turn, with the Leads credited to it. */
-export interface InvestigationCompletedReport extends InvestigationCompletedRecord {
+interface InvestigationCompletedReport extends InvestigationCompletedRecord {
   /**
    * LEAD, Turn report: the Leads discovered in this Advance turn that are credited to this Investigation, in the order
    * of the Leads discovered; absent in a record written before Investigations were credited.
@@ -672,7 +672,7 @@ export interface WorldHistory {
 }
 
 /** ECON, Campaign configuration values, and TURN, Prologue. All are fixed after creation. */
-export interface CampaignConfiguration {
+interface CampaignConfiguration {
   readonly startingMoney: number;
   readonly startingFunding: number;
   /**

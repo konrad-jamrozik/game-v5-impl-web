@@ -2,14 +2,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   Rational,
-  clampProbability,
   percentOf,
   q,
   ratio,
   roundDown,
   roundUp,
   seedRng,
-  toProbabilityPair,
   uniformInt,
 } from '../../src/kernel/index.ts';
 
@@ -69,13 +67,6 @@ describe('NUMBERS: examples', () => {
 
   it('Exact ratio, same Probability', () => {
     expect(ratio(10000, 11600).eq(ratio(25, 29))).toBe(true);
-    expect(toProbabilityPair(ratio(10000, 11600))).toEqual({ n: '25', d: '29' });
-  });
-
-  it('Clamping', () => {
-    expect(clampProbability(ratio(6, 5)).eq(1)).toBe(true);
-    expect(clampProbability(ratio(2, 5)).eq(ratio(2, 5))).toBe(true);
-    expect(clampProbability(ratio(-3, 10)).eq(0)).toBe(true);
   });
 
   it('Rounding point', () => {

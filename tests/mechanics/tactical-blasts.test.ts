@@ -15,21 +15,20 @@ import {
   figureIndex,
   weaponPoint,
   type VoxelPoint,
-} from '../../src/engine/mechanics/combat-v2/bodies.ts';
+} from '../../src/engine/mechanics/tactical-combat/bodies.ts';
 import {
   breakingOf,
   landingOf,
   voxelsOf,
   voxelsReached,
-} from '../../src/engine/mechanics/combat-v2/blast.ts';
+} from '../../src/engine/mechanics/tactical-combat/blast.ts';
 import {
   standingLayout,
   type BrokenPiece,
   type Explosive,
-} from '../../src/engine/mechanics/combat-v2/explosives.ts';
-import { traceShot } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import { wouldHaveInSight } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { groundOf } from '../../src/engine/mechanics/combat-v2/ground.ts';
+} from '../../src/engine/mechanics/tactical-combat/explosives.ts';
+import { traceShot } from '../../src/engine/mechanics/tactical-combat/fire.ts';
+import { groundOf } from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   edgeOf,
   edgePieceOn,
@@ -39,8 +38,8 @@ import {
   type EdgePosition,
   type Layout,
   type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
-import { TICK, aimTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { TICK, aimTime } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   advanceTacticalCombat,
   pieceBreaking,
@@ -51,12 +50,12 @@ import {
   tacticalStateAt,
   type TacticalBlast,
   type TacticalContent,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import type {
   TacticalCombatState,
   TacticalLogEntry,
   TacticalOrderRequest,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -100,6 +99,7 @@ import {
   HALF_WALL_TOP,
   SANDBAGS_TOP,
   STEPS,
+  wouldHaveInSight,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -449,12 +449,12 @@ describe('TCOMBAT: Release', () => {
       expect(refusal(thrower, A1, TEST_FRAG, at(11, 6))).toBeNull();
       expect(refusal(thrower, A1, TEST_FRAG, at(12, 6))).toBe('outOfRange');
       // 10 columns east and 4 rows south is a distance of 10.77, which is 10 rounded down.
-      expect(wouldHaveInSight(layout(map), at(1, 3), at(11, 7))).toBe(true);
+      expect(wouldHaveInSight(map, at(1, 3), at(11, 7))).toBe(true);
       expect(refusal(on(at(1, 3)), A1, TEST_FRAG, at(11, 7))).toBeNull();
     });
 
     it('thrown: in an arc over every Piece, so over a Wall to a Tile not in sight', () => {
-      expect(wouldHaveInSight(layout(map), at(1, 2), at(6, 2))).toBe(false);
+      expect(wouldHaveInSight(map, at(1, 2), at(6, 2))).toBe(false);
       expect(refusal(on(at(1, 2)), A1, TEST_FRAG, at(6, 2))).toBeNull();
     });
 
@@ -815,7 +815,7 @@ describe('TCOMBAT: Blast, Breaking', () => {
       ).toBe('edge');
       // The Wall keeps the Movement and the Sight of its kind.
       expect(edgePieceOn(standsAfter(gap), edge)).toEqual(edgePieceOn(layout(wallMap), edge));
-      expect(wouldHaveInSight(standsAfter(gap), at(4, 2), at(5, 2))).toBe(false);
+      expect(wouldHaveInSight(wallMap, at(4, 2), at(5, 2), { broken: gap })).toBe(false);
     });
 
     it('a Tile object has a Voxel column over each Voxel of the ground it stands on, and stops a line only where they stand', () => {
@@ -1139,10 +1139,10 @@ describe('TCOMBAT: Release, launched', () => {
       const beside = at(edge.x, edge.y);
       expect(brokenOn(burst, beside, 'west')).toEqual(columns);
       expect(edgePieceOn(standingOf(burst), edge)?.kind.id).toBe('wall');
-      expect(wouldHaveInSight(standingOf(burst), at(beside.x - 1, beside.y), beside)).toBe(false);
+      expect(wouldHaveInSight(burst.map, at(beside.x - 1, beside.y), beside, burst)).toBe(false);
     }
     expect(edgePieceOn(standingOf(burst), edgeOf(at(5, 2), 'west'))).toBeNull();
-    expect(wouldHaveInSight(standingOf(burst), from, at(6, 2))).toBe(true);
+    expect(wouldHaveInSight(burst.map, from, at(6, 2), burst)).toBe(true);
   });
 
   it('bursts on the body of another Combatant that stops its line, and reaches all of that body', () => {
@@ -1481,7 +1481,7 @@ describe('TCOMBAT: Burning Tiles', () => {
       expect(through.broken).toEqual([{ edge: door, columns: WHOLE_EDGE }]);
       expect(edgePieceOn(standingOf(through), door)).toBeNull();
       // Its Edge holds no Edge piece, so a Path crosses it without opening anything.
-      expect(wouldHaveInSight(standingOf(through), at(3, 5), at(4, 5))).toBe(true);
+      expect(wouldHaveInSight(through.map, at(3, 5), at(4, 5), through)).toBe(true);
     });
 
     it('an Open Door does not burn through', () => {

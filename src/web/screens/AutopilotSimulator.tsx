@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AUTOPILOT_AIS } from '../../ai/index.ts';
-import { isNamed, nameGiven, shortNameOf, type Named } from '../autopilot-runs/addresses.ts';
+import { isNamed, nameGiven, shortNameOf, type Named } from '../../simulators/runs/addresses.ts';
 import { CHOICES_SETTING, choicesOf, type Choices } from '../autopilot-runs/choices.ts';
 import { CombatStopped } from '../autopilot-runs/combat-pool.ts';
 import { closeKeptLaunch, openLaunch, useOpenedLaunch } from '../autopilot-runs/kept-launch.ts';
@@ -34,8 +34,8 @@ import {
   type RunPlan,
 } from '../autopilot-runs/launching.ts';
 import { several } from '../autopilot-runs/run-lines.ts';
-import { fileNameOf } from '../autopilot-runs/run-files.ts';
-import { seedOfRun, shortRunId, type Run, type RunCombat } from '../autopilot-runs/run.ts';
+import { fileNameOf } from '../../simulators/runs/run-files.ts';
+import { seedOfRun, shortRunId, type Run, type RunCombat } from '../../simulators/runs/run.ts';
 import {
   GOES_OTHERWISE,
   watchedCombat,
@@ -52,7 +52,7 @@ import {
   whatIfsUnkept,
   type ShownWhatIf,
 } from '../autopilot-runs/what-ifs.ts';
-import type { WhatIf } from '../autopilot-runs/what-if.ts';
+import type { WhatIf } from '../../simulators/runs/what-if.ts';
 import { askToConfirm } from '../confirm.ts';
 import { groupDigits } from '../format.ts';
 import { useRecordings } from '../recordings/recordings.ts';

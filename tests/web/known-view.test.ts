@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2, What each side knows: which Combatants the Map view shows, and where, by the Show select, and where
+ * Tests of CSIM, What each side knows: which Combatants the Map view shows, and where, by the Show select, and where
  * the pointer finds them, and what the Mission screen tells the Player. What a side knows is for the engine to say, so
  * the tests set it on the state.
  */
@@ -15,9 +15,9 @@ import {
   NO_SELECTION,
   combatViewAt,
   combatantOn,
-} from '../../src/web/combat-v2/combat-model.ts';
-import { commandMarksOf, sideCommand } from '../../src/web/combat-v2/commands.ts';
-import { stateShown, stateToldTo, type KnowledgeChoice } from '../../src/web/combat-v2/known-view.ts';
+} from '../../src/web/tactical-combat/combat-model.ts';
+import { commandMarksOf, sideCommand } from '../../src/web/tactical-combat/commands.ts';
+import { stateShown, stateToldTo, type KnowledgeChoice } from '../../src/web/tactical-combat/known-view.ts';
 import { knownLogLines } from '../../src/web/missions/known-log.ts';
 import {
   PIECES,
@@ -92,7 +92,7 @@ const shownOn = (state: TacticalCombatState, knowledge: KnowledgeChoice): Record
 const tilesOf = (state: TacticalCombatState): Record<string, TilePosition> =>
   Object.fromEntries(state.combatants.map((item) => [item.id, item.tile]));
 
-describe('CSIM2: Mission screen', () => {
+describe('MSCR', () => {
   const told = (state: TacticalCombatState) => stateToldTo(state, 'agents').combatants.map(({ id }) => id);
   const harm = (combatant: string) => ({
     combatant,
@@ -148,7 +148,7 @@ describe('CSIM2: Mission screen', () => {
   });
 });
 
-describe('CSIM2: What each side knows', () => {
+describe('CSIM: What each side knows', () => {
   it('shows an opponent of the side as it is while it is Spotted, and else as its Contact shows it, or not at all', () => {
     const state = fight();
     const { [UNKNOWN]: _unknown, ...others } = tilesOf(state);

@@ -30,8 +30,8 @@ import {
   pointsOfLevel,
   type Attribute,
   type Attributes,
-} from '../combat-v2/attributes.ts';
-import { conditionOf } from '../combat-v2/tactical-state.ts';
+} from '../tactical-combat/attributes.ts';
+import { conditionOf } from '../tactical-combat/tactical-state.ts';
 import { clampExhaustion, exhaustionOf, workCapacity } from './exhaustion.ts';
 
 export { exhaustionOf, workCapacity };
@@ -157,7 +157,7 @@ export function terminateAgent(agent: AgentState, status: 'Killed' | 'Dismissed'
 }
 
 /** AGENT, Work contribution: what an Agent who is no better than a Recruit brings, and what each level adds. */
-export interface WorkValues {
+interface WorkValues {
   readonly perAgent: number;
   readonly perLevel: number;
 }
@@ -196,11 +196,6 @@ export function isFitForWork(
   parameters: AgentParametersGdr,
 ): boolean {
   return exhaustionOf(agent) <= parameters.exhaustionWorkStartMax && agent.healthLostHundredths === 0;
-}
-
-/** AGENT, Assignments: a Work Assignment is Contracting, Training, or an Investigation. */
-export function isWorkAssignment(kind: Assignment['kind']): boolean {
-  return kind === 'Contracting' || kind === 'Training' || kind === 'Investigation';
 }
 
 /** AGENT, Training growth: the Probability of the Training gain outcome is the Work capacity of the Agent. */
@@ -299,7 +294,7 @@ export function agentName(names: { readonly firstName: string; readonly lastName
 }
 
 /** The name of the Agent name outcome of the Agent `id`, which an override names to fix it. */
-export function agentNameOutcome(id: string): string {
+function agentNameOutcome(id: string): string {
   return `agent.name.${id}`;
 }
 
@@ -418,8 +413,4 @@ export function recordParticipation(
   if (!agent.participationHistory.some((item) => item.kind === kind && item.id === id)) {
     agent.participationHistory.push({ kind, id });
   }
-}
-
-export function sameAssignment(a: Assignment | null, kind: Assignment['kind']): boolean {
-  return a !== null && a.kind === kind;
 }

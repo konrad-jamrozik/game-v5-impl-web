@@ -1,14 +1,14 @@
 /**
  * TSIM, Layout, Help: what the part Pointer and keys of the Help dialog of the Tactics simulator says: that of the Combat
- * simulator V2, and what each tab of the Tactics panel holds. TSUITE: the same of the Test suite screen, on which nobody
+ * simulator, and what each tab of the Tactics panel holds. TSUITE: the same of the Test suite screen, on which nobody
  * places a Combatant or gives an order.
  */
-import { HELP_PARTS } from '../combat-v2/combat-model.ts';
+import { HELP_PARTS } from '../tactical-combat/combat-model.ts';
 
 const TABS_HELP =
   'Drill: the situation to set up, i.e. a Drill, a Tactical AI test with what must come of it, or the Cut-out of a recorded fight that the screen was opened with, its Combatants, the Combat mode, and the seed; Place puts each Combatant on their Tile. Fight: the parts of the Combat panel. Tactician: for each side, its Search Tile, the Plan of each Fire team with the Job of each of its Combatants, of which pressing one selects its Combatants, and the Tactician log of every Plan and Job that was settled. Values: the values of the Tactical AI, of Detection, and of Strain for the next Place, Restart combat, or Restart with new seed. Combatant archetypes: the level of each kind of Combatant in all their Attributes, and their Terror, for the next Place, Restart combat, or Restart with new seed.';
 
-/** The help of the Combat simulator V2 without the Map editor, which no other screen has. */
+/** The help of the Combat simulator without the Map editor, which no other screen has. */
 export const WATCHING_PARTS = HELP_PARTS.map((part) =>
   part.heading === 'View' ? { ...part, text: part.text.replace('M: Map editor. ', '') } : part,
 );

@@ -1,10 +1,15 @@
 /**
- * CSIM2, Mission screen: what its Help dialog says in words: what that of the Combat simulator V2 says, without the Map
+ * MSCR: what its Help dialog says in words: what that of the Combat simulator says, without the Map
  * editor and the Turn-based Combat mode, which no Mission has, and with what the Player knows of the Enemies.
  */
-import { DETECTION_HELP_LINE, MENU_HELP, RUN_HELP, type HELP_PARTS } from '../combat-v2/combat-model.ts';
-import { switchHelp, type HelpSection } from '../combat-v2/switch-help.ts';
-import type { SwitchId } from '../combat-v2/view-switches.ts';
+import {
+  DETECTION_HELP_LINE,
+  MENU_HELP,
+  RUN_HELP,
+  type HELP_PARTS,
+} from '../tactical-combat/combat-model.ts';
+import { switchHelp, type HelpSection } from '../tactical-combat/switch-help.ts';
+import type { SwitchId } from '../tactical-combat/view-switches.ts';
 import { WATCHING_PARTS } from '../tactics/help.ts';
 
 type HelpPart = (typeof HELP_PARTS)[number];

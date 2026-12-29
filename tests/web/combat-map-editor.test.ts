@@ -32,9 +32,9 @@ import {
   type PieceMaterial,
   type TilePosition,
 } from '../../src/engine/index.ts';
-import { combatMapOf } from '../../src/engine/mechanics/combat-v2/map.ts';
+import { combatMapOf } from '../../src/engine/mechanics/tactical-combat/map.ts';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
-import { floorPointAt, moved, openingView, turned } from '../../src/web/combat-v2/camera.ts';
+import { floorPointAt, moved, openingView, turned } from '../../src/web/tactical-combat/camera.ts';
 import {
   BRUSH_GROUPS,
   CUSTOM_MAPS_SETTING,
@@ -55,7 +55,6 @@ import {
   freeName,
   historyOf,
   hoverCover,
-  isCustomId,
   mapChecks,
   markedTiles,
   nameIsFree,
@@ -76,8 +75,8 @@ import {
   type BrushId,
   type BrushSettings,
   type Pick,
-} from '../../src/web/combat-v2/map-editor.ts';
-import { combatMapOfText, combatMapText, exportId } from '../../src/web/combat-v2/map-text.ts';
+} from '../../src/web/tactical-combat/map-editor.ts';
+import { combatMapOfText, combatMapText, exportId } from '../../src/web/tactical-combat/map-text.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   GAME_PIECES,
@@ -293,12 +292,8 @@ describe('MAPED: Custom Combat maps', () => {
     );
   });
 
-  it('tells a Custom Combat map from a CombatMap of the Game build', () => {
-    const made = newCustomMap(BUILT_IN, []);
-    expect(isCustomId(made.id)).toBe(true);
-    for (const map of BUILT_IN) {
-      expect(isCustomId(map.id)).toBe(false);
-    }
+  it('gives a Custom Combat map an identifier that no CombatMap of the Game build has', () => {
+    expect(BUILT_IN.map((map) => map.id)).not.toContain(newCustomMap(BUILT_IN, []).id);
   });
 });
 
@@ -668,7 +663,7 @@ describe('MAPED: Strokes', () => {
     const centre = floorPointAt(camera, 0, 0, 800);
     expect(centre.x).toBeCloseTo(camera.targetX, 9);
     expect(centre.z).toBeCloseTo(camera.targetZ, 9);
-    // CSIM2, Camera, Move: the floor follows the pointer, so after a drag the point that was at the centre is under
+    // CSIM, Camera, Move: the floor follows the pointer, so after a drag the point that was at the centre is under
     // the pointer, from any side.
     for (const azimuth of [0, 0.7, 2, 4.4]) {
       const from = turned(camera, azimuth);
@@ -1092,8 +1087,7 @@ describe('MAPED: Export and import', () => {
       expect(combatMapProblems(read.map, PIECES).length).toBeGreaterThan(0);
       const made = customMapFrom(read.map, read.map.name, BUILT_IN, [BLANK]);
       expect(made.name).toBe('Blank 2');
-      expect(isCustomId(made.id)).toBe(true);
-      expect(made.id).not.toBe(BLANK.id);
+      expect([BLANK, ...BUILT_IN].map((map) => map.id)).not.toContain(made.id);
     }
   });
 });

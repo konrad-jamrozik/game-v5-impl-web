@@ -3,9 +3,13 @@
  * with a moment of it as a Drill. Nothing here reads a browser.
  */
 import { TIME_UNIT, type CombatMode } from '../../engine/index.ts';
-import type { CameraState } from '../combat-v2/camera.ts';
+import type { CameraState } from '../tactical-combat/camera.ts';
 import type { CutOut } from '../tactics/cut-out.ts';
-import { recordingOfAddress, type Flag, type TacticalRecording } from './recording.ts';
+import {
+  recordingOfAddress,
+  type Flag,
+  type TacticalRecording,
+} from '../../simulators/recordings/recording.ts';
 
 export type OpenedRecording =
   | {

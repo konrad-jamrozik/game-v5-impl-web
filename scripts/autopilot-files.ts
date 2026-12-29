@@ -15,21 +15,21 @@ import {
   namedByText,
   shortNameOf,
   type Named,
-} from '../src/web/autopilot-runs/addresses.ts';
+} from '../src/simulators/runs/addresses.ts';
 import {
   RUNS_FOLDER,
   heldIn,
   keptInFile,
   type Kept,
   type KeptKind,
-} from '../src/web/autopilot-runs/run-files.ts';
-import type { CombatEnd, CombatKind, RunCombat } from '../src/web/autopilot-runs/run.ts';
-import { combatCalled, setupSeedOf } from '../src/web/autopilot-runs/what-if.ts';
+} from '../src/simulators/runs/run-files.ts';
+import type { CombatEnd, CombatKind, RunCombat } from '../src/simulators/runs/run.ts';
+import { combatCalled, setupSeedOf } from '../src/simulators/runs/what-if.ts';
 import { recordingOfMission } from '../src/web/missions/watched-fight.ts';
-import type { TacticalRecording } from '../src/web/recordings/recording.ts';
+import type { TacticalRecording } from '../src/simulators/recordings/recording.ts';
 
 /** A file of the folder, by what its name says of it. */
-export interface KeptFile {
+interface KeptFile {
   readonly name: string;
   readonly kind: KeptKind;
   readonly id: string;

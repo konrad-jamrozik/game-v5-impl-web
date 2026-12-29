@@ -14,11 +14,16 @@ import {
   writeInto,
   type Folder,
 } from './folder.ts';
-import { fileNameOf, fileTextOf } from './recording-file.ts';
+import { fileNameOf, fileTextOf } from '../../simulators/recordings/recording-file.ts';
 import { RecordingStore, keptOf, newestFirst } from './recording-store.ts';
 import type { RecorderAnswer, RecorderRequest } from './recorder-worker.ts';
-import { inOrder, shortHash, type Flag, type TacticalRecording } from './recording.ts';
-import { seenOf, unpacked, type Seen } from './seen.ts';
+import {
+  inOrder,
+  shortHash,
+  type Flag,
+  type TacticalRecording,
+} from '../../simulators/recordings/recording.ts';
+import { seenOf, unpacked, type Seen } from '../../simulators/recordings/seen.ts';
 import { isAsRecorded, timesOf } from './work-out.ts';
 
 /** TREC, Folder: how the folder stands. */

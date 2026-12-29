@@ -100,7 +100,7 @@ export function tutorialBubbleVisible(bubble: CatalogTutorialBubble, world: Lead
  * Player-visible, as the specification that owns the subject's Type declares it, and, for an EnemyArchetype, a
  * Weapon, or an Armor, a Met subject. `met` is `metSubjects(world, gdrs)`, passed in when the caller already has it.
  */
-export function articleVisible(
+function articleVisible(
   article: CatalogCompendiumArticle,
   world: LeadWorld,
   gdrs: GdrCatalog,
@@ -205,7 +205,7 @@ export function visibleArticles(world: LeadWorld, gdrs: GdrCatalog): CatalogComp
  * COMP, Article resolution: one segment of a resolved templated text: plain text, an Inserted value, or an Article
  * link with the identifier of the Player-visible article it links to.
  */
-export type ArticleSegment =
+type ArticleSegment =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'value'; readonly text: string }
   | { readonly kind: 'link'; readonly text: string; readonly article: string };

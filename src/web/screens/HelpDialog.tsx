@@ -1,5 +1,5 @@
 /**
- * CSIM2, Help dialog: a "?" that looks like a Tutorial bubble and opens a dialog that covers almost the whole screen,
+ * CSIM, Help dialog: a "?" that looks like a Tutorial bubble and opens a dialog that covers almost the whole screen,
  * centred over a Scrim: at the left what the pointer and the keys do, and at the right each mark as the Map view draws
  * it, with what it tells. Help of one View switch: a smaller one holds what belongs to one View switch alone. While
  * either is open no key reaches the screen beneath; the close control, the Escape key, and a click on the Scrim close
@@ -7,9 +7,9 @@
  */
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { HelpEntry, HelpGroup, HelpPicture } from '../combat-v2/help-marks.ts';
-import type { HelpSection } from '../combat-v2/switch-help.ts';
-import { SWITCH_LOOKS, type SwitchId } from '../combat-v2/view-switches.ts';
+import type { HelpEntry, HelpGroup, HelpPicture } from '../tactical-combat/help-marks.ts';
+import type { HelpSection } from '../tactical-combat/switch-help.ts';
+import { SWITCH_LOOKS, type SwitchId } from '../tactical-combat/view-switches.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { CloseControl } from '../ui.tsx';
@@ -262,7 +262,7 @@ function entryClass({ pictures }: HelpEntry): string {
   return wide <= HALF ? 'help-entry' : `help-entry ${wide <= ROW ? 'help-entry-row' : 'help-entry-wide'}`;
 }
 
-/** CSIM2, Help dialog: what shows a mark: the View switch as its button looks, with its name and its key. */
+/** CSIM, Help dialog: what shows a mark: the View switch as its button looks, with its name and its key. */
 function ShownBy(props: { by: HelpEntry['shownBy'] }) {
   if (typeof props.by !== 'string') {
     return <p className="help-shown-by">{props.by.text}</p>;

@@ -1,5 +1,5 @@
 /** The longest permitted Campaign seed; see DETERM, Campaign seed. */
-export const SEED_MAX_LENGTH = 64;
+const SEED_MAX_LENGTH = 64;
 /** The length of a Campaign seed the engine chooses itself. */
 export const CHOSEN_SEED_LENGTH = 10;
 

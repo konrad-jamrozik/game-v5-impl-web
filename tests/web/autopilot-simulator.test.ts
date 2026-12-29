@@ -5,14 +5,9 @@
  */
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
 import { fightQuickCombat, type CombatOutcome, type Engine } from '../../src/engine/index.ts';
-import {
-  addressOf,
-  namedByAddress,
-  namedByText,
-  shortNameOf,
-} from '../../src/web/autopilot-runs/addresses.ts';
+import { addressOf, namedByAddress, namedByText, shortNameOf } from '../../src/simulators/runs/addresses.ts';
 import { choicesOf, countsWith } from '../../src/web/autopilot-runs/choices.ts';
-import { fileNameOf, fileTextOf, heldIn, keptInFile } from '../../src/web/autopilot-runs/run-files.ts';
+import { fileNameOf, fileTextOf, heldIn, keptInFile } from '../../src/simulators/runs/run-files.ts';
 import {
   endOfResult,
   gainOf,
@@ -22,9 +17,9 @@ import {
   type PersonAfter,
   type RunCombat,
   type RunTurn,
-} from '../../src/web/autopilot-runs/run.ts';
+} from '../../src/simulators/runs/run.ts';
 import { verdictsOf } from '../../src/web/autopilot-runs/what-if-lines.ts';
-import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/web/autopilot-runs/what-if.ts';
+import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/simulators/runs/what-if.ts';
 import { firstSetup, foughtOf, simulatorContentOf } from '../../src/web/quick-combat/simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 

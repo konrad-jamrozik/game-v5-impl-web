@@ -6,11 +6,6 @@ import type { AgentView } from '../engine/index.ts';
 
 type Named = Pick<AgentView, 'id' | 'name' | 'firstName' | 'lastName'>;
 
-/** The name an Agent shows beside a figure of the Quick combat replay: their last name, or else their first name. */
-export function agentShortName(agent: Pick<AgentView, 'firstName' | 'lastName'>): string {
-  return agent.lastName === '' ? agent.firstName : agent.lastName;
-}
-
 /** The Agent name of every Agent of the given lists, Serving and Terminated alike, keyed by its Instance ID. */
 export function agentNames(
   ...lists: readonly (readonly Named[] | null | undefined)[]

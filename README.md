@@ -24,7 +24,7 @@ Node 26.13.1 with its bundled npm is required; `.node-version` and the `engines`
 
 ```sh
 npm install
-npm run check          # the quick check: GDR build, format, lint, type check, unit and property tests
+npm run check          # the quick check: GDR build, format, lint, type check, unused code, unit and property tests
 npm run check:full     # the full check: the quick check, the tests at their large size, and the Playwright tests
 npm run fix            # format and apply the lint fixes
 npm run sync:spec      # mirror the copies from the Spec repo; add -- --check to only report the differences
@@ -46,7 +46,7 @@ npm run perf:tactical                              # the times of the Tactical c
 npm run perf:tactical -- --profile --rounds 3      # also where the time goes: spans, functions, slowest Time Units
 npm run perf:tactical -- --parallel                # only the hash of each end state, in seconds; saves no record
 npm run perf:versus -- --code <folder>             # the large fight by the code here and in another folder, by turns
-npm run perf:browser -- --map large_100_suburb     # the frames of the Combat simulator V2 in a browser
+npm run perf:browser -- --map large_100_suburb     # the frames of the Combat simulator in a browser
 npm run perf:runs                                  # the saved runs; --compare <run> <run> compares two
 npm run perf:report                                # the newest profiled run as a page of HTML
 ```
@@ -64,14 +64,15 @@ Each layer imports only from the layers before it; the lint rules in `vite.confi
 `tests/architecture.test.ts` enforce it. The toolchain is Vite+ (`vp`): Oxfmt formats, Oxlint lints with the
 type-aware rules, Vitest tests, and Vite builds, all configured in `vite.config.ts`.
 
-| Folder       | Holds                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------- |
-| `src/kernel` | Exact rational numbers, the seeded random generator, identifiers, value helpers.                    |
-| `src/gdr`    | GDR Types, validation of every GDR rule, and the catalog generated from `content/` at build time.   |
-| `src/engine` | Foundation in `session`, `timeline`, `saves`; Mechanics in `mechanics`, `turn`, `actions`, `views`. |
-| `src/ai`     | Autopilot AIs. They import only `engine/player-api.ts`, so they can see only Player API.            |
-| `src/cli`    | The terminal CLI and Game storage as JSON files.                                                    |
-| `src/web`    | The web UI and Game storage in IndexedDB.                                                           |
+| Folder           | Holds                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/kernel`     | Exact rational numbers, the seeded random generator, identifiers, value helpers.                                                                    |
+| `src/gdr`        | GDR Types, validation of every GDR rule, and the catalog generated from `content/` at build time.                                                   |
+| `src/engine`     | Foundation in `session`, `timeline`, `saves`; Mechanics in `mechanics`, `turn`, `actions`, `views`.                                                 |
+| `src/ai`         | Autopilot AIs. They import only `engine/player-api.ts`, so they can see only Player API.                                                            |
+| `src/simulators` | What plays the game many times and what is kept of it, for the simulators and for the commands of `scripts` alike. It reads no browser and no file. |
+| `src/cli`        | The terminal CLI and Game storage as JSON files.                                                                                                    |
+| `src/web`        | The web UI and Game storage in IndexedDB.                                                                                                           |
 
 `src/engine/index.ts` is the engine API: `session`, `player`, and `developer`. Every operation returns a result that
 is a value or an error with a code and a message; a failed operation changes nothing.
@@ -155,7 +156,8 @@ about a minute, writes outside this repository, and is neither a test nor part o
 
 The pictures are generated: never edit one by hand, and run the script again whenever the UI changes. When a picture
 and the game disagree, the game is right. The script keeps them deterministic, so two runs write the same files: a
-fixed window of 1408 × 784, the Reference window of Visual Design, a fixed clock and fixed random values in the page, reduced motion, which keeps the globe
+fixed window, that of Visual Design for the kind of screen, i.e. 1408 × 784 for the game and 2698 × 1022 for a
+simulator, a fixed clock and fixed random values in the page, reduced motion, which keeps the globe
 still, no CSS animations or transitions, and every font and image loaded before each picture. The Campaign starts from
 the `showcase` preset, whose Prologue hands it over already under way, e.g. with an Agent Killed for the Memorial.
 
@@ -192,7 +194,7 @@ npm run ai:same -- --code <folder> --seeds 4                                 # w
 npm run ai:flag -- 1                                                         # what happened at the newest Flag
 ```
 
-A Flag is a moment of a fight that the Game designer marked with `F9` on the Combat simulator V2, the Tactics simulator,
+A Flag is a moment of a fight that the Game designer marked with `F9` on the Combat simulator, the Tactics simulator,
 or the Test suite screen. The game writes every Tactical recording, with its Flags, into the folder that they chose in
 the Simulators dialog of the Main menu. `npm run ai:flag` without anything else lists them. It looks for them in
 `~/OneDrive/personal/projects/ufo_game/tactical_recordings`, or in the folder that `GAME_V5_RECORDINGS` or

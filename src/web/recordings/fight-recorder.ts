@@ -18,7 +18,7 @@ import {
   toldBySetup,
   type Flag,
   type TacticalRecording,
-} from './recording.ts';
+} from '../../simulators/recordings/recording.ts';
 import { keepRecording, recordingOfSetup, recordingWith, tellFailure } from './recordings.ts';
 
 /** Every so many milliseconds it is written down how far the Tactical combat has come. */

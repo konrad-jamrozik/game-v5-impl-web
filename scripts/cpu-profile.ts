@@ -5,7 +5,7 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
-export interface ProfileNode {
+interface ProfileNode {
   readonly id: number;
   readonly callFrame: {
     readonly functionName: string;

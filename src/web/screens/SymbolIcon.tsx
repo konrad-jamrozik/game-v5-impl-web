@@ -1,6 +1,6 @@
-/** CSIM2, Symbols: one symbol of `symbols.ts` as a picture in the text, in the colour of the text around it. */
+/** CSIM, Symbols: one symbol of `symbols.ts` as a picture in the text, in the colour of the text around it. */
 import type { CSSProperties } from 'react';
-import { SYMBOLS, SYMBOL_BOX, SYMBOL_STROKE, type SymbolId } from '../combat-v2/symbols.ts';
+import { SYMBOLS, SYMBOL_BOX, SYMBOL_STROKE, type SymbolId } from '../tactical-combat/symbols.ts';
 
 export function SymbolIcon(props: { symbol: SymbolId; style?: CSSProperties }) {
   const shape = SYMBOLS[props.symbol];

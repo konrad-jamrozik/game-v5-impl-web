@@ -4,9 +4,9 @@
  * Stance it sets.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { mapChecks } from '../../src/web/combat-v2/map-editor.ts';
-import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
-import { setupContentOf } from '../../src/web/combat-v2/team-rows.ts';
+import { mapChecks } from '../../src/web/tactical-combat/map-editor.ts';
+import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
+import { setupContentOf } from '../../src/web/tactical-combat/team-rows.ts';
 import { TACTICAL_AI_TESTS } from '../../src/web/tactics/tactical-ai-tests.ts';
 import {
   DRILLS,

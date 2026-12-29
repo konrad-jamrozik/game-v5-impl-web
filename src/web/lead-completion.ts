@@ -24,17 +24,12 @@ export function leadFactionName(
  * One line of the "On completion" group: its text, with the name it gives in `strong`, e.g. "Creates the Mission site"
  * and "Apprehend member" and " · 3 Enemies".
  */
-export interface OnCompletionLine {
+interface OnCompletionLine {
   readonly key: 'site' | 'eliminate' | 'contracting' | 'win';
   readonly before: string;
   readonly strong: string;
   readonly after: string;
   readonly good: boolean;
-}
-
-/** The text of a line as one string, e.g. "Creates the Mission site Apprehend member · 3 Enemies". */
-export function onCompletionText(line: OnCompletionLine): string {
-  return `${line.before}${line.strong}${line.after}`;
 }
 
 /**

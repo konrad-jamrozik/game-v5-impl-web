@@ -87,7 +87,7 @@ import {
 } from '../state/types.ts';
 
 /** Campaign state while Advance turn changes it. No intermediate value of it is ever observable. */
-export interface MutableCampaignState {
+interface MutableCampaignState {
   readonly configuration: CampaignState['configuration'];
   readonly world: { current: CurrentWorldState; history: WorldHistory };
 }

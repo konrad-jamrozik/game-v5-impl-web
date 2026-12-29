@@ -2522,7 +2522,7 @@ const authoredGdrsOf = (files: readonly RawGdrFile[], path: string): readonly Re
   );
 
 /** SSIM, Values, Copy as GDR text: the GDR files that hold the Shooting values, by their paths under `content/`. */
-export const SHOOTING_VALUES_FILES = {
+const SHOOTING_VALUES_FILES = {
   weaponHandlings: 'tactical-combat/weapon_handlings.yaml',
   tacticalCombatParameters: 'tactical-combat/tactical_combat_parameters.yaml',
 } as const;
@@ -2645,7 +2645,7 @@ const parametersGdrFile = (
 };
 
 /** TSIM, AI values, Copy as GDR text: the GDR file that holds the TacticalAiParameters, by its path under `content/`. */
-export const TACTICAL_AI_PARAMETERS_FILE = 'tactical-ai/tactical_ai_parameters.yaml';
+const TACTICAL_AI_PARAMETERS_FILE = 'tactical-ai/tactical_ai_parameters.yaml';
 
 /**
  * TSIM, AI values, Copy as GDR text: the text of the GDR file of the TacticalAiParameters of `files`, as authored, with
@@ -2774,8 +2774,8 @@ export function tacticalStrainParametersOfValue(
 }
 
 /** The GDR files that hold the TacticalDetectionParameters and the TacticalStrainParameters, by their paths. */
-export const TACTICAL_DETECTION_PARAMETERS_FILE = 'tactical-detection/tactical_detection_parameters.yaml';
-export const TACTICAL_STRAIN_PARAMETERS_FILE = 'tactical-strain/tactical_strain_parameters.yaml';
+const TACTICAL_DETECTION_PARAMETERS_FILE = 'tactical-detection/tactical_detection_parameters.yaml';
+const TACTICAL_STRAIN_PARAMETERS_FILE = 'tactical-strain/tactical_strain_parameters.yaml';
 
 /** tacticalAiParametersGdrFile, for the TacticalDetectionParameters. */
 export const tacticalDetectionParametersGdrFile = (
@@ -2802,13 +2802,13 @@ export const tacticalStrainParametersGdrFile = (
   );
 
 /** The GDR files that hold the Combatant archetypes of each side, by their paths under `content/`. */
-export const COMBATANT_ARCHETYPES_FILES: Readonly<Record<CombatantSide, string>> = {
+const COMBATANT_ARCHETYPES_FILES: Readonly<Record<CombatantSide, string>> = {
   agents: 'agents/agent_archetypes.yaml',
   enemies: 'combat/enemy_archetypes.yaml',
 };
 
 /**
- * CSIM2, Setup, Copy as GDR text: the text of the GDR file of the Combatant archetypes of `side`, as
+ * CSIM, Setup, Copy as GDR text: the text of the GDR file of the Combatant archetypes of `side`, as
  * `files` author it, with the level and the `terror` of `archetypes` in place of theirs, each found by its identifier.
  * A `terror` of 0 is left out, as a GDR that holds none leaves it out. The text holds no comment of the file.
  */
@@ -3697,7 +3697,7 @@ function quickCombatProblems(
 }
 
 /** AGENT, NameList: the longest an Agent name may be, in Unicode code points. */
-export const AGENT_NAME_MAX_LENGTH = 30;
+const AGENT_NAME_MAX_LENGTH = 30;
 
 /**
  * AGENT, NameList: no name starts or ends with a space or holds two spaces in a row, only a last name may be empty, and

@@ -3,18 +3,18 @@
  * combat moves on, and that the limits on Quick combat replay Sounds hold for them.
  */
 import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { WEAPON_SHOTS } from '../../src/gdr/types.ts';
 import { shotFamily, type ShotKind } from '../../src/web/shots.ts';
-import { SHOT_KINDS } from '../../src/web/combat-v2/figure-parts.ts';
-import { landsAfter } from '../../src/web/combat-v2/shot-effects.ts';
+import { landsAfter } from '../../src/web/tactical-combat/shot-effects.ts';
 import {
   fireMoments,
   playShotSounds,
   shotSoundsBetween,
   type HeardShot,
-} from '../../src/web/combat-v2/shot-sounds.ts';
+} from '../../src/web/tactical-combat/shot-sounds.ts';
 import { REPLAY_SOUNDS, REPLAY_SOUND_LIMIT, replaySoundRate } from '../../src/web/sounds.ts';
 
-const SHOTS: readonly ShotKind[] = SHOT_KINDS;
+const SHOTS: readonly ShotKind[] = WEAPON_SHOTS;
 const KINETIC = SHOTS.filter((shot) => shotFamily(shot) === 'kinetic');
 const ENERGY = SHOTS.filter((shot) => shotFamily(shot) === 'energy');
 

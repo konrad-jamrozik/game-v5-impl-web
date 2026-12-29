@@ -15,7 +15,7 @@ export function WholeScreen(props: { active: boolean; children: ReactNode }) {
 }
 
 /** VIS, Charts, Full screen: the chart of a view shown full screen, by its key, or null when none is. */
-export interface ChartsFullScreen {
+interface ChartsFullScreen {
   readonly fullKey: string | null;
   readonly open: (key: string) => void;
 }

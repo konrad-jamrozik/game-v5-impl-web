@@ -1,5 +1,5 @@
 /**
- * CSIM2, Map selection: the Combat maps as the screen that selects one lists them, and what it tells of each. First come
+ * CSIM, Map selection: the Combat maps as the screen that selects one lists them, and what it tells of each. First come
  * those on which the Missions of the Campaign are fought, in the order in which the Game build has them, then those on
  * which no Mission is, and last the Custom Combat maps. Nothing here reads a browser or draws.
  */
@@ -18,7 +18,7 @@ import { groupDigits } from './format.ts';
 import { NORMAL_MAPS } from './tactics/tactical-ai-tests.ts';
 
 /** The Enemies of one EnemyArchetype on a Mission. */
-export interface MissionEnemies {
+interface MissionEnemies {
   readonly archetype: string;
   readonly name: string;
   /** Their level in each of the twelve Attributes, e.g. "5.0". */
@@ -29,7 +29,7 @@ export interface MissionEnemies {
 }
 
 /** The Mission that is fought on a Combat map. */
-export interface MapMission {
+interface MapMission {
   readonly id: string;
   readonly name: string;
   /** The Faction operation level of a Response Mission; null for an Initiative Mission. */

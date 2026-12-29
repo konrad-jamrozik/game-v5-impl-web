@@ -23,7 +23,7 @@ import { applyAdvanceTurn, type ProcessingOrder } from './turn/advance.ts';
  * Campaign state; a Random, which replaces them; or a function that wraps the seeded source of the World state the
  * action changes, e.g. to fix some named outcomes and leave every other one to the Campaign seed.
  */
-export type RandomSource = Random | ((seeded: Random) => Random) | null;
+type RandomSource = Random | ((seeded: Random) => Random) | null;
 
 function resolveRandom(source: RandomSource, world: CurrentWorldState): Random | null {
   return typeof source === 'function' ? source(seededRandom(world.rng, world.randomOverrides)) : source;
@@ -73,7 +73,7 @@ export const checkAdvanceTurn = ({ world }: CampaignState): Rejection | null =>
     : reject('campaign_ended', `The Campaign has ended in ${world.current.ending}.`, 'campaign_ended');
 
 /** What Advance turn takes beside the World state, each with a value of its own where it is left out. */
-export interface AdvanceTurnOptions {
+interface AdvanceTurnOptions {
   /**
    * MISSION, Mission resolution: how the Tactical combat of a Deployed Mission went. Where it is left out, or for a
    * Mission of which it knows nothing, the Tactical combat is fought here and now, which takes from about a second to

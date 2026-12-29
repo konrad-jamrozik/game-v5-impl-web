@@ -16,7 +16,7 @@ export interface MissionSiteTitle {
 }
 
 /** GUI, Mission site titles: the number that ends an Instance ID, e.g. "3" for mission-site-3. */
-export function instanceNumber(id: string): string {
+function instanceNumber(id: string): string {
   return /(\d+)$/.exec(id)?.[1] ?? id;
 }
 
@@ -173,7 +173,7 @@ export function equipmentCatalog(
       };
 }
 
-export interface EquipmentEntry {
+interface EquipmentEntry {
   readonly id: string;
   readonly name: string;
   readonly count: number;

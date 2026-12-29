@@ -1,12 +1,12 @@
-/** Tests of CSIM2 and TSIM, Layout, View switches: what "Show all" turns on and off, and what it brings back. */
+/** Tests of CSIM and TSIM, Layout, View switches: what "Show all" turns on and off, and what it brings back. */
 import { describe, expect, it } from 'vite-plus/test';
 import {
   OPENING_VIEW_OPTIONS,
   viewOptionsOf,
   viewOptionsText,
   type ViewOptions,
-} from '../../src/web/combat-v2/view-options.ts';
-import { showAllSwitch, shownSwitches } from '../../src/web/combat-v2/view-switches.ts';
+} from '../../src/web/tactical-combat/view-options.ts';
+import { showAllSwitch, shownSwitches } from '../../src/web/tactical-combat/view-switches.ts';
 
 const press = (view: ViewOptions): ViewOptions => ({ ...view, ...showAllSwitch(view).pressed });
 

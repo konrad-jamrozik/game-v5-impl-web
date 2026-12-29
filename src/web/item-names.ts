@@ -8,9 +8,7 @@ interface Named {
 }
 
 /** What names every Item and AmmoType of a Game build. */
-export type ItemCatalog = Readonly<
-  Record<'weapons' | 'armors' | 'explosives' | 'ammoTypes', readonly Named[]>
->;
+type ItemCatalog = Readonly<Record<'weapons' | 'armors' | 'explosives' | 'ammoTypes', readonly Named[]>>;
 
 /** The `name` of a Weapon, an Armor, an Explosive, or an AmmoType by its identifier; the identifier when none has it. */
 export function itemNamesOf(catalog: ItemCatalog | null | undefined): (id: string) => string {

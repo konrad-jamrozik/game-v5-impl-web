@@ -1,13 +1,6 @@
 /** VIS, Tables: sorting a table by its column headers in up to four sort tiers. */
 import { describe, expect, it } from 'vite-plus/test';
-import {
-  pressHeader,
-  pressHeaderUnderLock,
-  showsSortArrow,
-  sortRows,
-  withLockedTier,
-  type SortTier,
-} from '../../src/web/table-sort.ts';
+import { pressHeader, showsSortArrow, sortRows, type SortTier } from '../../src/web/table-sort.ts';
 
 type Key = 'a' | 'b' | 'c' | 'd' | 'e';
 
@@ -72,21 +65,14 @@ describe('VIS: Tables, sort tiers', () => {
     expect(sorted.map((row) => row.id)).toEqual(['agent-2', 'agent-10', 'agent-3', 'agent-1']);
   });
 
-  it('puts a locked tier above the Player tiers, ignores presses on its header, and counts it as the first', () => {
-    const locked: SortTier<Key> = { key: 'a', desc: false };
-    const player: SortTier<Key>[] = [
+  it('shows the sort arrow on the column of the first tier only', () => {
+    const tiers: SortTier<Key>[] = [
       { key: 'b', desc: true },
       { key: 'c', desc: false },
       { key: 'd', desc: false },
       { key: 'e', desc: false },
     ];
-    expect(withLockedTier(locked, player).map((tier) => tier.key)).toEqual(['a', 'b', 'c', 'd', 'e']);
-    expect(withLockedTier(null, player)).toEqual(player);
-    expect(pressHeaderUnderLock(player, 'a', false, 'a')).toEqual(player);
-    expect(pressHeaderUnderLock(player, 'c', false, 'a')[0]).toEqual({ key: 'c', desc: false });
-    // VIS, Tables: only the first column tier shows the arrow, b here, the Player's tiers being the column tiers
-    // without the locked one; the lower tiers still sort without one.
-    expect(['a', 'b', 'c', 'd', 'e'].map((key) => showsSortArrow(player, key))).toEqual([
+    expect((['a', 'b', 'c', 'd', 'e'] as const).map((key) => showsSortArrow(tiers, key))).toEqual([
       false,
       true,
       false,

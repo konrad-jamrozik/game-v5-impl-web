@@ -1,6 +1,6 @@
 /**
  * PERF, Profiling a Tactical combat, Frames in a browser: plays a Tactical combat of one CombatMap in the Combat
- * simulator V2, in Chromium on the graphics card, as it opens with Place and Begin, saves what it measured as a
+ * simulator, in Chromium on the graphics card, as it opens with Place and Begin, saves what it measured as a
  * Benchmark record, and prints the spread of its frame times, its long tasks, and the frames slower than 50 ms that the
  * page writes with the address parameter `profile`.
  *
@@ -153,7 +153,7 @@ function stopServer(child: ChildProcess): void {
 }
 
 /**
- * Opens the Combat simulator V2 with the profiling on, places and begins a Tactical combat, sets the Speed, and returns
+ * Opens the Combat simulator with the profiling on, places and begins a Tactical combat, sets the Speed, and returns
  * the name of the graphics card.
  */
 async function begin(page: Page): Promise<string> {
@@ -176,7 +176,7 @@ async function begin(page: Page): Promise<string> {
       }
     }).observe({ type: 'longtask', buffered: true });
   });
-  await page.goto(`${base}/?combat-simulator-v2&profile`);
+  await page.goto(`${base}/?combat-simulator&profile`);
   const renderer = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
     if (gl === null) {

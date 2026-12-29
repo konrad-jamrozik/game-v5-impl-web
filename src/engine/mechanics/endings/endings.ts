@@ -2,7 +2,7 @@
 import type { CampaignEnding, EndingReason } from '../../state/types.ts';
 
 /** Panic of 100, in hundredths. */
-export const PANIC_MAX_HUNDREDTHS = 10_000;
+const PANIC_MAX_HUNDREDTHS = 10_000;
 
 /**
  * ENDING, Panic step: the new Panic is max(0, min(100, P0 + C)); the clamp is applied once, to the sum. Panic and the
@@ -15,7 +15,7 @@ export function applyPendingPanicChange(
   return Math.max(0, Math.min(PANIC_MAX_HUNDREDTHS, panicHundredths + pendingPanicChangeHundredths));
 }
 
-export interface EndingDecision {
+interface EndingDecision {
   readonly ending: CampaignEnding;
   readonly reasons: EndingReason[];
 }

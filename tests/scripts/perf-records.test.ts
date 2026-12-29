@@ -5,13 +5,17 @@ import { spreadOf } from '../../scripts/perf-records.ts';
 import { sumOfSpans } from '../../scripts/perf-tactical-pass.ts';
 import { threadTimesOf } from '../../scripts/thread-times.ts';
 import {
-  probeTotalsOf,
   selfTimeOf,
   setTacticalProbes,
   takeTacticalOccurrences,
   takeTacticalSpans,
 } from '../../src/engine/index.ts';
-import { probeCount, probeEnd, probeStart } from '../../src/engine/mechanics/combat-v2/probes.ts';
+import {
+  probeCount,
+  probeEnd,
+  probeStart,
+  probeTotalsOf,
+} from '../../src/engine/mechanics/tactical-combat/probes.ts';
 
 describe('PERF: the probes', () => {
   it('keep each span within the one it lies in, with the time that lies in none of its own', () => {

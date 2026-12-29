@@ -24,8 +24,8 @@ import {
   workCapacity,
   workContribution,
 } from '../mechanics/agents/agents.ts';
-import { allAt, mostHealthOf } from '../mechanics/combat-v2/attributes.ts';
-import { carryingCapacityOf } from '../mechanics/combat-v2/stats.ts';
+import { allAt, mostHealthOf } from '../mechanics/tactical-combat/attributes.ts';
+import { carryingCapacityOf } from '../mechanics/tactical-combat/stats.ts';
 import { damageBounds } from '../mechanics/combat/combat.ts';
 
 import {
@@ -1354,7 +1354,7 @@ export function tutorialBubblesView(state: CampaignState, gdrs: GdrCatalog): rea
 }
 
 /** One article of the Revealed Compendium, with whether it is Player-visible in the Current world state. */
-export interface RevealedArticleView extends CompendiumArticleView {
+interface RevealedArticleView extends CompendiumArticleView {
   readonly playerVisible: boolean;
 }
 
@@ -1693,7 +1693,7 @@ export function inspectCampaignState(timeline: {
 }
 
 /** One Lead or MissionSiteArchetype with its Initiative operation level; null names one that has none. */
-export interface InitiativeOperationLevelEntry {
+interface InitiativeOperationLevelEntry {
   readonly id: string;
   readonly name: string;
   readonly level: number | null;

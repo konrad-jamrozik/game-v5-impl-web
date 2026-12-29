@@ -16,10 +16,10 @@ const FILES = import.meta.glob<string>('../../assets/images/*.{png,jpg}', {
   import: 'default',
 });
 
-export type BackgroundArtwork = GameDataView['backgroundArtworks'][number];
+type BackgroundArtwork = GameDataView['backgroundArtworks'][number];
 
 /** The URL of this Implementation's copy of the image a GDR path names, or null when it holds no copy. */
-export function imageUrl(path: string): string | null {
+function imageUrl(path: string): string | null {
   return FILES[`../../${path}`] ?? null;
 }
 
@@ -27,8 +27,6 @@ export function imageUrl(path: string): string | null {
 export const IMAGE_PATHS: readonly string[] = Object.keys(FILES)
   .map((key) => key.slice('../../'.length))
   .sort();
-
-export type { Tuning } from './artwork-tuning.ts';
 
 /** Sets the tuned values of the BackgroundArtwork with this identifier. */
 export function tune(artwork: BackgroundArtwork, change: Partial<Tuning>): void {

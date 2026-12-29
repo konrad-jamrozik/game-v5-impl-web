@@ -15,7 +15,7 @@ import { groupDigits } from './format.ts';
 export type HistoryMission = HistoryEntry['report']['missions'][number];
 
 /** The final state a Mission site reached, as the Missions View writes it, and its tone. */
-export interface FinalState {
+interface FinalState {
   readonly text: string;
   readonly tone: 'good' | 'bad' | 'accent' | 'muted';
 }

@@ -29,11 +29,11 @@ import { agentNameOf, agentNames } from './agent-names.ts';
 import { newLevels } from './new-levels.ts';
 
 /** TSUM, Summary events, Mission: one Equipment line, e.g. "Recovered: 3 Items, 11 rounds · worth 165". */
-export interface SummaryEquipmentLine extends GainLine {
+interface SummaryEquipmentLine extends GainLine {
   readonly label: 'Recovered' | 'Spent';
 }
 
-export interface SummaryMission {
+interface SummaryMission {
   readonly mission: string;
   readonly missionSite: string;
   /** GUI, Mission site titles. */
@@ -57,7 +57,7 @@ export interface SummaryMission {
 }
 
 /** What the Turn summary reads of the Game build: the Items, AmmoTypes, and MissionSiteArchetypes. */
-export interface SummaryGameData {
+interface SummaryGameData {
   readonly weapons: EquipmentCatalog['weapons'];
   readonly armors: EquipmentCatalog['armors'];
   readonly explosives: EquipmentCatalog['explosives'];
@@ -65,7 +65,7 @@ export interface SummaryGameData {
   readonly missionSiteArchetypes: readonly { readonly id: string; readonly firstWinPhrase: string | null }[];
 }
 
-export interface SummaryInvestigation {
+interface SummaryInvestigation {
   readonly investigation: string;
   readonly leadName: string;
   /** The number of Turns from its Turn started to the Turn the Advance turn ended. */
@@ -83,7 +83,7 @@ export interface SummaryInvestigation {
   readonly leads: readonly string[];
 }
 
-export interface SummaryLead {
+interface SummaryLead {
   readonly id: string;
   readonly name: string;
   readonly description: string;
@@ -95,7 +95,7 @@ export interface SummaryLead {
   readonly from: readonly string[];
 }
 
-export interface SummarySite {
+interface SummarySite {
   readonly missionSite: string;
   readonly name: string;
   readonly kind: string;
@@ -110,7 +110,7 @@ export interface SummarySite {
 }
 
 /** TSUM, Summary events, Expired Mission site: a Cancelled Mission site is left out, as it changed nothing. */
-export interface SummaryExpiredSite {
+interface SummaryExpiredSite {
   readonly missionSite: string;
   readonly name: string;
   readonly kind: string;

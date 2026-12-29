@@ -1,43 +1,43 @@
 /**
- * CSIM2, Map view: the Map view of one Combat map as a React component, which the Combat simulator V2 and the Shooting
- * simulator (SSIM, Layout) both show. It mounts the plain module `combat-v2/map-scene.ts` once and hands every later
+ * CSIM, Map view: the Map view of one Combat map as a React component, which the Combat simulator and the Shooting
+ * simulator (SSIM, Layout) both show. It mounts the plain module `tactical-combat/map-scene.ts` once and hands every later
  * change down to it. SSIM, Firing cone and Hit chance, Sights view: the same scene seen through the sights of a shooter.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Side, TilePosition } from '../../engine/index.ts';
-import { NO_WEBGL2_MESSAGE } from '../combat-simulator-v2.ts';
-import type { CameraState } from '../combat-v2/camera.ts';
-import type { CombatView, ShotMark } from '../combat-v2/combat-view.ts';
-import type { MapLook, MapShown } from '../combat-v2/map-model.ts';
-import type { Region } from '../combat-v2/map-regions.ts';
+import { NO_WEBGL2_MESSAGE } from '../combat-simulator.ts';
+import type { CameraState } from '../tactical-combat/camera.ts';
+import type { CombatView, ShotMark } from '../tactical-combat/combat-view.ts';
+import type { MapLook, MapShown } from '../tactical-combat/map-model.ts';
+import type { Region } from '../tactical-combat/map-regions.ts';
 import {
   mountMapScene,
   webgl2Offered,
   type MapPointerEvent,
   type MapSceneHandle,
   type SightsCamera,
-} from '../combat-v2/map-scene.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
-import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
-import type { FireVoxelBox } from '../combat-v2/voxels-of-fire.ts';
+} from '../tactical-combat/map-scene.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
+import type { OutlineBox } from '../tactical-combat/piece-catalogue.ts';
+import type { FireVoxelBox } from '../tactical-combat/voxels-of-fire.ts';
 
 /** What the Map view shows, which the scene is told once it is mounted and at every later change. */
 export interface MapViewShown {
   /** The identifier of the Combat map shown. */
   readonly id: string;
   /**
-   * CSIM2, Drawing of the Pieces: what the Map view shows of the Combat map: its Pieces, which of its Doors are Open
+   * CSIM, Drawing of the Pieces: what the Map view shows of the Combat map: its Pieces, which of its Doors are Open
    * Doors, and the broken Voxel columns of its Pieces.
    */
   readonly map: MapShown;
   readonly cutWalls: boolean;
-  /** CSIM2, Layout, Look: the look of the Map view. */
+  /** CSIM, Layout, Look: the look of the Map view. */
   readonly look: MapLook;
-  /** CSIM2, Layout, Roofs: whether roofs are shown. */
+  /** CSIM, Layout, Roofs: whether roofs are shown. */
   readonly roofs: boolean;
-  /** CSIM2, Layout, Crowns: whether Crowns are shown; they are where left out. */
+  /** CSIM, Layout, Crowns: whether Crowns are shown; they are where left out. */
   readonly crowns?: boolean;
-  /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
+  /** CSIM, Layout, Grid: whether the grid of Tiles is shown. */
   readonly grid: boolean;
   /**
    * MAPED, Opening the Map editor: whether it is open, so that the pointer is read on the floor: the primary mouse
@@ -48,15 +48,15 @@ export interface MapViewShown {
   readonly region?: Region | null;
   /** MAPED, Checks: the Tiles a failed check is about, which the Map view marks; none while the Map editor is closed. */
   readonly marks: readonly TilePosition[];
-  /** CSIM2, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
+  /** CSIM, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
   readonly acting: boolean;
-  /** CSIM2, Orders by pointer, Selection box: whether a drag with the primary mouse button draws a Selection box. */
+  /** CSIM, Orders by pointer, Selection box: whether a drag with the primary mouse button draws a Selection box. */
   readonly boxing: boolean;
-  /** CSIM2, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
+  /** CSIM, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
   readonly combat: CombatView | null;
   /** PCAT, Panel, Voxel outlines: the outlines of the bodies of the figures, or null while no outline is drawn. */
   readonly outlines: readonly OutlineBox[] | null;
-  /** CSIM2, PoV view, Line of fire: the Voxels of the figures by whether a shot can reach them; none where left out. */
+  /** CSIM, PoV view, Line of fire: the Voxels of the figures by whether a shot can reach them; none where left out. */
   readonly voxelsOfFire?: readonly FireVoxelBox[] | null;
   /** PCAT, Panel, Kinds: the point of the floor the camera moves to; another value moves it again, null never. */
   readonly lookAt: { readonly x: number; readonly z: number } | null;
@@ -70,7 +70,7 @@ export interface MapViewShown {
   /** SSIM, Fire mode, Marks: the points where the shots fired ended; none where left out. */
   readonly shotMarks?: readonly ShotMark[];
   /**
-   * SSIM, Ground, and CSIM2, Mission screen: whether the Starting areas are drawn on the floor, or that of one side alone;
+   * SSIM, Ground, and MSCR: whether the Starting areas are drawn on the floor, or that of one side alone;
    * both are drawn where left out. It is read once, as the scene is mounted.
    */
   readonly startingAreas?: boolean | Side;

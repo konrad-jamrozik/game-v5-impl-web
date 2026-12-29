@@ -36,8 +36,8 @@ const SET_ELSEWHERE = new Set([
   'devModeOn',
   'revealHiddenContentOn',
   'combatSimulatorSetup',
-  'combatSimulatorV2Shown',
-  'combatSimulatorV2ViewOptions',
+  'simulatorsShown',
+  'combatSimulatorViewOptions',
   'tacticsSimulatorViewOptions',
   'missionScreenViewOptions',
   'shootingSimulatorOptions',
@@ -62,7 +62,7 @@ const SET_ELSEWHERE = new Set([
 /** The label of the checkbox of a setting that is on or off; VIS, Screen limit names the Screen limit's. */
 const CHECKBOX_LABELS: Readonly<Record<string, string>> = {
   screenLimit: SCREEN_LIMIT_LABEL,
-  // CSCR, Autopilot settings, and CSIM, Opening the Quick combat simulator: the checkboxes their Set by columns name.
+  // CSCR, Autopilot settings, and QSIM, Opening the Quick combat simulator: the checkboxes their Set by columns name.
   autopilotControlsShown: 'Show Autopilot controls',
   combatSimulatorShown: 'Show Quick combat simulator on the Main menu',
 };
@@ -195,7 +195,7 @@ function SoundsRow({ snapshot }: { snapshot: Snapshot }) {
 const ENGAGED = 'Unavailable while Autopilot is engaged.';
 
 /** GUI, Settings panel, Tools: what its buttons open; `onDeveloper` is null on the Main menu. */
-export interface SettingsTools {
+interface SettingsTools {
   readonly onShortcuts: () => void;
   readonly onDeveloper: (() => void) | null;
 }

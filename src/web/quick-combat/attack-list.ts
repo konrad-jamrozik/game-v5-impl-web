@@ -9,7 +9,7 @@ import { KINETIC } from '../shots.ts';
 import type { Replay, ReplayAttack } from './replay.ts';
 
 /** What some attacks came to. */
-export interface AttacksOutcome {
+interface AttacksOutcome {
   /** How many of them harmed anybody. */
   readonly hitting: number;
   /** How many people they harmed: somebody harmed by two of them counts twice. */
@@ -55,7 +55,7 @@ export function outcomeOf(replay: Replay, from: number, to: number): AttacksOutc
   return sum;
 }
 
-export interface AttackRow {
+interface AttackRow {
   /** The row's fill: the Agent attack tint or the Enemy attack tint, by the attacker's side. */
   readonly tint: Side;
   /** The outcome's colour: Positive when an Agent hit, Danger when an Enemy hit, Text muted for a miss. */

@@ -6,8 +6,8 @@
  */
 import { memo, useCallback, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode, type NonsenseKind } from '../../engine/index.ts';
-import { timeUnitsText } from '../combat-v2/combat-model.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import { timeUnitsText } from '../tactical-combat/combat-model.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import {
   EVENT_SYMBOLS,
   MARK_SYMBOLS,

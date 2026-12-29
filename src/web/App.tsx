@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { namedByAddress, opensAtAutopilotSimulator } from './autopilot-runs/addresses.ts';
-import { musicControlShownAt, musicPlaysAt, opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
+import { simulatorAt, type Simulator } from '../simulators/addresses.ts';
+import { namedByAddress } from '../simulators/runs/addresses.ts';
+import { musicControlShownAt, musicPlaysAt } from './combat-simulator.ts';
 import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
 import { AutopilotSimulator } from './screens/AutopilotSimulator.tsx';
 import { Campaign } from './screens/Campaign.tsx';
-import { CombatSimulatorV2 } from './screens/CombatSimulatorV2.tsx';
+import { CombatSimulator } from './screens/CombatSimulator.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
 import { QuickCombatSimulator } from './screens/QuickCombatSimulator.tsx';
 import { ShootingSimulator } from './screens/ShootingSimulator.tsx';
+import { TacticsSimulator } from './screens/TacticsSimulator.tsx';
+import { TestSuiteScreen } from './screens/TestSuiteScreen.tsx';
 import { musicSettings } from './screens/MusicControl.tsx';
 import { useBlockedKeys, useWindowCheck, WindowCheckDialog } from './screens/WindowCheck.tsx';
 import { music } from './music-player.ts';
@@ -18,22 +21,14 @@ import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
 import { installTableContextMenu } from './table-context-menu.ts';
 import { installScreenLimitKey } from './screen-limit-key.ts';
-import {
-  opensAtQuickCombatSimulator,
-  opensAtShootingSimulator,
-  opensAtTacticsSimulator,
-  opensAtTestSuite,
-  type Simulator,
-} from './simulators.ts';
 import { dismissNotice, notify, type Notice, useNotices, useSnapshot } from './store.ts';
 import { testFightOfAddress } from './tactics/test-address.ts';
 
 export function App() {
   const snapshot = useSnapshot();
-  // MENU, Simulators: the screen of the Simulators dialog shown in place of the Main menu, or none.
-  const [simulator, setSimulator] = useState<Simulator | null>(() =>
-    openingSimulator(window.location.search),
-  );
+  // MENU, Simulators: the screen of the Simulators dialog shown in place of the Main menu, or none. The game opens at
+  // the one that the address names, so that a test reaches each with none of the settings its button waits for.
+  const [simulator, setSimulator] = useState<Simulator | null>(() => simulatorAt(window.location.search));
   // TSUITE, Opening: the fight that the address names, which the Test suite screen shows until it is closed.
   const [openingFight, setOpeningFight] = useState(() => testFightOfAddress(window.location.search));
   // TREC: what of a Tactical recording a simulator shows, from the list, from a link, or from another simulator. Each such
@@ -46,7 +41,7 @@ export function App() {
   );
   const openRecording = (what: OpenedRecording) => {
     setOpened(({ number }) => ({ number: number + 1, what }));
-    setSimulator(what.kind === 'drill' ? 'tacticsSimulator' : 'combatSimulatorV2');
+    setSimulator(what.kind === 'drill' ? 'tacticsSimulator' : 'combatSimulator');
   };
   // ASIM, Names and addresses: the run or the What-if that the address names, which the Autopilot simulator shows.
   const [openingRun, setOpeningRun] = useState(() => namedByAddress(window.location.hash));
@@ -132,8 +127,8 @@ export function App() {
           <Campaign snapshot={snapshot} state={snapshot.state} />
         ) : simulator === 'autopilotSimulator' ? (
           <AutopilotSimulator opening={openingRun} onClose={closeSimulator} />
-        ) : simulator === 'combatSimulatorV2' ? (
-          <CombatSimulatorV2
+        ) : simulator === 'combatSimulator' ? (
+          <CombatSimulator
             key={opened.number}
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
@@ -141,21 +136,18 @@ export function App() {
             onOpen={openRecording}
           />
         ) : simulator === 'tacticsSimulator' ? (
-          <CombatSimulatorV2
+          <TacticsSimulator
+            key={opened.number}
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
-            variant="tactics"
-            key={opened.number}
             opened={opened.what}
             onOpen={openRecording}
           />
         ) : simulator === 'testSuite' ? (
-          <CombatSimulatorV2
+          <TestSuiteScreen
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
-            variant="tests"
             opening={openingFight}
-            onOpen={openRecording}
           />
         ) : simulator === 'shootingSimulator' ? (
           <ShootingSimulator onClose={closeSimulator} />
@@ -185,33 +177,6 @@ export function App() {
       )}
     </>
   );
-}
-
-/**
- * The screen of the Simulators dialog that the address `search` opens the game at, or none. A test reaches each with
- * none of the settings its button waits for. CSIM, Opening the Quick combat simulator: an address whose query holds
- * `quick-combat-simulator`; CSIM2, Opening the Combat simulator V2: one whose query holds `combat-simulator-v2`; SSIM,
- * Opening the Shooting simulator: one whose query holds `shooting-simulator`; TSIM, Opening the Tactics simulator: one
- * whose query holds `tactics-simulator`; TSUITE, Opening the Test suite screen: one whose query holds
- * `tactical-ai-tests`; ASIM, Opening the Autopilot simulator: one whose query holds `autopilot-simulator`.
- */
-function openingSimulator(search: string): Simulator | null {
-  if (opensAtAutopilotSimulator(search)) {
-    return 'autopilotSimulator';
-  }
-  if (opensAtCombatSimulatorV2(search)) {
-    return 'combatSimulatorV2';
-  }
-  if (opensAtShootingSimulator(search)) {
-    return 'shootingSimulator';
-  }
-  if (opensAtTacticsSimulator(search)) {
-    return 'tacticsSimulator';
-  }
-  if (opensAtTestSuite(search)) {
-    return 'testSuite';
-  }
-  return opensAtQuickCombatSimulator(search) ? 'quickCombatSimulator' : null;
 }
 
 /** How long a notice stays; its fade-out in `.notice` of styles.css takes the last 300 ms of it. */

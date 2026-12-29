@@ -6,9 +6,9 @@
  */
 import { memo, useState, type CSSProperties } from 'react';
 import { SIDES, TICK, type FightRecord } from '../../engine/index.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import { momentText } from '../recordings/recording-lines.ts';
-import type { Flag } from '../recordings/recording.ts';
+import type { Flag } from '../../simulators/recordings/recording.ts';
 import { sliderFill } from '../slider.ts';
 import {
   EVENT_SYMBOLS,

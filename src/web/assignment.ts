@@ -16,7 +16,7 @@ export const IN_TRANSIT_NAME = 'In transit';
  * the Lead or Mission site it leads to and that item's `name`, which the pointer resting on the text shows; and
  * whether the Agent is In transit, which the In transit icon marks.
  */
-export interface AssignmentParts {
+interface AssignmentParts {
   readonly text: string;
   readonly target: AssignmentTarget | null;
   readonly targetName: string | null;

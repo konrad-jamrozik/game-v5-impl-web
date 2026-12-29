@@ -4,10 +4,7 @@ import type { AgentState } from '../../state/types.ts';
 import type { UpgradedRates } from '../economy/economy.ts';
 
 /** The rates the Agent recovery step reads: RecoveryParameters raised by Rate Upgrades; see ECON, Rate Upgrades. */
-export type RecoveryRates = Pick<
-  UpgradedRates,
-  'healthRecoveryPctHundredths' | 'exhaustionRecoveryHundredths'
->;
+type RecoveryRates = Pick<UpgradedRates, 'healthRecoveryPctHundredths' | 'exhaustionRecoveryHundredths'>;
 
 /**
  * RECOVER, Health recovery: Health recovery rate = round up to hundredths( p × most Health / 100 ), where p is the

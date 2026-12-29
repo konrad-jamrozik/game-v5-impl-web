@@ -8,9 +8,9 @@
 import type { AgentView, EquipmentItemView, EquipmentView, GameDataView } from '../../engine/player-api.ts';
 
 /** How rounds limit the plan: as in Storage, with unlimited rounds of every Unlocked AmmoType, or unlimited. */
-export type AmmoMode = 'storage' | 'buying' | 'unlimited';
+type AmmoMode = 'storage' | 'buying' | 'unlimited';
 
-export interface Kit {
+interface Kit {
   readonly weapon: string;
   readonly armor: string;
 }
@@ -29,7 +29,7 @@ export const roundsFor = (weapon: EquipmentItemView, equipment: EquipmentView): 
   equipment.ammoShortMagazinesPerAgent * weapon.magazine;
 
 /** The number of an Instance ID, e.g. 12 for `agent-12`. */
-export const instanceNumber = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1));
+const instanceNumber = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1));
 
 /** BASICAI, Glossary, Agent order: the highest Average level first, ties by the lower Instance ID. */
 export const byAgentOrder = (a: AgentView, b: AgentView): number =>
@@ -47,7 +47,7 @@ export const byBestWeapon = (a: EquipmentItemView, b: EquipmentItemView): number
   (b.ratingFactorHundredths ?? 0) - (a.ratingFactorHundredths ?? 0) || (b.stat ?? 0) - (a.stat ?? 0);
 
 /** What an Item weighs, or the Fallback Weapon or Fallback Armor, in hundredths of a kilogram. */
-export function weightOf(equipment: EquipmentView, id: string): number {
+function weightOf(equipment: EquipmentView, id: string): number {
   if (id === equipment.fallbackWeapon) {
     return equipment.fallbackWeaponWeightHundredths;
   }

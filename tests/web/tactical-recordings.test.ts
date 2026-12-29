@@ -15,14 +15,20 @@ import {
   type CombatMode,
   type TacticalCombatState,
 } from '../../src/engine/index.ts';
-import { TacticalRunner } from '../../src/web/combat-v2/tactical-runner.ts';
-import { rowsOfTeam, tacticalSetupOf, withRowValue } from '../../src/web/combat-v2/team-rows.ts';
+import { TacticalRunner } from '../../src/web/tactical-combat/tactical-runner.ts';
+import { rowsOfTeam, tacticalSetupOf, withRowValue } from '../../src/web/tactical-combat/team-rows.ts';
 import { recordingOfMission } from '../../src/web/missions/watched-fight.ts';
 import { setUpAgain, teamsOfSetup } from '../../src/web/recordings/fight-again.ts';
 import { openedOfAddress } from '../../src/web/recordings/opening.ts';
-import { recordingInFile } from '../../src/web/recordings/recording-file.ts';
-import { recordingAddress, type TacticalRecording } from '../../src/web/recordings/recording.ts';
-import { otherwiseFrom, seenAsOf, seenOf, type Fields, type Seen } from '../../src/web/recordings/seen.ts';
+import { recordingInFile } from '../../src/simulators/recordings/recording-file.ts';
+import { recordingAddress, type TacticalRecording } from '../../src/simulators/recordings/recording.ts';
+import {
+  otherwiseFrom,
+  seenAsOf,
+  seenOf,
+  type Fields,
+  type Seen,
+} from '../../src/simulators/recordings/seen.ts';
 import { inputsOfFight, statesSeen } from '../../src/web/recordings/states-seen.ts';
 import { nextStretch, playedOut } from '../../src/web/recordings/play-out.ts';
 import { isAsRecorded, workedOut } from '../../src/web/recordings/work-out.ts';
@@ -48,7 +54,7 @@ const recordingAs = (setup: string): TacticalRecording => ({
   format: 1,
   id: '20261227-074213-k3f9',
   begun: '2026-12-27T15:42:13.000Z',
-  screen: 'combatSimulatorV2',
+  screen: 'combatSimulator',
   ground: 'Compound',
   setup,
   gameBuild: ok(decodeTacticalSetupSeed(setup)).gameBuild,
@@ -124,7 +130,7 @@ describe('TREC: Tactical recordings', () => {
       await import('../../src/web/recordings/recordings.ts');
     const { RecordingStore } = await import('../../src/web/recordings/recording-store.ts');
     const arena = await openArena();
-    const recorder = new FightRecorder(() => ({ screen: 'combatSimulatorV2', ground: 'Compound' }));
+    const recorder = new FightRecorder(() => ({ screen: 'combatSimulator', ground: 'Compound' }));
     for (let course = 0; course < 53; course += 1) {
       const combat = ok(arena.tools.advanceTacticalCombat(begun(arena, `${course}`, 'turnBased'), 1));
       recorder.follow({ course, combat, over: false, byItself: true });

@@ -39,7 +39,7 @@ import type { ReportTarget } from './TurnReportView.tsx';
 const BAR_LEVELS = 13;
 
 /** AVIEW, Agent details: one Attribute as its word, its level, its bar, and, when asked for, its Stats. */
-export function AttributeSheet(props: {
+function AttributeSheet(props: {
   attribute: Attribute;
   level: number;
   /** Its Stats, or null while the Player has not asked for them. */
@@ -101,7 +101,7 @@ interface ParticipationRow {
  * AVIEW, Agent details: an Investigation by its Lead, the Lead's Faction, and its Turn started; a Mission by
  * its Mission site, the target Faction, and its Turn deployed, the Turn whose Advance turn fought it.
  */
-export function participationRows(
+function participationRows(
   agent: AgentView,
   state: CurrentLiveWorldStateView,
   retired: CurrentRetiredWorldStateView | null,
@@ -399,6 +399,6 @@ export function AgentDetails(props: {
 }
 
 /** AVIEW, Agent details: Positive above 0, Danger below, and Text muted at 0. */
-export function equipmentTone(equipment: number): string {
+function equipmentTone(equipment: number): string {
   return equipment > 0 ? 'tone-good' : equipment < 0 ? 'tone-bad' : 'muted';
 }

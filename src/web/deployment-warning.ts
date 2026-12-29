@@ -8,7 +8,7 @@ import { groupDigits } from './format.ts';
 import { askToConfirm } from './confirm.ts';
 
 /** The exhaustion from which the GUI warns; a constant of the GUI, not a GDR value, because no game rule reads it. */
-export const TIRED_DEPLOYMENT_EXHAUSTION = 20;
+const TIRED_DEPLOYMENT_EXHAUSTION = 20;
 
 /** One reason for the warning: a line that introduces it, and one for each Agent of the team whom it is about. */
 function reasonOf(

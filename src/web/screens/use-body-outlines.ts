@@ -1,12 +1,12 @@
-/** SSIM and CSIM2, Layout, Voxels: the outlines of the bodies of Combatants, for the views that draw them. */
+/** SSIM and CSIM, Layout, Voxels: the outlines of the bodies of Combatants, for the views that draw them. */
 import { useMemo, useRef } from 'react';
 import {
   bodyOutlinesOf,
   type BodyOutline,
   type BodyTools,
   type OutlinedBody,
-} from '../combat-v2/body-outlines.ts';
-import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
+} from '../tactical-combat/body-outlines.ts';
+import type { OutlineBox } from '../tactical-combat/piece-catalogue.ts';
 
 /** The outline of each of `bodies`, which stays the same while nothing of them changes; null for null. */
 export function useBodyOutlines(

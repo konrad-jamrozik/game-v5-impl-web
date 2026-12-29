@@ -1,8 +1,8 @@
 /**
- * CSIM2, Setup: what the Combat panel shows while no Tactical combat is under way: the Teams tab, which says who fights,
+ * CSIM, Setup: what the Combat panel shows while no Tactical combat is under way: the Teams tab, which says who fights,
  * the Combatant archetypes tab, which the Tactics simulator has too, and under either the Combat mode, the seed, the
- * Plain view checkbox, and Place. What a row and a field hold is decided in `combat-v2/team-rows.ts` and in
- * `combat-v2/archetypes.ts`.
+ * Plain view checkbox, and Place. What a row and a field hold is decided in `tactical-combat/team-rows.ts` and in
+ * `tactical-combat/archetypes.ts`.
  */
 import { useMemo, useState } from 'react';
 import {
@@ -32,9 +32,9 @@ import {
   withoutArchetypeEdits,
   type ArchetypeColumn,
   type ArchetypeEdits,
-} from '../combat-v2/archetypes.ts';
-import { INVALID_MAP_LINE } from '../combat-v2/combat-model.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+} from '../tactical-combat/archetypes.ts';
+import { INVALID_MAP_LINE } from '../tactical-combat/combat-model.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import {
   MISSIONS_MOST,
   archetypeOfRow,
@@ -58,17 +58,17 @@ import {
   type SetupContent,
   type SideSetup,
   type TeamsSetup,
-} from '../combat-v2/team-rows.ts';
+} from '../tactical-combat/team-rows.ts';
 import { groupDigits } from '../format.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { Button, letGo } from '../ui.tsx';
 import { PanelTabs } from './PanelTabs.tsx';
 
-/** CSIM2, Setup: its two tabs. */
+/** CSIM, Setup: its two tabs. */
 export type CombatSetupTab = 'teams' | 'archetypes';
 
-/** CSIM2, Setup: the tab at which it opens. */
+/** CSIM, Setup: the tab at which it opens. */
 export const OPENING_SETUP_TAB: CombatSetupTab = 'teams';
 
 const COMBAT_SETUP_TABS: readonly { readonly tab: CombatSetupTab; readonly label: string }[] = [
@@ -79,7 +79,7 @@ const COMBAT_SETUP_TABS: readonly { readonly tab: CombatSetupTab; readonly label
 /** A select or a field whose value is not the one it opens with is outlined in Accent. */
 const setClass = (set: boolean): string => (set ? ' combat-set' : '');
 
-/** CSIM2, Setup, Teams: the Weapon select or the Armor select of a row. */
+/** CSIM, Setup, Teams: the Weapon select or the Armor select of a row. */
 function RowSelect(props: {
   content: SetupContent;
   row: CombatantRow;
@@ -108,7 +108,7 @@ function RowSelect(props: {
   );
 }
 
-/** CSIM2, Setup, Teams: the number field of the Missions, of the current Health, or of the exhaustion of a row. */
+/** CSIM, Setup, Teams: the number field of the Missions, of the current Health, or of the exhaustion of a row. */
 function RowNumber(props: {
   content: SetupContent;
   row: CombatantRow;
@@ -135,7 +135,7 @@ function RowNumber(props: {
   );
 }
 
-/** CSIM2, Setup, Teams: one Combatant: its Combatant archetype, and what it has of that or in place of it. */
+/** CSIM, Setup, Teams: one Combatant: its Combatant archetype, and what it has of that or in place of it. */
 function TeamRow(props: {
   content: SetupContent;
   side: Side;
@@ -270,7 +270,7 @@ function TeamRow(props: {
 }
 
 /**
- * CSIM2, Setup, Teams: a side: its count, its select of teams, Add, and its rows. The Quick combat simulator shows the
+ * CSIM, Setup, Teams: a side: its count, its select of teams, Add, and its rows. The Quick combat simulator shows the
  * same two sides.
  */
 export function TeamSide(props: {
@@ -371,7 +371,7 @@ export function TeamSide(props: {
 }
 
 /**
- * CSIM2, Combatant archetypes, Edits: one field. It takes its text once it is left or the Enter key is pressed. A text
+ * CSIM, Combatant archetypes, Edits: one field. It takes its text once it is left or the Enter key is pressed. A text
  * that is no permitted value is outlined in Warning, and the field does not take it but goes back to the value it had.
  */
 function ArchetypeField(props: {
@@ -424,7 +424,7 @@ function ArchetypeField(props: {
 }
 
 /**
- * CSIM2, Combatant archetypes: the table of what each kind of Combatant is good at, with Reset in each row, Reset all,
+ * CSIM, Combatant archetypes: the table of what each kind of Combatant is good at, with Reset in each row, Reset all,
  * and Copy as GDR text. The Tactics simulator shows it too, for the Combatant archetypes of its Tactics values.
  */
 export function ArchetypesTab(props: {
@@ -533,12 +533,12 @@ export function ArchetypesTab(props: {
   );
 }
 
-/** CSIM2, Setup, Combat mode: what the tooltip of the select says. */
+/** CSIM, Setup, Combat mode: what the tooltip of the select says. */
 const COMBAT_MODE_TOOLTIP =
   'Simultaneous: both sides act at the same time. Turn-based: one side acts, and then the other, each in a Phase';
 
 /**
- * CSIM2, Setup: the Combat mode select, the Seed field, the Plain view checkbox, and Place, which the Drill tab of the
+ * CSIM, Setup: the Combat mode select, the Seed field, the Plain view checkbox, and Place, which the Drill tab of the
  * Tactics simulator has too. They stay at the bottom of the Combat panel while what is over them scrolls, so that Place is
  * in reach of a long team and of the Combatant archetypes.
  */
@@ -621,7 +621,7 @@ export function SetupFoot(props: {
   );
 }
 
-/** CSIM2, Setup: the setup of the Combat simulator V2. */
+/** CSIM, Setup: the setup of the Combat simulator. */
 export function CombatSetup(props: {
   /** What the Game build gives the setup. */
   content: SetupContent;
@@ -629,7 +629,7 @@ export function CombatSetup(props: {
   onTab: (tab: CombatSetupTab) => void;
   teams: TeamsSetup;
   onTeams: (teams: TeamsSetup) => void;
-  /** CSIM2, Combatant archetypes: the values changed, and a change of one. */
+  /** CSIM, Combatant archetypes: the values changed, and a change of one. */
   edits: ArchetypeEdits;
   onEdits: (edits: ArchetypeEdits) => void;
   mode: CombatMode;

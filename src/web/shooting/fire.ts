@@ -16,7 +16,7 @@ import type {
 } from '../../engine/index.ts';
 
 /** The operations of `session.combatSimulator` by which Volleys are fired. */
-export interface FireTools {
+interface FireTools {
   startTacticalCombat(setup: TacticalCombatSetup): Result<TacticalCombatState>;
   applyTacticalInput(state: TacticalCombatState, input: TacticalInput): Result<TacticalCombatState>;
   advanceTacticalCombat(state: TacticalCombatState, ticks: number): Result<TacticalCombatState>;

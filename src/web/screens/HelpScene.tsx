@@ -1,5 +1,5 @@
 /**
- * CSIM2, Help dialog: a picture of a piece of the Map view, as seen from its camera: floor with its Tiles, and the
+ * CSIM, Help dialog: a picture of a piece of the Map view, as seen from its camera: floor with its Tiles, and the
  * marks, symbols, bars, and figures on it. The marks have the shapes and the sizes by which the Map view draws them, so
  * that a picture looks as the mark does; only the figures are plain ones, drawn here.
  */
@@ -14,10 +14,10 @@ import {
   type FloorBar,
   type FloorPoint,
   type Segment,
-} from '../combat-v2/combat-view.ts';
-import { SHOULDER_HEIGHT } from '../combat-v2/figure-rig.ts';
-import type { HelpPose, HelpPovContent, HelpSceneContent, HelpStrip } from '../combat-v2/help-marks.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+} from '../tactical-combat/combat-view.ts';
+import { SHOULDER_HEIGHT } from '../tactical-combat/figure-rig.ts';
+import type { HelpPose, HelpPovContent, HelpSceneContent, HelpStrip } from '../tactical-combat/help-marks.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import {
   AIM_FILL_OPACITY,
   AIM_SPREAD_WIDTH,
@@ -46,7 +46,7 @@ import {
   SYMBOL_STROKE,
   THIN_RING,
   type SymbolId,
-} from '../combat-v2/symbols.ts';
+} from '../tactical-combat/symbols.ts';
 import { SpreadCircles } from './SpreadCircles.tsx';
 
 /** A Tile is this many px wide, and what lies on the floor and what stands on it are foreshortened by these shares. */

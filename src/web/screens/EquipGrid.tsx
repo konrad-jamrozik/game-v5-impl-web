@@ -124,7 +124,7 @@ const MUZZLES: Readonly<Partial<Record<WeaponGlyph['shape'], { readonly x: numbe
 const SHIELD = 'M31 24l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7v-5z';
 
 /** AVIEW, Equip grid, Weapon glyph: the silhouette in light ink with a dark outline, a laser's ring, a sight in Accent. */
-export function WeaponGlyphShapes(props: { glyph: WeaponGlyph }) {
+function WeaponGlyphShapes(props: { glyph: WeaponGlyph }) {
   const { shape, laser, augmented } = props.glyph;
   const ink = {
     fill: INK,
@@ -158,7 +158,7 @@ export function WeaponGlyphShapes(props: { glyph: WeaponGlyph }) {
  * AVIEW, Equip grid, Armor shield: an outline filled from the bottom by its Armor's `base_armor` as a share of 50; the
  * Fallback Armor's is dashed and empty.
  */
-export function ShieldShapes(props: { share: number | null; clip: string }) {
+function ShieldShapes(props: { share: number | null; clip: string }) {
   if (props.share === null) {
     return (
       <path
@@ -207,7 +207,7 @@ function ExplosiveDots(props: { count: number }) {
 const AMMO_CORNER = 'M33 2l5 8h-10z';
 
 /** AVIEW, Equip grid: what one Equip badge needs, so that the Help note can draw samples of made-up Agents. */
-export interface EquipBadgeLook {
+interface EquipBadgeLook {
   /** The strength of its tint in percent; see `tintPercent`. */
   readonly tint: number;
   readonly glyph: WeaponGlyph;
@@ -226,9 +226,9 @@ export interface EquipBadgeLook {
 }
 
 /** The `shot` of every Weapon, by Weapon, which its glyph is drawn from. */
-export type WeaponShots = ReadonlyMap<string, GameDataView['weapons'][number]['shot']>;
+type WeaponShots = ReadonlyMap<string, GameDataView['weapons'][number]['shot']>;
 
-export function weaponShots(gameData: GameDataView | null): WeaponShots {
+function weaponShots(gameData: GameDataView | null): WeaponShots {
   return new Map((gameData?.weapons ?? []).map((weapon) => [weapon.id, weapon.shot]));
 }
 
@@ -239,7 +239,7 @@ function glyphOf(weapon: string, shots: WeaponShots): WeaponGlyph {
   return shot === undefined ? UNKNOWN_GLYPH : weaponGlyph(shot);
 }
 
-export function equipBadgeLook(
+function equipBadgeLook(
   agent: AgentView,
   options: {
     readonly shade: BadgeValue;
@@ -266,7 +266,7 @@ export function equipBadgeLook(
 /**
  * AVIEW, Equip grid: the square of one Agent, without text; while an Item is dragged, the change of their Combat rating.
  */
-export function EquipBadge(props: {
+function EquipBadge(props: {
   look: EquipBadgeLook;
   levels: ExhaustionLevels;
   agent?: string;
@@ -726,7 +726,7 @@ export function equipHelpSymbols(
 }
 
 /** How dragged Equip badges move their Agents onto a drop target. */
-export interface EquipMoves {
+interface EquipMoves {
   /** The reason the drop target refuses the Agents, or null when it accepts them. */
   readonly judge: (ids: readonly string[], drop: string) => string | null;
   readonly move: (ids: readonly string[], drop: string) => void;

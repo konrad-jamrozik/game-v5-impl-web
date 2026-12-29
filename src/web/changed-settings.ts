@@ -54,12 +54,12 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Quick combat simulator setup',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
-  combatSimulatorV2Shown: {
-    name: 'Combat simulator V2',
+  simulatorsShown: {
+    name: 'Simulators',
     words: (value) => (value === true ? 'shown' : 'hidden'),
   },
-  combatSimulatorV2ViewOptions: {
-    name: 'Combat simulator V2 view options',
+  combatSimulatorViewOptions: {
+    name: 'Combat simulator view options',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
   tacticsSimulatorViewOptions: {

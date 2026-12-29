@@ -68,7 +68,7 @@ export const WEAPON_SHOTS = [
 export type WeaponShot = (typeof WEAPON_SHOTS)[number];
 
 /** COMBAT, AmmoType: one kind of round a Weapon spends. */
-export interface AmmoTypeGdr {
+interface AmmoTypeGdr {
   readonly type: 'AmmoType';
   readonly id: string;
   readonly name: string;
@@ -77,7 +77,7 @@ export interface AmmoTypeGdr {
 }
 
 /** EQUIP, EquipmentParameters. */
-export interface EquipmentParametersGdr {
+interface EquipmentParametersGdr {
   readonly type: 'EquipmentParameters';
   readonly id: string;
   /** The Fallback Armor: an Armor with no price. */
@@ -157,7 +157,7 @@ export interface CombatRatingParametersGdr {
 }
 
 /** A number of each side. */
-export type OfSides = Readonly<Record<'agents' | 'enemies', number>>;
+type OfSides = Readonly<Record<'agents' | 'enemies', number>>;
 
 /** QCOMBAT, QuickCombatModel: how somebody shoots with one Weapon in a Combat round of a Quick combat. */
 export interface QuickShooting {
@@ -291,13 +291,13 @@ export interface UpgradeGdr {
   readonly maxAcquisitions: number | null;
 }
 
-export interface AgencyArchetypeGdr {
+interface AgencyArchetypeGdr {
   readonly type: 'AgencyArchetype';
   readonly id: string;
   readonly name: string;
 }
 
-export interface CampaignConfigurationGdr {
+interface CampaignConfigurationGdr {
   readonly type: 'CampaignConfiguration';
   readonly id: string;
   /** CONFIG, CampaignConfiguration: the display name of the preset. */
@@ -308,7 +308,7 @@ export interface CampaignConfigurationGdr {
   readonly prologue: number;
 }
 
-export interface ConfigurationParametersGdr {
+interface ConfigurationParametersGdr {
   readonly type: 'ConfigurationParameters';
   readonly id: string;
   readonly defaultPreset: string;
@@ -384,7 +384,7 @@ export interface LeadGdr {
   };
 }
 
-export type InvestigateAgain = 'never' | 'until_mission_won' | 'always';
+type InvestigateAgain = 'never' | 'until_mission_won' | 'always';
 
 /**
  * COND, Condition format: a Condition of one Condition kind with its value, or `all`, `any`, or `not` of Conditions.
@@ -398,7 +398,7 @@ export type Condition =
   | { readonly kind: 'mission_won_with_enemy'; readonly enemyArchetype: string }
   | { readonly kind: 'lead_completed'; readonly lead: string };
 
-export interface InvestigationArchetypeGdr {
+interface InvestigationArchetypeGdr {
   readonly type: 'InvestigationArchetype';
   readonly id: string;
   readonly name: string;
@@ -450,7 +450,7 @@ export interface MissionSiteArchetypeGdr {
   readonly canExistWhen: Condition | null;
 }
 
-export interface MissionArchetypeGdr {
+interface MissionArchetypeGdr {
   readonly type: 'MissionArchetype';
   readonly id: string;
   readonly name: string;
@@ -468,7 +468,7 @@ export interface ScheduledMissionSiteGdr {
   readonly missionSiteArchetype: string;
 }
 
-export interface EndingParametersGdr {
+interface EndingParametersGdr {
   readonly type: 'EndingParameters';
   readonly id: string;
   readonly defeatAtPanicPct: number;
@@ -600,12 +600,12 @@ export interface RankGdr {
 /** TCOMBAT, PieceKind, `shape`: the simple solids a part of a kind of Piece is. */
 export const PIECE_SHAPES = ['box', 'cylinder', 'ellipsoid'] as const;
 
-export type PieceShapeName = (typeof PIECE_SHAPES)[number];
+type PieceShapeName = (typeof PIECE_SHAPES)[number];
 
 /** TCOMBAT, PieceKind, `axis`: the directions of the frame of a kind along which a `cylinder` runs. */
 export const PIECE_AXES = ['l', 'y', 'w'] as const;
 
-export type PieceAxis = (typeof PIECE_AXES)[number];
+type PieceAxis = (typeof PIECE_AXES)[number];
 
 /** TCOMBAT, PieceMaterial, `pattern`: what the surface of a PieceMaterial shows. */
 export const PIECE_PATTERNS = [
@@ -858,11 +858,6 @@ export const TILE_OBJECT_SITES = ['road', 'roadside', 'interior', 'yard', 'open_
 
 export type TileObjectSite = (typeof TILE_OBJECT_SITES)[number];
 
-/** MAPGEN, Biomes, Sites: the Sites of Edge pieces. */
-export const EDGE_PIECE_SITES = ['facade', 'entrance', 'enclosure', 'gate', 'barricade'] as const;
-
-export type EdgePieceSite = (typeof EDGE_PIECE_SITES)[number];
-
 /**
  * MAPGEN, Biomes: a kind of place that a generated Combat map shows, e.g. a desert village: the ground, the Pieces,
  * the Walls, and the roofs that the Map generator uses there, each for its Sites. Display content, read by no rule of
@@ -1079,7 +1074,7 @@ export interface StepTypeGdr {
 }
 
 /** TCOMBAT, TacticalCombatParameters, Shot type: the two numbers in which the Shot types differ. */
-export interface ShotTypeGdr {
+interface ShotTypeGdr {
   /** How long the Aim of the Shot type lasts, in `aim_half_time`s of the Weapon handling. */
   readonly aim: number;
   /** How many Fires follow that Aim. */

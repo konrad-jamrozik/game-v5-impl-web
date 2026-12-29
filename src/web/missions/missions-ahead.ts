@@ -10,7 +10,7 @@ import {
   type MissionCombat,
   type Side,
 } from '../../engine/index.ts';
-import { TIME_UNITS_A_SECOND } from '../combat-v2/combat-model.ts';
+import { TIME_UNITS_A_SECOND } from '../tactical-combat/combat-model.ts';
 import { groupDigits } from '../format.ts';
 import { missionSiteTitle, type MissionSiteTitle } from '../mission-gains.ts';
 import { outOfTheFight, type FightLook } from './fight-look.ts';

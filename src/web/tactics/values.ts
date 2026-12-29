@@ -37,7 +37,7 @@ export type ValueEdits = Readonly<Record<TacticalParametersKind, Readonly<Record
 export const NO_VALUE_EDITS: ValueEdits = { ai: {}, detection: {}, strain: {} };
 
 /** TSIM, Values: one row: the property by its authored name, its value as authored, and its tooltip. */
-export interface ValueRow {
+interface ValueRow {
   readonly property: string;
   readonly key: string;
   readonly kind: 'whole' | 'hundredths';
@@ -50,11 +50,11 @@ const valueOf = (rules: object, property: string): number =>
   (rules as Readonly<Record<string, number>>)[property] ?? 0;
 
 /** A value as a Tactical combat holds it, written as its GDR authors it, e.g. 20 hundredths as "0.2". */
-export const authoredText = (value: number, kind: 'whole' | 'hundredths'): string =>
+const authoredText = (value: number, kind: 'whole' | 'hundredths'): string =>
   kind === 'whole' ? String(value) : String(value / 100);
 
 /** The value as a Tactical combat holds it of a text as its GDR authors it; null where the text is none. */
-export function heldValueOf(text: string, kind: 'whole' | 'hundredths'): number | null {
+function heldValueOf(text: string, kind: 'whole' | 'hundredths'): number | null {
   const trimmed = text.trim();
   const number = trimmed === '' ? Number.NaN : Number(trimmed);
   if (!Number.isFinite(number)) {

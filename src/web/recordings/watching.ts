@@ -1,5 +1,5 @@
 /**
- * TREC, Coming back to a fight: shows a Tactical recording on the Combat simulator V2. It shows at once as it was seen,
+ * TREC, Coming back to a fight: shows a Tactical recording on the Combat simulator. It shows at once as it was seen,
  * however long it takes to work out. Meanwhile the present Game build fights it again: where that goes the same way,
  * the screen goes on with it, since it also tells the Plans and the Jobs of each moment; where it goes otherwise, the
  * screen says so, and from when on, and still shows what was seen.
@@ -16,16 +16,16 @@ import {
   type Result,
   type TacticalCombatState,
 } from '../../engine/index.ts';
-import { TacticalRunner } from '../combat-v2/tactical-runner.ts';
+import { TacticalRunner } from '../tactical-combat/tactical-runner.ts';
 import { playedOut } from './play-out.ts';
-import { inOrder, markOf, type TacticalRecording } from './recording.ts';
+import { inOrder, markOf, type TacticalRecording } from '../../simulators/recordings/recording.ts';
 import { seenOfRecording } from './recordings.ts';
-import { otherwiseFrom, type Seen } from './seen.ts';
+import { otherwiseFrom, type Seen } from '../../simulators/recordings/seen.ts';
 import { SeenRunner, inputsOfFight, statesSeen } from './states-seen.ts';
 import { isAsRecorded } from './work-out.ts';
 
 /** From when on the present Game build fights a Tactical combat otherwise: exactly then, or by then at the latest. */
-export interface Otherwise {
+interface Otherwise {
   readonly time: number;
   readonly exactly: boolean;
 }

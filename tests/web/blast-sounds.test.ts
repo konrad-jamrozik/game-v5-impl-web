@@ -11,8 +11,8 @@ import {
   playBlastSounds,
   type ExplosiveMoment,
   type HeardExplosive,
-} from '../../src/web/combat-v2/blast-sounds.ts';
-import { playShotSounds } from '../../src/web/combat-v2/shot-sounds.ts';
+} from '../../src/web/tactical-combat/blast-sounds.ts';
+import { playShotSounds } from '../../src/web/tactical-combat/shot-sounds.ts';
 import {
   BLAST_SOUND_LIMIT,
   EXPLOSIVE_SOUNDS,

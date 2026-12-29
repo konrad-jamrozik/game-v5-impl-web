@@ -10,7 +10,7 @@ export function CopySetupSeedButton({ seed }: { seed: string }) {
   return (
     <Button
       testId="replay-copy-setup-seed"
-      tooltip="Copy the Tactical setup seed of this Quick combat; pasted into the Seed field of the Quick combat simulator, it fights the same Quick combat again, and in that of the Combat simulator V2 the Tactical combat of the same two teams"
+      tooltip="Copy the Tactical setup seed of this Quick combat; pasted into the Seed field of the Quick combat simulator, it fights the same Quick combat again, and in that of the Combat simulator the Tactical combat of the same two teams"
       onClick={() => {
         void navigator.clipboard?.writeText(seed).then(
           () => setCopied(true),

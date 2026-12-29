@@ -1,11 +1,16 @@
 /**
- * CSIM2 and TSIM, Layout, View switches: small buttons, each one symbol, that press what the Combat panel holds, so that
+ * CSIM and TSIM, Layout, View switches: small buttons, each one symbol, that press what the Combat panel holds, so that
  * what the Map view shows is switched while the Combat panel is hidden. A click with the Alt key held presses nothing
  * and opens the help of the button.
  */
 import { useEffect, useRef } from 'react';
-import type { ViewOptions } from '../combat-v2/view-options.ts';
-import { showAllSwitch, shownSwitches, type AllPress, type SwitchId } from '../combat-v2/view-switches.ts';
+import type { ViewOptions } from '../tactical-combat/view-options.ts';
+import {
+  showAllSwitch,
+  shownSwitches,
+  type AllPress,
+  type SwitchId,
+} from '../tactical-combat/view-switches.ts';
 import { useAltHeld } from '../key-held.ts';
 import { SymbolIcon } from './SymbolIcon.tsx';
 

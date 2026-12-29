@@ -1,5 +1,5 @@
 /**
- * SSIM, Firing cone and Hit chance, Sights view, and CSIM2, PoV view: what stands over a view seen through the sights of a
+ * SSIM, Firing cone and Hit chance, Sights view, and CSIM, PoV view: what stands over a view seen through the sights of a
  * shooter: a circle of the Firing cone, a dashed circle of half of it, within which half the shots fall, and a cross at the
  * Aim point. It is drawn in the SVG that its caller lays over the view, in the pixels of it.
  */
@@ -35,7 +35,7 @@ const LABEL_EDGE = 12;
 const LABEL_WIDE = 66;
 
 /**
- * CSIM2, PoV view, Aim circles: around the circle of the present Firing cone that of the one as the Aim started and that
+ * CSIM, PoV view, Aim circles: around the circle of the present Firing cone that of the one as the Aim started and that
  * of the one its first Fire will have, each labelled, and so is the present one. The labels stand over, beside, and
  * under their circles, so that they never lie over one another, and within the view where a circle reaches past it.
  */

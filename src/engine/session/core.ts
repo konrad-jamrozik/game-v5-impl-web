@@ -11,17 +11,9 @@ import {
   isPermittedSeed,
   seedFromNumbers,
 } from '../../kernel/index.ts';
-import {
-  fail,
-  isRejection,
-  ok,
-  type AutosaveFailure,
-  type ErrorCode,
-  type Rejection,
-  type Result,
-} from '../result.ts';
-import type { TacticalCombatResult } from '../mechanics/combat-v2/combat-result.ts';
-import { probeEnd, probeStart, probing } from '../mechanics/combat-v2/probes.ts';
+import { fail, isRejection, ok, type AutosaveFailure, type Rejection, type Result } from '../result.ts';
+import type { TacticalCombatResult } from '../mechanics/tactical-combat/combat-result.ts';
+import { probeEnd, probeStart, probing } from '../mechanics/tactical-combat/probes.ts';
 import type {
   ActionRecord,
   FoughtMissionCombat,
@@ -75,7 +67,7 @@ export type AutopilotLimit =
   | { readonly kind: 'turnActions' }
   | { readonly kind: 'turnAdvancements'; readonly count: number };
 
-export type DisengagementReason =
+type DisengagementReason =
   | 'limitReached'
   | 'advanceTurnWithheld'
   | 'disengagedByController'
@@ -83,7 +75,7 @@ export type DisengagementReason =
   | 'aiFailed';
 
 /** AUTO, Autopilot progress. */
-export interface AutopilotProgress {
+interface AutopilotProgress {
   /** The committed Player actions other than Advance turn. */
   readonly playerActions: number;
   /** The committed Advance turn actions. */
@@ -2362,5 +2354,3 @@ export class EngineCore<S extends ShellState> {
     return Promise.resolve(fail('invalid_input', 'There is no such Autopilot engagement in this Session.'));
   }
 }
-
-export type { ErrorCode };

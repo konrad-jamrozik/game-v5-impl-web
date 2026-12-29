@@ -38,9 +38,9 @@ import {
   personOfAgent,
   personOfEnemy,
 } from '../mechanics/agents/agents.ts';
-import type { CombatantResult, TacticalCombatResult } from '../mechanics/combat-v2/combat-result.ts';
-import { TIME_UNIT } from '../mechanics/combat-v2/shots.ts';
-import type { TacticalCondition } from '../mechanics/combat-v2/tactical-state.ts';
+import type { CombatantResult, TacticalCombatResult } from '../mechanics/tactical-combat/combat-result.ts';
+import { TIME_UNIT } from '../mechanics/tactical-combat/shots.ts';
+import type { TacticalCondition } from '../mechanics/tactical-combat/tactical-state.ts';
 import { agencyCaps } from '../mechanics/economy/economy.ts';
 import {
   buyCost,
@@ -66,7 +66,7 @@ import {
 } from '../state/types.ts';
 
 /** The earliest Turn at whose start the Prologue hands the Campaign over, so that the Turn series have a history. */
-export const FIRST_TURN = 20;
+const FIRST_TURN = 20;
 /** The Turn at whose start a Prologue that has not reached its guarantees is a defect. */
 const LAST_TURN = 120;
 /** The Agents the Prologue hires on its first Turn, so that every kind of work has hands. */

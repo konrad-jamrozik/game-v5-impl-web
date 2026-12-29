@@ -1,6 +1,6 @@
-/** CSIM2, Symbols: what one side as a whole is commanded to do, as the line above the Map view reads it. */
-import type { SideCommand } from '../combat-v2/commands.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+/** CSIM, Symbols: what one side as a whole is commanded to do, as the line above the Map view reads it. */
+import type { SideCommand } from '../tactical-combat/commands.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import { SymbolIcon } from './SymbolIcon.tsx';
 
 /** `testId` is given where the line is that of the Map view, and left out in a picture of it in the Help dialog. */

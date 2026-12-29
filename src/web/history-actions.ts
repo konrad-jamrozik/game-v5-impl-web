@@ -41,7 +41,7 @@ function entriesText(item: ActionRecordItem, names: ActionNames): string {
 }
 
 /** One line of the Player actions list. */
-export interface ActionLine {
+interface ActionLine {
   /** The number of the Player action in the Turn, from 1, or of the first and last of the grouped ones, e.g. "1–4". */
   readonly numbers: string;
   readonly text: string;

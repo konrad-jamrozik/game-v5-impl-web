@@ -1,7 +1,7 @@
 /**
- * PCAT: the Piece catalogue of the Combat simulator V2: what the Map view shows while it is open, what a click on the
+ * PCAT: the Piece catalogue of the Combat simulator: what the Map view shows while it is open, what a click on the
  * Map view breaks, and its panel, which stands in the place of the Combat panel. What is shown and how a click is read
- * are decided in `combat-v2/piece-catalogue.ts`; a Piece is broken by `getPieceBreaking`, and a Blast is drawn and
+ * are decided in `tactical-combat/piece-catalogue.ts`; a Piece is broken by `getPieceBreaking`, and a Blast is drawn and
  * sounded by what draws and sounds one in a fight.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,11 +19,11 @@ import type {
   Facing,
   VoxelPoint,
 } from '../../engine/index.ts';
-import type { BlastEffect } from '../combat-v2/blast-effects.ts';
-import { playBlastSounds } from '../combat-v2/blast-sounds.ts';
-import { combatViewOf, type CombatView } from '../combat-v2/combat-view.ts';
-import { mapShown, type MapShown } from '../combat-v2/map-model.ts';
-import type { MapPointerEvent } from '../combat-v2/map-scene.ts';
+import type { BlastEffect } from '../tactical-combat/blast-effects.ts';
+import { playBlastSounds } from '../tactical-combat/blast-sounds.ts';
+import { combatViewOf, type CombatView } from '../tactical-combat/combat-view.ts';
+import { mapShown, type MapShown } from '../tactical-combat/map-model.ts';
+import type { MapPointerEvent } from '../tactical-combat/map-scene.ts';
 import {
   BREAK_NOTHING,
   CATALOGUE_FIGURE,
@@ -49,8 +49,8 @@ import {
   type CatalogueGround,
   type OutlineBox,
   type ShowChoice,
-} from '../combat-v2/piece-catalogue.ts';
-import type { ViewOptions } from '../combat-v2/view-options.ts';
+} from '../tactical-combat/piece-catalogue.ts';
+import type { ViewOptions } from '../tactical-combat/view-options.ts';
 import { Button } from '../ui.tsx';
 import { PiecePicture, QuarterTurnButton, VariantSelect } from './PieceControls.tsx';
 
@@ -58,7 +58,7 @@ import { PiecePicture, QuarterTurnButton, VariantSelect } from './PieceControls.
 type Answer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
 
 /** The operations of `session.combatSimulator` by which the Piece catalogue has a body and breaks a Piece. */
-export interface CatalogueTools {
+interface CatalogueTools {
   getBodyVoxels(
     facing: Facing,
     stance: BodyStance,
@@ -88,8 +88,8 @@ const NO_BROKEN: readonly BrokenPiece[] = [];
 const NO_EFFECTS: readonly BlastEffect[] = [];
 const NO_OUTLINES: readonly OutlineBox[] = [];
 
-/** What the Combat simulator V2 shows of the Piece catalogue while it is open. */
-export interface PieceCatalogueView {
+/** What the Combat simulator shows of the Piece catalogue while it is open. */
+interface PieceCatalogueView {
   /** What the Map view shows in place of the Combat map of the Combat map select: by this the camera opens anew. */
   readonly id: string;
   readonly map: MapShown;

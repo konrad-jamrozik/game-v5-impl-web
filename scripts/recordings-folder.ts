@@ -12,8 +12,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { TIME_UNIT } from '../src/engine/index.ts';
-import { isRecordingFile, recordingInFile } from '../src/web/recordings/recording-file.ts';
-import { recordingOfAddress, type Flag, type TacticalRecording } from '../src/web/recordings/recording.ts';
+import { isRecordingFile, recordingInFile } from '../src/simulators/recordings/recording-file.ts';
+import {
+  recordingOfAddress,
+  type Flag,
+  type TacticalRecording,
+} from '../src/simulators/recordings/recording.ts';
 import { keptNamed, namesCombat, recordingOfCombat } from './autopilot-files.ts';
 
 /** A Tactical recording that a command reads, with what was seen of it, compressed, where that is there. */

@@ -18,15 +18,15 @@ import { tilesText } from './explosives.ts';
 import { decimalText, groupDigits, wholeText } from './format.ts';
 import { isTutorialArticle, TUTORIALS } from './tutorials.ts';
 
-export const GUIDE = 'Guide';
-export const MECHANICS = 'Mechanics';
+const GUIDE = 'Guide';
+const MECHANICS = 'Mechanics';
 /** COMPV, Panes, Category tabs: the category of the articles listed under the topic `combat`, right after Agents. */
-export const COMBAT = 'Combat';
+const COMBAT = 'Combat';
 const COMBAT_TOPIC = 'combat';
 /** COMPV, Article sections: the articles on how each kind of Combat is fought, which are the Overview of Combat, in this order. */
 const COMBAT_OVERVIEW: readonly string[] = ['mechanics_combat', 'mechanics_quick_combat'];
 /** COMPV, Subject data sheets: the category of a Subject article whose subject has a Type without a Data sheet. */
-export const OTHER = 'Other';
+const OTHER = 'Other';
 
 /** COMPV, Subject data sheets: the category name and the Data sheet heading of each subject Type. */
 const SUBJECT_TYPES: Readonly<Record<string, { readonly category: string; readonly heading: string }>> = {
@@ -125,7 +125,7 @@ export interface SectionSources {
 }
 
 /** The name of the Article section an article is in within its category, or null when it is in none. */
-export type SectionOf = (article: Article) => string | null;
+type SectionOf = (article: Article) => string | null;
 
 /**
  * COMPV, Article sections: the Article section of each article, read from its GDRs as Player API reports them. A Lead
@@ -186,7 +186,7 @@ export function sectioning(sources: SectionSources): SectionOf {
 }
 
 /** One Article section as the Articles pane lists it: its name, or null for a list without a heading. */
-export interface ArticleSection {
+interface ArticleSection {
   readonly name: string | null;
   readonly articles: readonly Article[];
 }
@@ -375,7 +375,7 @@ export interface SheetPart {
   readonly separator?: true;
 }
 
-export interface SheetRow {
+interface SheetRow {
   readonly label: string;
   /** COMPV, Subject data sheets, Labels: the article that the Article term lookup reports for the label, or null. */
   readonly labelArticle: string | null;
@@ -388,7 +388,7 @@ export interface DataSheet {
 }
 
 /** What a Data sheet is built from: everything Player API reports that a Data sheet shows. */
-export interface SheetSources {
+interface SheetSources {
   readonly gameData: GameDataView;
   readonly state: CurrentLiveWorldStateView;
   readonly retired: CurrentRetiredWorldStateView;

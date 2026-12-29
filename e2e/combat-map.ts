@@ -1,5 +1,5 @@
 /**
- * How a browser test selects the Combat map of the Combat simulator V2. CSIM2, Map selection: its button opens the screen
+ * How a browser test selects the Combat map of the Combat simulator. CSIM, Map selection: its button opens the screen
  * that shows every Combat map as a card, and a double click on a card uses it.
  */
 import { expect, type Page } from '@playwright/test';

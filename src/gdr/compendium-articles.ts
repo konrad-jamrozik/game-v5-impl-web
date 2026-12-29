@@ -20,7 +20,7 @@ export type RawGdr = Readonly<Record<string, unknown>>;
 
 const CATEGORIES: readonly ArticleCategory[] = ['guide', 'mechanics', 'subject'];
 /** COMP, CompendiumArticle: the topic that `listed_under` may name instead of a Type. */
-export const COMBAT_TOPIC = 'combat';
+const COMBAT_TOPIC = 'combat';
 const PROPERTIES = [
   'id',
   'type',
@@ -56,7 +56,7 @@ export const LISTED_UNDER_SECTIONS: Readonly<Record<string, readonly string[]>> 
 };
 
 /** COMP, Displayed title: two texts are equal ignoring case exactly when they are equal in lower case. */
-export function ignoringCase(text: string): string {
+function ignoringCase(text: string): string {
   return text.toLowerCase();
 }
 
@@ -428,7 +428,7 @@ const REFERENCE_PROPERTIES: Readonly<Record<string, Readonly<Record<string, stri
 };
 
 /** The GDRs of a Game build as authored, by identifier; an identifier is unique only within a Type. */
-export type RawGdrs = ReadonlyMap<string, readonly RawGdr[]>;
+type RawGdrs = ReadonlyMap<string, readonly RawGdr[]>;
 
 /**
  * COMP, Placeholders: the text that replaces one Placeholder, or what is wrong with the

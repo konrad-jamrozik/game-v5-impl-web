@@ -3,7 +3,7 @@
  * set the devastation by hand until "Follow Panic", what they hold belongs to the Session, and they are shown only
  * while their setting is on and Dev mode is enabled.
  */
-import { beforeEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { MemoryStorage } from '../../src/engine/index.ts';
 import { DEVASTATION_EFFECTS } from '../../src/web/globe/globe.js';
 import {
@@ -15,7 +15,6 @@ import {
   setDevastationByHand,
   setDevastationEffect,
   shownDevastation,
-  startDevastationSession,
 } from '../../src/web/globe-devastation.ts';
 import { boot, setSetting, snapshot } from '../../src/web/store.ts';
 
@@ -43,8 +42,12 @@ describe('Globe devastation', () => {
 });
 
 describe('Globe devastation controls', () => {
-  beforeEach(() => {
-    startDevastationSession();
+  // Each test but the first begins as a Session does, because the one before it takes back what it set.
+  afterEach(() => {
+    followPanic();
+    for (const effect of DEVASTATION_EFFECTS) {
+      setDevastationEffect(effect.name, true);
+    }
   });
 
   it('start a Session with the globe following Panic and every effect on', () => {

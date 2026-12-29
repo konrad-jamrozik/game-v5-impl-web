@@ -1798,7 +1798,7 @@ th.check.sortable {
 
 /*
  * MENU, Layout: the header's buttons in one row, with the close control at its right end. The row adds nothing to the
- * width the header needs, so that a row wider than what the subtitle leaves, e.g. with the Combat simulator V2 button
+ * width the header needs, so that a row wider than what the subtitle leaves, e.g. with the Combat simulator button
  * and the close control, reaches left beside the title, which is shorter than the subtitle, and the header keeps its
  * one row.
  */
@@ -2491,7 +2491,7 @@ th.check.sortable {
   padding: 0 18px;
 }
 
-/* CSIM2, Mission screen: over everything of the Campaign screen, since it comes after every dialog of it, and under the
+/* MSCR: over everything of the Campaign screen, since it comes after every dialog of it, and under the
    notices and a confirmation. */
 .mission-screen {
   position: fixed;
@@ -3721,7 +3721,7 @@ summary {
   border-radius: var(--radius);
 }
 
-/* CSIM2, Map selection: a whole screen over the simulator: every Combat map as a card in its group, beside the selected
+/* CSIM, Map selection: a whole screen over the simulator: every Combat map as a card in its group, beside the selected
    one. */
 .map-selection {
   position: fixed;
@@ -4847,7 +4847,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 16px;
 }
 
-/* MUSIC, Music control on the Map view: at the bottom right corner of the Map view of the Combat simulator V2, over
+/* MUSIC, Music control on the Map view: at the bottom right corner of the Map view of the Combat simulator, over
    the canvas, drawn as on the Globe stage. */
 .music-control-map {
   bottom: 12px;
@@ -6655,7 +6655,7 @@ label:has(> input[type='checkbox']:disabled) {
   fill: var(--danger);
 }
 
-/* CSIM and CSIM2, Layout: a simulator takes the whole screen: its title, and under it all that it shows. */
+/* QSIM and CSIM, Layout: a simulator takes the whole screen: its title, and under it all that it shows. */
 .simulator {
   --close-inset-top: 24px;
   --close-inset-right: 24px;
@@ -6681,14 +6681,14 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 32px;
 }
 
-/* CSIM2, Layout: one row of controls, and under it the Map view, which takes all the height left. */
-.simulator-v2-head {
+/* CSIM, Layout: one row of controls, and under it the Map view, which takes all the height left. */
+.tactical-screen-head {
   align-items: center;
   /* Room for Help and the close control. */
   padding-right: 96px;
 }
 
-/* CSIM2, Layout: the second line of the row of controls: the Run controls at its left end, and the View switches and
+/* CSIM, Layout: the second line of the row of controls: the Run controls at its left end, and the View switches and
    the Panel button at its right end, above the Combat panel. */
 .sim2-bar {
   display: flex;
@@ -6698,7 +6698,7 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 4px 10px;
 }
 
-/* CSIM2, Layout, Combat map: as high as the two lines of the row. It keeps its width whatever the names of the Combat
+/* CSIM, Layout, Combat map: as high as the two lines of the row. It keeps its width whatever the names of the Combat
    map and of its Mission, so that a long one never widens the row. */
 .sim2-bar .btn.sim2-map {
   width: 250px;
@@ -6754,7 +6754,7 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Mission screen: two lines, whose first cell holds the name of the Mission site over the time of the fight. The
+/* MSCR: two lines, whose first cell holds the name of the Mission site over the time of the fight. The
    cell is as wide as the name, so that nothing moves while the time grows; a name that leaves the controls too little
    room is cut short, and shows in full on hover. */
 .sim2-bar.sim2-bar-mission {
@@ -6839,7 +6839,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 30px;
 }
 
-/* CSIM2, Layout, View switches: small square buttons, each one symbol. */
+/* CSIM, Layout, View switches: small square buttons, each one symbol. */
 .sim2-switches {
   display: flex;
   gap: 2px;
@@ -6863,7 +6863,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 18px;
 }
 
-/* CSIM2, Layout, Help: the "?" stands beside the close control, at the right end of the row of controls. */
+/* CSIM, Layout, Help: the "?" stands beside the close control, at the right end of the row of controls. */
 .sim2-help {
   position: relative;
   display: flex;
@@ -6875,7 +6875,7 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* CSIM2, Layout, Help: a symbol at each of 5 values, each over the value at which it looks so. */
+/* CSIM, Layout, Help: a symbol at each of 5 values, each over the value at which it looks so. */
 .help-note-steps {
   display: flex;
   gap: 14px;
@@ -6895,7 +6895,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 20px;
 }
 
-/* CSIM2, Fight, Strain and Attributes: a row holds a name, a value, and a bar. */
+/* CSIM, Fight, Strain and Attributes: a row holds a name, a value, and a bar. */
 .score-bars {
   display: grid;
   gap: 4px;
@@ -6919,7 +6919,7 @@ label:has(> input[type='checkbox']:disabled) {
   cursor: help;
 }
 
-/* CSIM2, Fight, Strain and Attributes: the value of a bar reads what there is of it beside the most of it. */
+/* CSIM, Fight, Strain and Attributes: the value of a bar reads what there is of it beside the most of it. */
 .combat-strain-bars {
   margin-top: 0;
 }
@@ -6936,7 +6936,7 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Fight, Strain and Attributes: values in four columns, and in two in a narrow Combat panel. */
+/* CSIM, Fight, Strain and Attributes: values in four columns, and in two in a narrow Combat panel. */
 .combat-values {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -6983,7 +6983,7 @@ label:has(> input[type='checkbox']:disabled) {
   bottom: 0;
 }
 
-/* CSIM2, Fight, Combatants: the heading of a side is a button with an arrow, which folds its rows away. */
+/* CSIM, Fight, Combatants: the heading of a side is a button with an arrow, which folds its rows away. */
 .combat-side-fold {
   padding: 0;
   border: 0;
@@ -6999,11 +6999,11 @@ label:has(> input[type='checkbox']:disabled) {
   color: var(--text);
 }
 
-.simulator-v2-head .inline {
+.tactical-screen-head .inline {
   margin: 0;
 }
 
-/* CSIM2, Layout, Run controls: the Time line, Play, the Speed select, and the steps, in the row of controls. The Time
+/* CSIM, Layout, Run controls: the Time line, Play, the Speed select, and the steps, in the row of controls. The Time
    line keeps its width as its digits change. */
 
 .sim2-time {
@@ -7014,12 +7014,12 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Layout, Help: the lines of the note. */
+/* CSIM, Layout, Help: the lines of the note. */
 .help-note .tutorial-note-text {
   margin: 0;
 }
 
-/* CSIM2, Layout, Help: the note has two columns side by side: the pointer and the keys, and the symbols. */
+/* CSIM, Layout, Help: the note has two columns side by side: the pointer and the keys, and the symbols. */
 .tutorial-note.help-note {
   width: 760px;
   max-width: calc(100vw - 16px);
@@ -7051,7 +7051,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 20px;
 }
 
-/* CSIM2, Help dialog: it covers almost the whole screen; its two parts stand side by side, each scrolling on its own. */
+/* CSIM, Help dialog: it covers almost the whole screen; its two parts stand side by side, each scrolling on its own. */
 .help-dialog {
   max-width: 1800px;
   height: 100%;
@@ -7177,7 +7177,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 16px;
 }
 
-/* CSIM2, Help of one View switch: a dialog only as large as what it holds, in one column that scrolls. */
+/* CSIM, Help of one View switch: a dialog only as large as what it holds, in one column that scrolls. */
 .help-dialog-switch {
   max-width: 900px;
   height: auto;
@@ -7291,14 +7291,14 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 /* MAPED, Opening the Map editor: the panel of the Map editor stands at the right side of the Map view. */
-.simulator-v2-body {
+.tactical-screen-body {
   display: flex;
   flex: 1;
   min-height: 0;
   gap: 16px;
 }
 
-/* CSIM2, Symbols: the line of the sides stands above the Map view, the Agents' side at the left. */
+/* CSIM, Symbols: the line of the sides stands above the Map view, the Agents' side at the left. */
 .map-column {
   display: flex;
   flex: 1;
@@ -7333,7 +7333,7 @@ label:has(> input[type='checkbox']:disabled) {
   text-transform: uppercase;
 }
 
-/* CSIM2, Fight, Phase: between the two sides, whose Phase it is, in the colour of the side, and the button that
+/* CSIM, Fight, Phase: between the two sides, whose Phase it is, in the colour of the side, and the button that
    ends it. The line keeps its width as the sides take turns. */
 .sim2-phase {
   display: inline-flex;
@@ -7356,7 +7356,7 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Symbols: a symbol in the text is as high as a line of it. */
+/* CSIM, Symbols: a symbol in the text is as high as a line of it. */
 .symbol-icon {
   flex: none;
   width: 1.15em;
@@ -7398,7 +7398,7 @@ label:has(> input[type='checkbox']:disabled) {
   text-align: center;
 }
 
-/* CSIM2, PoV view: it stands in the bottom right corner of the Map view, above the Music control, and over the whole of
+/* CSIM, PoV view: it stands in the bottom right corner of the Map view, above the Music control, and over the whole of
    the Map view while it is enlarged. Its head says whose view it is, what that Combatant does, and its shot. */
 .pov-view {
   position: absolute;
@@ -7576,7 +7576,7 @@ label:has(> input[type='checkbox']:disabled) {
   text-align: center;
 }
 
-/* CSIM2, Combatant menu: it opens at the pointer, over the screen. */
+/* CSIM, Combatant menu: it opens at the pointer, over the screen. */
 .combatant-menu {
   position: fixed;
   z-index: 21;
@@ -7670,7 +7670,7 @@ label:has(> input[type='checkbox']:disabled) {
   color: var(--on-accent);
 }
 
-/* CSIM2, Layout: the legend stands at the left edge of the Map view, over it. It is as high as the Map view at most,
+/* CSIM, Layout: the legend stands at the left edge of the Map view, over it. It is as high as the Map view at most,
    and one that names more than fits, e.g. with every switch of the Sight part and the Symbols part on, scrolls, so it
    takes the pointer over itself. */
 .map-legend {
@@ -7696,7 +7696,7 @@ label:has(> input[type='checkbox']:disabled) {
   list-style: none;
 }
 
-/* CSIM2, Layout: the heading of the legend is a button with an arrow, which collapses and expands it. */
+/* CSIM, Layout: the heading of the legend is a button with an arrow, which collapses and expands it. */
 .map-legend-heading {
   padding: 0;
   border: 0;
@@ -7728,7 +7728,7 @@ label:has(> input[type='checkbox']:disabled) {
   background: currentColor;
 }
 
-/* CSIM2, Layout: the symbols of the legend stand in two columns, under what it names by its colour alone. */
+/* CSIM, Layout: the symbols of the legend stand in two columns, under what it names by its colour alone. */
 .map-legend-symbols {
   display: flex;
   align-items: start;
@@ -7744,24 +7744,24 @@ label:has(> input[type='checkbox']:disabled) {
   display: none;
 }
 
-/* CSIM2, Layout: a Strain bar is shown as it is drawn, low and wide, as wide as a symbol. */
+/* CSIM, Layout: a Strain bar is shown as it is drawn, low and wide, as wide as a symbol. */
 .map-legend-colour.map-legend-bar {
   width: 1.15em;
   height: 5px;
   margin-right: 8px;
 }
 
-/* CSIM2, Drawing of the Pieces: a Starting area is shown as it is drawn, in diagonal stripes. */
+/* CSIM, Drawing of the Pieces: a Starting area is shown as it is drawn, in diagonal stripes. */
 .map-legend-colour.map-legend-striped {
   background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
 }
 
-/* CSIM2, Layout: a colour about as dark as the legend itself has an outline, e.g. the scorch and the soot of a Blast. */
+/* CSIM, Layout: a colour about as dark as the legend itself has an outline, e.g. the scorch and the soot of a Blast. */
 .map-legend-colour.map-legend-dark {
   box-shadow: 0 0 0 1px var(--border);
 }
 
-/* CSIM2, Layout: the looks of the Sight lines in the legend: a thick line, a thin line, and a thin dashed line. */
+/* CSIM, Layout: the looks of the Sight lines in the legend: a thick line, a thin line, and a thin dashed line. */
 .map-legend-line {
   width: 24px;
   height: 0;
@@ -8195,7 +8195,7 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Combat panel: the panel at the right side of the Map view: its parts from top to bottom, each under a
+/* CSIM, Combat panel: the panel at the right side of the Map view: its parts from top to bottom, each under a
    divider. */
 .combat-panel {
   flex: none;
@@ -8206,17 +8206,17 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 13px;
 }
 
-/* CSIM2, Setup: while it shows the setup, the Combat panel is wider, and widest over the rows of the teams and the
-   table of the Combatant archetypes, so that a row of either stays one line. */
+/* CSIM, Setup: while it shows the setup, the Combat panel is wider, and widest over the rows of the teams and the
+   table of the Combatant archetypes, so that a row of either stays one line, with a field for each Explosive. */
 .combat-panel-setup {
   width: 760px;
 }
 
 .combat-panel-wide {
-  width: 940px;
+  width: 1060px;
 }
 
-/* CSIM2, Setup, and TSIM, Tactics panel: the tabs stay at the top while what is under them scrolls. */
+/* CSIM, Setup, and TSIM, Tactics panel: the tabs stay at the top while what is under them scrolls. */
 .combat-panel-tabs {
   position: sticky;
   top: 0;
@@ -8264,14 +8264,14 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Setup, Explosives: a name is longer than its field, so the head shows its first word, and the tooltip all. */
+/* CSIM, Setup, Explosives: a name is longer than its field, so the head shows its first word, and the tooltip all. */
 .combat-setup-table .combat-setup-explosive {
   width: 58px;
   font-size: 11px;
   white-space: nowrap;
 }
 
-/* CSIM2, Setup: a select or a field whose value is not the one it opens with is outlined in Accent, and a text that a
+/* CSIM, Setup: a select or a field whose value is not the one it opens with is outlined in Accent, and a text that a
    field does not take in Warning. */
 .simulator-table .combat-set {
   border-color: var(--accent);
@@ -8282,7 +8282,7 @@ label:has(> input[type='checkbox']:disabled) {
   outline-color: var(--warning);
 }
 
-/* CSIM2, Setup: the seed, Plain view, and Place stay at the bottom while what is over them scrolls. */
+/* CSIM, Setup: the seed, Plain view, and Place stay at the bottom while what is over them scrolls. */
 .combat-setup-foot {
   position: sticky;
   bottom: 0;
@@ -8298,7 +8298,7 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 8px 20px;
 }
 
-/* CSIM2, Combatant archetypes: in a narrow Combat panel the table scrolls by itself. */
+/* CSIM, Combatant archetypes: in a narrow Combat panel the table scrolls by itself. */
 .combat-archetypes-scroll {
   overflow-x: auto;
 }
@@ -8331,7 +8331,7 @@ label:has(> input[type='checkbox']:disabled) {
   padding: 0 8px;
 }
 
-/* CSIM2, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
+/* CSIM, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
    name, the health, and the Task of its Combatant. */
 .combat-panel-narrow {
   width: 320px;
@@ -8367,7 +8367,7 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 8px;
 }
 
-/* CSIM2, Fight: a count beside buttons, e.g. the Explosive tokens of a side, or the Magazine of a Combatant. */
+/* CSIM, Fight: a count beside buttons, e.g. the Explosive tokens of a side, or the Magazine of a Combatant. */
 .combat-beside-buttons {
   align-self: center;
   white-space: nowrap;
@@ -8378,7 +8378,7 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* CSIM2, Orders by pointer, Outlook: the heading over the readout; its tooltip says what a line holds. */
+/* CSIM, Orders by pointer, Outlook: the heading over the readout; its tooltip says what a line holds. */
 .combat-outlook-heading {
   font-weight: 600;
   cursor: help;
@@ -8391,7 +8391,7 @@ label:has(> input[type='checkbox']:disabled) {
   font-weight: 600;
 }
 
-/* CSIM2, Fight, and End and replay: the parts fill the height of the panel, and the Tactical log takes what the
+/* CSIM, Fight, and End and replay: the parts fill the height of the panel, and the Tactical log takes what the
    others leave, so that it is read without scrolling the panel wherever the panel is high enough. */
 .combat-fight,
 .combat-ended {
@@ -8417,7 +8417,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 30px;
 }
 
-/* CSIM2, Fight: the Time line stands beside the Run controls, and keeps its width while its digits change. */
+/* CSIM, Fight: the Time line stands beside the Run controls, and keeps its width while its digits change. */
 .combat-run {
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
@@ -8428,7 +8428,7 @@ label:has(> input[type='checkbox']:disabled) {
   min-width: 132px;
 }
 
-/* CSIM2, Fight: a checkbox or a select beside its name, and several of them on one line. */
+/* CSIM, Fight: a checkbox or a select beside its name, and several of them on one line. */
 .combat-panel-fields {
   display: flex;
   flex-wrap: wrap;
@@ -8445,7 +8445,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 28px;
 }
 
-/* CSIM2, Fight, Sides: the line of a side: its name and its checkbox over its buttons. */
+/* CSIM, Fight, Sides: the line of a side: its name and its checkbox over its buttons. */
 .combat-side-line {
   display: grid;
   gap: 6px;
@@ -8469,13 +8469,13 @@ label:has(> input[type='checkbox']:disabled) {
   padding: 0 10px;
 }
 
-/* CSIM2, Fight, Selected Combatant: the Stance button of the Stance in force is outlined in Accent. */
+/* CSIM, Fight, Selected Combatant: the Stance button of the Stance in force is outlined in Accent. */
 .btn.combat-marked {
   border-color: var(--accent);
   color: var(--accent);
 }
 
-/* CSIM2, End and replay, Replay: the slider is as wide as the panel. */
+/* CSIM, End and replay, Replay: the slider is as wide as the panel. */
 .combat-replay-slider {
   display: flex;
   width: 100%;
@@ -8492,12 +8492,12 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* CSIM2, Setup: the Combat mode select, before the Seed field. */
+/* CSIM, Setup: the Combat mode select, before the Seed field. */
 .combat-mode {
   grid-template-columns: max-content max-content;
 }
 
-/* CSIM2, Fight, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its side on
+/* CSIM, Fight, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its side on
    the Map view. */
 .combat-side {
   display: grid;
@@ -8536,7 +8536,7 @@ label:has(> input[type='checkbox']:disabled) {
   background: var(--raised);
 }
 
-/* CSIM2, Orders by pointer: the rows of the other Combatants of the Selection. */
+/* CSIM, Orders by pointer: the rows of the other Combatants of the Selection. */
 .combat-row.in-selection {
   background: var(--raised);
 }
@@ -8577,7 +8577,7 @@ label:has(> input[type='checkbox']:disabled) {
   color: var(--text-muted);
 }
 
-/* CSIM2, Fight, Combatants: the Time left of a Combatant in a Turn-based Tactical combat, in the colour of its bar on
+/* CSIM, Fight, Combatants: the Time left of a Combatant in a Turn-based Tactical combat, in the colour of its bar on
    the Map view. It keeps its width, so that what stands before it does not move as it falls. */
 .combat-row-time {
   display: inline-block;
@@ -8596,7 +8596,7 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Fight: the part with End combat stays in view while the panel scrolls. */
+/* CSIM, Fight: the part with End combat stays in view while the panel scrolls. */
 .combat-panel-end {
   position: sticky;
   bottom: 0;
@@ -8605,7 +8605,7 @@ label:has(> input[type='checkbox']:disabled) {
   background: var(--surface);
 }
 
-/* CSIM2, Log lines: the Tactical log scrolls by itself, and at the end the last line at or before the time of the
+/* CSIM, Log lines: the Tactical log scrolls by itself, and at the end the last line at or before the time of the
    slider is marked in Accent. */
 .combat-log {
   position: relative;
@@ -8717,7 +8717,7 @@ label:has(> input[type='checkbox']:disabled) {
   list-style: none;
 }
 
-/* CSIM, Layout: the Teams pane and, to its right, the Fight pane. */
+/* QSIM, Layout: the Teams pane and, to its right, the Fight pane. */
 .quick-simulator-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 326px;
@@ -8727,7 +8727,7 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 16px;
 }
 
-/* CSIM, Teams: the Agents' side and, under it, the Enemies' side. Each scrolls on its own, so that both stay in sight
+/* QSIM, Teams: the Agents' side and, under it, the Enemies' side. Each scrolls on its own, so that both stay in sight
    with many Combatants: the Agents' side takes at most half of the height, and the Enemies' side what is left. */
 .quick-simulator-teams {
   display: grid;
@@ -8760,7 +8760,7 @@ label:has(> input[type='checkbox']:disabled) {
   min-width: 36px;
 }
 
-/* CSIM, Fighting: what the two teams fight with, Fight, and what is known of the fight before it and of a hundred. */
+/* QSIM, Fighting: what the two teams fight with, Fight, and what is known of the fight before it and of a hundred. */
 .quick-simulator-fight {
   display: flex;
   flex-direction: column;
@@ -8842,7 +8842,7 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 13px;
 }
 
-/* CSIM, Teams: a select is as wide as its longest name, so that every Weapon, Armor, and EnemyArchetype shows whole. */
+/* QSIM, Teams: a select is as wide as its longest name, so that every Weapon, Armor, and EnemyArchetype shows whole. */
 .simulator-table select {
   min-width: max-content;
 }
@@ -9494,7 +9494,7 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 12px;
 }
 
-/* SSIM, Sights view, and CSIM2, PoV view: the circle of the Spread, that of half of it, and the cross. */
+/* SSIM, Sights view, and CSIM, PoV view: the circle of the Spread, that of half of it, and the cross. */
 .spread-circle,
 .spread-half {
   fill: none;
@@ -9511,7 +9511,7 @@ label:has(> input[type='checkbox']:disabled) {
   stroke-width: 1.5;
 }
 
-/* CSIM2, PoV view, Aim circles: the Spread as the Aim started, and that of its first Fire. */
+/* CSIM, PoV view, Aim circles: the Spread as the Aim started, and that of its first Fire. */
 .spread-start,
 .spread-fire {
   fill: none;

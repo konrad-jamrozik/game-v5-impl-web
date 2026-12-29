@@ -23,11 +23,15 @@ import {
   type CombatMode,
   type TacticalCombatState,
 } from '../src/engine/index.ts';
-import { POSTURES } from '../src/engine/mechanics/combat-v2/ground.ts';
-import { foresee, type Doing } from '../src/engine/mechanics/combat-v2/live-forecast.ts';
-import { watching, type Decided, type Play } from '../src/engine/mechanics/combat-v2/turn-play.ts';
-import { jobText } from '../src/web/combat-v2/commands.ts';
-import { logLines, nameOf, timeUnitsText } from '../src/web/combat-v2/combat-model.ts';
+import { POSTURES } from '../src/engine/mechanics/tactical-combat/ground.ts';
+import { foresee, type Doing } from '../src/engine/mechanics/tactical-combat/tactical-ai/forecast.ts';
+import {
+  watching,
+  type Decided,
+  type Play,
+} from '../src/engine/mechanics/tactical-combat/tactical-ai/play.ts';
+import { jobText } from '../src/web/tactical-combat/commands.ts';
+import { logLines, nameOf, timeUnitsText } from '../src/web/tactical-combat/combat-model.ts';
 import { answered, begunFight, openArena } from '../src/web/tactics/test-fights.ts';
 import { tryIn } from './ai-test-fight.ts';
 import { fightOfRecording } from './recorded-moment.ts';

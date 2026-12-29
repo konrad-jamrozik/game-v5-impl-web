@@ -4,8 +4,8 @@
  * no fight and no screen waits for it; see `work-out.ts`.
  */
 import type { CombatOutcome } from '../../engine/index.ts';
-import type { Findings } from './recording.ts';
-import { packed } from './seen.ts';
+import type { Findings } from '../../simulators/recordings/recording.ts';
+import { packed } from '../../simulators/recordings/seen.ts';
 import { workedOut } from './work-out.ts';
 
 /** A Tactical setup seed to be fought again up to a time, and the times at which the marks are asked for. */

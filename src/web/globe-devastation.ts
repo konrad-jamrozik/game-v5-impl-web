@@ -20,7 +20,7 @@ export interface GlobeDevastation {
 }
 
 /** What the controls hold. */
-export interface HeldDevastation {
+interface HeldDevastation {
   /** The devastation set by hand, in whole percents from 0 to 100, or null while the globe follows Panic. */
   readonly byHand: number | null;
   readonly effects: Effects;
@@ -62,21 +62,13 @@ export function setDevastationEffect(effect: DevastationEffect, on: boolean): vo
   hold({ ...held, effects: { ...held.effects, [effect]: on } });
 }
 
-/** A new Session: the globe follows Panic, with every effect on. */
-export function startDevastationSession(): void {
-  hold(FOLLOWING_PANIC);
-}
-
 export function useHeldDevastation(): HeldDevastation {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => held,
-  );
+  return useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, heldDevastation);
 }
 
 /**

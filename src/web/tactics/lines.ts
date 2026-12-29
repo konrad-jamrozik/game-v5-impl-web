@@ -10,17 +10,17 @@ import {
   type TacticalJob,
   type TacticalTraceEntry,
 } from '../../engine/index.ts';
-import { nameOf, sameTile, tileName, timeUnitsText } from '../combat-v2/combat-model.ts';
-import { fireTeamName, fireTeamsOf, jobOf, jobText, planText, tileAt } from '../combat-v2/commands.ts';
+import { nameOf, sameTile, tileName, timeUnitsText } from '../tactical-combat/combat-model.ts';
+import { fireTeamName, fireTeamsOf, jobOf, jobText, planText, tileAt } from '../tactical-combat/commands.ts';
 
 /** TSIM, Tactician: the lines of the block of one side. */
-export interface TacticianBlock {
+interface TacticianBlock {
   readonly search: string;
   readonly fireTeams: readonly FireTeamRow[];
 }
 
 /** TSIM, Tactician, Fire teams: one Fire team: its number, its Plan, and its Combatants, the Team leader first. */
-export interface FireTeamRow {
+interface FireTeamRow {
   readonly number: number;
   /** E.g. "Fire team 2: Flank left". */
   readonly heading: string;

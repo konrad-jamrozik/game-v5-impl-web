@@ -15,7 +15,7 @@ import {
   type GenerationMethod,
   type PieceKinds,
 } from '../../engine/index.ts';
-import { MapGenerationRun } from '../combat-v2/map-generation-runner.ts';
+import { MapGenerationRun } from '../tactical-combat/map-generation-runner.ts';
 import {
   DRAFT_CHOICES,
   GENERATION_METHOD_NAMES,
@@ -25,7 +25,7 @@ import {
   generationRequestOf,
   mapSeedOf,
   type GenerationValues,
-} from '../combat-v2/map-generation.ts';
+} from '../tactical-combat/map-generation.ts';
 import { Button } from '../ui.tsx';
 import { EditorDialog } from './EditorDialog.tsx';
 

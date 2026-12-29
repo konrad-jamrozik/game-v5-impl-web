@@ -8,12 +8,12 @@ import { GAME_BUILD } from '../../game-build.ts';
 import { isRejection, reject, type Rejection } from '../../result.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import { ratingOfPerson } from '../combat/combat-rating.ts';
-import { averageLevel, type Attributes } from '../combat-v2/attributes.ts';
-import type { CombatantResult, TacticalCombatResult } from '../combat-v2/combat-result.ts';
-import type { Side } from '../combat-v2/map.ts';
-import { decodeTacticalSetupSeed, encodeTacticalSetupSeed } from '../combat-v2/setup-seed.ts';
-import { suppliedOf } from '../combat-v2/tactical-combat.ts';
-import { isRecord } from '../combat-v2/tactical-state.ts';
+import { averageLevel, type Attributes } from '../tactical-combat/attributes.ts';
+import type { CombatantResult, TacticalCombatResult } from '../tactical-combat/combat-result.ts';
+import type { Side } from '../tactical-combat/map.ts';
+import { decodeTacticalSetupSeed, encodeTacticalSetupSeed } from '../tactical-combat/setup-seed.ts';
+import { suppliedOf } from '../tactical-combat/tactical-combat.ts';
+import { isRecord } from '../tactical-combat/tactical-state.ts';
 import { onTheirGround } from '../missions/missions.ts';
 import {
   foughtQuickly,

@@ -1,4 +1,4 @@
-/** CSIM2, Map selection: in which order the Combat maps are offered, and which Mission is told of each. */
+/** CSIM, Map selection: in which order the Combat maps are offered, and which Mission is told of each. */
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
 import type { CombatMap, CombatSimulatorContent } from '../../src/engine/index.ts';
 import { mapGroupsOf, type MapEntry, type MapGroup } from '../../src/web/map-selection.ts';
@@ -18,7 +18,7 @@ beforeAll(async () => {
 const entriesOf = (group: MapGroup['id']): readonly MapEntry[] =>
   groups.find(({ id }) => id === group)?.entries ?? [];
 
-describe('CSIM2: Map selection', () => {
+describe('CSIM: Map selection', () => {
   it('offers the Combat maps of the Missions first, then those of no Mission, and the Custom ones last', () => {
     expect(groups.map(({ id }) => id)).toEqual(['initiative', 'response', 'none', 'custom']);
     expect(entriesOf('custom').map(({ map }) => map.name)).toEqual(['My yard']);

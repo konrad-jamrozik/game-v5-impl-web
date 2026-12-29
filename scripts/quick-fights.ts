@@ -8,11 +8,11 @@ import type { Side } from '../src/engine/index.ts';
 import {
   decodeTacticalSetupSeed,
   type TacticalSetupSeed,
-} from '../src/engine/mechanics/combat-v2/setup-seed.ts';
+} from '../src/engine/mechanics/tactical-combat/setup-seed.ts';
 import {
   tacticalContentOf,
   type TacticalContent,
-} from '../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import { foughtQuickly, type QuickBuild } from '../src/engine/mechanics/quick-combat/quick-combat.ts';
 import { isRejection } from '../src/engine/result.ts';
 import { addSums, noSums, type Sums, type WeaponSums } from './fight-sums.ts';
@@ -41,7 +41,7 @@ export const noOutcomes = (): Record<Outcome, Ended> =>
 export type SitesSums = Record<string, Record<Side, Sums>>;
 
 /** The values that a Quick combat is fought by. */
-export interface QuickNumbers {
+interface QuickNumbers {
   readonly model: QuickCombatModelGdr;
   readonly grounds: readonly QuickCombatGroundGdr[];
 }
@@ -66,7 +66,7 @@ export interface QuickFightsResult {
   readonly weapons: Readonly<Record<'both' | 'agents', Record<string, WeaponSums>>>;
 }
 
-export interface QuickFights {
+interface QuickFights {
   /** The Tactical combats of the samples. */
   readonly fights: readonly SampledFight[];
   readonly fight: (

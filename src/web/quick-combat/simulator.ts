@@ -1,6 +1,6 @@
 /**
- * CSIM: what the Quick combat simulator is filled from and what its Fight fights: the two teams as the rows of the setup
- * of the Combat simulator V2, the Combat map on whose ground they fight, and the seed. Nothing here reads a browser,
+ * QSIM: what the Quick combat simulator is filled from and what its Fight fights: the two teams as the rows of the setup
+ * of the Combat simulator, the Combat map on whose ground they fight, and the seed. Nothing here reads a browser,
  * draws, or fights.
  */
 import {
@@ -12,7 +12,7 @@ import {
   type QuickSetup,
   type Side,
 } from '../../engine/index.ts';
-import { newSeed } from '../combat-v2/combat-model.ts';
+import { newSeed } from '../tactical-combat/combat-model.ts';
 import {
   combatantsOfTeams,
   keptTeams,
@@ -22,37 +22,37 @@ import {
   teamsOf,
   type SetupContent,
   type SideSetup,
-} from '../combat-v2/team-rows.ts';
+} from '../tactical-combat/team-rows.ts';
 import { teamsOfSetup } from '../recordings/fight-again.ts';
 
 type Tools = Engine['session']['combatSimulator'];
 
-/** CSIM: what the Game build gives the Quick combat simulator. */
+/** QSIM: what the Game build gives the Quick combat simulator. */
 export interface SimulatorContent {
   /** What the rows are filled from; the Enemies of each Mission lead the teams of the Enemies' side. */
   readonly setup: SetupContent;
-  /** CSIM, Teams, Combat map: those on which Missions are fought, in the order of their MissionSiteArchetypes. */
+  /** QSIM, Teams, Combat map: those on which Missions are fought, in the order of their MissionSiteArchetypes. */
   readonly maps: readonly { readonly id: string; readonly name: string }[];
   /** The Combat map of each Mission whose Enemies are a team, by the `id` of that team. */
   readonly mapOfTeam: ReadonlyMap<string, string>;
 }
 
-/** CSIM: what the Quick combat simulator holds, and keeps across Sessions. */
+/** QSIM: what the Quick combat simulator holds, and keeps across Sessions. */
 export interface SimulatorSetup {
   /** The `id` of the Combat map. */
   readonly map: string;
   readonly teams: Readonly<Record<Side, SideSetup>>;
   /**
-   * CSIM, Seed: what the Seed field holds: a seed, or the text of a Tactical setup seed whose teams the rows cannot hold,
+   * QSIM, Seed: what the Seed field holds: a seed, or the text of a Tactical setup seed whose teams the rows cannot hold,
    * which Fight then fights as it is.
    */
   readonly seed: string;
 }
 
-/** CSIM, Teams: the seed of the setup at which the Quick combat simulator opens first. */
+/** QSIM, Teams: the seed of the setup at which the Quick combat simulator opens first. */
 export const FIRST_SEED = '1';
 
-/** CSIM: what the Game build gives the Quick combat simulator; null where an operation that returns it is rejected. */
+/** QSIM: what the Game build gives the Quick combat simulator; null where an operation that returns it is rejected. */
 export function simulatorContentOf(tools: Tools): SimulatorContent | null {
   const setup = setupContentOf(tools);
   const content = tools.getContent();
@@ -69,7 +69,7 @@ export function simulatorContentOf(tools: Tools): SimulatorContent | null {
   };
 }
 
-/** CSIM, Teams: the setup at which it opens first: the first team of the Agents and the Enemies of the first Mission. */
+/** QSIM, Teams: the setup at which it opens first: the first team of the Agents and the Enemies of the first Mission. */
 export function firstSetup({ setup, maps, mapOfTeam }: SimulatorContent): SimulatorSetup {
   const first = (side: Side): SideSetup => {
     const team = setup.teams.find((each) => each.side === side)?.id ?? '';
@@ -83,7 +83,7 @@ export function firstSetup({ setup, maps, mapOfTeam }: SimulatorContent): Simula
   };
 }
 
-/** CSIM, Teams: the setup once a side holds other rows. The Enemies of a Mission bring its Combat map with them. */
+/** QSIM, Teams: the setup once a side holds other rows. The Enemies of a Mission bring its Combat map with them. */
 export function withSide(
   { mapOfTeam }: SimulatorContent,
   setup: SimulatorSetup,
@@ -98,10 +98,10 @@ export function withSide(
   };
 }
 
-/** CSIM, Seed: whether the Seed field holds a Tactical setup seed, whose teams fight in place of those of the rows. */
+/** QSIM, Seed: whether the Seed field holds a Tactical setup seed, whose teams fight in place of those of the rows. */
 export const holdsSetupSeed = ({ seed }: SimulatorSetup): boolean => isTacticalSetupSeedText(seed);
 
-/** CSIM, Seed: how many of each side a Tactical setup seed holds, and its Combat map; null for one that is damaged. */
+/** QSIM, Seed: how many of each side a Tactical setup seed holds, and its Combat map; null for one that is damaged. */
 export function heldBySeed(seed: string): (Readonly<Record<Side, number>> & { readonly map: string }) | null {
   const held = decodeTacticalSetupSeed(seed);
   if (!held.ok) {
@@ -112,7 +112,7 @@ export function heldBySeed(seed: string): (Readonly<Record<Side, number>> & { re
 }
 
 /**
- * CSIM, Seed: the setup once the Seed field holds another text. A Tactical setup seed fills the rows, the Combat map, and
+ * QSIM, Seed: the setup once the Seed field holds another text. A Tactical setup seed fills the rows, the Combat map, and
  * the seed; where no row makes one of its Combatants, e.g. an Agent who has trained, the field keeps the text.
  */
 export function withSeed(content: SimulatorContent, setup: SimulatorSetup, text: string): SimulatorSetup {
@@ -130,7 +130,7 @@ export function withSeed(content: SimulatorContent, setup: SimulatorSetup, text:
   return content.maps.some((each) => each.id === id) ? { map: id, teams, seed } : { ...setup, seed: trimmed };
 }
 
-/** CSIM, New seed: the same setup with another seed: in a Tactical setup seed that the Seed field holds, its own. */
+/** QSIM, New seed: the same setup with another seed: in a Tactical setup seed that the Seed field holds, its own. */
 export function withNewSeed(setup: SimulatorSetup, random: number): SimulatorSetup {
   if (!holdsSetupSeed(setup)) {
     return { ...setup, seed: newSeed(random, setup.seed) };
@@ -144,7 +144,7 @@ export function withNewSeed(setup: SimulatorSetup, random: number): SimulatorSet
     : setup;
 }
 
-/** CSIM, Seed: what Fight fights: the teams of the rows, or the Tactical setup seed that the Seed field holds. */
+/** QSIM, Seed: what Fight fights: the teams of the rows, or the Tactical setup seed that the Seed field holds. */
 export function foughtOf(content: SimulatorContent, setup: SimulatorSetup): string | QuickSetup {
   return holdsSetupSeed(setup)
     ? setup.seed
@@ -154,7 +154,7 @@ export function foughtOf(content: SimulatorContent, setup: SimulatorSetup): stri
 export const encodeSetup = (setup: SimulatorSetup): string => JSON.stringify(setup);
 
 /**
- * CSIM, Teams: the setup kept as the Global configuration setting, or the first one when nothing is kept or it no longer
+ * QSIM, Teams: the setup kept as the Global configuration setting, or the first one when nothing is kept or it no longer
  * holds, e.g. it names a Weapon that the Game build no longer has.
  */
 export function keptSetup(content: SimulatorContent, kept: unknown): SimulatorSetup {

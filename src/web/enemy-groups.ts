@@ -5,7 +5,7 @@
  */
 import { groupDigits } from './format.ts';
 
-export interface EnemyGroup {
+interface EnemyGroup {
   readonly archetype: string;
   readonly count: number;
   /** The level of each of the twelve Attributes of the Enemies of the group. */

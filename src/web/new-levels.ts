@@ -25,7 +25,7 @@ export function reachedText(reached: Reached): string | null {
 }
 
 /** The Agents who reached the same levels. */
-export interface NewLevels {
+interface NewLevels {
   /** What they reached, e.g. "Level 4". */
   readonly text: string;
   readonly agents: readonly string[];

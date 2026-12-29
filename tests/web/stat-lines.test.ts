@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { ATTRIBUTES, type Attributes } from '../../src/engine/index.ts';
-import { attributeStatsOf } from '../../src/engine/mechanics/combat-v2/attribute-stats.ts';
-import { tacticalRulesOf } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+import { attributeStatsOf } from '../../src/engine/mechanics/tactical-combat/attribute-stats.ts';
+import { tacticalRulesOf } from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { statLines } from '../../src/web/stat-lines.ts';
 import { AI, DETECTION, PARAMETERS, STRAIN } from '../helpers/tactical-combat.ts';
 

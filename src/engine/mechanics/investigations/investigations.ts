@@ -8,7 +8,7 @@ import type { AgentState, Investigation } from '../../state/types.ts';
 import { workContribution } from '../agents/agents.ts';
 
 /** Hundredths of a progress point in one progress point. */
-export const HUNDREDTHS_PER_PROGRESS_POINT = 100;
+const HUNDREDTHS_PER_PROGRESS_POINT = 100;
 
 /** INVSTG, Required progress range and outcome: every whole number from R to round down(R × max_pct / 100). */
 export function requiredProgressRange(

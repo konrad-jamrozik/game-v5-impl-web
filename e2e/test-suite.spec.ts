@@ -13,6 +13,9 @@ import {
   suiteTestOf,
   type TestFight,
 } from '../src/web/tactics/test-fights.ts';
+import { DESIGNER_WINDOW } from './windows.ts';
+
+test.use({ viewport: DESIGNER_WINDOW });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 

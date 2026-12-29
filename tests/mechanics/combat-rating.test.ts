@@ -7,7 +7,7 @@ import {
   ratingRulesOf,
   type RatedPerson,
 } from '../../src/engine/mechanics/combat/combat-rating.ts';
-import { allAt } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import { archetypeEnemiesCombatRating } from '../../src/engine/mechanics/missions/missions.ts';
 import { ATTRIBUTES, bootstrapGdrCatalog, type Attribute } from '../../src/gdr/index.ts';
 

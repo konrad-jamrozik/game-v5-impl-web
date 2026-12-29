@@ -66,29 +66,29 @@ import type { InitiativeOperationLevelsView, RevealedCompendiumView } from './vi
 import { foughtQuickly, type QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
 import type { QuickCombatReport, QuickCombatTotals } from './mechanics/quick-combat/quick-combat-report.ts';
 import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
-import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
+import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/tactical-combat/bodies.ts';
 import {
   foughtOut,
   resultOfTacticalCombat,
   type TacticalCombatResult,
-} from './mechanics/combat-v2/combat-result.ts';
-import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
-import { recordFight, type RecordedFight } from './mechanics/combat-v2/fight-record.ts';
-import type { Facing } from './mechanics/combat-v2/geometry.ts';
-import type { CombatMap, Direction, Side, TilePosition } from './mechanics/combat-v2/map.ts';
+} from './mechanics/tactical-combat/combat-result.ts';
+import type { BrokenPiece, Explosive } from './mechanics/tactical-combat/explosives.ts';
+import { recordFight, type RecordedFight } from './mechanics/tactical-combat/fight-record.ts';
+import type { Facing } from './mechanics/tactical-combat/geometry.ts';
+import type { CombatMap, Direction, Side, TilePosition } from './mechanics/tactical-combat/map.ts';
 import {
   generateCombatMap,
   type Biome,
   type GeneratedCombatMap,
   type GenerationRequest,
-} from './mechanics/combat-v2/map-generator/index.ts';
-import type { StepType } from './mechanics/combat-v2/movement.ts';
+} from './mechanics/tactical-combat/map-generator/index.ts';
+import type { StepType } from './mechanics/tactical-combat/movement.ts';
 import {
   pieceCatalogOfGdrs,
   type PieceKind,
   type PieceMaterial,
   type PieceVoxels,
-} from './mechanics/combat-v2/pieces.ts';
+} from './mechanics/tactical-combat/pieces.ts';
 import {
   decodeTacticalSetupSeed as decodedSetupSeed,
   foughtAgain,
@@ -96,17 +96,17 @@ import {
   tacticalSetupSeedOf as setupSeedOf,
   type SetupSeedBuild,
   type TacticalSetupSeed,
-} from './mechanics/combat-v2/setup-seed.ts';
-import type { ShotType, WeaponHandling } from './mechanics/combat-v2/shots.ts';
+} from './mechanics/tactical-combat/setup-seed.ts';
+import type { ShotType, WeaponHandling } from './mechanics/tactical-combat/shots.ts';
 import type {
   AimShooter,
   AimSpreads,
   HitCounts,
   ShotPicture,
   Volleys,
-} from './mechanics/combat-v2/shooting.ts';
-import type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
-import type { CombatantExposure } from './mechanics/combat-v2/tactical-ai.ts';
+} from './mechanics/tactical-combat/shooting.ts';
+import type { TacticalStrain } from './mechanics/tactical-combat/strain.ts';
+import type { CombatantExposure } from './mechanics/tactical-combat/tactical-ai/attacks.ts';
 import {
   tacticalContentOf,
   type BodyVoxels,
@@ -120,7 +120,7 @@ import {
   type SightTile,
   type SightTilesOf,
   type CombatantVoxelsOfFire,
-} from './mechanics/combat-v2/tactical-combat.ts';
+} from './mechanics/tactical-combat/tactical-combat.ts';
 import type {
   TacticalBuild,
   TacticalCombatSetup,
@@ -130,9 +130,9 @@ import type {
   TacticalDetectionRules,
   TacticalRules,
   TacticalStrainRules,
-} from './mechanics/combat-v2/tactical-state.ts';
-import { attributeStatsOf, type AttributeStats } from './mechanics/combat-v2/attribute-stats.ts';
-import type { Attributes } from './mechanics/combat-v2/attributes.ts';
+} from './mechanics/tactical-combat/tactical-state.ts';
+import { attributeStatsOf, type AttributeStats } from './mechanics/tactical-combat/attribute-stats.ts';
+import type { Attributes } from './mechanics/tactical-combat/attributes.ts';
 import {
   playedSetupSeedOf as playedSeedOf,
   quickBuildOf,
@@ -141,7 +141,7 @@ import {
 
 export type * from './player-api.ts';
 export type { MissionCombat } from './rules.ts';
-export { isInputOfSide } from './mechanics/combat-v2/tactical-state.ts';
+export { isInputOfSide } from './mechanics/tactical-combat/tactical-state.ts';
 export {
   COMBAT_MAP_FORMAT,
   COMBAT_MAP_MAX_SIZE,
@@ -151,13 +151,11 @@ export {
   SIDE_NAMES,
   STARTING_AREA_MIN_TILES,
   allTiles,
-  combatMapOfValue,
   combatMapProblems,
   combatMapShapeProblems,
   combatMapsOfText,
   edgeOf,
   STARTING_AREA_LETTERS,
-  edgePieceAt,
   edgePieceOn,
   emptyCombatMap,
   groundMaterialAt,
@@ -172,7 +170,6 @@ export {
   startingAreaTiles,
   tileObjectAt,
   tilesFilled,
-  tilesUnderRoof,
   withEdgePiece,
   withEmptyTile,
   withGround,
@@ -184,7 +181,6 @@ export {
   type CombatMapEdgePiece,
   type CombatMapGroundMaterial,
   type CombatMapObject,
-  type CombatMapProblem,
   type CombatMapRoof,
   type Direction,
   type EdgePiece,
@@ -195,7 +191,7 @@ export {
   type Side,
   type TileObject,
   type TilePosition,
-} from './mechanics/combat-v2/map.ts';
+} from './mechanics/tactical-combat/map.ts';
 export {
   FACINGS,
   FACING_NAMES,
@@ -203,7 +199,7 @@ export {
   facingStep,
   rotatedFacing,
   type Facing,
-} from './mechanics/combat-v2/geometry.ts';
+} from './mechanics/tactical-combat/geometry.ts';
 export {
   SHOT_TYPES,
   SHOT_TYPE_NAMES,
@@ -217,17 +213,15 @@ export {
   reloadTime,
   tileDistance,
   type ShotType,
-  type ShotTypeValues,
   type WeaponHandling,
-} from './mechanics/combat-v2/shots.ts';
-export { placeInputs, placesOf, type PlaceInput } from './mechanics/combat-v2/placing.ts';
+} from './mechanics/tactical-combat/shots.ts';
+export { placeInputs, placesOf, type PlaceInput } from './mechanics/tactical-combat/placing.ts';
 export {
   STEP_TYPES,
   STEP_TYPE_NAMES,
   plainStepTimes,
-  type StepTimes,
   type StepType,
-} from './mechanics/combat-v2/movement.ts';
+} from './mechanics/tactical-combat/movement.ts';
 export {
   ATTRIBUTES,
   ATTRIBUTE_ABBREVIATIONS,
@@ -237,14 +231,13 @@ export {
   LEVEL_MAX,
   TERROR_MAX,
   allAt,
-  averageLevel,
   levelAfterMissions,
   levelWord,
   mostHealthOf,
   type Attribute,
   type Attributes,
-} from './mechanics/combat-v2/attributes.ts';
-export type { AttributeStats } from './mechanics/combat-v2/attribute-stats.ts';
+} from './mechanics/tactical-combat/attributes.ts';
+export type { AttributeStats } from './mechanics/tactical-combat/attribute-stats.ts';
 export type {
   AttributeParametersGdr,
   CombatantArchetype,
@@ -252,10 +245,9 @@ export type {
   TacticalCombatTeamGdr,
   TacticalCombatTeamRowGdr,
 } from '../gdr/index.ts';
-export type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
+export type { TacticalStrain } from './mechanics/tactical-combat/strain.ts';
 // PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
 export {
-  probeTotalsOf,
   selfTimeOf,
   setTacticalProbes,
   takeTacticalOccurrences,
@@ -264,7 +256,7 @@ export {
   type ProbeOccurrence,
   type ProbeSpan,
   type ProbeTotal,
-} from './mechanics/combat-v2/probes.ts';
+} from './mechanics/tactical-combat/probes.ts';
 export {
   BODY_BUILDS,
   BODY_HOLDS,
@@ -275,20 +267,17 @@ export {
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_CARRIES,
-  WEAPON_VOXELS,
   bodyBuildOf,
   bodyHoldOf,
   stanceOf,
   weaponPoint,
-  weaponReach,
   type BodyBuild,
   type BodyFigure,
   type BodyHold,
   type BodyStance,
-  type Posture,
   type VoxelPoint,
   type WeaponCarry,
-} from './mechanics/combat-v2/bodies.ts';
+} from './mechanics/tactical-combat/bodies.ts';
 export {
   COMBAT_MODES,
   COMBAT_MODE_NAMES,
@@ -297,32 +286,25 @@ export {
   type TacticalPhase,
   isWaiting,
   rulesTimeOf,
-  STANCES,
   STANCE_NAMES,
   PLAN_KIND_NAMES,
   type FlankSide,
   type JobKind,
-  type PlanKind,
-  type StanceGiven,
   type TacticalJob,
   type TacticalPlan,
   TASK_NAMES,
   explosiveTokensAtBegin,
   explosiveTokensHeld,
-  TACTICAL_ACTION_NAMES,
   timeUnitsOf,
   type TacticalTraceEntry,
   type FireTeam,
   type Stance,
   type Task,
   type TacticalAction,
-  type TacticalActionKind,
   type TacticalAiRules,
   UNNERVED_NAMES,
   aimTargetOf,
   isDucking,
-  type ContactSense,
-  type TacticalBlastPiece,
   type TacticalBlastRecord,
   type TacticalBlowRecord,
   type TacticalCombatSetup,
@@ -334,102 +316,79 @@ export {
   type TacticalDetectionRules,
   type TacticalFireRecord,
   type TacticalHarmRecord,
-  type TacticalReleaseRecord,
   type TacticalInput,
   type TacticalInputRecord,
   type TacticalLogEntry,
-  type TacticalLook,
   type TacticalShotRecord,
-  type TacticalOrder,
   type TacticalOrderRequest,
   type TacticalRules,
-  type TacticalSource,
   type TacticalStrainRules,
-  type TacticalTactician,
   type UnnervedKind,
   combatantOfArchetype,
-} from './mechanics/combat-v2/tactical-state.ts';
+} from './mechanics/tactical-combat/tactical-state.ts';
 export {
   EXPLOSIVES_CARRIED_MAX,
-  brokenColumnsOf,
   openedDoor,
   standingLayout,
   type BlastLook,
   type BrokenPiece,
-  type BurningTile,
   type Delivery,
   type Explosive,
-  type ExplosiveUnderWay,
-} from './mechanics/combat-v2/explosives.ts';
-export type { ReleaseRefusal } from './mechanics/combat-v2/blast.ts';
-export type { CombatantResult, TacticalCombatResult } from './mechanics/combat-v2/combat-result.ts';
+} from './mechanics/tactical-combat/explosives.ts';
+export type { CombatantResult, TacticalCombatResult } from './mechanics/tactical-combat/combat-result.ts';
 export {
   encodeTacticalSetupSeed,
   isTacticalSetupSeedText,
-  type TacticalOwnValues,
   type TacticalSetupSeed,
-} from './mechanics/combat-v2/setup-seed.ts';
-export { prepareTacticalCombats } from './mechanics/combat-v2/estimate.ts';
+} from './mechanics/tactical-combat/setup-seed.ts';
+export { prepareTacticalCombats } from './mechanics/tactical-combat/tactical-ai/estimate.ts';
 export {
   ADVANCE_MAX_TICKS,
-  type BodyVoxel,
   type BodyVoxels,
   type SightLine,
   type TacticalBlast,
   type TacticalBlastBreak,
   type TacticalBody,
-  type TacticalFireOption,
   type TacticalOutlook,
-  type TacticalOutlookSide,
-  type TacticalPath,
   type TacticalShotOption,
   type TacticalSighting,
   type SightTile,
   type SightTilesOf,
   type CombatantVoxelsOfFire,
-} from './mechanics/combat-v2/tactical-combat.ts';
+} from './mechanics/tactical-combat/tactical-combat.ts';
 export {
-  AIM_SPREADS_TICKS_MAX,
   HIT_COUNTS_SHOTS_MAX,
   SHOT_PICTURE_SPREADS_MAX,
   SHOT_PICTURE_SPREAD_MOST,
   VOLLEYS_SPAN_MAX,
   type AimShooter,
-  type AimSpreads,
   type HitCounts,
   type ShotEnds,
   type ShotPicture,
   type VolleyFire,
-  type Volleys,
-  type VolleyTimes,
-} from './mechanics/combat-v2/shooting.ts';
+} from './mechanics/tactical-combat/shooting.ts';
 export {
   SHOOTING_EDGES,
   SHOOTING_GROUND_SIZE,
   SHOOTING_TARGET_TILE,
   shootingGround,
   type ShootingEdge,
-  type ShootingGroundOptions,
-} from './mechanics/combat-v2/shooting-ground.ts';
-export type { CombatantExposure } from './mechanics/combat-v2/tactical-ai.ts';
+} from './mechanics/tactical-combat/shooting-ground.ts';
+export type { CombatantExposure } from './mechanics/tactical-combat/tactical-ai/attacks.ts';
 export {
   isBunched,
   isInTheOpen,
   type FightRecord,
   type NonsenseKind,
-  type RecordedCombatant,
   type RecordedFight,
   type RecordedNonsense,
   type RecordedShot,
-  type RecordedStep,
   type RecordedStop,
-} from './mechanics/combat-v2/fight-record.ts';
+} from './mechanics/tactical-combat/fight-record.ts';
 export {
-  DRAFTS_MAX,
   GENERATED_SIZE_MAX,
   GENERATED_SIZE_MIN,
   GENERATION_METHODS,
-  LANES_MAX,
   MAP_SEED_MAX,
   MAP_SEED_MIN,
   PARCEL_KINDS,
@@ -442,10 +401,7 @@ export {
   type GenerationRequest,
   type MapScore,
   type ParcelKind,
-  type Rect,
-  type RegeneratedCombatMap,
-  type RegenerationRequest,
-} from './mechanics/combat-v2/map-generator/index.ts';
+} from './mechanics/tactical-combat/map-generator/index.ts';
 export {
   TILE_SIZE_METRES,
   hasVariant,
@@ -453,71 +409,41 @@ export {
   shownMaterial,
   turnedPlace,
   turnedSize,
-  type Passage,
   type PieceCatalog,
-  type PieceCover,
   type PieceKind,
   type PieceKinds,
   type PieceMaterial,
   type PiecePart,
   type PiecePattern,
   type PieceRubble,
-  type PieceVariant,
-  type PieceVoxelColumn,
-  type PieceVoxelRun,
   type PieceVoxels,
-} from './mechanics/combat-v2/pieces.ts';
+} from './mechanics/tactical-combat/pieces.ts';
 export type {
   QuickAttack,
-  QuickChange,
   QuickHarm,
-  QuickRecord,
-  QuickRound,
   QuickSetup,
   QuickState,
 } from './mechanics/quick-combat/quick-combat.ts';
 export {
-  QUICK_COMBATS_MOST,
   type QuickCombatReport,
   type QuickCombatTotals,
-  type QuickCombatant,
 } from './mechanics/quick-combat/quick-combat-report.ts';
 export type {
-  InitiativeOperationLevelEntry,
-  InitiativeOperationLevelsView,
-  RevealedArticleView,
-  RevealedCompendiumView,
-} from './views/views.ts';
-export type {
   AutopilotLimit,
-  AutopilotProgress,
   AutopilotStatus,
   AutosaveStatus,
   AutosaveTarget,
-  DisengagementReason,
-  DisengagementResult,
-  EngineEnvironment,
-  PresetListEntry,
-  PresetValueReport,
   SaveListEntry,
   SessionStatus,
-  SetupReport,
   TimelineStatus,
-  CreateCampaignReport,
 } from './session/core.ts';
-export {
-  decodeCampaignSetupSeed,
-  isCampaignSetupSeedText,
-  type CampaignSetup,
-  type CampaignSetupSeed,
-} from './session/campaign-setup-seed.ts';
+export { decodeCampaignSetupSeed, isCampaignSetupSeedText } from './session/campaign-setup-seed.ts';
 export type {
   GlobalConfigurationReport,
   SettingReport,
   SettingValue,
 } from './session/global-configuration.ts';
-export type { AutosaveFailure, EngineError, ErrorCode } from './result.ts';
-export type { GameStorage, SaveHeader, SaveKind } from './saves/storage.ts';
+export type { GameStorage, SaveHeader } from './saves/storage.ts';
 export { MemoryStorage } from './saves/storage.ts';
 export type * from './state/types.ts';
 export { BUILD_INFO, GAME_BUILD };
@@ -529,7 +455,7 @@ export { deepEqual, deepFreeze, deepFreezeWhole, groupDigitString } from '../ker
  */
 export { compactJson, valueOfCompactJson } from '../kernel/index.ts';
 /** TUTOR, Tutorial anchors: the anchors the GUI offers, which the TutorialBubble GDRs are checked against. */
-export { TUTORIAL_ANCHORS, type TutorialAnchor } from '../gdr/index.ts';
+export { type TutorialAnchor } from '../gdr/index.ts';
 /** COMPV, Article sections: the sections of the Mechanics articles, which their GDRs are checked against. */
 export { LISTED_UNDER_SECTIONS, MECHANICS_SECTIONS } from '../gdr/index.ts';
 export type { BuildInfo } from './game-build.ts';
@@ -1001,7 +927,7 @@ export type TacticalTools = Pick<
 export type TacticalParametersKind = 'ai' | 'detection' | 'strain';
 
 /** TSIM, Values: what a screen that edits the values of one of these GDRs needs to know of it. */
-export interface TacticalParameters {
+interface TacticalParameters {
   /** The name of its Type, e.g. "TacticalAiParameters". */
   readonly type: string;
   /**
@@ -1076,7 +1002,7 @@ export function shootingValuesGdrText(
 }
 
 /**
- * CSIM2, Setup, Copy as GDR text: the texts of the Game build's GDR files `agent_archetypes.yaml` and
+ * CSIM, Setup, Copy as GDR text: the texts of the Game build's GDR files `agent_archetypes.yaml` and
  * `enemy_archetypes.yaml`, each with its path under `content/`, with the level and the `terror` of the Combatant
  * archetypes given in place of theirs.
  */
@@ -1087,12 +1013,12 @@ export function combatantArchetypesGdrTexts(
 }
 
 /**
- * CSIM2, End and replay: the operations of `createTacticalTools`, whose `advanceTacticalCombat` also hands the state
+ * CSIM, End and replay: the operations of `createTacticalTools`, whose `advanceTacticalCombat` also hands the state
  * after each Tick to `each`, where it is given, as it stands only for the call: the Ticks still to come change its
  * Combatants and its lists. So the Worker keeps the state of each Tick and still takes a Tactical combat on by all the
  * Ticks of a frame in one call.
  */
-export interface WorkerTacticalTools extends TacticalTools {
+interface WorkerTacticalTools extends TacticalTools {
   advanceTacticalCombat(
     state: TacticalCombatState,
     ticks: number,
@@ -1101,7 +1027,7 @@ export interface WorkerTacticalTools extends TacticalTools {
 }
 
 /**
- * CSIM2, Fight: the operations of `session.combatSimulator` by which a Tactical combat goes on, for a Web Worker, which
+ * CSIM, Fight: the operations of `session.combatSimulator` by which a Tactical combat goes on, for a Web Worker, which
  * has no Session. They are the same rules over the GDRs of the Game build, so a state goes on to the same state as the
  * Session takes it to.
  */
@@ -1245,7 +1171,7 @@ export const statsOfAttributes = (attributes: Attributes): AttributeStats =>
   attributeStatsOf(tacticalBuildOf(bootstrapGdrCatalog()).content, attributes);
 
 /** MAPGEN: what `createMapGeneratorTools` offers. */
-export interface MapGeneratorTools {
+interface MapGeneratorTools {
   /**
    * MAPGEN, Map score: makes the Drafts asked for over the PieceKinds of the Game build and keeps the best, as
    * `generateCombatMap` does; `onDraft` hears of each Draft once it is made.
@@ -1274,7 +1200,7 @@ export function createMapGeneratorTools(): MapGeneratorTools {
   };
 }
 
-export interface EngineOptions {
+interface EngineOptions {
   /** The Autopilot AIs this Game build offers. */
   readonly autopilotAis?: readonly AutopilotAi[];
   /** Replaces the GDRs of the Game build; for tests of GDR validation and of rules with test GDRs. */

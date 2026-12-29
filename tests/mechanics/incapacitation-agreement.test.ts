@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   decodeTacticalSetupSeed,
   setupOfSetupSeed,
-} from '../../src/engine/mechanics/combat-v2/setup-seed.ts';
-import { startTacticalCombat } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/setup-seed.ts';
+import { startTacticalCombat } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import {
   missionFights,
   setupSeedOfMission,

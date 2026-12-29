@@ -156,7 +156,7 @@ function rimWidth(armor: number, armorScale: number, cell: number): number {
 }
 
 /** CRPLAY, Figures: what a figure shows of a Combatant in its own shape, without what stands beside it. */
-export interface FigureBody {
+interface FigureBody {
   /** CRPLAY, Enemy figures: how an Enemy looks; null for an Agent. */
   readonly look: EnemyLook | null;
   /** What they have left of the most health they can have, from 0 to 1. */

@@ -33,16 +33,16 @@ import {
   timeUnitsText,
   weaponStateLine,
   type LogLine,
-} from '../src/web/combat-v2/combat-model.ts';
+} from '../src/web/tactical-combat/combat-model.ts';
 import {
   PROGRESS_MARKS,
   carriedLines,
   doingNotes,
   effectsOn,
   phaseNotes,
-} from '../src/web/combat-v2/combatant-notes.ts';
-import { knownLine } from '../src/web/combat-v2/strain-lines.ts';
-import type { SetupContent } from '../src/web/combat-v2/team-rows.ts';
+} from '../src/web/tactical-combat/combatant-notes.ts';
+import { knownLine } from '../src/web/tactical-combat/strain-lines.ts';
+import type { SetupContent } from '../src/web/tactical-combat/team-rows.ts';
 import { eventsFound } from '../src/web/recordings/recording-lines.ts';
 import { isIn, type GroundAbout } from '../src/web/tactics/cut-out.ts';
 import { tacticianBlock, tacticianEntryLine } from '../src/web/tactics/lines.ts';
@@ -66,7 +66,7 @@ const LOW = ['==', '::', '~~', '%%', ';;', '!!', '""', '^^'];
 const OBJECTS = '1234567890§¶¤$£€';
 
 /** A map in characters, what its signs stand for, and the sign of each Combatant on it. */
-export interface DrawnGround {
+interface DrawnGround {
   readonly lines: readonly string[];
   readonly signs: ReadonlyMap<string, string>;
 }
@@ -194,7 +194,7 @@ export function drawnGround(
 }
 
 /** What the text of a moment is written from beside its state. */
-export interface TextTools {
+interface TextTools {
   readonly tools: Engine['session']['combatSimulator'];
   readonly content: SetupContent;
   readonly pieces: PieceCatalog;
@@ -289,7 +289,7 @@ export function combatantLines(
 }
 
 /** What happened at a time, in a line. */
-export interface Happened {
+interface Happened {
   readonly time: number;
   readonly text: string;
 }

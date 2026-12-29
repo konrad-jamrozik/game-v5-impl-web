@@ -8,9 +8,13 @@ import type { GdrCatalog } from '../src/gdr/index.ts';
 import type { CombatMode, Side, TacticalCombatantSetup } from '../src/engine/index.ts';
 import { GAME_BUILD } from '../src/engine/game-build.ts';
 import { personOfEnemy, type Person } from '../src/engine/mechanics/agents/agents.ts';
-import { ATTRIBUTES, mostHealthOf, type Attributes } from '../src/engine/mechanics/combat-v2/attributes.ts';
-import type { CombatantResult } from '../src/engine/mechanics/combat-v2/combat-result.ts';
-import { encodeTacticalSetupSeed } from '../src/engine/mechanics/combat-v2/setup-seed.ts';
+import {
+  ATTRIBUTES,
+  mostHealthOf,
+  type Attributes,
+} from '../src/engine/mechanics/tactical-combat/attributes.ts';
+import type { CombatantResult } from '../src/engine/mechanics/tactical-combat/combat-result.ts';
+import { encodeTacticalSetupSeed } from '../src/engine/mechanics/tactical-combat/setup-seed.ts';
 import {
   createArchetypeEnemies,
   personsCombatRating,
@@ -87,10 +91,10 @@ export const agentOf = (alike: AlikeAgents, gdrs: GdrCatalog): Person => {
 };
 
 /** The Agents of a made-up team. */
-export const teamOf = (team: readonly AlikeAgents[], gdrs: GdrCatalog): Person[] =>
+const teamOf = (team: readonly AlikeAgents[], gdrs: GdrCatalog): Person[] =>
   team.flatMap((alike) => Array<Person>(alike.agents).fill(agentOf(alike, gdrs)));
 
-export const siteOf = (site: string, gdrs: GdrCatalog) =>
+const siteOf = (site: string, gdrs: GdrCatalog) =>
   must(
     gdrs.missionSiteArchetypes.find(({ id }) => id === site),
     `MissionSiteArchetype ${site}`,

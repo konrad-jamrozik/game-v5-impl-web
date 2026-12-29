@@ -19,21 +19,16 @@ import {
   bodyOf as bodyAt,
   holdsWeapon,
   weaponPoint,
-} from '../../src/engine/mechanics/combat-v2/bodies.ts';
-import { hitChanceOf, sightOf, traceShot } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import {
-  angleBetween,
-  inFront,
-  inFrontScoped,
-  wouldHaveInSight,
-} from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { bodyOn, groundOf, weaponOn } from '../../src/engine/mechanics/combat-v2/ground.ts';
+} from '../../src/engine/mechanics/tactical-combat/bodies.ts';
+import { hitChanceOf, sightOf, traceShot } from '../../src/engine/mechanics/tactical-combat/fire.ts';
+import { angleBetween, inFront, inFrontScoped } from '../../src/engine/mechanics/tactical-combat/geometry.ts';
+import { bodyOn, groundOf, weaponOn } from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   allTiles,
   edgeOf,
   type CombatMap,
   type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
 import {
   PLAIN_SHOT,
   TICK,
@@ -54,7 +49,7 @@ import {
   type AimConditions,
   type ShotType,
   type WeaponHandling,
-} from '../../src/engine/mechanics/combat-v2/shots.ts';
+} from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   sightLines,
   tacticalBodies,
@@ -69,13 +64,13 @@ import {
   type TacticalContent,
   type TacticalOutlook,
   type TacticalShotOption,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import {
   tacticalRulesOf,
   type TacticalCombatState,
   type TacticalCombatant,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
-import type { ShotRandom } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
+import type { ShotRandom } from '../../src/engine/mechanics/tactical-combat/tactical-ticks.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   GROUND_RULES,
@@ -109,7 +104,6 @@ import {
   walled,
   withPiece,
   withValues,
-  layout,
   withObject,
   PIECES,
   HALF_WALL_TOP,
@@ -118,6 +112,7 @@ import {
   WALL_TOP,
   STEPS,
   toughnessFor,
+  wouldHaveInSight,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -365,7 +360,7 @@ describe('TCOMBAT: Shots', () => {
         [{ tile: at(7, 2) }],
       ),
     );
-    expect(wouldHaveInSight(layout(beside.map), at(3, 2), at(7, 2))).toBe(false);
+    expect(wouldHaveInSight(beside.map, at(3, 2), at(7, 2))).toBe(false);
     const fired = after(ordered(beside, A1, shootAt(E1)), FIRST_FIRE, MISSES);
     expect(firesOf(fired).map((fire) => [fire.shooter, fire.target, fire.time])).toEqual([
       [A1, E1, FIRST_FIRE],
@@ -1340,7 +1335,7 @@ describe('TCOMBAT: the Line of sight of a Combatant', () => {
    */
   const inSight = (id: string, tile: TilePosition): boolean => {
     const seer = combatant(state, id);
-    return inFront(seer.tile, seer.facing, tile) && wouldHaveInSight(layout(state.map), seer.tile, tile);
+    return inFront(seer.tile, seer.facing, tile) && wouldHaveInSight(state.map, seer.tile, tile);
   };
   /** What `getSightTiles` returns: each Tile in sight, with how many of those asked about have it in sight. */
   const tilesOf = (who: unknown, of: TacticalCombatState = state): { tile: TilePosition; count: number }[] =>
@@ -1414,8 +1409,8 @@ describe('TCOMBAT: the Line of sight of a Combatant', () => {
     const leaning = withValues(behind, A1, { lean: 'north' });
 
     it('a Combatant looks also from the Tile toward which it leans, and so has the Tiles along the Wall in sight', () => {
-      expect(wouldHaveInSight(layout(map), at(3, 2), at(5, 3))).toBe(false);
-      expect(wouldHaveInSight(layout(map), at(3, 1), at(5, 3))).toBe(true);
+      expect(wouldHaveInSight(map, at(3, 2), at(5, 3))).toBe(false);
+      expect(wouldHaveInSight(map, at(3, 1), at(5, 3))).toBe(true);
       expect(has(tilesOf({ combatant: A1 }, behind), 5, 3)).toBe(false);
       expect(has(tilesOf({ combatant: A1 }, leaning), 5, 3)).toBe(true);
       // What lies in front of it is counted from the Tile it stands on: the Tile toward which it leans does not.

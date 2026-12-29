@@ -5,16 +5,15 @@
  * sells surplus Items. Every Tuning parameter a test depends on is read from BASIC_AI_THRESHOLDS.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import { nextRungs } from '../../src/ai/basic/strategy.ts';
+import { meetsRequiredShare, requiredRatingSharePct } from '../../src/ai/basic/tuning.ts';
+import { BASIC_AI_THRESHOLDS, createBasicAutopilotAi, makePlan } from '../../src/ai/index.ts';
 import {
-  BASIC_AI_THRESHOLDS,
-  createBasicAutopilotAi,
-  makePlan,
-  meetsRequiredShare,
-  nextRungs,
+  byDeployedFirst,
+  explosivesToBuy,
+  planExplosives,
   planEquipment,
-  requiredRatingSharePct,
-} from '../../src/ai/index.ts';
-import { byDeployedFirst, explosivesToBuy, planExplosives } from '../../src/ai/basic/equipping.ts';
+} from '../../src/ai/basic/equipping.ts';
 import type {
   AgentView,
   CurrentLiveWorldStateView,

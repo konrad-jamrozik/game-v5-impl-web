@@ -69,7 +69,7 @@ export function equipOrderTooltip(order: EquipOrder, shade: BadgeValue): string 
 type Orderable = Valued & Pick<AgentView, 'id' | 'equipmentCombatRating' | 'weaponDamage' | 'armorPoints'>;
 
 /** AVIEW, Equip grid: an Agent's value of an order. */
-export function equipOrderValue(agent: Orderable, order: EquipOrder, shade: BadgeValue): number {
+function equipOrderValue(agent: Orderable, order: EquipOrder, shade: BadgeValue): number {
   switch (order) {
     case 'value':
       return badgeValueOf(agent, shade);
@@ -252,7 +252,7 @@ export function moveToGroup(picked: readonly string[], ids: readonly string[], g
 /** What every Agent wears one of. */
 type WornKind = 'weapon' | 'armor';
 /** AVIEW, Equip grid: what an Item rack gives: a Weapon or an Armor in place of the one worn, or one more Explosive. */
-export type ItemKind = WornKind | 'explosive';
+type ItemKind = WornKind | 'explosive';
 
 /** AVIEW, Equip grid: the Item rack that takes all Explosives off an Agent, by an identifier that no Item can have. */
 export const NO_EXPLOSIVES = 'no-explosives';
@@ -289,7 +289,7 @@ export function shieldFill(baseArmor: number): number {
 }
 
 /** AVIEW, Equip grid, Weapon glyph: the silhouettes of the Weapons' kinds. */
-export type WeaponShape = 'knife' | 'pistol' | 'rifle' | 'machineGun' | 'submachineGun' | 'shotgun';
+type WeaponShape = 'knife' | 'pistol' | 'rifle' | 'machineGun' | 'submachineGun' | 'shotgun';
 export interface WeaponGlyph {
   readonly shape: WeaponShape;
   readonly laser: boolean;

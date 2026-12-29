@@ -19,7 +19,7 @@ function starPath(cx: number, cy: number, outer: number): string {
 }
 
 /** GUI, Ranks: the Rank insignia in the colour of the text around it. */
-export function RankInsigniaIcon(props: { insignia: RankInsignia }) {
+function RankInsigniaIcon(props: { insignia: RankInsignia }) {
   const { kind, count } = props.insignia;
   const label = `${count} ${kind}${count === 1 ? '' : 's'}`;
   if (kind === 'chevron') {

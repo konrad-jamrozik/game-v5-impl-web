@@ -4,9 +4,9 @@
  */
 import { COMBAT_MODE_NAMES, TIME_UNIT, type NonsenseKind } from '../../engine/index.ts';
 import { localDay } from '../campaign-name.ts';
-import { timeUnitsText, wholeTimeUnits } from '../combat-v2/combat-model.ts';
+import { timeUnitsText, wholeTimeUnits } from '../tactical-combat/combat-model.ts';
 import type { FightEvent } from '../tactics/suite-lines.ts';
-import type { Findings, NamedKind, TacticalRecording } from './recording.ts';
+import type { Findings, NamedKind, TacticalRecording } from '../../simulators/recordings/recording.ts';
 
 /** TREC, Flags: the key that sets a Flag. */
 export const FLAG_KEY = 'F9';

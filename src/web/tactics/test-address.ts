@@ -4,7 +4,7 @@
  * here reads a browser.
  */
 import { COMBAT_MODES, TIME_UNIT } from '../../engine/index.ts';
-import { TEST_SUITE_QUERY } from '../simulators.ts';
+import { SIMULATOR_QUERIES, simulatorAt } from '../../simulators/addresses.ts';
 import { TEST_SEEDS, TEST_SUITE, isWatchedSeed } from './tactical-ai-tests.ts';
 import type { TestFight } from './test-fights.ts';
 
@@ -14,7 +14,7 @@ export function testFightAddress({ mode, id, seed }: TestFight, time: number | n
   if (time !== null) {
     named.set('at', String(time / TIME_UNIT));
   }
-  return `?${TEST_SUITE_QUERY}&${named.toString()}`;
+  return `?${SIMULATOR_QUERIES.testSuite}&${named.toString()}`;
 }
 
 /** The fight, and the time in it, that the query of an address names; null where it names no fight of the suite. */
@@ -25,7 +25,12 @@ export function testFightOfAddress(
   const mode = COMBAT_MODES.find((each) => each === (named.get('mode') ?? 'turnBased'));
   const test = TEST_SUITE.find((each) => each.id === named.get('test'));
   const seed = named.get('seed') ?? TEST_SEEDS[0];
-  if (!named.has(TEST_SUITE_QUERY) || mode === undefined || test === undefined || !isWatchedSeed(seed)) {
+  if (
+    simulatorAt(search) !== 'testSuite' ||
+    mode === undefined ||
+    test === undefined ||
+    !isWatchedSeed(seed)
+  ) {
     return null;
   }
   const at = Number(named.get('at') ?? Number.NaN);

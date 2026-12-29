@@ -1,21 +1,23 @@
 /**
- * VIS, Reference window: in a window 1408 px wide and 784 px tall no screen scrolls sideways, and no heading, label, or
- * button wraps onto a second line. Only a browser lays a screen out, so this is a browser test: it walks every screen
- * and state of one Campaign of the showcase preset, as the capture script does, and looks at the layout of each.
+ * VIS, Reference window, and Tools of the Game designer: in the window for which a screen is designed, it does not scroll
+ * sideways, and no heading, label, or button of it wraps onto a second line. Only a browser lays a screen out, so this is
+ * a browser test: it walks every screen and state of one Campaign of the showcase preset, as the capture script does, and
+ * then every simulator, and looks at the layout of each.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { ATTRIBUTES } from '../src/engine/index.ts';
+import { campaignWithMission } from './campaigns.ts';
 import { autoResolveMission } from './missions-dialog.ts';
-import { openView } from './open-view.ts';
+import { openView, showStatusBar } from './open-view.ts';
+import { DESIGNER_WINDOW, REFERENCE_WINDOW } from './windows.ts';
 
-/** VIS, Reference window. */
-test.use({ viewport: { width: 1408, height: 784 } });
+test.use({ viewport: REFERENCE_WINDOW });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 const view = (page: Page, viewId: string) => id(page, `view-${viewId}`);
 
 /**
- * Runs in the page: what breaks the Reference window in the layout as it stands, one line each; empty when it fits.
+ * Runs in the page: what of the layout as it stands does not fit the window, one line each; empty when it fits.
  * - A region that scrolls sideways: its content is wider than it is.
  * - A page wider than the window.
  * - A heading, a label, a table header, or a button whose own text takes more than one line.
@@ -81,7 +83,7 @@ async function expectFits(page: Page, screen: string): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
-  expect(await page.evaluate(layoutProblems), `the layout of ${screen} in the Reference window`).toEqual([]);
+  expect(await page.evaluate(layoutProblems), `the layout of ${screen} in its window`).toEqual([]);
 }
 
 /** The Agents the open Deploy table lets the Player check, in its order. */
@@ -258,7 +260,7 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expectFits(page, 'the Tactical combat report');
 });
 
-test('the Main menu and the Quick combat simulator fit the Reference window', async ({ page }) => {
+test('the Main menu fits the Reference window', async ({ page }) => {
   await page.goto('/');
   await expect(id(page, 'new-campaign')).toBeVisible();
   // MENU, Layout: the title, the browser tab's title, and no Music control; MENU, New Campaign: the fields under
@@ -287,61 +289,23 @@ test('the Main menu and the Quick combat simulator fit the Reference window', as
   await id(page, 'advanced-options').click();
   await expect(id(page, 'preset-select')).toBeVisible();
   await expectFits(page, 'the Main menu with its Advanced options unfolded');
-  await page.goto('/?quick-combat-simulator');
-  await expect(id(page, 'combat-simulator')).toBeVisible();
-  // CSIM, New seed: it changes the seed and fights nothing.
-  const seed = await id(page, 'sim-seed').inputValue();
-  await id(page, 'sim-new-seed').click();
-  await expect(id(page, 'sim-seed')).not.toHaveValue(seed);
-  await expect(id(page, 'combat-replay')).toHaveCount(0);
-  // CSIM, Teams: the Mission with the most Enemies brings its Combat map. CSIM, Odds: the outcomes of many fights.
-  const map = await id(page, 'sim-map').inputValue();
-  await id(page, 'combat-team-enemies').selectOption('defend_against_hq_assault');
-  await expect(id(page, 'sim-map')).not.toHaveValue(map);
-  await id(page, 'sim-fight-many').click();
-  await expect(id(page, 'sim-odds')).toContainText('of 100');
-  await expectFits(page, 'the Quick combat simulator');
-  // CSIM, Layout: the Quick combat replay covers the teams, and its close control shows them again.
-  await id(page, 'sim-fight').click();
-  await expect(id(page, 'combat-replay')).toBeVisible();
-  await expect(id(page, 'sim-fight')).toHaveCount(0);
+});
+
+test('the Quick combat replay of a Mission fits the Reference window', async ({ page }) => {
+  await campaignWithMission(page, 'layout-quick');
+  await showStatusBar(page);
+  await id(page, 'autopilot-toggle').click();
+  await id(page, 'autopilot-quick-combats').click();
+  await id(page, 'autopilot-turns').fill('1');
+  await id(page, 'autopilot-many').click();
+  await id(page, 'turn-summary-report').click({ timeout: 60_000 });
+  await page.locator('[data-testid^="combat-mission-"]').click();
+  await id(page, 'watch-shown-mission').click();
   // CRPLAY, Attack being played: the title row gives the Combat outcome.
   await expect(id(page, 'sim-replay-outcome')).toHaveText(/\S/);
   await expectFits(page, 'the Quick combat replay');
   await id(page, 'replay-options').click();
   await expectFits(page, 'the Quick combat replay with its options shown');
-  await page.keyboard.press('Escape');
-  await expect(id(page, 'sim-fight')).toBeVisible();
-});
-
-test('the Shooting simulator fits the Reference window', async ({ page }) => {
-  await page.goto('/?shooting-simulator');
-  await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
-  await expectFits(page, 'the Shooting simulator');
-  // SSIM, Hit counts and Fire mode: the Shot tab of a Burst, with what Fire ×10 observed.
-  await id(page, 'ssim-shot-type-burst').click();
-  await id(page, 'ssim-fire-10').click();
-  await expect(id(page, 'ssim-observed-volleys')).toHaveText('10 Volleys', { timeout: 30_000 });
-  await expectFits(page, 'the Shot tab of the Shooting simulator with Hit counts');
-  await id(page, 'ssim-tab-charts').click();
-  await expect(id(page, 'ssim-hits-expected')).toBeVisible();
-  await expectFits(page, 'the Charts tab of the Shooting simulator');
-  await id(page, 'ssim-tab-values').click();
-  await expect(id(page, 'ssim-values')).toBeVisible();
-  await expectFits(page, 'the Values tab of the Shooting simulator');
-  // SSIM, Layout, Panel: the Shooting panel over the whole screen, in each tab.
-  await id(page, 'ssim-panel').click();
-  await expect(id(page, 'ssim-body')).toHaveAttribute('data-panel', 'whole');
-  await expectFits(page, 'the Values tab of the Shooting simulator over the whole screen');
-  await id(page, 'ssim-tab-charts').click();
-  await expectFits(page, 'the Charts tab of the Shooting simulator over the whole screen');
-  await id(page, 'ssim-tab-shot').click();
-  await expectFits(page, 'the Shot tab of the Shooting simulator over the whole screen');
-  // SSIM, Layout, Enlarge sights: the Sights view in the place of the Map view.
-  await id(page, 'ssim-panel').click();
-  await id(page, 'ssim-enlarge-sights').click();
-  await expect(id(page, 'ssim-body')).toHaveAttribute('data-sights', 'enlarged');
-  await expectFits(page, 'the Shooting simulator with its sights enlarged');
 });
 
 /** The box of an element, in whole px of the window. */
@@ -416,5 +380,135 @@ test('the Screen limit draws every screen at the size of the Reference window, c
     y: 0,
     width: 1920,
     height: 1080,
+  });
+});
+
+/** Looks at the screen once for each tab of a panel. */
+async function expectEveryTabFits(page: Page, panel: string, screen: string): Promise<void> {
+  const tabs = page.locator(`[data-testid^="${panel}-tab-"]`);
+  await expect(tabs).not.toHaveCount(0);
+  for (const tab of await tabs.all()) {
+    await tab.click();
+    await expectFits(page, `${screen}, tab ${await tab.innerText()}`);
+  }
+}
+
+test.describe('VIS, Tools of the Game designer: in the window of the Game designer fits', () => {
+  test.use({ viewport: DESIGNER_WINDOW });
+
+  test('the Quick combat simulator', async ({ page }) => {
+    await page.goto('/?quick-combat-simulator');
+    await expect(id(page, 'quick-combat-simulator')).toBeVisible();
+    // QSIM, New seed: it changes the seed and fights nothing.
+    const seed = await id(page, 'sim-seed').inputValue();
+    await id(page, 'sim-new-seed').click();
+    await expect(id(page, 'sim-seed')).not.toHaveValue(seed);
+    await expect(id(page, 'combat-replay')).toHaveCount(0);
+    // QSIM, Teams: the Mission with the most Enemies brings its Combat map. QSIM, Odds: the outcomes of many fights.
+    const map = await id(page, 'sim-map').inputValue();
+    await id(page, 'combat-team-enemies').selectOption('defend_against_hq_assault');
+    await expect(id(page, 'sim-map')).not.toHaveValue(map);
+    await id(page, 'sim-fight-many').click();
+    await expect(id(page, 'sim-odds')).toContainText('of 100');
+    await expectFits(page, 'the Quick combat simulator');
+    // QSIM, Layout: the Quick combat replay covers the teams, and its close control shows them again.
+    await id(page, 'sim-fight').click();
+    await expect(id(page, 'combat-replay')).toBeVisible();
+    await expect(id(page, 'sim-fight')).toHaveCount(0);
+    // CRPLAY, Attack being played: the title row gives the Combat outcome.
+    await expect(id(page, 'sim-replay-outcome')).toHaveText(/\S/);
+    await expectFits(page, 'the Quick combat replay');
+    await id(page, 'replay-options').click();
+    await expectFits(page, 'the Quick combat replay with its options shown');
+    await page.keyboard.press('Escape');
+    await expect(id(page, 'sim-fight')).toBeVisible();
+  });
+
+  test('the Shooting simulator', async ({ page }) => {
+    await page.goto('/?shooting-simulator');
+    await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
+    await expectFits(page, 'the Shooting simulator');
+    // SSIM, Hit counts and Fire mode: the Shot tab of a Burst, with what Fire ×10 observed.
+    await id(page, 'ssim-shot-type-burst').click();
+    await id(page, 'ssim-fire-10').click();
+    await expect(id(page, 'ssim-observed-volleys')).toHaveText('10 Volleys', { timeout: 30_000 });
+    await expectFits(page, 'the Shot tab of the Shooting simulator with Hit counts');
+    await id(page, 'ssim-tab-charts').click();
+    await expect(id(page, 'ssim-hits-expected')).toBeVisible();
+    await expectFits(page, 'the Charts tab of the Shooting simulator');
+    await id(page, 'ssim-tab-values').click();
+    await expect(id(page, 'ssim-values')).toBeVisible();
+    await expectFits(page, 'the Values tab of the Shooting simulator');
+    // SSIM, Layout, Panel: the Shooting panel over the whole screen, in each tab.
+    await id(page, 'ssim-panel').click();
+    await expect(id(page, 'ssim-body')).toHaveAttribute('data-panel', 'whole');
+    await expectFits(page, 'the Values tab of the Shooting simulator over the whole screen');
+    await id(page, 'ssim-tab-charts').click();
+    await expectFits(page, 'the Charts tab of the Shooting simulator over the whole screen');
+    await id(page, 'ssim-tab-shot').click();
+    await expectFits(page, 'the Shot tab of the Shooting simulator over the whole screen');
+    // SSIM, Layout, Enlarge sights: the Sights view in the place of the Map view.
+    await id(page, 'ssim-panel').click();
+    await id(page, 'ssim-enlarge-sights').click();
+    await expect(id(page, 'ssim-body')).toHaveAttribute('data-sights', 'enlarged');
+    await expectFits(page, 'the Shooting simulator with its sights enlarged');
+  });
+
+  test('the Combat simulator', async ({ page }) => {
+    await page.goto('/?combat-simulator');
+    await expect(id(page, 'sim2-map-name')).toHaveText(/./);
+    await expectEveryTabFits(page, 'combat-setup', 'the setup of the Combat simulator');
+    await id(page, 'sim2-map').click();
+    await expect(id(page, 'map-selection')).toBeVisible();
+    await expectFits(page, 'the choice of a Combat map');
+    await page.keyboard.press('Escape');
+    await id(page, 'sim2-catalogue').click();
+    await expect(id(page, 'piece-catalogue')).toBeVisible();
+    await expectFits(page, 'the Piece catalogue');
+    await id(page, 'sim2-catalogue').click();
+    await id(page, 'sim2-edit-map').click();
+    await expect(id(page, 'map-editor')).toBeVisible();
+    await expectFits(page, 'the Map editor');
+    await id(page, 'maped-try-it').click();
+    await expect(id(page, 'combat-placement')).toBeVisible();
+    await expectFits(page, 'the Placement on the Combat simulator');
+    await id(page, 'combat-begin').click();
+    await id(page, 'combat-row-agents-1').click();
+    await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+    await expectFits(page, 'the Combat simulator with a Combatant selected');
+  });
+
+  test('the Tactics simulator', async ({ page }) => {
+    await page.goto('/?tactics-simulator');
+    await expect(id(page, 'tsim-drill')).toBeVisible();
+    await expectEveryTabFits(page, 'tsim', 'the Tactics simulator before a fight');
+    await id(page, 'tsim-tab-drill').click();
+    await id(page, 'combat-place').click();
+    await id(page, 'combat-begin').click();
+    await expect(id(page, 'tsim-tab-fight')).toBeVisible();
+    await expectEveryTabFits(page, 'tsim', 'the Tactics simulator in a fight');
+  });
+
+  test('the Test suite screen', async ({ page }) => {
+    await page.goto('/?tactical-ai-tests');
+    await expect(id(page, 'test-suite')).toBeVisible();
+    await expect(id(page, 'suite-watched-held')).toBeVisible({ timeout: 60_000 });
+    await expectEveryTabFits(page, 'suite', 'the Test suite screen');
+  });
+
+  test('the Autopilot simulator', async ({ page }) => {
+    await page.goto('/?autopilot-simulator');
+    await expect(id(page, 'auto-launch')).toBeVisible();
+    await expectFits(page, 'the Autopilot simulator before its first Launch');
+    await id(page, 'auto-runs-at-once').fill('2');
+    await id(page, 'auto-combats-quick').click();
+    await id(page, 'auto-seed').fill('layout');
+    await id(page, 'auto-launch').click();
+    await expect(id(page, 'auto-run-1')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });
+    await expect(id(page, 'auto-run-2')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });
+    await expectFits(page, 'the Autopilot simulator with its Autopilot runs');
+    await id(page, 'auto-what-if-1').click();
+    await expect(id(page, 'auto-count-quick')).toBeVisible();
+    await expectFits(page, 'the What-ifs of a Combat');
   });
 });

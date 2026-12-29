@@ -3,12 +3,12 @@
  * are Fixture values, and nobody in these scenes can be brought down by a few shots.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { TICK, carryTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { TICK, carryTime } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import type {
   TacticalCombatState,
   TacticalCombatant,
   TacticalOrderRequest,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import {
   CONTENT,
   DUCKING_AT,

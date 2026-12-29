@@ -104,11 +104,6 @@ function frozenWithin(value: unknown): void {
   }
 }
 
-/** Whether a value is a whole number an implementation can store exactly. */
-export function isStoredWhole(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value);
-}
-
 /**
  * Finds the first value in plain data that is a number but not a safe whole number, and returns its path; returns
  * null when every number is one. Used to check NUMBERS, Whole-number quantities at each commit.

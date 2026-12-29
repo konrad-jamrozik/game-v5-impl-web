@@ -2,8 +2,8 @@
  * ASIM, Launch and What-if: what the controls of the Autopilot simulator were last set to, which the Global configuration
  * keeps. Nothing here reads a browser.
  */
-import { MOST_COMBATS } from './what-if.ts';
-import { COMBAT_KINDS, type CombatKind } from './run.ts';
+import { MOST_COMBATS } from '../../simulators/runs/what-if.ts';
+import { COMBAT_KINDS, type CombatKind } from '../../simulators/runs/run.ts';
 
 /** The most Autopilot runs that go on at once. */
 export const MOST_RUNS = 50;

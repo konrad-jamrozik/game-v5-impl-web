@@ -6,7 +6,7 @@
  */
 
 /** CSCR, Autopilot settings: the effective Autopilot settings, from the Global configuration report. */
-export interface AutopilotSettings {
+interface AutopilotSettings {
   readonly shown: boolean;
   readonly turns: number;
   readonly expanded: boolean;

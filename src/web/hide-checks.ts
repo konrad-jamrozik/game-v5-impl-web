@@ -8,7 +8,7 @@ import type { HideChecks } from './agent-selection.ts';
 import { setSetting, settingValue, useSnapshot } from './store.ts';
 
 /** Where the checkboxes stand: the Agents View with its Equip table, or the Deploy table. */
-export type HideChecksPlace = 'agents' | 'deploy';
+type HideChecksPlace = 'agents' | 'deploy';
 
 const SETTINGS: Readonly<Record<HideChecksPlace, Readonly<Record<keyof HideChecks, string>>>> = {
   agents: { hideExhausted: 'agentsHideExhausted', hideRecovering: 'agentsHideRecovering' },

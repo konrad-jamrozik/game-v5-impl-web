@@ -7,15 +7,15 @@
  * build.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { breakingOf, burnedTiles, middleOf } from '../../src/engine/mechanics/combat-v2/blast.ts';
+import { breakingOf, burnedTiles, middleOf } from '../../src/engine/mechanics/tactical-combat/blast.ts';
 import {
   openedDoor,
   standingLayout,
   type BrokenPiece,
-} from '../../src/engine/mechanics/combat-v2/explosives.ts';
-import { traceShot } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import { wouldHaveInSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { groundOf, pathField, tileIndex } from '../../src/engine/mechanics/combat-v2/ground.ts';
+} from '../../src/engine/mechanics/tactical-combat/explosives.ts';
+import { traceShot } from '../../src/engine/mechanics/tactical-combat/fire.ts';
+import { shelterOnLine } from '../../src/engine/mechanics/tactical-combat/geometry.ts';
+import { groundOf, pathField, tileIndex } from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   edgeOf,
   edgePieceOn,
@@ -24,8 +24,9 @@ import {
   startingAreaTiles,
   tileObjectAt,
   type CombatMap,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
-import { groundStep } from '../../src/engine/mechanics/combat-v2/movement.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { allowedStep } from '../../src/engine/mechanics/tactical-combat/movement.ts';
+import type { PiecePlace } from '../../src/gdr/types.ts';
 import {
   TILE_VOXELS,
   pieceCatalogOf,
@@ -38,16 +39,15 @@ import {
   type PieceCatalog,
   type PieceKind,
   type PiecePart,
-  type PiecePlace,
   type PieceVoxels,
-} from '../../src/engine/mechanics/combat-v2/pieces.ts';
+} from '../../src/engine/mechanics/tactical-combat/pieces.ts';
 import {
   columnAt,
   columnPlace,
   pieceHolding,
   placedOnEdge,
   placedOnTile,
-} from '../../src/engine/mechanics/combat-v2/voxels.ts';
+} from '../../src/engine/mechanics/tactical-combat/voxels.ts';
 import { MAP_GENERATOR_WALL, rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
@@ -78,9 +78,10 @@ import {
   withObject,
   withPiece,
   STEPS,
+  wouldHaveInSight,
 } from '../helpers/tactical-combat.ts';
 import { isRejection } from '../../src/engine/result.ts';
-import { applyTacticalInput } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+import { applyTacticalInput } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 
 /** A part of a Fixture kind: a solid of a shape between two opposite corners. */
 const part = (
@@ -509,8 +510,8 @@ describe('TCOMBAT: Pieces, where the Voxels of a Piece stand', () => {
     const beside = at(4, 3);
     // The Tile beside it holds no Tile object: a Step goes there, and a Line of sight crosses it.
     expect(tileObjectAt(stands, beside)).toBeNull();
-    expect(groundStep(stands, at(5, 3), beside, RULES, 'standard')).not.toBeNull();
-    expect(groundStep(stands, beside, tile, RULES, 'standard')).toBeNull();
+    expect(allowedStep(stands, at(5, 3), beside)).not.toBeNull();
+    expect(allowedStep(stands, beside, tile)).toBeNull();
     // Over that Tile the crown stops a line at its height, and under the crown the line passes.
     const level = (z: number) =>
       traceShot(
@@ -566,10 +567,10 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
       expect(tileObjectAt(stands, tile)).toBe(stands.objects[0]);
     }
     // From the Tiles west of it, north of it, and south of it.
-    expect(groundStep(stands, at(2, 3), at(3, 3), RULES, 'standard')).toBeNull();
-    expect(groundStep(stands, at(4, 2), at(4, 3), RULES, 'standard')).toBeNull();
-    expect(groundStep(stands, at(5, 5), at(5, 4), RULES, 'standard')).toBeNull();
-    expect(groundStep(stands, at(2, 3), at(2, 4), RULES, 'standard')).not.toBeNull();
+    expect(allowedStep(stands, at(2, 3), at(3, 3))).toBeNull();
+    expect(allowedStep(stands, at(4, 2), at(4, 3))).toBeNull();
+    expect(allowedStep(stands, at(5, 5), at(5, 4))).toBeNull();
+    expect(allowedStep(stands, at(2, 3), at(2, 4))).not.toBeNull();
     // From the Tile west of its middle row to the Tile east of it: around its north side or its south side.
     const ground = groundOf(parked, [], GROUND_RULES, [], pieces);
     const steps = pathField(ground, ground.steps.standard, tileIndex(ground, at(2, 3)), null);
@@ -582,22 +583,22 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
 
   it('Diagonal Step: neither of the two other Tiles at the corner holds a Tile object, whichever Tile of it that is', () => {
     // Past its north-west corner, its north-east one, and its south-east one.
-    expect(groundStep(stands, at(2, 3), at(3, 2), RULES, 'standard')).toBeNull();
-    expect(groundStep(stands, at(5, 2), at(6, 3), RULES, 'standard')).toBeNull();
-    expect(groundStep(stands, at(6, 4), at(5, 5), RULES, 'standard')).toBeNull();
+    expect(allowedStep(stands, at(2, 3), at(3, 2))).toBeNull();
+    expect(allowedStep(stands, at(5, 2), at(6, 3))).toBeNull();
+    expect(allowedStep(stands, at(6, 4), at(5, 5))).toBeNull();
     // A Tile farther from it: the corner is free.
-    expect(groundStep(stands, at(1, 3), at(2, 2), RULES, 'standard')).not.toBeNull();
+    expect(allowedStep(stands, at(1, 3), at(2, 2))).not.toBeNull();
   });
 
   it('Line of sight: the line is blocked where it passes over any Tile of a Tile object with Sight Blocked', () => {
-    expect(wouldHaveInSight(stands, at(0, 3), at(8, 3))).toBe(false);
-    expect(wouldHaveInSight(stands, at(0, 4), at(8, 4))).toBe(false);
-    expect(wouldHaveInSight(stands, at(4, 0), at(4, 8))).toBe(false);
-    expect(wouldHaveInSight(stands, at(0, 2), at(8, 2))).toBe(true);
-    expect(wouldHaveInSight(stands, at(0, 5), at(8, 5))).toBe(true);
+    expect(wouldHaveInSight(parked, at(0, 3), at(8, 3), { pieces })).toBe(false);
+    expect(wouldHaveInSight(parked, at(0, 4), at(8, 4), { pieces })).toBe(false);
+    expect(wouldHaveInSight(parked, at(4, 0), at(4, 8), { pieces })).toBe(false);
+    expect(wouldHaveInSight(parked, at(0, 2), at(8, 2), { pieces })).toBe(true);
+    expect(wouldHaveInSight(parked, at(0, 5), at(8, 5), { pieces })).toBe(true);
     // A pallet, whose Sight is Open, blocks none.
-    const low = layoutOf(withObject(open(9, 9), at(3, 3), 'pallet', 0, pieces), pieces);
-    expect(wouldHaveInSight(low, at(0, 3), at(8, 3))).toBe(true);
+    const low = withObject(open(9, 9), at(3, 3), 'pallet', 0, pieces);
+    expect(wouldHaveInSight(low, at(0, 3), at(8, 3), { pieces })).toBe(true);
   });
 
   it('is beside each Tile that shares an Edge with a Tile it fills, and beside none of its own', () => {
@@ -619,13 +620,13 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
   it('TAI, How a Combatant does their Job: a Piece shelters where its kind says so', () => {
     // A Combatant east of the van is sheltered from the west, and one east of a pallet, whose kind shelters not, is
     // not.
-    expect(sheltersAgainst(stands, at(6, 3), at(0, 3))).toBe(true);
+    expect(shelterOnLine(stands, 0, 3, 6, 3)).toBe(true);
     const low = layoutOf(withObject(open(9, 9), at(3, 3), 'pallet', 0, pieces), pieces);
-    expect(sheltersAgainst(low, at(5, 3), at(0, 3))).toBe(false);
+    expect(shelterOnLine(low, 0, 3, 5, 3)).toBe(false);
     // The Fixture Doorway shelters not, and the Fixture Half-wall does.
     const edged = (kind: string) => layout(withPiece(open(9, 9), at(5, 3), 'west', kind));
-    expect(sheltersAgainst(edged('doorway'), at(5, 3), at(0, 3))).toBe(false);
-    expect(sheltersAgainst(edged('half_wall'), at(5, 3), at(0, 3))).toBe(true);
+    expect(shelterOnLine(edged('doorway'), 0, 3, 5, 3)).toBe(false);
+    expect(shelterOnLine(edged('half_wall'), 0, 3, 5, 3)).toBe(true);
   });
 
   it('Starting areas and Placement: a Tile that it fills belongs to neither Starting area, and no Combatant is placed there', () => {
@@ -665,16 +666,17 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
     for (const each of filled) {
       expect(tileObjectAt(left, each)).not.toBeNull();
     }
-    expect(groundStep(left, at(2, 3), at(3, 3), RULES, 'standard')).toBeNull();
-    expect(wouldHaveInSight(left, at(0, 4), at(8, 4))).toBe(false);
+    expect(allowedStep(left, at(2, 3), at(3, 3))).toBeNull();
+    expect(wouldHaveInSight(parked, at(0, 4), at(8, 4), { broken: nearlyGone, pieces })).toBe(false);
     // With none it is gone from all of them: a Step goes there, and the Line of sight holds.
-    const gone = standingLayout(stands, [], [{ tile, columns: all }], pieces);
+    const broken: BrokenPiece[] = [{ tile, columns: all }];
+    const gone = standingLayout(stands, [], broken, pieces);
     for (const each of filled) {
       expect(tileObjectAt(gone, each)).toBeNull();
     }
     expect(gone.objects).toEqual([]);
-    expect(groundStep(gone, at(2, 3), at(3, 3), RULES, 'standard')).not.toBeNull();
-    expect(wouldHaveInSight(gone, at(0, 4), at(8, 4))).toBe(true);
+    expect(allowedStep(gone, at(2, 3), at(3, 3))).not.toBeNull();
+    expect(wouldHaveInSight(parked, at(0, 4), at(8, 4), { broken, pieces })).toBe(true);
   });
 
   it('Blast: breaks the Voxel columns within its breach_radius, wherever on its Tiles they stand, and it falls with more than half', () => {
@@ -756,8 +758,8 @@ describe('TCOMBAT: Step, Doors', () => {
     expect(opened).toMatchObject({ variant: 'plaster', open: true });
     // It has the Movement, the Sight, and the Voxels of that kind.
     expect([opened.kind.movement, opened.kind.sight]).toEqual(['open', 'open']);
-    expect(wouldHaveInSight(layout(map), at(0, 0), at(3, 0))).toBe(false);
-    expect(wouldHaveInSight(standingLayout(layout(map), [edge], [], PIECES), at(0, 0), at(3, 0))).toBe(true);
+    expect(wouldHaveInSight(map, at(0, 0), at(3, 0))).toBe(false);
+    expect(wouldHaveInSight(map, at(0, 0), at(3, 0), { openDoors: [edge] })).toBe(true);
     // A Piece that is no Door opens as nothing, and an Edge named as open that holds no Door changes nothing.
     expect(
       openedDoor(edgePieceOn(layout(withPiece(open(4, 1), at(1, 0), 'east', 'wall')), edge)!, PIECES),

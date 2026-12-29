@@ -1,12 +1,12 @@
 /**
- * CSIM2, Layout, Help: a "?" that looks like a Tutorial bubble and opens a note as one does. The note stands under the
+ * CSIM, Layout, Help: a "?" that looks like a Tutorial bubble and opens a note as one does. The note stands under the
  * "?", or above it when the window has more room there, over the screen, with no Scrim, and closes on its close control, on the Escape key, and on a press anywhere
  * else. It has two columns side by side: what the pointer and the keys do, and what each symbol tells. AVIEW, Agent
  * badges: the Agent grid's "?" is the same note, its second column drawing Agent badges in place of symbols.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { SymbolId } from '../combat-v2/symbols.ts';
+import type { SymbolId } from '../tactical-combat/symbols.ts';
 import { CloseControl } from '../ui.tsx';
 import { SymbolIcon } from './SymbolIcon.tsx';
 

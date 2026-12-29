@@ -1,7 +1,7 @@
 /** Small presentational pieces shared by the screens. */
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { nearLimitColor } from './condition-scale.ts';
-import { groupDigits, signedNumber } from './format.ts';
+import { groupDigits } from './format.ts';
 import { sliderFill } from './slider.ts';
 import type { ButtonSound } from './sounds.ts';
 import { showsSortArrow, type SortTier } from './table-sort.ts';
@@ -220,10 +220,6 @@ export function NumberField(props: {
   );
 }
 
-export function Badge(props: { children: ReactNode; tone?: 'good' | 'warn' | 'bad' | 'muted' | 'accent' }) {
-  return <span className={`badge tone-${props.tone ?? 'muted'}`}>{props.children}</span>;
-}
-
 export function Fact(props: { label: string; children: ReactNode; testId?: string }) {
   return (
     <div className="fact">
@@ -247,11 +243,6 @@ export function Section(props: { title: string; children: ReactNode; aside?: Rea
   );
 }
 
-/** A change of a number, with "+" before a gain and its digits grouped, e.g. "+1,200" and "-80". */
-export function signed(value: number): string {
-  return signedNumber(value);
-}
-
 /** Whether a keyboard event comes from a control that takes typed text. */
 export function typingIn(target: EventTarget | null): boolean {
   return (
@@ -265,7 +256,7 @@ export function typingIn(target: EventTarget | null): boolean {
  * VIS, Tables: every column has a fixed width set by the table's design, and the columns sit side by side from the
  * table's left edge, so the table is exactly as wide as its columns and spare width lies after the last one.
  */
-export function Cols(props: { widths: readonly string[] }) {
+function Cols(props: { widths: readonly string[] }) {
   return (
     <colgroup>
       {props.widths.map((width, index) => (

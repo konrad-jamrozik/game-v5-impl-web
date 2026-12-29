@@ -1,7 +1,7 @@
 /** VIS, Consequences: each Consequence that applied is good or bad for the Player. */
 import { describe, expect, it } from 'vite-plus/test';
 import type { ConsequenceRecord } from '../../src/engine/index.ts';
-import { consequenceParts, consequenceText, panicText } from '../../src/web/format.ts';
+import { consequenceParts, panicText } from '../../src/web/format.ts';
 
 const none: ConsequenceRecord = {
   money: 0,
@@ -36,11 +36,13 @@ describe('VIS: Consequences', () => {
         (part) => part.tone,
       ),
     ).toEqual(['bad', 'bad', 'bad']);
-    expect(consequenceText({ ...none, panicIncreaseHundredths: 2 })).toBe('Panic +0.02');
+    const texts = (record: ConsequenceRecord) => consequenceParts(record).map((part) => part.text);
+    expect(texts({ ...none, panicIncreaseHundredths: 2 })).toEqual(['Panic +0.02']);
     // MVIEW, Selected Mission site: a Consequence that lost the Campaign reads "Campaign lost".
-    expect(consequenceText({ ...none, panicIncreaseHundredths: 100, defeat: true })).toBe(
-      'Panic +1.00, Campaign lost',
-    );
+    expect(texts({ ...none, panicIncreaseHundredths: 100, defeat: true })).toEqual([
+      'Panic +1.00',
+      'Campaign lost',
+    ]);
   });
 
   it('writes Panic with two decimals', () => {

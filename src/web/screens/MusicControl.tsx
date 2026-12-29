@@ -42,7 +42,7 @@ export function Speaker({ off }: { off: boolean }) {
 /**
  * MUSIC, Music control: the Music toggle, which sets Music on to the opposite value.
  */
-export function MusicToggle(props: { snapshot: Snapshot; buttonClass: string; testId: string }) {
+function MusicToggle(props: { snapshot: Snapshot; buttonClass: string; testId: string }) {
   const { session } = theEngine();
   const { on } = musicSettings(props.snapshot);
   return (
@@ -66,7 +66,7 @@ export function MusicToggle(props: { snapshot: Snapshot; buttonClass: string; te
 /**
  * `over` 'globe-stage': MUSIC, Music control on the Globe stage: one row with the Track title first, at the bottom right
  * corner of the Globe stage, its buttons drawn as the globe's own controls are. `over` 'map-view': MUSIC, Music control
- * on the Map view: the same row at the bottom right corner of the Map view of the Combat simulator V2. Otherwise, MUSIC,
+ * on the Map view: the same row at the bottom right corner of the Map view of the Combat simulator. Otherwise, MUSIC,
  * Music control in the Settings panel: the Music playback row, with neutral buttons first and the Track title after
  * them. `testIdPrefix` keeps the test IDs of each place apart.
  */

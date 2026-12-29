@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2, Setup, Teams, on the module that decides it without a browser: the teams it opens with, what a row
+ * Tests of CSIM, Setup, Teams, on the module that decides it without a browser: the teams it opens with, what a row
  * gives its Combatant, and the Tactical combat that Place starts.
  */
 import { describe, expect, it } from 'vite-plus/test';
@@ -13,8 +13,8 @@ import {
   type Side,
   type TacticalCombatant,
 } from '../../src/engine/index.ts';
-import { OPENING_SEED } from '../../src/web/combat-v2/combat-model.ts';
-import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
+import { OPENING_SEED } from '../../src/web/tactical-combat/combat-model.ts';
+import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
 import {
   keptTeams,
   mostHealthText,
@@ -29,7 +29,7 @@ import {
   type CombatantRow,
   type SetupContent,
   type TeamsSetup,
-} from '../../src/web/combat-v2/team-rows.ts';
+} from '../../src/web/tactical-combat/team-rows.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { field, layout, open } from '../helpers/tactical-combat.ts';
 
@@ -60,7 +60,7 @@ const hasOf = (combatant: TacticalCombatant) => ({
   exhaustionHundredths: combatant.exhaustionHundredths,
 });
 
-describe('CSIM2: Setup, Teams', () => {
+describe('CSIM: Setup, Teams', () => {
   it('opens with the first team of each side that has room in the Starting area of its side', async () => {
     const { content, archetypeOf } = await setup();
     const map = field();

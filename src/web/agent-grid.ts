@@ -138,7 +138,7 @@ export interface HeldSort<K> {
 }
 
 /** AVIEW, Assignment groups: what a sort control orders by; `value` is the value that Shade by names. */
-export type BadgeSortKey = 'value' | 'exhaustion' | 'recovery';
+type BadgeSortKey = 'value' | 'exhaustion' | 'recovery';
 export type BadgeSort = HeldSort<BadgeSortKey>;
 export const DEFAULT_SORT: BadgeSort = { key: 'value', reversed: false, held: null };
 
@@ -192,10 +192,7 @@ export function pressHold<K>(current: HeldSort<K>, shown: readonly string[]): He
  * AVIEW, Assignment groups: the Agent badges in a held order, those it does not hold, i.e. Agents that joined the group
  * since, last by Instance ID.
  */
-export function holdOrder<T extends { readonly id: string }>(
-  agents: readonly T[],
-  held: readonly string[],
-): T[] {
+function holdOrder<T extends { readonly id: string }>(agents: readonly T[], held: readonly string[]): T[] {
   const place = new Map(held.map((id, at) => [id, at]));
   const at = (agent: T) => place.get(agent.id) ?? Number.MAX_SAFE_INTEGER;
   return [...agents].sort((a, b) => at(a) - at(b) || byInstanceId(a.id, b.id));
@@ -336,7 +333,7 @@ export function dropRequest(
 }
 
 /** The reason Action preview gives for rejecting a request, or null when it accepts it. */
-export type Preview = (request: PlayerActionRequest) => string | null;
+type Preview = (request: PlayerActionRequest) => string | null;
 
 /**
  * AVIEW, Selecting and dragging: whether a drop target accepts the Agents, as Action preview reports it, and, for a New

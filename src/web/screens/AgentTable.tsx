@@ -33,7 +33,7 @@ export interface AgentColumn {
 }
 
 /** VIS, Tables: the column of checkboxes, first in the table, with Select all in its header. */
-export interface CheckColumn {
+interface CheckColumn {
   readonly selected: readonly string[];
   /** Why an Agent cannot be selected, or null where they can. */
   readonly blockedBy: (agent: AgentView) => string | null;

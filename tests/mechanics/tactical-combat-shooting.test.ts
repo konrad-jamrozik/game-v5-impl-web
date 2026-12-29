@@ -5,14 +5,14 @@
  * simulator.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { combatMapProblems } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { TICK, aimTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { combatMapProblems } from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { TICK, aimTime } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   SHOOTING_EDGES,
   SHOOTING_GROUND_SIZE,
   SHOOTING_TARGET_TILE,
   shootingGround,
-} from '../../src/engine/mechanics/combat-v2/shooting-ground.ts';
+} from '../../src/engine/mechanics/tactical-combat/shooting-ground.ts';
 import {
   aimSpreads,
   hitCounts,
@@ -21,10 +21,10 @@ import {
   type AimShooter,
   type ShotPicture,
   type Volleys,
-} from '../../src/engine/mechanics/combat-v2/shooting.ts';
-import { startTacticalCombat } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/shooting.ts';
+import { startTacticalCombat } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
-import type { TacticalCombatState } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+import type { TacticalCombatState } from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
   CONTENT,

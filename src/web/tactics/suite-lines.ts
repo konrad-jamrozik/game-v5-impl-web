@@ -44,7 +44,7 @@ export const MARK_SYMBOLS: Readonly<Record<FightMark, string>> = {
 };
 
 /** How a test stands: every fight is judged and it passes or not, or some of its fights are not judged yet. */
-export type TestStanding = 'unjudged' | 'passed' | 'failed';
+type TestStanding = 'unjudged' | 'passed' | 'failed';
 
 export function standingOf(known: SuiteKnown, test: SuiteTest, mode: CombatMode): TestStanding {
   const results = resultsIn(known, test, mode);

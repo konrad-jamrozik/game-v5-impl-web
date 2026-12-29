@@ -25,7 +25,7 @@ const TRACKS: readonly Track[] = Object.entries(FILES)
 
 const TICK_MS = 50;
 
-export interface MusicStatus {
+interface MusicStatus {
   /** The Track title of the Current Track once it has started; null before the first Track starts or when none can play. */
   readonly title: string | null;
 }

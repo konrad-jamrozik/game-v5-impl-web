@@ -6,10 +6,6 @@ export class EngineDefect extends Error {
   override readonly name = 'EngineDefect';
 }
 
-export function defect(message: string): never {
-  throw new EngineDefect(message);
-}
-
 /** Returns the value, or reports an engine defect when it is absent. */
 export function must<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) {

@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2, Combatant archetypes, on the module that decides the tab without a browser: the values changed for a
+ * Tests of CSIM, Combatant archetypes, on the module that decides the tab without a browser: the values changed for a
  * whole kind of Combatant, and Copy as GDR text, which copies `agent_archetypes.yaml` and `enemy_archetypes.yaml` with
  * them in them.
  */
@@ -13,14 +13,14 @@ import {
   keptArchetypeEdits,
   withArchetypeEdit,
   withoutArchetypeEdits,
-} from '../../src/web/combat-v2/archetypes.ts';
+} from '../../src/web/tactical-combat/archetypes.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { authored, documentsOf, filesOf } from '../helpers/gdr-text.ts';
 
 const archetypesOfBuild = async () =>
   ok((await startEngine()).engine.session.combatSimulator.getCombatantArchetypes());
 
-describe('CSIM2: Combatant archetypes', () => {
+describe('CSIM: Combatant archetypes', () => {
   it('a value changed stands in place of that of the Game build until it is that again or Reset is pressed', async () => {
     const archetypes = await archetypesOfBuild();
     const [first, second, ...rest] = archetypes;

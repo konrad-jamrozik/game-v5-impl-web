@@ -25,7 +25,7 @@ import {
   type VoxelPoint,
   type WeaponHandling,
 } from '../../engine/index.ts';
-import { MAP_LOOKS, type MapLook } from '../combat-v2/map-model.ts';
+import { MAP_LOOKS, type MapLook } from '../tactical-combat/map-model.ts';
 
 /** The Global configuration setting that holds the options. */
 export const SHOOTING_OPTIONS_SETTING = 'shootingSimulatorOptions';
@@ -46,7 +46,7 @@ export const HAND_SPREAD_STEP = 0.1;
 export const PLAYBACK_SPEEDS = [0.1, 0.25, 0.5, 1] as const;
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 /** SSIM, Volley playback: the Speed select opens at 0.25×. */
-export const OPENING_PLAYBACK_SPEED: PlaybackSpeed = 0.25;
+const OPENING_PLAYBACK_SPEED: PlaybackSpeed = 0.25;
 
 /** What each control of the screen was last set to. */
 export interface ShootingControls {

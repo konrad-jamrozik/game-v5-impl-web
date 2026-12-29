@@ -44,7 +44,7 @@ import type { ReportTarget } from './TurnReportView.tsx';
  * MVIEW, Selected Mission site: each change written as what it does, e.g. "+60 money", "Panic −0.50", "Red Dawn
  * Eliminated", or "Campaign lost"; Panic with two decimals under GUI, Decimal quantities shown.
  */
-export function consequenceParts(c: ConsequenceView, factionName: string): string[] {
+function consequenceParts(c: ConsequenceView, factionName: string): string[] {
   const parts: string[] = [];
   if (c.money !== 0) {
     parts.push(`${c.money > 0 ? '+' : '−'}${groupDigits(Math.abs(c.money))} money`);

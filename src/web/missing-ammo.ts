@@ -7,7 +7,7 @@ import type { EquipmentView } from '../engine/index.ts';
 import { groupDigits } from './format.ts';
 import { purchaseCost } from './trade-values.ts';
 
-export interface MissingAmmo {
+interface MissingAmmo {
   /** The `buyItems` entries: each AmmoType with its Missing Ammo, in Game build order. */
   readonly entries: readonly { readonly id: string; readonly count: number }[];
   /** EQUIP, Buying Items: what the entries cost. */

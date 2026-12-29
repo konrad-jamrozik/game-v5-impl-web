@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2, View options: what the Global configuration setting Combat simulator V2 view options holds, and what
+ * Tests of CSIM, View options: what the Global configuration setting Combat simulator view options holds, and what
  * the screen opens with.
  */
 import { describe, expect, it } from 'vite-plus/test';
@@ -11,9 +11,9 @@ import {
   VIEW_OPTIONS_SETTING,
   viewOptionsOf,
   viewOptionsText,
-} from '../../src/web/combat-v2/view-options.ts';
+} from '../../src/web/tactical-combat/view-options.ts';
 
-describe('CSIM2: View options', () => {
+describe('CSIM: View options', () => {
   it('the Mission screen opens as it is said to where its own setting holds nothing else', () => {
     const setting = SETTINGS.find((item) => item.setting === MISSION_VIEW_OPTIONS_SETTING);
     const opens = (value: unknown) => viewOptionsOf(value, OPENING_MISSION_VIEW_OPTIONS);
@@ -23,7 +23,7 @@ describe('CSIM2: View options', () => {
 
   it('the Game build default is what each control is said to open at', () => {
     const setting = SETTINGS.find((item) => item.setting === VIEW_OPTIONS_SETTING);
-    expect(setting?.name).toBe('Combat simulator V2 view options');
+    expect(setting?.name).toBe('Combat simulator view options');
     expect(viewOptionsOf(setting?.gameBuildDefault)).toEqual(OPENING_VIEW_OPTIONS);
     expect(OPENING_VIEW_OPTIONS).toEqual({
       mapId: '',

@@ -8,8 +8,3 @@ export function stepOf(event: { shiftKey: boolean; ctrlKey: boolean; metaKey: bo
   }
   return event.shiftKey ? 10 : 1;
 }
-
-/** VIS, Steppers: the count after a step, never past the bounds 0 and `max`. */
-export function steppedCount(value: number, delta: number, max: number): number {
-  return Math.max(0, Math.min(max, value + delta));
-}

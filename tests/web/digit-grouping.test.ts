@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { ConsequenceRecord } from '../../src/engine/index.ts';
 import { groupDigitString } from '../../src/kernel/index.ts';
-import { consequenceText, decimalText, groupDigits, signedNumber, wholeText } from '../../src/web/format.ts';
+import { consequenceParts, decimalText, groupDigits, signedNumber, wholeText } from '../../src/web/format.ts';
 
 describe('GUI: Digit grouping', () => {
   it('groups the digits of a whole number from the right', () => {
@@ -44,8 +44,8 @@ describe('GUI: Digit grouping', () => {
       eliminatedFaction: null,
       defeat: false,
     };
-    expect(consequenceText({ ...none, money: 1200, fundingChange: -1500 })).toBe(
-      'money +1,200, funding -1,500',
+    expect(consequenceParts({ ...none, money: 1200, fundingChange: -1500 }).map((part) => part.text)).toEqual(
+      ['money +1,200', 'funding -1,500'],
     );
   });
 });

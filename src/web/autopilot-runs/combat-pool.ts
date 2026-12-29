@@ -9,7 +9,7 @@
 import type { TacticalCombatResult } from '../../engine/index.ts';
 import { workerFailure } from '../worker-failure.ts';
 import type { CombatAnswer, CombatRequest, CombatStanding } from './combat-worker.ts';
-import { setupOf } from './run.ts';
+import { setupOf } from '../../simulators/runs/run.ts';
 
 /** What the Combats that are fought at once may take of the heap together, in MB. */
 const HEAP = 2_700;
@@ -36,7 +36,7 @@ export function threadsOffered(): number {
   return Math.max(1, Math.min(MOST_WORKERS, hardwareConcurrency - 2, Math.floor((deviceMemory ?? 8) * 2)));
 }
 
-export interface CombatFought {
+interface CombatFought {
   readonly result: TacticalCombatResult;
   /** How long a Worker worked on it, in milliseconds. */
   readonly ms: number;

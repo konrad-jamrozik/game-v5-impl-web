@@ -4,8 +4,9 @@
  * Escape key, which the Main menu hears, and a click outside it close it and leave the Main menu as it was.
  */
 import { useEffect, useRef } from 'react';
+import type { Simulator } from '../../simulators/addresses.ts';
 import type { OpenedRecording } from '../recordings/opening.ts';
-import type { OfferedSimulator, Simulator } from '../simulators.ts';
+import type { OfferedSimulator } from '../simulators.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { Button, CloseControl } from '../ui.tsx';
@@ -14,7 +15,7 @@ import { RecordingsList } from './RecordingsList.tsx';
 const TEST_IDS: Readonly<Record<Simulator, string>> = {
   autopilotSimulator: 'open-autopilot-simulator',
   quickCombatSimulator: 'open-quick-combat-simulator',
-  combatSimulatorV2: 'open-combat-simulator-v2',
+  combatSimulator: 'open-combat-simulator',
   shootingSimulator: 'open-shooting-simulator',
   tacticsSimulator: 'open-tactics-simulator',
   testSuite: 'open-test-suite',

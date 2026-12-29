@@ -1,18 +1,18 @@
 /** Helpers for testing the Mechanics rules directly on Campaign state, with injected random outcomes. */
 import { produce } from 'immer';
 import { expect } from 'vite-plus/test';
-import { advanceTurnOf, applyActionTo } from '../../src/engine/game-rules.ts';
+import { advanceTurnOf, applyActionTo } from '../../src/engine/play.ts';
 import {
   averageLevelOf,
   exhaustionOf,
   healthOfAgent,
   mostHealthOfAgent,
 } from '../../src/engine/mechanics/agents/agents.ts';
-import { allAt, pointsOfLevel } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { allAt, pointsOfLevel } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 
 import { discoverLeads } from '../../src/engine/mechanics/leads/leads.ts';
 import { createMissionSite } from '../../src/engine/mechanics/missions/missions.ts';
-import { injectedRandom, seededRandom, type Random } from '../../src/engine/random.ts';
+import { seededRandom, type Random } from '../../src/engine/random.ts';
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import { createCampaignState } from '../../src/engine/state/create.ts';
 import { checkInvariants } from '../../src/engine/state/invariants.ts';
@@ -36,6 +36,7 @@ import {
 } from '../../src/gdr/index.ts';
 import { must, seedRng } from '../../src/kernel/index.ts';
 import { ending, type Fate, type Fight } from './fights.ts';
+import { injectedRandom } from './random.ts';
 
 /** The FactionArchetypes that the test Game build of the acceptance examples leaves out. */
 const LEFT_OUT_FACTIONS = new Set(['exalt', 'black_lotus']);

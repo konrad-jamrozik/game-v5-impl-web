@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2: what the Combat panel and the Map view decide of a Tactical combat that runs in real time, on the
+ * Tests of CSIM: what the Combat panel and the Map view decide of a Tactical combat that runs in real time, on the
  * module that decides it without a browser: how its time passes, what a click makes of a Tile, the select of the
  * Sight part, and the replay.
  */
@@ -52,10 +52,10 @@ import {
   sightAskedOf,
   withKeyframe,
   type SightChoice,
-} from '../../src/web/combat-v2/combat-model.ts';
-import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
-import { CourseStates } from '../../src/web/combat-v2/tactical-runner.ts';
-import { openingTeams, setupContentOf, tacticalSetupOf } from '../../src/web/combat-v2/team-rows.ts';
+} from '../../src/web/tactical-combat/combat-model.ts';
+import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
+import { CourseStates } from '../../src/web/tactical-combat/tactical-runner.ts';
+import { openingTeams, setupContentOf, tacticalSetupOf } from '../../src/web/tactical-combat/team-rows.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
   after,
@@ -92,7 +92,7 @@ function fight(): TacticalCombatState {
   );
 }
 
-describe('CSIM2: Fight', () => {
+describe('CSIM: Fight', () => {
   it('lets 10 Time Units pass in a second at the Speed 1×, and in proportion at another Speed', () => {
     const ticksASecond = (TIME_UNITS_A_SECOND * TIME_UNIT) / TICK;
     expect(ticksOver(0, 1000, 1)).toEqual({ ticks: ticksASecond, leftover: 0 });
@@ -113,7 +113,7 @@ describe('CSIM2: Fight', () => {
   });
 });
 
-describe('CSIM2: Combatants on the Map view', () => {
+describe('CSIM: Combatants on the Map view', () => {
   it('takes the pointer over the figure of a Combatant to be on the Tile of that Combatant', () => {
     const state = fight();
     const tile = combatant(state, 'agents-1').tile;
@@ -149,7 +149,7 @@ describe('CSIM2: Combatants on the Map view', () => {
   });
 });
 
-describe('CSIM2: Orders by pointer', () => {
+describe('CSIM: Orders by pointer', () => {
   it('Select and Go to: a click on a figure selects it, and on any other Tile sends the selected Combatant there', () => {
     const state = fight();
     expect(primaryClick(state, null, at(2, 2), OPENING_STEP_TYPE)).toEqual({
@@ -326,7 +326,7 @@ describe('CSIM2: Orders by pointer', () => {
   });
 });
 
-describe('CSIM2: Orders by pointer, Set', () => {
+describe('CSIM: Orders by pointer, Set', () => {
   it('a click with an Explosive that is set gives the Go to another Tile, and the Use explosive once the Combatant stands there', () => {
     const state = withValues(fight(), 'agents-1', { explosives: { test_frag: 1, test_charge: 1 } });
     const agent = combatant(state, 'agents-1');
@@ -409,7 +409,7 @@ describe('CSIM2: Orders by pointer, Set', () => {
   });
 });
 
-describe('CSIM2: Selected Combatant, Stances that say where', () => {
+describe('CSIM: Selected Combatant, Stances that say where', () => {
   it('a click on a Tile with a Stance marked tells the whole Selection, and where each of them goes shows at once', () => {
     const start = begun(
       scene(
@@ -444,7 +444,7 @@ describe('CSIM2: Selected Combatant, Stances that say where', () => {
   });
 });
 
-describe('CSIM2: Sight', () => {
+describe('CSIM: Sight', () => {
   const state = fight();
   const selected = combatant(state, 'agents-1');
   const other = combatant(state, 'enemies-2');
@@ -480,7 +480,7 @@ describe('CSIM2: Sight', () => {
   });
 });
 
-describe('CSIM2: End and replay', () => {
+describe('CSIM: End and replay', () => {
   it('takes an unfinished fight back and on up to its latest moment, from where only the smallest steps go on', () => {
     const latest = 50 * TIME_UNIT;
     const offers = (time: number, ended: boolean) =>

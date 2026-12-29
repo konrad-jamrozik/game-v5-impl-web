@@ -12,7 +12,7 @@ import {
   workContribution,
 } from '../../src/engine/mechanics/agents/agents.ts';
 import { clampExhaustion, workCapacity } from '../../src/engine/mechanics/agents/exhaustion.ts';
-import { allAt, type Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { allAt, type Attribute } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import { ratio, type Rational } from '../../src/kernel/index.ts';
 import { checkInvariants } from '../../src/engine/state/invariants.ts';
 import {

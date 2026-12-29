@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2, Combatants on the Map view, Fallen: the fall of a Combatant that a shot fells starts as the shot is
+ * Tests of CSIM, Combatants on the Map view, Fallen: the fall of a Combatant that a shot fells starts as the shot is
  * seen to reach it.
  */
 import { describe, expect, it } from 'vite-plus/test';
@@ -9,8 +9,8 @@ import {
   NO_SELECTION,
   combatViewAt,
   figurePoses,
-} from '../../src/web/combat-v2/combat-model.ts';
-import { landsAfter } from '../../src/web/combat-v2/shot-effects.ts';
+} from '../../src/web/tactical-combat/combat-model.ts';
+import { landsAfter } from '../../src/web/tactical-combat/shot-effects.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   PIECES,
@@ -31,7 +31,7 @@ const A1 = 'agents-1';
 const E1 = 'enemies-1';
 const DAMAGE = damageBounds(TEST_DAMAGE, gdrs.combatParameters).lo;
 
-describe('CSIM2: Fallen', () => {
+describe('CSIM: Fallen', () => {
   it('a Combatant that a shot fells stands until the round that is drawn reaches it', () => {
     const begun = begunByHand(
       startedWith(field(), combatants(1), combatants(1, { attributes: { toughness: toughnessFor(DAMAGE) } })),

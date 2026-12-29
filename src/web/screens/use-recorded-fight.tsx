@@ -1,15 +1,15 @@
 /**
- * TREC: what the Tactical recordings add to a screen that shows a Tactical combat, i.e. to the Combat simulator V2, the
- * Tactics simulator, and the Test suite screen: the Tactical combat that shows is recorded, its Flags are set and shown,
- * and a Tactical recording is watched, or its Tactical combat fought again, in place of one that was set up there. The
- * screen, `CombatSimulatorV2.tsx`, holds the Tactical combat that shows; this only tells it which.
+ * TREC: what the Tactical recordings add to a screen that shows a Tactical combat, i.e. to the Combat simulator, the
+ * Tactics simulator, the Test suite screen, and the Mission screen: the Tactical combat that shows is recorded, its Flags
+ * are set and shown, and a Tactical recording is watched, or its Tactical combat fought again, in place of one that was
+ * set up there. `fight/use-fight.ts` holds the Tactical combat that shows; this only tells it which.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TICK, type Engine, type PieceCatalog, type TacticalCombatState } from '../../engine/index.ts';
-import type { CameraState } from '../combat-v2/camera.ts';
-import { selectionOf, type Selection } from '../combat-v2/combat-model.ts';
-import type { MapSceneHandle } from '../combat-v2/map-scene.ts';
-import type { SetupContent } from '../combat-v2/team-rows.ts';
+import type { CameraState } from '../tactical-combat/camera.ts';
+import { selectionOf, type Selection } from '../tactical-combat/combat-model.ts';
+import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
+import type { SetupContent } from '../tactical-combat/team-rows.ts';
 import { setUpAgain, type FoughtAgain } from '../recordings/fight-again.ts';
 import { FightRecorder, flagged, type FlagSaw } from '../recordings/fight-recorder.ts';
 import { BEFORE_FLAG, type OpenedRecording } from '../recordings/opening.ts';
@@ -21,7 +21,7 @@ import {
   type Flag,
   type RecordedOn,
   type TacticalRecording,
-} from '../recordings/recording.ts';
+} from '../../simulators/recordings/recording.ts';
 import {
   keepRecording,
   openRecordings,
@@ -29,7 +29,7 @@ import {
   restWhileFighting,
   useRecordings,
 } from '../recordings/recordings.ts';
-import { seenAsOf } from '../recordings/seen.ts';
+import { seenAsOf } from '../../simulators/recordings/seen.ts';
 import {
   NOT_WATCHED_YET,
   watchRecording,
@@ -59,7 +59,7 @@ export interface FightScreen {
   readonly pieces: PieceCatalog;
   readonly content: SetupContent | null;
   readonly screen: RecordedOn;
-  /** CSIM2, Mission screen: whether it shows the Tactical combat of a Mission, which is not fought again from there. */
+  /** MSCR: whether it shows the Tactical combat of a Mission, which is not fought again from there. */
   readonly onMission: boolean;
   /**
    * TREC, What is recorded: whether it records the Tactical combats that it shows, and offers Flags and links. The Mission
@@ -96,7 +96,7 @@ export interface FightScreen {
 }
 
 /** What the Tactical recordings give the screen. */
-export interface RecordedFight {
+interface RecordedFight {
   /** Whether the Tactical combat that shows is one that is only watched, at once as `fightNow` holds it. */
   readonly isWatched: () => boolean;
   /** The same for the Tactical combat that is drawn, and why nothing of it can be watched yet. */

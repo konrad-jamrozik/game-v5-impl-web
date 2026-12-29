@@ -13,8 +13,8 @@ import {
   type TacticalCombatState,
   type TacticalParametersKind,
 } from '../../engine/index.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
-import type { SetupContent } from '../combat-v2/team-rows.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
+import type { SetupContent } from '../tactical-combat/team-rows.ts';
 import { TEST_TIERS, TACTICAL_AI_TESTS, expectationText } from '../tactics/tactical-ai-tests.ts';
 import type { Drill } from '../tactics/drill-ground.ts';
 import { DRILLS, drillLines } from '../tactics/drills.ts';

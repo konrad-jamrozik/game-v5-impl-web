@@ -42,7 +42,7 @@ import {
   type Side,
   type TacticalCombatant,
 } from '../src/engine/index.ts';
-import { nameOf, phaseLine, stanceLine, timeUnitsText } from '../src/web/combat-v2/combat-model.ts';
+import { nameOf, phaseLine, stanceLine, timeUnitsText } from '../src/web/tactical-combat/combat-model.ts';
 import {
   endText,
   eventsFound,
@@ -53,7 +53,11 @@ import {
   sidesText,
   whenText,
 } from '../src/web/recordings/recording-lines.ts';
-import { recordingAddress, type Flag, type TacticalRecording } from '../src/web/recordings/recording.ts';
+import {
+  recordingAddress,
+  type Flag,
+  type TacticalRecording,
+} from '../src/simulators/recordings/recording.ts';
 import { workedOut } from '../src/web/recordings/work-out.ts';
 import { cutOutOf, groundAbout, lookedAt, type CutOut } from '../src/web/tactics/cut-out.ts';
 import { TEST_SEEDS } from '../src/web/tactics/tactical-ai-tests.ts';

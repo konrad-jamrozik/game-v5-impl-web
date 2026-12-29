@@ -4,6 +4,9 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { selectCombatMap } from './combat-map.ts';
+import { DESIGNER_WINDOW } from './windows.ts';
+
+test.use({ viewport: DESIGNER_WINDOW });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 
@@ -20,7 +23,7 @@ test('TREC: a Flag set with F9 while the fight goes on, and its link, lead back 
   browser,
 }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('/?combat-simulator-v2');
+  await page.goto('/?combat-simulator');
   await selectCombatMap(page, 'Compound');
   await id(page, 'combat-place').click();
   await id(page, 'combat-begin').click();
@@ -47,7 +50,7 @@ test('TREC: a Flag set with F9 while the fight goes on, and its link, lead back 
   await id(page, 'fight-copy-link').click();
   const link = await page.evaluate(() => navigator.clipboard.readText());
 
-  const other = await browser.newContext({ viewport: { width: 1500, height: 950 } });
+  const other = await browser.newContext({ viewport: DESIGNER_WINDOW });
   const elsewhere = await other.newPage();
   await elsewhere.goto(link);
   await expect(id(elsewhere, 'recorded-slider')).toBeEnabled({ timeout: 60_000 });

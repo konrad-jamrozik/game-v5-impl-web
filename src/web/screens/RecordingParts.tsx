@@ -4,7 +4,7 @@
  */
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GAME_BUILD, SIDES, TICK, type TacticalCombatState } from '../../engine/index.ts';
-import { sideShotsLine } from '../combat-v2/combat-model.ts';
+import { sideShotsLine } from '../tactical-combat/combat-model.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
   askForFolder,
@@ -14,7 +14,7 @@ import {
   type FolderShown,
 } from '../recordings/recordings.ts';
 import { endText, foughtText, momentText, sidesTooltip, whenText } from '../recordings/recording-lines.ts';
-import { inOrder, type Flag, type TacticalRecording } from '../recordings/recording.ts';
+import { inOrder, type Flag, type TacticalRecording } from '../../simulators/recordings/recording.ts';
 import type { Watching } from '../recordings/watching.ts';
 import type { FightCourse, FightEvent } from '../tactics/suite-lines.ts';
 import { Button, letGo } from '../ui.tsx';

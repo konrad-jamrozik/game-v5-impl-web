@@ -7,8 +7,8 @@ import { useSyncExternalStore } from 'react';
 import { BrowserDatabase } from '../browser-database.ts';
 import { filesIn, readFrom, removeFrom, writeInto, type Folder } from '../recordings/folder.ts';
 import { askForFolder, folderToWrite } from '../recordings/recordings.ts';
-import { packed, unpacked } from '../recordings/seen.ts';
-import type { LaunchHead, Run, RunHead } from './run.ts';
+import { packed, unpacked } from '../../simulators/recordings/seen.ts';
+import type { LaunchHead, Run, RunHead } from '../../simulators/runs/run.ts';
 import {
   RUNS_FOLDER,
   fileNameOf,
@@ -18,8 +18,8 @@ import {
   type Kept,
   type KeptHead,
   type KeptKind,
-} from './run-files.ts';
-import type { WhatIf, WhatIfHead } from './what-if.ts';
+} from '../../simulators/runs/run-files.ts';
+import type { WhatIf, WhatIfHead } from '../../simulators/runs/what-if.ts';
 
 /** What the list knows of a file: its size in bytes beside its head. */
 type Listed = KeptHead & { readonly bytes: number };
@@ -34,7 +34,7 @@ export interface KeptLaunch {
   readonly bytes: number;
 }
 
-export interface KeptShown {
+interface KeptShown {
   /** Whether the browser's storage has been read. */
   readonly read: boolean;
   /** The newest first. */

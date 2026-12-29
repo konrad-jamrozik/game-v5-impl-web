@@ -19,7 +19,7 @@ export interface ConditionWorld {
  * The supplied inputs of an evaluation: the Faction, by Instance ID, that every `mission_won` and
  * `mission_won_with_enemy` Condition reads.
  */
-export interface ConditionInputs {
+interface ConditionInputs {
   readonly faction: string | null;
   /**
    * The Won Missions of the same World state from `wonMissionIndex`, when the caller evaluates many Conditions against
@@ -32,7 +32,7 @@ export interface ConditionInputs {
  * The Won Missions of a World state: `wonKey` of each one's MissionSiteArchetype and target Faction, and `enemyKey` of
  * each EnemyArchetype in its Mission site's Enemies list and the target Faction.
  */
-export type WonMissionIndex = ReadonlySet<string>;
+type WonMissionIndex = ReadonlySet<string>;
 
 const wonKey = (missionSiteArchetype: string, faction: string | null): string =>
   `site|${missionSiteArchetype}|${faction ?? ''}`;

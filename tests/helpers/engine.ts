@@ -1,12 +1,12 @@
 /** Helpers for tests that play through the public engine API. */
 import { createBasicAutopilotAi } from '../../src/ai/index.ts';
+import type { DisengagementResult } from '../../src/engine/session/core.ts';
 import {
   MemoryStorage,
   createEngine,
   type AutopilotAi,
   type AutopilotLimit,
   type CampaignState,
-  type DisengagementResult,
   type Engine,
   type Result,
   type TacticalCombatResult,

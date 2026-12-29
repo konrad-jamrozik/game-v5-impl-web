@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createTacticalTools, type NonsenseKind } from '../../src/engine/index.ts';
-import { TacticalRunner } from '../../src/web/combat-v2/tactical-runner.ts';
+import { TacticalRunner } from '../../src/web/tactical-combat/tactical-runner.ts';
 import {
   NONSENSE,
   SUITE_STEPS,

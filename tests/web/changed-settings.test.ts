@@ -35,9 +35,7 @@ describe('GUI: Changed settings', () => {
     expect(changedSettingLine(stored('autopilotQuickCombats', true))).toBe(
       'Autopilot Quick combats: on (default off)',
     );
-    expect(changedSettingLine(stored('combatSimulatorV2Shown', true))).toBe(
-      'Combat simulator V2: shown (default hidden)',
-    );
+    expect(changedSettingLine(stored('simulatorsShown', true))).toBe('Simulators: shown (default hidden)');
   });
 
   it('lists only stored values, in the order of the Global configuration table', () => {
@@ -64,8 +62,8 @@ describe('GUI: Changed settings', () => {
       'revealHiddenContentOn',
       'combatSimulatorShown',
       'combatSimulatorSetup',
-      'combatSimulatorV2Shown',
-      'combatSimulatorV2ViewOptions',
+      'simulatorsShown',
+      'combatSimulatorViewOptions',
       'tacticsSimulatorViewOptions',
       'missionScreenViewOptions',
       'shootingSimulatorOptions',

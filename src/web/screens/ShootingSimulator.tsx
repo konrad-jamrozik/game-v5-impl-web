@@ -1,5 +1,5 @@
 /**
- * SSIM: the Shooting simulator. The Map view of the Combat simulator V2 takes the left half of the screen and the
+ * SSIM: the Shooting simulator. The Map view of the Combat simulator takes the left half of the screen and the
  * Shooting panel the right half, with the Sights view and the readout above its tabs; one row of controls stands above
  * both. The Panel button gives the Shooting panel the whole screen under the row, with the Map view and the Sights view
  * as small views in its bottom right corner, and Enlarge sights swaps the places of the Sights view and the Map view.
@@ -48,8 +48,8 @@ import {
   type TilePosition,
   type VoxelPoint,
 } from '../../engine/index.ts';
-import { newSeed } from '../combat-v2/combat-model.ts';
-import { lookButtonLabel, nextLook } from '../combat-simulator-v2.ts';
+import { newSeed } from '../tactical-combat/combat-model.ts';
+import { lookButtonLabel, nextLook } from '../combat-simulator.ts';
 import {
   NO_READINGS,
   NO_SELECTION,
@@ -60,7 +60,7 @@ import {
   pointedTile,
   tileUnder,
   type ShotOf,
-} from '../combat-v2/combat-model.ts';
+} from '../tactical-combat/combat-model.ts';
 import {
   scenePointOfVoxels,
   type CombatView,
@@ -68,15 +68,15 @@ import {
   type ScenePoint,
   type ShotMark,
   type TileTint,
-} from '../combat-v2/combat-view.ts';
-import { TacticalRunner } from '../combat-v2/tactical-runner.ts';
+} from '../tactical-combat/combat-view.ts';
+import { TacticalRunner } from '../tactical-combat/tactical-runner.ts';
 import { fireVolleys, type FireOrder, type FiredShot, type FiredVolley } from '../shooting/fire.ts';
-import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../combat-v2/map-model.ts';
-import { seenFrom } from '../combat-v2/pov.ts';
-import { landsAfter } from '../combat-v2/shot-effects.ts';
-import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
-import { outlinedBody } from '../combat-v2/body-outlines.ts';
-import { playShotSounds } from '../combat-v2/shot-sounds.ts';
+import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../tactical-combat/map-model.ts';
+import { seenFrom } from '../tactical-combat/pov.ts';
+import { landsAfter } from '../tactical-combat/shot-effects.ts';
+import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../tactical-combat/map-scene.ts';
+import { outlinedBody } from '../tactical-combat/body-outlines.ts';
+import { playShotSounds } from '../tactical-combat/shot-sounds.ts';
 import type { ShotKind } from '../shots.ts';
 import { sliderFill } from '../slider.ts';
 import { playReplaySound, playSound } from '../sound-player.ts';
@@ -458,7 +458,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   );
   const picture = pictured?.ok === true ? pictured.picture : null;
 
-  // CSIM2, Combatants on the Map view, Kneeling and Lean: what the rules hold of the body of each Combatant.
+  // CSIM, Combatants on the Map view, Kneeling and Lean: what the rules hold of the body of each Combatant.
   const bodies = useMemo(() => {
     if (combat === null || !combat.ok) {
       return NO_BODIES;
@@ -730,7 +730,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     ],
     [volleys, standingOut, flying, landed],
   );
-  // CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the bodies at the time played.
+  // CSIM, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the bodies at the time played.
   const playedBodies = useMemo(() => {
     if (playedState === null) {
       return NO_BODIES;
@@ -900,7 +900,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     if (combat === null || !combat.ok) {
       return null;
     }
-    // SSIM, Fire mode, Firing: the Volley of "Fire ×1" drawn as the Combat simulator V2 draws a Tactical combat.
+    // SSIM, Fire mode, Firing: the Volley of "Fire ×1" drawn as the Combat simulator draws a Tactical combat.
     if (playedState !== null) {
       return combatViewAt({
         state: playedState,

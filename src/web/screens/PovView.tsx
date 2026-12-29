@@ -1,17 +1,24 @@
 /**
- * CSIM2, PoV view: the Tactical combat as the selected Combatant sees it over its weapon, with a circle of the Firing cone, a
+ * CSIM, PoV view: the Tactical combat as the selected Combatant sees it over its weapon, with a circle of the Firing cone, a
  * dashed circle of half of it, and a cross at the Aim point from the start of an Aim to the end of the Recover. It
  * stands in a corner of the Map view, or over the whole of it while it is enlarged, and follows what the Map view
  * draws: a fight that runs or is paused, and its replay.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Side, TilePosition } from '../../engine/index.ts';
-import { POV_KEY, type ShotProgress } from '../combat-v2/combat-model.ts';
-import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
-import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
-import { FIRE_VOXEL_LEGEND, type FireVoxelBox } from '../combat-v2/voxels-of-fire.ts';
-import { povAimAt, povCamera, povEased, povZoomed, type PovLook, type PovShown } from '../combat-v2/pov.ts';
+import { POV_KEY, type ShotProgress } from '../tactical-combat/combat-model.ts';
+import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../tactical-combat/map-scene.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
+import type { OutlineBox } from '../tactical-combat/piece-catalogue.ts';
+import { FIRE_VOXEL_LEGEND, type FireVoxelBox } from '../tactical-combat/voxels-of-fire.ts';
+import {
+  povAimAt,
+  povCamera,
+  povEased,
+  povZoomed,
+  type PovLook,
+  type PovShown,
+} from '../tactical-combat/pov.ts';
 import { sightsRadius } from '../shooting/shot.ts';
 import { Button, CloseControl } from '../ui.tsx';
 import { MapView, type MapViewShown } from './MapView.tsx';
@@ -37,7 +44,7 @@ export function PovView(props: {
   shot: string | null;
   /** Progress of the shot: what the second line of its head reads, or null while there is nothing to read. */
   progress: ShotProgress | null;
-  /** CSIM2, Layout, Voxels: the outlines of the bodies it shows, or null while no Voxel is outlined. */
+  /** CSIM, Layout, Voxels: the outlines of the bodies it shows, or null while no Voxel is outlined. */
   outlines: readonly OutlineBox[] | null;
   /** Line of fire: the Voxels of the others by whether a shot can reach them, or null while they are not shown. */
   voxelsOfFire: readonly FireVoxelBox[] | null;

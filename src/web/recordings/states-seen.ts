@@ -16,10 +16,10 @@ import {
   type TacticalInputRecord,
   type TacticalSetupSeed,
 } from '../../engine/index.ts';
-import { logLines } from '../combat-v2/combat-model.ts';
-import { finished } from '../combat-v2/phase-steps.ts';
-import { TacticalRunner, type Worked } from '../combat-v2/tactical-runner.ts';
-import { kindOfName } from './recording.ts';
+import { logLines } from '../tactical-combat/combat-model.ts';
+import { finished } from '../tactical-combat/turn-based/phase-steps.ts';
+import { TacticalRunner, type Worked } from '../tactical-combat/tactical-runner.ts';
+import { kindOfName } from '../../simulators/recordings/recording.ts';
 import {
   SEEN_AT_LEAST,
   SeenReader,
@@ -28,7 +28,7 @@ import {
   type Fields,
   type Seen,
   type SeenAt,
-} from './seen.ts';
+} from '../../simulators/recordings/seen.ts';
 
 type Tools = Engine['session']['combatSimulator'];
 

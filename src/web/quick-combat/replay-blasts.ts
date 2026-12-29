@@ -15,7 +15,7 @@ const TAU = Math.PI * 2;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const ease = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3;
 
-export interface BlastInput {
+interface BlastInput {
   readonly explosive: Pick<Explosive, 'delivery' | 'blast'>;
   /** Where everybody else stands whom the Blast harms. */
   readonly reached: readonly Point[];

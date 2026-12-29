@@ -8,10 +8,14 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
-import type { WeaponCarry } from '../../src/engine/mechanics/combat-v2/bodies.ts';
-import { estimateOf, openChance, spreadPlace } from '../../src/engine/mechanics/combat-v2/estimate.ts';
-import { hitChanceOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import { postureIndex, tileIndex } from '../../src/engine/mechanics/combat-v2/ground.ts';
+import type { WeaponCarry } from '../../src/engine/mechanics/tactical-combat/bodies.ts';
+import {
+  estimateOf,
+  openChance,
+  spreadPlace,
+} from '../../src/engine/mechanics/tactical-combat/tactical-ai/estimate.ts';
+import { hitChanceOf } from '../../src/engine/mechanics/tactical-combat/fire.ts';
+import { postureIndex, tileIndex } from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   DIRECTIONS,
   allTiles,
@@ -19,7 +23,7 @@ import {
   type CombatMap,
   type Direction,
   type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
 import {
   PLAIN_SHOT,
   TICK,
@@ -32,7 +36,7 @@ import {
   shotTime,
   type ShotType,
   type WeaponHandling,
-} from '../../src/engine/mechanics/combat-v2/shots.ts';
+} from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   damageRate,
   damageRateOf,
@@ -41,13 +45,13 @@ import {
   shotChoices,
   type CombatantExposure,
   type ShotPlan,
-} from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-ai/attacks.ts';
 import {
   exposures,
   tacticalPath,
   type TacticalContent,
   type TacticalPath,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import {
   inFrontOf,
   lineOfFire,
@@ -55,13 +59,13 @@ import {
   simOf,
   type Sim,
   type Unit,
-} from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-sim.ts';
 import {
   UNDECIDED,
   type Stance,
   type TacticalCombatState,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
-import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
+import { ratingOf } from '../../src/engine/mechanics/tactical-combat/tactical-ticks.ts';
 import { q, ratio } from '../../src/kernel/index.ts';
 import { gdrs } from '../helpers/game.ts';
 import {

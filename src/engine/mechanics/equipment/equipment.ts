@@ -20,7 +20,7 @@ import { averageLevelOf } from '../agents/agents.ts';
 import { agencyCaps } from '../economy/economy.ts';
 
 /** What an Agent wears, one of each kind, or carries, several of them. */
-export type EquipmentGdr = WeaponGdr | ArmorGdr | ExplosiveGdr;
+type EquipmentGdr = WeaponGdr | ArmorGdr | ExplosiveGdr;
 
 /** EQUIP, Item: a Weapon, an Armor, or an Explosive that has a price. */
 export function isItem(gdr: EquipmentGdr): boolean {
@@ -43,11 +43,6 @@ function addToStorage(world: CurrentWorldState, id: string, count: number): void
   if (count !== 0) {
     world.agency.state.storage[id] = storageCount(world, id) + count;
   }
-}
-
-/** EQUIP, Storage: the initial Storage, the rounds `starting_ammo` lists and no Item. */
-export function initialStorage(gdrs: GdrCatalog): Record<string, number> {
-  return { ...gdrs.equipment.startingAmmo };
 }
 
 /** What an Agent has on them. */
@@ -112,7 +107,7 @@ export const magazineOf = (weapon: string, gdrs: Pick<GdrCatalog, 'weaponHandlin
  * but at most the Transport cap, those with the largest Magazines first, the rounds that they need, and whether it is
  * short.
  */
-export interface AmmoNeed {
+interface AmmoNeed {
   readonly ammoType: string;
   readonly rounds: number;
   readonly agents: number;
@@ -275,7 +270,7 @@ export function storeBought(world: CurrentWorldState, entries: readonly ItemEntr
  * gives, in the order the rule takes them, from the lowest Average level and, among equal, the higher Instance ID
  * number: each gives all they have before the next gives any.
  */
-export function agentsToStrip(
+function agentsToStrip(
   world: CurrentWorldState,
   item: string,
   count: number,
@@ -315,7 +310,7 @@ export function takeSold(world: CurrentWorldState, entries: readonly ItemEntry[]
 }
 
 /** One Agent of the Team sent of a resolved Mission, with what they had and what the Tactical combat left them. */
-export interface SentAgent {
+interface SentAgent {
   readonly agent: AgentState;
   readonly killed: boolean;
   readonly start: CarriedInFight;
@@ -323,7 +318,7 @@ export interface SentAgent {
 }
 
 /** One Enemy of a resolved Mission, with what they leave behind. */
-export interface LeftByEnemy {
+interface LeftByEnemy {
   readonly enemy: string;
   readonly weapon: string;
   readonly explosives: Readonly<Record<string, number>>;

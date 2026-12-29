@@ -10,7 +10,7 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 export type ShotKind = GameDataView['weapons'][number]['shot'];
 
 /** CRPLAY, Shots: the three kinds of shot: a blade, the kinetic shots of guns, and the energy shots of lasers. */
-export type ShotFamily = 'blade' | 'kinetic' | 'energy';
+type ShotFamily = 'blade' | 'kinetic' | 'energy';
 
 export function shotFamily(shot: ShotKind): ShotFamily {
   if (shot === 'blade') {
@@ -276,7 +276,7 @@ export const ENERGY: Readonly<Record<string, Energy>> = {
 
 /**
  * CRPLAY, Kinetic shots and Energy shots: what tells one shot from another wherever it is drawn, e.g. on the Map view
- * of the Combat simulator V2 (CSIM2, Combatants on the Map view), so that a stronger Weapon shows more there as it
+ * of the Combat simulator (CSIM, Combatants on the Map view), so that a stronger Weapon shows more there as it
  * does on the Battlefield. Lengths are in cells.
  */
 export type ShotLook =

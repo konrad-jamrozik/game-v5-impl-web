@@ -7,6 +7,7 @@
  * the Game build; only the tests of the Biome GDRs and of every Biome of the Game build read it.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import type { Rect } from '../../src/engine/mechanics/tactical-combat/map-generator/grid.ts';
 import {
   GENERATION_METHODS,
   PARCEL_KINDS,
@@ -15,8 +16,7 @@ import {
   regenerateRectangle,
   type Biome,
   type GenerationRequest,
-  type Rect,
-} from '../../src/engine/mechanics/combat-v2/map-generator/index.ts';
+} from '../../src/engine/mechanics/tactical-combat/map-generator/index.ts';
 import {
   DIRECTIONS,
   combatMapProblems,
@@ -30,8 +30,8 @@ import {
   withRoof,
   type CombatMap,
   type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
-import { pieceCatalogOfGdrs, type PieceMaterial } from '../../src/engine/mechanics/combat-v2/pieces.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { pieceCatalogOfGdrs, type PieceMaterial } from '../../src/engine/mechanics/tactical-combat/pieces.ts';
 import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';

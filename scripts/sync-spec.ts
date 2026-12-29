@@ -22,7 +22,7 @@ import { dirname, join, resolve } from 'node:path';
  * to the same relative path under `copy`, apart from the paths `except` names, each a file or a tree ending in `/`.
  * Any other `source` is one file, copied to the file `copy`. Paths are relative to the repository roots.
  */
-export interface SpecCopy {
+interface SpecCopy {
   readonly source: string;
   readonly copy: string;
   readonly except?: readonly string[];
@@ -68,7 +68,7 @@ export function copyPathOf(specPath: string, copies: readonly SpecCopy[] = SPEC_
   return null;
 }
 
-export interface Difference {
+interface Difference {
   readonly kind: 'add' | 'replace' | 'delete';
   /** The path of the copy, relative to the root of this Implementation repo. */
   readonly path: string;

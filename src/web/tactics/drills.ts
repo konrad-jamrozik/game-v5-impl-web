@@ -27,7 +27,7 @@ import {
 } from '../../engine/index.ts';
 import { hash } from '../shots.ts';
 import { levelText } from '../attributes.ts';
-import type { SetupContent } from '../combat-v2/team-rows.ts';
+import type { SetupContent } from '../tactical-combat/team-rows.ts';
 import { TACTICAL_AI_TESTS } from './tactical-ai-tests.ts';
 import {
   COMBAT_PISTOL,
@@ -494,7 +494,7 @@ const attributesText = (attributes: Readonly<Partial<Attributes>>): string =>
  * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Agent · Level 5.0 · Rifle · 50 / 50 ·
  * Hold position".
  */
-export interface DrillLine {
+interface DrillLine {
   readonly name: string;
   /** The `name` and the `description` of their Combatant archetype. */
   readonly archetype: string;
@@ -522,7 +522,7 @@ export const drillLines = (content: SetupContent, drill: Drill, side: Side): Dri
   });
 
 /** TSIM, Tactics panel, Setup: what the setup sets of the Tactical combat of a Drill. */
-export interface DrillFight {
+interface DrillFight {
   /** The Combat mode; Simultaneous where none is named. */
   readonly mode?: CombatMode;
   readonly seed: string;

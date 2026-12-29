@@ -3,8 +3,8 @@
  * test or one Normal map on one seed, as the Test suite screen of the game does, and returns what the pass condition reads
  * of the fight.
  */
-import { LOOK_AHEAD } from '../src/engine/mechanics/combat-v2/live-forecast.ts';
-import { TURN_AI, forgetKept } from '../src/engine/mechanics/combat-v2/turn-weigh.ts';
+import { LOOK_AHEAD } from '../src/engine/mechanics/tactical-combat/tactical-ai/forecast.ts';
+import { WEIGHTS, forgetKept } from '../src/engine/mechanics/tactical-combat/tactical-ai/weigh.ts';
 import {
   openArena,
   playFight,
@@ -23,8 +23,8 @@ export interface TestJob extends TestFight {
 }
 
 /** The numbers by which the Tactical AI weighs and looks ahead, and what they are while nothing is tried. */
-const NUMBERS = { weigh: TURN_AI, forecast: LOOK_AHEAD } as const;
-const PLAIN = { weigh: { ...TURN_AI }, forecast: { ...LOOK_AHEAD } } as const;
+const NUMBERS = { weigh: WEIGHTS, forecast: LOOK_AHEAD } as const;
+const PLAIN = { weigh: { ...WEIGHTS }, forecast: { ...LOOK_AHEAD } } as const;
 let numbersNow = '[]';
 
 /** Has the Tactical AI weigh and look ahead by those of the values that are numbers of its own, and by no others. */
@@ -35,7 +35,7 @@ function weighBy(tried: readonly TriedValue[]): void {
     return;
   }
   numbersNow = text;
-  Object.assign(TURN_AI, PLAIN.weigh);
+  Object.assign(WEIGHTS, PLAIN.weigh);
   Object.assign(LOOK_AHEAD, PLAIN.forecast);
   for (const { of, property, value } of own) {
     const numbers = NUMBERS[of as keyof typeof NUMBERS];

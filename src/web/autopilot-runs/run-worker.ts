@@ -13,7 +13,7 @@ import {
   type Result,
   type TacticalCombatResult,
 } from '../../engine/index.ts';
-import { chartEntryOf } from '../agency-charts.ts';
+import { chartEntryOf } from '../../simulators/runs/turn-entry.ts';
 import {
   endOfReport,
   type RunCombat,
@@ -23,8 +23,8 @@ import {
   type RunSetup,
   type RunState,
   type RunTurn,
-} from './run.ts';
-import { statsDataOfGameBuild, statsOf, type RunStats } from './run-stats.ts';
+} from '../../simulators/runs/run.ts';
+import { statsDataOfGameBuild, statsOf, type RunStats } from '../../simulators/runs/run-stats.ts';
 
 export type RunRequest =
   /** With `turns` it is stopped after so many Turns; otherwise it goes on until its Campaign ending. */
@@ -40,7 +40,7 @@ export type RunRequest =
     };
 
 /** What came about in a run since it was told last, and how it stands. */
-export interface RunNews {
+interface RunNews {
   readonly turns: readonly RunTurn[];
   readonly combats: readonly RunCombat[];
   readonly now: RunNow;

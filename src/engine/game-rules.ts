@@ -16,7 +16,7 @@ import {
   setupSeedOfMission,
   tacticalBuildOf,
 } from './mechanics/missions/mission-fight.ts';
-import { aimSpreads, hitCounts, shotPicture, volleys } from './mechanics/combat-v2/shooting.ts';
+import { aimSpreads, hitCounts, shotPicture, volleys } from './mechanics/tactical-combat/shooting.ts';
 import {
   advanceTacticalCombat,
   applyTacticalInput,
@@ -35,8 +35,8 @@ import {
   tacticalStrain,
   tacticalVoxelsOfFire,
   sightTiles,
-} from './mechanics/combat-v2/tactical-combat.ts';
-import { issue, type TacticalCombatState } from './mechanics/combat-v2/tactical-state.ts';
+} from './mechanics/tactical-combat/tactical-combat.ts';
+import { issue, type TacticalCombatState } from './mechanics/tactical-combat/tactical-state.ts';
 import {
   quickCombatRatingsOf,
   quickCombatReportOf,
@@ -76,8 +76,6 @@ import {
 function isWholeAtLeastZero(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
-
-export { advanceTurnOf, applyActionTo };
 
 /** ECON, Campaign configuration values, and TURN, Prologue: all are fixed after creation. */
 const CONFIGURATION_VALUES: readonly ConfigurationValueDescriptor[] = [

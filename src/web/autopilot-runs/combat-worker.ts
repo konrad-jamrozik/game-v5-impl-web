@@ -9,7 +9,7 @@ import {
   type TacticalCombatResult,
   type TacticalCombatState,
 } from '../../engine/index.ts';
-import type { CombatKind } from './run.ts';
+import type { CombatKind } from '../../simulators/runs/run.ts';
 
 export interface CombatRequest {
   readonly setupSeed: string;

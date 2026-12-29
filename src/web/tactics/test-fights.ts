@@ -24,8 +24,13 @@ import {
   type Side,
   type TacticalCombatState,
 } from '../../engine/index.ts';
-import { pieceCatalogOfTools } from '../combat-v2/map-model.ts';
-import { rowsOfTeam, setupContentOf, tacticalSetupOf, type SetupContent } from '../combat-v2/team-rows.ts';
+import { pieceCatalogOfTools } from '../tactical-combat/map-model.ts';
+import {
+  rowsOfTeam,
+  setupContentOf,
+  tacticalSetupOf,
+  type SetupContent,
+} from '../tactical-combat/team-rows.ts';
 import { drillBeginInputs, drillMap, drillPlaceInputs, drillSetup } from './drills.ts';
 import {
   NONSENSE,

@@ -1,13 +1,8 @@
 /** Reports of Quick combats that nobody fought, for tests of what the Quick combat replay shows of one. */
-import type {
-  QuickAttack,
-  QuickCombatReport,
-  QuickCombatant,
-  QuickRound,
-  QuickState,
-  Side,
-} from '../../src/engine/index.ts';
-import { allAt } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import type { QuickRound } from '../../src/engine/mechanics/quick-combat/quick-combat.ts';
+import type { QuickCombatant } from '../../src/engine/mechanics/quick-combat/quick-combat-report.ts';
+import type { QuickAttack, QuickCombatReport, QuickState, Side } from '../../src/engine/index.ts';
+import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import type { ReplaySource } from '../../src/web/quick-combat/replay.ts';
 
 /** Somebody with 30 Health, unhurt and rested, who counts for 100 in the Combat rating of their side. */

@@ -3,16 +3,20 @@
  * Tactician of each side reads. Nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { layoutOf, startingAreaTiles, type CombatMap } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { TICK } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import {
+  layoutOf,
+  startingAreaTiles,
+  type CombatMap,
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { TICK } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   startTacticalCombat,
   type TacticalContent,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import type {
   TacticalCombatState,
   TacticalCombatantSetup,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import {
   AI_PARAMETERS,

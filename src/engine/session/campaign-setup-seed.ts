@@ -15,7 +15,7 @@ export interface CampaignSetup {
 }
 
 /** What a Campaign setup seed holds. */
-export interface CampaignSetupSeed extends CampaignSetup {
+interface CampaignSetupSeed extends CampaignSetup {
   readonly gameBuild: string;
   readonly seed: string;
 }

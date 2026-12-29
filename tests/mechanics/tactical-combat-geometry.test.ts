@@ -32,8 +32,8 @@ import {
   type BodyFigure,
   type Posture,
   type VoxelPoint,
-} from '../../src/engine/mechanics/combat-v2/bodies.ts';
-import type { BrokenPiece } from '../../src/engine/mechanics/combat-v2/explosives.ts';
+} from '../../src/engine/mechanics/tactical-combat/bodies.ts';
+import type { BrokenPiece } from '../../src/engine/mechanics/tactical-combat/explosives.ts';
 import {
   aimPointOf,
   aimedAt,
@@ -47,17 +47,16 @@ import {
   type Seen,
   type ShotEnd,
   type ShotStop,
-} from '../../src/engine/mechanics/combat-v2/fire.ts';
+} from '../../src/engine/mechanics/tactical-combat/fire.ts';
 import {
   FACINGS,
   facingNearest,
   inFront,
   inFrontScoped,
   leanAllowed,
-  wouldHaveInSight,
   rotatedFacing,
   type Facing,
-} from '../../src/engine/mechanics/combat-v2/geometry.ts';
+} from '../../src/engine/mechanics/tactical-combat/geometry.ts';
 import {
   bodyOn,
   groundOf,
@@ -67,7 +66,7 @@ import {
   pathTo,
   tileIndex,
   weaponOn,
-} from '../../src/engine/mechanics/combat-v2/ground.ts';
+} from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   DIRECTIONS,
   allTiles,
@@ -77,11 +76,11 @@ import {
   type CombatMap,
   type Direction,
   type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
-import { STEP_TYPES, groundStep } from '../../src/engine/mechanics/combat-v2/movement.ts';
-import type { PieceKind, PiecePart } from '../../src/engine/mechanics/combat-v2/pieces.ts';
-import { bodyVoxelsOf } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { placedOnEdge, topOfSide } from '../../src/engine/mechanics/combat-v2/voxels.ts';
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { STEP_TYPES, allowedStep } from '../../src/engine/mechanics/tactical-combat/movement.ts';
+import type { PieceKind, PiecePart } from '../../src/engine/mechanics/tactical-combat/pieces.ts';
+import { bodyVoxelsOf } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import { placedOnEdge, topOfSide } from '../../src/engine/mechanics/tactical-combat/voxels.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
@@ -103,6 +102,7 @@ import {
   piecesWith,
   withObject,
   withPiece,
+  wouldHaveInSight,
 } from '../helpers/tactical-combat.ts';
 
 describe('TCOMBAT: Glossary, Facing', () => {
@@ -118,42 +118,29 @@ describe('TCOMBAT: Step, as far as the ground decides it', () => {
   const map = open(6, 6);
 
   it('Where a Step goes: to a Tile that holds no Tile object', () => {
-    for (const stepType of STEP_TYPES) {
-      expect(groundStep(layout(withObject(map, at(3, 2))), at(2, 2), at(3, 2), RULES, stepType)).toBeNull();
-    }
+    expect(allowedStep(layout(withObject(map, at(3, 2))), at(2, 2), at(3, 2))).toBeNull();
   });
 
   it('Straight Step: across an Edge that holds no Edge piece or one whose Movement is Open', () => {
-    for (const stepType of STEP_TYPES) {
-      for (const piece of ['wall', 'wall_with_window', 'half_wall'] as const) {
-        expect(
-          groundStep(layout(withPiece(map, at(2, 2), 'east', piece)), at(2, 2), at(3, 2), RULES, stepType),
-        ).toBeNull();
-      }
-      const doorway = withPiece(map, at(2, 2), 'east', 'doorway');
-      expect(groundStep(layout(doorway), at(2, 2), at(3, 2), RULES, stepType)).toEqual({
-        time: STEPS[stepType].straight,
-        opens: null,
-      });
+    for (const piece of ['wall', 'wall_with_window', 'half_wall'] as const) {
+      expect(allowedStep(layout(withPiece(map, at(2, 2), 'east', piece)), at(2, 2), at(3, 2))).toBeNull();
     }
+    const doorway = layout(withPiece(map, at(2, 2), 'east', 'doorway'));
+    expect(allowedStep(doorway, at(2, 2), at(3, 2))).toEqual({ diagonal: false, opens: null });
   });
 
   it('Diagonal Step: no Edge piece at the corner, and no Tile object on the two other Tiles there', () => {
-    for (const stepType of STEP_TYPES) {
-      // Each of the four Edges that meet at the corner between (2,2) and (3,3) forbids it, whatever the Edge piece.
-      for (const [tile, side] of [
-        [at(2, 2), 'east'],
-        [at(2, 2), 'south'],
-        [at(3, 3), 'north'],
-        [at(3, 3), 'west'],
-      ] as const) {
-        expect(
-          groundStep(layout(withPiece(map, tile, side, 'doorway')), at(2, 2), at(3, 3), RULES, stepType),
-        ).toBeNull();
-      }
-      for (const other of [at(3, 2), at(2, 3)]) {
-        expect(groundStep(layout(withObject(map, other)), at(2, 2), at(3, 3), RULES, stepType)).toBeNull();
-      }
+    // Each of the four Edges that meet at the corner between (2,2) and (3,3) forbids it, whatever the Edge piece.
+    for (const [tile, side] of [
+      [at(2, 2), 'east'],
+      [at(2, 2), 'south'],
+      [at(3, 3), 'north'],
+      [at(3, 3), 'west'],
+    ] as const) {
+      expect(allowedStep(layout(withPiece(map, tile, side, 'doorway')), at(2, 2), at(3, 3))).toBeNull();
+    }
+    for (const other of [at(3, 2), at(2, 3)]) {
+      expect(allowedStep(layout(withObject(map, other)), at(2, 2), at(3, 3))).toBeNull();
     }
   });
 });
@@ -188,9 +175,9 @@ describe('TCOMBAT: Path', () => {
 
 describe('TCOMBAT: Line of sight', () => {
   const sees = (map: CombatMap, a: TilePosition, b: TilePosition): boolean => {
-    const there = wouldHaveInSight(layout(map), a, b);
+    const there = wouldHaveInSight(map, a, b);
     // One answer for both.
-    expect(wouldHaveInSight(layout(map), b, a)).toBe(there);
+    expect(wouldHaveInSight(map, b, a)).toBe(there);
     return there;
   };
 
@@ -283,16 +270,18 @@ describe('TCOMBAT: Line of sight', () => {
 
   it('is mutual between the Tiles of every Combat map of the Game build', () => {
     for (const map of builtInCombatMaps(gdrs, GAME_PIECES)) {
-      const stands = layoutOf(map, GAME_PIECES);
+      const ground = groundOf(map, [], GROUND_RULES, [], GAME_PIECES);
+      const inSight = (from: TilePosition, to: TilePosition): boolean =>
+        hasSight(ground, tileIndex(ground, from), tileIndex(ground, to), SIGHT_RANGE);
       // Every third Tile of every third row, and fewer on a large Combat map, so that the pairs stay few.
       const stride = Math.max(3, Math.ceil(Math.max(map.width, map.height) / 20));
       const tiles = allTiles(map).filter((tile) => tile.x % stride === 0 && tile.y % stride === 0);
       let seen = 0;
       for (const a of tiles) {
         for (const b of tiles) {
-          const there = wouldHaveInSight(stands, a, b);
+          const there = inSight(a, b);
           seen += there ? 1 : 0;
-          if (there !== wouldHaveInSight(stands, b, a)) {
+          if (there !== inSight(b, a)) {
             throw new Error(`Line of sight differs between ${a.x},${a.y} and ${b.x},${b.y} of ${map.id}`);
           }
         }
@@ -973,7 +962,7 @@ describe('TCOMBAT: Line of fire', () => {
     // The Wall is 2 Voxels thick and reaches a Voxel past the end of its Edge, so the Weapon voxel of the Lean, which
     // stands 2.5 Voxels north of that Edge, looks past it only along the row to the north of the Wall.
     const target = at(6, 2);
-    expect(wouldHaveInSight(layout(map), at(2, 2), target)).toBe(false);
+    expect(wouldHaveInSight(map, at(2, 2), target)).toBe(false);
     expect(seenOn(map, at(2, 2), target).visible).toBe(false);
     expect(seenOn(map, at(2, 2), target, { shooter: kneeling }).visible).toBe(false);
     const leaning = seenOn(map, at(2, 2), target, { shooter: { kneeling: false, lean: 'north' } });
@@ -1002,9 +991,7 @@ describe('TCOMBAT: Line of fire', () => {
     expect(there.share).toBeLessThan(0.5);
     expect(seenOn(map, at(6, 4), at(2, 0)).visible).toBe(false);
     // The Tiles of the two have Line of sight or have none, the same for both.
-    expect(wouldHaveInSight(layout(map), at(2, 0), at(6, 4))).toBe(
-      wouldHaveInSight(layout(map), at(6, 4), at(2, 0)),
-    );
+    expect(wouldHaveInSight(map, at(2, 0), at(6, 4))).toBe(wouldHaveInSight(map, at(6, 4), at(2, 0)));
   });
 
   describe('Bodies: a body in which the Weapon voxel of another Combatant lies', () => {

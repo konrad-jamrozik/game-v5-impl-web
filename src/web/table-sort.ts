@@ -10,35 +10,14 @@ export interface SortTier<K extends string> {
 }
 
 /** VIS, Tables: a table remembers up to four sort tiers. */
-export const MAX_SORT_TIERS = 4;
+const MAX_SORT_TIERS = 4;
 
 /**
  * VIS, Tables: whether a column's header shows the sort arrow: only the column of the first tier does, and the lower
- * tiers order the rows without one. `tiers` are the column tiers, without a locked tier that is no column.
+ * tiers order the rows without one.
  */
 export function showsSortArrow<K extends string>(tiers: readonly SortTier<K>[], column: K): boolean {
   return tiers[0]?.key === column;
-}
-
-/**
- * VIS, Tables: the tiers a table sorts by when a view locks a tier above the up to four the Player chose, e.g. the
- * Blocked by tier of the Agent table while an Assignment filter is on.
- */
-export function withLockedTier<K extends string>(
-  locked: SortTier<K> | null,
-  tiers: readonly SortTier<K>[],
-): SortTier<K>[] {
-  return locked === null ? [...tiers] : [locked, ...tiers.filter((tier) => tier.key !== locked.key)];
-}
-
-/** VIS, Tables: pressing a locked tier's header changes nothing; any other header changes the tiers under it. */
-export function pressHeaderUnderLock<K extends string>(
-  tiers: readonly SortTier<K>[],
-  key: K,
-  numeric: boolean,
-  lockedKey: K | null,
-): SortTier<K>[] {
-  return key === lockedKey ? [...tiers] : pressHeader(tiers, key, numeric);
 }
 
 /**

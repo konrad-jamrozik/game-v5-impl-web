@@ -26,7 +26,7 @@ export interface MissionFight {
   readonly failure: string | null;
 }
 
-export interface MissionFightsNow {
+interface MissionFightsNow {
   /** Those that are fought, or wait for it, or were fought lately, by the texts of their Tactical setup seeds. */
   readonly fights: ReadonlyMap<string, MissionFight>;
   /** The Tactical setup seeds that an Advance turn waits for, in the order of their Missions; empty while none waits. */

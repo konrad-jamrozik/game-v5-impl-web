@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { exhaustionTone, healthColor, type ExhaustionLevels } from './condition-scale.ts';
 import { groupDigits, wholeText } from './format.ts';
 
-export { exhaustionLevels, exhaustionTone, healthColor, type ExhaustionLevels } from './condition-scale.ts';
+export { exhaustionLevels, healthColor, type ExhaustionLevels } from './condition-scale.ts';
 
 /** VIS, Agent condition: the warning-triangle icon, also used under SITP, Mission site urgency. */
 export function WarningTriangle() {

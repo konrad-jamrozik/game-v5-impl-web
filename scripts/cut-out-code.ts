@@ -17,7 +17,7 @@ import {
   type Side,
   type TilePosition,
 } from '../src/engine/index.ts';
-import type { SetupContent } from '../src/web/combat-v2/team-rows.ts';
+import type { SetupContent } from '../src/web/tactical-combat/team-rows.ts';
 import type { CutOut } from '../src/web/tactics/cut-out.ts';
 import * as named from '../src/web/tactics/drill-ground.ts';
 import { Ground, at, type DrillCombatant } from '../src/web/tactics/drill-ground.ts';
@@ -26,7 +26,7 @@ import type { TacticalAiTest, TestExpectation } from '../src/web/tactics/tactica
 import type { TacticsValues } from '../src/web/tactics/values.ts';
 
 /** One call of a method of `Ground`. */
-export type GroundCall =
+type GroundCall =
   | {
       readonly call: 'edges';
       readonly kind: string;
@@ -87,7 +87,7 @@ function callsOfLine({ kinds, tile, direction }: EdgeLine): GroundCall[] {
 }
 
 /** The calls of the methods of `Ground` that put the Pieces of a Combat map on bare floor. */
-export function groundCalls(map: CombatMap, pieces: PieceCatalog): GroundCall[] {
+function groundCalls(map: CombatMap, pieces: PieceCatalog): GroundCall[] {
   const { width, height, northEdges, westEdges, objects } = layoutOf(map, pieces);
   const lines: EdgeLine[] = [];
   for (let y = 0; y <= height; y += 1) {
@@ -164,7 +164,7 @@ function isSameGround(a: CombatMap, b: CombatMap, pieces: PieceCatalog): boolean
 }
 
 /** What the draft of a Tactical AI test says beside its two sides and its ground. */
-export interface DraftAbout {
+interface DraftAbout {
   readonly id: string;
   readonly name: string;
   readonly shows: string;
@@ -181,7 +181,7 @@ export interface DraftExpectation extends Pick<TestExpectation, 'text' | 'share'
   readonly code: string;
 }
 
-export interface Draft {
+interface Draft {
   /** The draft as a test that can be fought. */
   readonly test: TacticalAiTest;
   readonly code: string;
@@ -196,7 +196,7 @@ export interface Draft {
 const MOST_CALLS = 1000;
 
 /** After so many Combat rounds the fight of a draft is stopped. */
-export const DRAFT_ROUNDS = 4;
+const DRAFT_ROUNDS = 4;
 
 /** The Test tier of a draft by how many fight in it; whoever finishes it puts it where it belongs. */
 const tierOf = (count: number): number => (count <= 3 ? 2 : count <= 6 ? 3 : count <= 14 ? 4 : 5);

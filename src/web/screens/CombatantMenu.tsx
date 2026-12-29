@@ -1,5 +1,5 @@
 /**
- * CSIM2, Combatant menu: the menu that a click of the secondary mouse button on a Combatant opens at the pointer. It
+ * CSIM, Combatant menu: the menu that a click of the secondary mouse button on a Combatant opens at the pointer. It
  * stands over the screen, with no Scrim, and closes when an entry of it is pressed, on the Escape key, and on a press
  * anywhere else. Under its entries it tells what the Combatant does at the moment, what they carry, what the fight does to
  * them, and what they do in the Phase, which goes on while it is open.
@@ -12,13 +12,13 @@ import {
   type DoingNotes,
   type NamedLine,
   type PhaseNotes,
-} from '../combat-v2/combatant-notes.ts';
+} from '../tactical-combat/combatant-notes.ts';
 
 /** How far the menu keeps from the window's edges, in pixels. */
 const MARGIN = 8;
 
 /** One entry of the menu. */
-export interface MenuEntry {
+interface MenuEntry {
   readonly id: string;
   readonly label: string;
   readonly tooltip: string;

@@ -32,7 +32,7 @@ import {
   strokeMoved,
   strokeStarted,
   type BrushSettings,
-} from '../../src/web/combat-v2/map-editor.ts';
+} from '../../src/web/tactical-combat/map-editor.ts';
 import {
   OPENING_ACTS_ON,
   RECENT_BRUSHES,
@@ -56,7 +56,7 @@ import {
   type ActsOn,
   type EditContent,
   type Region,
-} from '../../src/web/combat-v2/map-regions.ts';
+} from '../../src/web/tactical-combat/map-regions.ts';
 import { SANDBAGS_TOP, boxPart, piecesWith } from '../helpers/tactical-combat.ts';
 
 /** A Fixture kind of Tile object that fills 2 Tiles from west to east, and has a variant. */

@@ -245,7 +245,7 @@ function figureLines(replay: Replay, round: number, settled: number, index: numb
   ];
 }
 
-export function QuickCombatReplay(props: {
+function QuickCombatReplay(props: {
   report: QuickCombatReport;
   replay: Replay;
   /** The largest armor of any Armor of the Game build, which gets the thickest rim. */

@@ -1,7 +1,6 @@
 /** Tests, from the former Acceptance examples, of FACTION (Factions). */
 import { describe, expect, it } from 'vite-plus/test';
 import { createFaction, spacedOperationLevel } from '../../src/engine/mechanics/factions/factions.ts';
-import { injectedRandom } from '../../src/engine/random.ts';
 import { createCampaignState } from '../../src/engine/state/create.ts';
 import { checkInvariants } from '../../src/engine/state/invariants.ts';
 import type { CampaignState, MissionSite } from '../../src/engine/state/types.ts';
@@ -25,6 +24,7 @@ import {
   onlyFaction,
   tweak,
 } from '../helpers/game.ts';
+import { injectedRandom } from '../helpers/random.ts';
 
 function setFaction(
   state: CampaignState,

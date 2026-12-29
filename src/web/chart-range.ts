@@ -5,7 +5,7 @@
  */
 import { setSetting, settingValue, snapshot, useSnapshot } from './store.ts';
 
-export { LAST_TURNS, lastTurnsFrom } from './series-chart-scene.ts';
+export { lastTurnsFrom } from './series-chart-scene.ts';
 
 /** The charts whose checkbox is checked, from the stored text of Last 100 Turns charts. */
 export function checkedCharts(stored: unknown): readonly string[] {

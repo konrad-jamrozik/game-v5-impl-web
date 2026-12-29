@@ -29,7 +29,7 @@ import { ratingOfSide, ratingRulesOf, type RatingRulesGdrs } from '../combat/com
 import { conditionHolds, type ConditionWorld } from '../conditions/conditions.ts';
 
 /** The GDRs that the Combat rating of some persons taken as one side reads. */
-export type RatingGdrs = PersonGdrs & RatingRulesGdrs & Pick<GdrCatalog, 'armors'>;
+type RatingGdrs = PersonGdrs & RatingRulesGdrs & Pick<GdrCatalog, 'armors'>;
 
 /** Somebody to be rated; `armorPoints` is what is left of their armor, and all of it when absent. */
 export type PersonToRate = Person & { readonly armorPoints?: number };
@@ -113,7 +113,7 @@ export function missionExhaustion(killed: number, teamSent: number, parameters: 
 }
 
 /** One Enemy when the Tactical combat of a Mission ends, as Loss severity reads them. */
-export interface EnemyAtCombatEnd {
+interface EnemyAtCombatEnd {
   /** Their level, in hundredths. */
   readonly level: number;
   readonly healthHundredths: number;
@@ -202,7 +202,7 @@ export function createMissionSite(input: {
 }
 
 /** The GDRs that rating Enemies reads, and creating those of a MissionSiteArchetype. */
-export type EnemyRatingGdrs = RatingGdrs & Pick<GdrCatalog, 'enemyArchetypes'>;
+type EnemyRatingGdrs = RatingGdrs & Pick<GdrCatalog, 'enemyArchetypes'>;
 
 /**
  * MISSION, Mission site creation and Enemy creation: the Enemies of a Mission site of the MissionSiteArchetype, in the

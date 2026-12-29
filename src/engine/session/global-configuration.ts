@@ -2,11 +2,11 @@
  * Global configuration: the one persisted set of application-wide settings; see CONFIG, Global configuration. Only
  * values the player has set are stored, so an unset setting follows the Game build default.
  */
-import { combatMapsOfText } from '../mechanics/combat-v2/map.ts';
+import { combatMapsOfText } from '../mechanics/tactical-combat/map.ts';
 
 export type SettingValue = number | string | boolean;
 
-export interface SettingDescriptor {
+interface SettingDescriptor {
   readonly setting: string;
   readonly name: string;
   readonly gameBuildDefault: SettingValue;
@@ -153,7 +153,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
-  // CSIM, Opening the Quick combat simulator: whether the Main menu shows the Quick combat simulator button.
+  // QSIM, Opening the Quick combat simulator: whether the Main menu shows the Quick combat simulator button.
   {
     setting: 'combatSimulatorShown',
     name: 'Quick combat simulator shown',
@@ -161,7 +161,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
-  // CSIM, Teams: the setup of the Quick combat simulator, or empty text for the Game build default. Whether its rows name
+  // QSIM, Teams: the setup of the Quick combat simulator, or empty text for the Game build default. Whether its rows name
   // only what the Game build has is checked where the setup is read.
   {
     setting: 'combatSimulatorSetup',
@@ -171,26 +171,26 @@ export const SETTINGS: readonly SettingDescriptor[] = [
       'A JSON object of the teams, the Combat map, and the seed, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
-  // CSIM2, Opening the Combat simulator V2: whether the Main menu shows the Combat simulator V2 button, while the
-  // setting Dev mode on is on.
+  // CSIM, Opening the Combat simulator: whether the Simulators dialog offers it and the other simulators but for the
+  // Quick combat simulator, while the setting Dev mode on is on.
   {
-    setting: 'combatSimulatorV2Shown',
-    name: 'Combat simulator V2 shown',
+    setting: 'simulatorsShown',
+    name: 'Simulators shown',
     gameBuildDefault: false,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
-  // CSIM2, View options: what the controls of the Combat simulator V2 were last set to, as a JSON object, or empty
+  // CSIM, View options: what the controls of the Combat simulator were last set to, as a JSON object, or empty
   // text for the Game build default. What each option may be is checked where the options are read.
   {
-    setting: 'combatSimulatorV2ViewOptions',
-    name: 'Combat simulator V2 view options',
+    setting: 'combatSimulatorViewOptions',
+    name: 'Combat simulator view options',
     gameBuildDefault: '',
     permitted: 'A JSON object of the view options, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
   // TSIM, View options: what the controls of the Tactics simulator were last set to, apart from those of the Combat
-  // simulator V2, as a JSON object, or empty text for the Game build default.
+  // simulator, as a JSON object, or empty text for the Game build default.
   {
     setting: 'tacticsSimulatorViewOptions',
     name: 'Tactics simulator view options',
@@ -198,7 +198,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'A JSON object of the view options, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
-  // CSIM2, Mission screen: what the controls of the Mission screen were last set to, apart from those of the
+  // MSCR: what the controls of the Mission screen were last set to, apart from those of the
   // simulators, as a JSON object, or empty text for the Game build default.
   {
     setting: 'missionScreenViewOptions',
@@ -334,6 +334,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
   },
 ];
 
+/**
+ * CONFIG, Global configuration: the names under which settings of this Game build were stored by an earlier one, each
+ * with its name today, so that what somebody has set outlasts the renaming of its setting.
+ */
+const FORMER_NAMES: Readonly<Record<string, string>> = {
+  combatSimulatorV2Shown: 'simulatorsShown',
+  combatSimulatorV2ViewOptions: 'combatSimulatorViewOptions',
+};
+
 function parsedJson(value: unknown): unknown {
   if (typeof value !== 'string') {
     return undefined;
@@ -417,8 +426,18 @@ export class GlobalConfiguration {
     try {
       const parsed: unknown = JSON.parse(text);
       if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-          this.stored.set(key, value);
+        const entries = Object.entries(parsed as Record<string, unknown>);
+        // A value under the name of today comes last, so that it wins over one under a former name.
+        for (const [key, value] of entries) {
+          const name = Object.hasOwn(FORMER_NAMES, key) ? FORMER_NAMES[key] : undefined;
+          if (name !== undefined) {
+            this.stored.set(name, value);
+          }
+        }
+        for (const [key, value] of entries) {
+          if (!Object.hasOwn(FORMER_NAMES, key)) {
+            this.stored.set(key, value);
+          }
         }
         return;
       }

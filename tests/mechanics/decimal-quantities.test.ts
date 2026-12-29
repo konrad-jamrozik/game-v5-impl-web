@@ -4,25 +4,16 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { exhaustionOf, isFitForWork, workCapacity } from '../../src/engine/mechanics/agents/agents.ts';
-import {
-  fromHundredths,
-  percentOf,
-  ratio,
-  roundDownToHundredths,
-  roundUp,
-  roundUpToHundredths,
-} from '../../src/kernel/index.ts';
+import { fromHundredths, percentOf, ratio, roundUp, roundUpToHundredths } from '../../src/kernel/index.ts';
 import { decimalText, progressGain, progressPoints, wholeText } from '../../src/web/format.ts';
 import { catalogWith, expectDefective, gdrs } from '../helpers/game.ts';
 
 describe('NUMBERS: Decimal quantities', () => {
   it('Rounding to hundredths', () => {
     const xs = [ratio(2, 3), fromHundredths(13299).div(100), ratio(6, 10), 2, ratio(-5, 1000)];
-    expect(xs.map(roundDownToHundredths)).toEqual([66, 132, 60, 200, -1]);
     expect(xs.map(roundUpToHundredths)).toEqual([67, 133, 60, 200, 0]);
-    // 2.2 percent of 31 is 0.682: 0.69 rounded up and 0.68 rounded down; 2 percent of 30 is exactly 0.60.
+    // 2.2 percent of 31 is 0.682, which is 0.69 rounded up; 2 percent of 30 is exactly 0.60.
     expect(roundUpToHundredths(percentOf(fromHundredths(220), 31))).toBe(69);
-    expect(roundDownToHundredths(percentOf(fromHundredths(220), 31))).toBe(68);
     expect(roundUpToHundredths(percentOf(2, 30))).toBe(60);
   });
 

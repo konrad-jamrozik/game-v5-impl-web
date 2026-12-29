@@ -67,7 +67,7 @@ import type { ReportTarget } from './TurnReportView.tsx';
 const DRAG_THRESHOLD = 5;
 
 /** AVIEW, Agent badges: what one Agent badge needs, so that the Help note can draw samples of made-up Agents. */
-export interface BadgeLook {
+interface BadgeLook {
   /** The strength of its tint in percent; see `tintPercent`. */
   readonly tint: number;
   readonly exhaustion: number;
@@ -78,7 +78,7 @@ export interface BadgeLook {
   readonly recovery: { readonly healthShare: number; readonly turns: number | null } | null;
 }
 
-export function badgeLook(agent: AgentView, shade: BadgeValue, range: ValueRange): BadgeLook {
+function badgeLook(agent: AgentView, shade: BadgeValue, range: ValueRange): BadgeLook {
   return {
     tint: tintPercent(badgeValueOf(agent, shade), range),
     exhaustion: agent.exhaustion,
@@ -96,7 +96,7 @@ export function badgeLook(agent: AgentView, shade: BadgeValue, range: ValueRange
 }
 
 /** AVIEW, Agent badges: the 44 px square of one Agent, without text. */
-export function AgentBadge(props: {
+function AgentBadge(props: {
   look: BadgeLook;
   levels: ExhaustionLevels;
   agent?: string;

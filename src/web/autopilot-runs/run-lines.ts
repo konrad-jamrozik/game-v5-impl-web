@@ -3,10 +3,18 @@
  * what the runs of a launch gained by going on at once. Nothing here reads a browser.
  */
 import type { CombatOutcome } from '../../engine/index.ts';
-import { decimalText, endingReasonsText, groupDigits, panicText } from '../format.ts';
-import { ableOf, deadOf, incapacitatedOf } from './comparing.ts';
-import type { CombatEnd, PersonAfter, RunBody, RunCombat, RunEnding, RunGame, RunState } from './run.ts';
-import type { FactionStats, RunStats } from './run-stats.ts';
+import { endingReasonsText, groupDigits, panicText } from '../format.ts';
+import { ableOf, deadOf, incapacitatedOf } from '../../simulators/runs/comparing.ts';
+import type {
+  CombatEnd,
+  PersonAfter,
+  RunBody,
+  RunCombat,
+  RunEnding,
+  RunGame,
+  RunState,
+} from '../../simulators/runs/run.ts';
+import type { FactionStats, RunStats } from '../../simulators/runs/run-stats.ts';
 
 export type Tone = 'good' | 'warning' | 'bad' | 'accent' | 'muted';
 
@@ -57,7 +65,7 @@ export const OUTCOME_TONES: Readonly<Record<CombatOutcome, Tone>> = {
 };
 
 /** How many of a side were out of the fight at the end, e.g. "2 dead, 3 Incapacitated"; "nobody" for none. */
-export function outText(side: readonly PersonAfter[]): string {
+function outText(side: readonly PersonAfter[]): string {
   const [dead, incapacitated] = [deadOf(side), incapacitatedOf(side)];
   const parts = [
     ...(dead === 0 ? [] : [`${dead} dead`]),
@@ -118,7 +126,7 @@ export function standingText(state: 'playing' | RunState, ending: RunEnding | nu
 }
 
 /** A line of the stats of a run. */
-export interface StatLine {
+interface StatLine {
   readonly label: string;
   readonly tooltip: string;
   readonly parts: readonly Part[];
@@ -126,7 +134,7 @@ export interface StatLine {
   readonly rows?: number;
 }
 
-export interface StatGroup {
+interface StatGroup {
   readonly name: string;
   readonly lines: readonly StatLine[];
 }
@@ -345,12 +353,12 @@ export const eliminatedOf = ({ factions }: RunStats): number =>
 export const CHECK_NAMES = ['Rating', 'Agents', 'Transport', 'Site'] as const;
 
 /** One thing that a Winning team needs, and whether the Agency has it. */
-export interface Check extends StatLine {
+interface Check extends StatLine {
   readonly holds: boolean;
 }
 
 /** What stands between the Agency and the next Initiative Mission site to be Won against a Faction. */
-export interface FactionCard {
+interface FactionCard {
   readonly id: string;
   readonly name: string;
   /** What comes next, e.g. "Raid outpost", with its Initiative operation level; or that the Faction is Eliminated. */
@@ -444,7 +452,3 @@ export function factionCardsOf(stats: RunStats, game: RunGame | null): readonly 
     };
   });
 }
-
-/** What the stats of a run at one moment come to in a few words, for a list, e.g. "Panic 24.35%, 34 Agents, 5 Killed". */
-export const statsLine = (stats: RunStats): string =>
-  `Panic ${decimalText(stats.panicHundredths)}%, money ${groupDigits(stats.money)}, ${several(stats.agents, 'Agent')}, ${groupDigits(stats.killed)} Killed, ${groupDigits(eliminatedOf(stats))} of ${several(stats.factions.length, 'Faction')} Eliminated`;

@@ -31,7 +31,7 @@ export const levelLine = (attribute: Attribute, level: number): string =>
   `${levelWord(attribute, level)} ${levelText(level)}`;
 
 /** VIS, Colours: the class that gives a level its colour, the same one for every level of its range. */
-export type LevelTone = 'level-untrained' | 'level-trained' | 'level-elite' | 'level-legend';
+type LevelTone = 'level-untrained' | 'level-trained' | 'level-elite' | 'level-legend';
 
 /** VIS, Colours: the levels, in hundredths, from which each colour holds, the highest first. */
 const LEVEL_TONES: readonly (readonly [from: number, tone: LevelTone])[] = [

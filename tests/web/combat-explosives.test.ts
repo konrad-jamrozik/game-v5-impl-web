@@ -1,10 +1,10 @@
 /**
- * Tests of CSIM2, Selected Combatant, on the modules that decide it without a browser: when an Explosive is marked
+ * Tests of CSIM, Selected Combatant, on the modules that decide it without a browser: when an Explosive is marked
  * for a Use explosive by pointer, and the Order input of that Use explosive.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { type TacticalCombatState } from '../../src/engine/index.ts';
-import { useExplosiveInput, explosiveMarked, orderLine } from '../../src/web/combat-v2/combat-model.ts';
+import { useExplosiveInput, explosiveMarked, orderLine } from '../../src/web/tactical-combat/combat-model.ts';
 import {
   TEST_CHARGE,
   TEST_FRAG,
@@ -43,7 +43,7 @@ function fight(map = field()): TacticalCombatState {
   );
 }
 
-describe('CSIM2: Selected Combatant, Explosive buttons', () => {
+describe('CSIM: Selected Combatant, Explosive buttons', () => {
   const state = fight();
   const agent = combatant(state, 'agents-1');
 

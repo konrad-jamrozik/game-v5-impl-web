@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { keptRun, type KeptLaunch } from './kept-runs.ts';
 import type { Launch, PlayedRun } from './launching.ts';
-import type { LaunchHead, RunBody, RunHead } from './run.ts';
+import type { LaunchHead, RunBody, RunHead } from '../../simulators/runs/run.ts';
 
 const UNREAD: RunBody = { game: null, turns: [], now: null, stats: null, combats: [] };
 

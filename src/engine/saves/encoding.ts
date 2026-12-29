@@ -73,7 +73,7 @@ export function utf8ByteLength(text: string): number {
   return bytes;
 }
 
-export interface DecodedSave<S extends ShellState> {
+interface DecodedSave<S extends ShellState> {
   readonly campaignId: string;
   readonly campaignName: string;
   readonly saveId: string;
@@ -82,7 +82,7 @@ export interface DecodedSave<S extends ShellState> {
   readonly saved: SavedCampaign<S>;
 }
 
-export type DecodeFailure = 'incompatible_game_build' | 'corrupt_campaign_save';
+type DecodeFailure = 'incompatible_game_build' | 'corrupt_campaign_save';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

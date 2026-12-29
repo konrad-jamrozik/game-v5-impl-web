@@ -34,7 +34,7 @@ import {
 } from './tuning.ts';
 
 /** The Combat rating of some Enemies, how many they are, and how many Agents may go against them. */
-export interface Opposition {
+interface Opposition {
   readonly combatRating: number;
   readonly enemies: number;
   /** MISSION, Glossary, Team limit. */
@@ -48,7 +48,7 @@ export interface Opposition {
  * Faction operation level `levelsAhead` above the highest one served by the Response Mission sites created in the last
  * Threat window Turns, or above the lowest while there is none, and the highest when no level is that far above.
  */
-export function threat(
+function threat(
   live: CurrentLiveWorldStateView,
   retired: CurrentRetiredWorldStateView,
   data: GameDataView,
@@ -90,7 +90,7 @@ const opposition = (archetype: GameDataView['missionSiteArchetypes'][number]): O
  * The MissionSiteArchetypes of kind `initiative` at which a Mission against each Faction is Won, by Faction ID; BASICAI,
  * Glossary, Next rung: a Won Response Mission counts for no rung.
  */
-export function wonAgainst(retired: CurrentRetiredWorldStateView): Map<string, Set<string>> {
+function wonAgainst(retired: CurrentRetiredWorldStateView): Map<string, Set<string>> {
   const siteOf = new Map(retired.missionSites.map((site) => [site.id, site]));
   const won = new Map<string, Set<string>>();
   for (const mission of retired.missions) {
@@ -280,7 +280,7 @@ export function makePlan(
  * BASICAI, Choosing Leads: whether the Strike team, as its Rested rating stands with everyone who may go, by the
  * Transport cap and the Team limit, would be a Winning team for the Enemies of a MissionSiteArchetype.
  */
-export function strikeCanWin(
+function strikeCanWin(
   plan: Plan,
   live: CurrentLiveWorldStateView,
   retired: CurrentRetiredWorldStateView,

@@ -25,7 +25,7 @@ import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
 import { COMBAT_MODES, TIME_UNIT, type CombatMode } from '../src/engine/index.ts';
-import { levelAfterMissions } from '../src/engine/mechanics/combat-v2/attributes.ts';
+import { levelAfterMissions } from '../src/engine/mechanics/tactical-combat/attributes.ts';
 import {
   ratingsOf,
   type AlikeAgents,

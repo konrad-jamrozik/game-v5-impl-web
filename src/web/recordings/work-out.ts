@@ -13,12 +13,12 @@ import {
   type Side,
   type TacticalCombatState,
 } from '../../engine/index.ts';
-import { playedOn } from '../combat-v2/tactical-runner.ts';
-import { markOf, type Findings, type TacticalRecording } from './recording.ts';
-import { SeenWriter } from './seen.ts';
+import { playedOn } from '../tactical-combat/tactical-runner.ts';
+import { markOf, type Findings, type TacticalRecording } from '../../simulators/recordings/recording.ts';
+import { SeenWriter } from '../../simulators/recordings/seen.ts';
 
 /** What came of fighting a Tactical combat again up to a time. */
-export interface WorkedOut {
+interface WorkedOut {
   readonly findings: Findings;
   /** The JSON of what was seen of it; see `seenOf`. */
   readonly seen: string;
@@ -30,7 +30,7 @@ export interface WorkedOut {
 const SIDES_OF_ALL: readonly Side[] = ['agents', 'enemies'];
 
 /** The findings from the record of a fight; the sides in `byHand` were played by hand, so their Nonsense is not told. */
-export const findingsFrom = (
+const findingsFrom = (
   { rounds, won, combatants, nonsense }: FightRecord,
   byHand: ReadonlySet<Side>,
 ): Findings => {

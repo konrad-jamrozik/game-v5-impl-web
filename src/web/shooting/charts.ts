@@ -36,7 +36,7 @@ export const FIRES_READ = 6;
  * VIS, Chart series colours: one colour per Weapon, in the order of the Weapon handlings, from the series colours of
  * the Agency charts, so that neighbouring Weapons stay apart.
  */
-export const WEAPON_COLOURS: readonly string[] = [
+const WEAPON_COLOURS: readonly string[] = [
   '#7FD45F',
   '#E8C547',
   '#A77BDB',

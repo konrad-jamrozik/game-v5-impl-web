@@ -2,8 +2,8 @@
  * SSIM, Firing cone and Hit chance, Volley playback: one Volley of the Shot type from a lowered weapon, as `getVolleys` gives
  * it, played on the views of the Shooting simulator without any time of its Tactical combat passing. `getVolleys` gives
  * the Firing cone of each Tick, each Fire, and when the parts of the Volley begin; this module reads them at a time of the
- * playback, and draws the shooter's figure at that time as the Combat simulator V2 draws a figure that raises, aims,
- * fires, and recovers (CSIM2, Combatants on the Map view). It holds no rule.
+ * playback, and draws the shooter's figure at that time as the Combat simulator draws a figure that raises, aims,
+ * fires, and recovers (CSIM, Combatants on the Map view). It holds no rule.
  */
 import {
   SHOT_PICTURE_SPREADS_MAX,
@@ -18,15 +18,15 @@ import {
   type WeaponHandling,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../shots.ts';
-import { turnBetween, type FigurePose, type ScenePoint } from '../combat-v2/combat-view.ts';
-import { muzzlePoint } from '../combat-v2/figure-rig.ts';
-import type { ShotEffect } from '../combat-v2/shot-effects.ts';
+import { turnBetween, type FigurePose, type ScenePoint } from '../tactical-combat/combat-view.ts';
+import { muzzlePoint } from '../tactical-combat/figure-rig.ts';
+import type { ShotEffect } from '../tactical-combat/shot-effects.ts';
 import { aimShooterOf, type AimControls, type AimedSpread, type CombatSimulatorTools } from './measure.ts';
 import type { ShootingValues } from './options.ts';
 
 /** SSIM, Volley playback, Time bar: the parts of the time of a Volley, in their order. */
 export const VOLLEY_PARTS = ['raise', 'aim', 'fires', 'recover'] as const;
-export type VolleyPart = (typeof VOLLEY_PARTS)[number];
+type VolleyPart = (typeof VOLLEY_PARTS)[number];
 const VOLLEY_PART_NAMES: Readonly<Record<VolleyPart, string>> = {
   raise: 'Raise',
   aim: 'Aim',
@@ -113,7 +113,7 @@ export function partLength(play: VolleyPlay, part: VolleyPart): number {
 }
 
 /** The part of the Volley at a time; a time between two parts is in the later one. */
-export function partAt(play: VolleyPlay, time: number): VolleyPart {
+function partAt(play: VolleyPlay, time: number): VolleyPart {
   let found: VolleyPart = 'raise';
   for (const part of VOLLEY_PARTS) {
     if (time >= play.starts[part] && partLength(play, part) > 0) {
@@ -205,7 +205,7 @@ export const carryAt = (play: VolleyPlay, time: number): WeaponCarry =>
   time >= play.starts.aim ? play.to : play.from;
 
 /**
- * SSIM, Volley playback, Views: the shooter's figure at a time of the playback, as the Combat simulator V2 draws a
+ * SSIM, Volley playback, Views: the shooter's figure at a time of the playback, as the Combat simulator draws a
  * figure at that time of its Raise, its Aim, its Fires, and its Recover: it raises its weapon over the Raise, for a Hip
  * shot to the hip, turns to the Aim point over the Aim, holds it there through the Fires, and over the Recover its
  * weapon comes forward from the kick and it turns back. The Aim lines show the Firing cone of the time throughout, with their
@@ -244,7 +244,7 @@ export function playedPose(
 }
 
 /**
- * SSIM, Volley playback, Views: the Fires made by a time of the playback, as the Combat simulator V2 draws a shot. No
+ * SSIM, Volley playback, Views: the Fires made by a time of the playback, as the Combat simulator draws a shot. No
  * rule says where a shot of the playback would end, so each flies to the Aim point, the middle of its Firing cone, and is
  * gone there, with no hit and no mark.
  */

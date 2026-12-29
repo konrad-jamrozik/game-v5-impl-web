@@ -8,13 +8,8 @@
  * its page with their types stripped, so both import types alone and nothing else, and every chart decision made here
  * reaches the bench too.
  */
-import type {
-  HistoryEntry,
-  MissionSiteView,
-  OpenHistoryEntry,
-  StateSummary,
-  TurnSeriesValue,
-} from '../engine/index.ts';
+import type { StateSummary, TurnSeriesValue } from '../engine/index.ts';
+import type { BandRank, ChartEntry, ChartOpenEntry, ChartSite } from '../simulators/runs/turn-entry.ts';
 
 /**
  * GUI, Digit grouping: a whole number with a comma between each group of three digits, e.g. 45817 as "45,817". A copy
@@ -40,7 +35,7 @@ export interface Bar {
   readonly below: readonly number[];
 }
 
-export interface Point {
+interface Point {
   readonly turn: number;
   readonly value: number;
 }
@@ -63,46 +58,8 @@ export interface AgencyChart {
   readonly total: boolean;
 }
 
-/**
- * The part of a History entry that the Agency charts read. A HistoryEntry is one; `chartEntryOf` reduces one to it, so
- * that the bench can send it cheaply.
- */
-export interface ChartEntry {
-  readonly turn: number;
-  readonly turnStart: StateSummary;
-  readonly turnEnd: StateSummary;
-  readonly actions: readonly {
-    readonly operation: string;
-    readonly args: unknown;
-    readonly moneyChange: number;
-  }[];
-  readonly report: {
-    readonly fundingUsed: number;
-    readonly income: number;
-    readonly upkeep: number;
-    readonly missions: readonly {
-      readonly consequence: { readonly money: number };
-      readonly killed: readonly string[];
-    }[];
-    readonly expiredConsequences: readonly { readonly consequence: { readonly money: number } }[];
-  };
-}
-
-/** The part of the Open History entry that the Agency charts read. */
-export type ChartOpenEntry = Pick<OpenHistoryEntry, 'turn' | 'turnStart' | 'turnEnd'>;
-
-/** The part of a Mission site that the chart of Combat ratings reads. */
-export type ChartSite = Pick<MissionSiteView, 'id' | 'turnCreated' | 'creationCombatRating'>;
-
-/** GUI, Ranks: the part of a Rank GDR that the Rank bands read. */
-export interface BandRank {
-  readonly name: string;
-  /** The least Average level of an Agent of the Rank, in hundredths. */
-  readonly minLevel: number;
-}
-
 /** Everything the five Agency charts are read from. */
-export interface AgencyChartsInput {
+interface AgencyChartsInput {
   readonly entries: readonly ChartEntry[];
   readonly open: ChartOpenEntry | null;
   readonly moneyAtStartOfTurn: readonly TurnSeriesValue[];
@@ -113,30 +70,6 @@ export interface AgencyChartsInput {
   readonly ranks: readonly BandRank[];
   /** AgentParameters, by their camelCase names, e.g. `exhaustionWorkLimit`. */
   readonly agentParameters: Readonly<Record<string, number>>;
-}
-
-/** A History entry reduced to what the Agency charts read. */
-export function chartEntryOf(entry: HistoryEntry): ChartEntry {
-  return {
-    turn: entry.turn,
-    turnStart: entry.turnStart,
-    turnEnd: entry.turnEnd,
-    actions: entry.actions
-      .filter((item) => item.moneyChange !== 0)
-      .map((item) => ({ operation: item.operation, args: item.args, moneyChange: item.moneyChange })),
-    report: {
-      fundingUsed: entry.report.fundingUsed,
-      income: entry.report.income,
-      upkeep: entry.report.upkeep,
-      missions: entry.report.missions.map((mission) => ({
-        consequence: { money: mission.consequence.money },
-        killed: mission.killed,
-      })),
-      expiredConsequences: entry.report.expiredConsequences.map((expired) => ({
-        consequence: { money: expired.consequence.money },
-      })),
-    },
-  };
 }
 
 /** ECON, Glossary: a Cap Upgrade raises the Agent cap, the Transport cap, or the Training cap. */
@@ -161,22 +94,22 @@ export const ACTIVITY_SERIES: readonly (Series & { readonly key: keyof StateSumm
   { key: 'deployed', name: 'Deployed', color: '#F28C28' },
 ];
 
-export const INCOME_SERIES: readonly Series[] = [
+const INCOME_SERIES: readonly Series[] = [
   { name: 'Funding', color: '#3E8E41' },
   { name: 'Contracting income', color: '#6CC05B' },
   { name: 'Mission rewards', color: '#A9DD8F' },
 ];
 
-export const EXPENDITURE_SERIES: readonly Series[] = [
+const EXPENDITURE_SERIES: readonly Series[] = [
   { name: 'Upkeep', color: '#A8322D' },
   { name: 'Hiring', color: '#D9473F' },
   { name: 'Cap Upgrades', color: '#FF6F61' },
   { name: 'Other Upgrades', color: '#F2A39B' },
 ];
 
-export const NET_FLOW: Series = { name: 'Net flow', color: '#E8C547' };
+const NET_FLOW: Series = { name: 'Net flow', color: '#E8C547' };
 
-export const ASSET_SERIES = {
+const ASSET_SERIES = {
   money: { name: 'Money', color: '#8BC34A' },
   servingAgents: { name: 'Serving Agents', color: '#A1887F' },
   agentCap: { name: 'Agent cap', color: '#D7CCC8' },
@@ -202,20 +135,20 @@ const BAND_COLORS = [
 ];
 
 /** VIS, Chart series colours: the Agents Killed, on top of the skill bands. */
-export const KILLED_SERIES: Series = { name: 'Killed', color: '#7A1C1C', outsideTotal: true };
+const KILLED_SERIES: Series = { name: 'Killed', color: '#7A1C1C', outsideTotal: true };
 
-export const COMBAT_BAR_SERIES: readonly Series[] = [
+const COMBAT_BAR_SERIES: readonly Series[] = [
   { name: 'Deployable Agents', color: '#4A86D9' },
   { name: 'Other Agents', color: '#2E4E78' },
 ];
 
-export const COMBAT_LINE_SERIES = {
+const COMBAT_LINE_SERIES = {
   lastSite: { name: 'Last Mission site', color: '#E8605A' },
   lastFiveSites: { name: 'Last 5 Mission sites', color: '#E3C43A' },
 } as const;
 
 /** One series' value in a readout. */
-export interface ReadoutItem {
+interface ReadoutItem {
   readonly name: string;
   readonly value: number;
   /** None for the Total. */
@@ -229,7 +162,7 @@ export interface ReadoutItem {
  * whose value is 0. With `total`, for a chart whose stacked bars all count one quantity above the baseline, the list
  * starts with "Total" and the sum of the bar, without the series outside the total. None while no Turn is hovered.
  */
-export function readout(input: {
+function readout(input: {
   readonly turn: number | null;
   readonly barSeries: readonly Series[];
   readonly bars: readonly Bar[];

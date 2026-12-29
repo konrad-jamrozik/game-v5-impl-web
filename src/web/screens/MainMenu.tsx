@@ -9,9 +9,9 @@ import {
 } from '../../engine/index.ts';
 import { buildCommitUrl, buildLabel } from '../build-label.ts';
 import { newCampaignName } from '../campaign-name.ts';
-import { combatSimulatorV2ButtonShown } from '../combat-simulator-v2.ts';
+import type { Simulator } from '../../simulators/addresses.ts';
 import type { OpenedRecording } from '../recordings/opening.ts';
-import { offeredSimulators, type Simulator } from '../simulators.ts';
+import { offeredSimulators, simulatorsShown } from '../simulators.ts';
 import { groupDigits } from '../format.ts';
 import { orderSaveRows } from '../save-rows.ts';
 
@@ -604,7 +604,7 @@ export function MainMenu({
         <SimulatorsDialog
           simulators={simulators}
           onOpen={onOpenSimulator}
-          onOpenRecording={combatSimulatorV2ButtonShown(snapshot.configuration) ? onOpenRecording : null}
+          onOpenRecording={simulatorsShown(snapshot.configuration) ? onOpenRecording : null}
           onClose={() => {
             setSimulatorsOpen(false);
           }}

@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { REFERENCE_WINDOW } from './windows.ts';
 
 // The browser draws its scrollbars, which headless Chromium otherwise hides, so that a scrolling list takes the room
 // of its scrollbar as it does for the Player.
 test.use({
-  viewport: { width: 1408, height: 784 },
+  viewport: REFERENCE_WINDOW,
   launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
 });
 

@@ -10,7 +10,7 @@
 import { fromBase64Url, toBase64Url } from './base64url.ts';
 
 /** The longest text it takes, so that a damaged one keeps nobody waiting. */
-export const COMPACT_TEXT_MOST = 2_000_000;
+const COMPACT_TEXT_MOST = 2_000_000;
 
 /** Every character of a text lies below this. */
 const CHARACTERS = 128;
@@ -239,7 +239,7 @@ const numberOf = (text: string, at: number): number =>
  * A text made short, as characters below 256, which `toBase64Url` takes; null for one that is too long or that holds a
  * character from 128 on, which JSON can write as e.g. `\u0105`.
  */
-export function compactText(text: string): string | null {
+function compactText(text: string): string | null {
   if (text.length > COMPACT_TEXT_MOST) {
     return null;
   }
@@ -261,7 +261,7 @@ export function compactText(text: string): string | null {
 }
 
 /** The text that `compactText` made short, or null for one that is damaged or that it did not write. */
-export function textOfCompact(compact: string): string | null {
+function textOfCompact(compact: string): string | null {
   if (compact.length < 6) {
     return null;
   }

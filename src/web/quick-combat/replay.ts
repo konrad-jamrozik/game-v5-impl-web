@@ -168,7 +168,7 @@ const DEPTH_CHANCE = 0.3;
 const ROW_GAP_MAX = 4;
 
 /** A rectangle of the Battlefield, in cells. */
-export interface Box {
+interface Box {
   readonly left: number;
   readonly right: number;
   readonly top: number;

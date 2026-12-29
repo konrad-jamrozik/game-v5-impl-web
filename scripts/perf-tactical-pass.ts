@@ -23,7 +23,7 @@ import {
   type ProbeSpan,
   type TacticalCombatState,
 } from '../src/engine/index.ts';
-import { ticksOver } from '../src/web/combat-v2/combat-model.ts';
+import { ticksOver } from '../src/web/tactical-combat/combat-model.ts';
 import { withinCheckout, type CpuProfile } from './cpu-profile.ts';
 import { machineSpeed, startLoad } from './perf-records.ts';
 import { fightEnd, openBenchmark, value, type FightEnd, type FightJob } from './tactical-benchmark.ts';
@@ -34,7 +34,7 @@ export type PassKind = 'times' | 'probes' | 'functions';
 export interface PassRequest {
   readonly kind: PassKind;
   readonly jobs: readonly FightJob[];
-  /** The Speed at which the Combat simulator V2 would advance, in calls of a frame each; null for a Tick a call. */
+  /** The Speed at which the Combat simulator would advance, in calls of a frame each; null for a Tick a call. */
   readonly speed: number | null;
   /** How many of the slowest Time Units of each fight the pass `probes` keeps whole. */
   readonly slowest: number;
@@ -74,7 +74,7 @@ export interface PassedFight {
   readonly profile: CpuProfile | null;
 }
 
-/** The time of a frame of the Combat simulator V2, in milliseconds. */
+/** The time of a frame of the Combat simulator, in milliseconds. */
 const FRAME = 1000 / 60;
 /** After how many Time Units the Machine speed is measured again. */
 const SPEED_EVERY = 100;
@@ -93,7 +93,7 @@ interface SpanSum {
 const noSpans = (name: string): SpanSum => ({ name, count: 0, time: 0, counters: {}, within: [] });
 
 /** Adds a tree of spans to another, span by span. */
-export function addSpans(into: SpanSum, spans: ProbeSpan): void {
+function addSpans(into: SpanSum, spans: ProbeSpan): void {
   into.count += spans.count;
   into.time += spans.time;
   for (const [name, count] of Object.entries(spans.counters)) {

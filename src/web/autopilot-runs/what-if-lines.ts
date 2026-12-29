@@ -5,7 +5,7 @@
  * a browser.
  */
 import type { CombatOutcome } from '../../engine/index.ts';
-import { addressOf, shortNameOf } from './addresses.ts';
+import { addressOf, shortNameOf } from '../../simulators/runs/addresses.ts';
 import {
   MEASURES,
   OUTCOMES,
@@ -19,11 +19,21 @@ import {
   type Difference,
   type Measure,
   type Steadiness,
-} from './comparing.ts';
-import { RUNS_FOLDER, fileNameOf } from './run-files.ts';
+} from '../../simulators/runs/comparing.ts';
+import { RUNS_FOLDER, fileNameOf } from '../../simulators/runs/run-files.ts';
 import { endLine, several, shareText, type Tone } from './run-lines.ts';
-import { COMBAT_KINDS, COMBAT_KIND_NAMES, type CombatEnd, type CombatKind } from './run.ts';
-import { combatCalled, type AskedCombat, type WhatIf, type WhatIfCombat } from './what-if.ts';
+import {
+  COMBAT_KINDS,
+  COMBAT_KIND_NAMES,
+  type CombatEnd,
+  type CombatKind,
+} from '../../simulators/runs/run.ts';
+import {
+  combatCalled,
+  type AskedCombat,
+  type WhatIf,
+  type WhatIfCombat,
+} from '../../simulators/runs/what-if.ts';
 
 /** A value of a measure, e.g. "4" or "4.5" for a count, and "38%" for a share. */
 export const valueText = ({ isShare }: Pick<Measure, 'isShare'>, value: number): string =>
@@ -52,7 +62,7 @@ function outcomesText({ outcomes, usual, n }: Pick<Steadiness, 'outcomes' | 'usu
 }
 
 /** Whether chance decides how a kind of Combat ends. */
-export interface Verdict {
+interface Verdict {
   readonly id: string;
   /** What it is about, in a few words. */
   readonly title: string;
@@ -111,7 +121,7 @@ const CHANCE_TEXTS: Readonly<Record<Difference, string>> = {
 };
 
 /** The mean of a measure for both kinds, and how often chance alone sets them as far apart. */
-export interface Gap {
+interface Gap {
   readonly measure: Measure;
   readonly means: Readonly<Record<CombatKind, number>>;
   readonly difference: Difference;

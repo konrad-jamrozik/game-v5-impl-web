@@ -1,6 +1,6 @@
 /** Tests, from the former Acceptance examples, of ECON (Economy and Upgrades). */
 import { describe, expect, it } from 'vite-plus/test';
-import { allAt } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import { fundingAfter } from '../../src/engine/mechanics/economy/economy.ts';
 import { createGameRules } from '../../src/engine/game-rules.ts';
 import type { AgentState, CampaignState } from '../../src/engine/state/types.ts';

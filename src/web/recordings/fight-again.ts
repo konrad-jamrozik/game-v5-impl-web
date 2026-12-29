@@ -1,6 +1,5 @@
 /**
- * TREC, Coming back to a fight: the Tactical combat of a Tactical recording, set up once more on the Combat simulator
- * V2: its Placement, in which everybody stands as they did, the Tactical inputs made right at Begin, and the rows of
+ * TREC, Coming back to a fight: the Tactical combat of a Tactical recording, set up once more on the Combat simulator: its Placement, in which everybody stands as they did, the Tactical inputs made right at Begin, and the rows of
  * the setup that make the same two teams, so that it can also be fought with other values. Nothing here reads a
  * browser.
  */
@@ -31,8 +30,8 @@ import {
   type SetupContent,
   type SideSetup,
   type TeamsSetup,
-} from '../combat-v2/team-rows.ts';
-import { kindOfName } from './recording.ts';
+} from '../tactical-combat/team-rows.ts';
+import { kindOfName } from '../../simulators/recordings/recording.ts';
 
 type Tools = Engine['session']['combatSimulator'];
 
@@ -129,7 +128,7 @@ function rowOfCombatant(content: SetupContent, combatant: TacticalCombatantSetup
 }
 
 /**
- * The two teams of a setup as rows, so that the setup of the Combat simulator V2 can hold them; null where no row makes
+ * The two teams of a setup as rows, so that the setup of the Combat simulator can hold them; null where no row makes
  * one of their Combatants. `before` are the teams that the setup held.
  */
 export function teamsOfSetup(

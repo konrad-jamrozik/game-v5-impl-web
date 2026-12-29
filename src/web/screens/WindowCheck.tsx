@@ -16,7 +16,7 @@ import {
 } from '../window-check.ts';
 
 /** `ok`: no dialog; `small`: the viewport is too small; `fixed`: large enough again, until Continue. */
-export type WindowCheckState = 'ok' | 'small' | 'fixed';
+type WindowCheckState = 'ok' | 'small' | 'fixed';
 
 /** VIS, Window check, When: measured when the GUI opens and whenever the window or the zoom changes. */
 export function useWindowCheck(): {

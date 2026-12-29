@@ -7,20 +7,25 @@
  * wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
+import type { Explosive } from '../../src/engine/mechanics/tactical-combat/explosives.ts';
 
-import { sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { builtInCombatMaps, layoutOf, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { bestExplosiveOf } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
+import { shelterOnLine } from '../../src/engine/mechanics/tactical-combat/geometry.ts';
+import {
+  builtInCombatMaps,
+  layoutOf,
+  type CombatMap,
+  type TilePosition,
+} from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { TICK, TIME_UNIT } from '../../src/engine/mechanics/tactical-combat/shots.ts';
+import { bestExplosiveOf } from '../../src/engine/mechanics/tactical-combat/tactical-ai/attacks.ts';
 import {
   tacticalBlast,
   tacticalContentOf,
   tacticalStateAt,
   tacticalStrain,
   type TacticalContent,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { opponentsOf, pictureOf, simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import { opponentsOf, pictureOf, simOf } from '../../src/engine/mechanics/tactical-combat/tactical-sim.ts';
 import {
   UNDECIDED,
   explosiveTokensAtBegin,
@@ -29,7 +34,7 @@ import {
   type TacticalInput,
   type TacticalLogEntry,
   type TacticalOrderRequest,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { rawGdrFiles, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { gdrs } from '../helpers/game.ts';
@@ -607,10 +612,10 @@ describe('TAI: Blast value, cover', () => {
       { kind: 'setStance', side: 'agents', stance: 'holdPosition' },
     ];
     const state = inputs.reduce((now, input) => applied(now, input, HOLDING), { ...placed, ai: HOLDING.ai });
-    expect(sheltersAgainst(layoutOf(map, PIECES), covered, HOME)).toBe(true);
-    expect(sheltersAgainst(layoutOf(withPiece(map, covered, 'west', null), PIECES), covered, HOME)).toBe(
-      false,
-    );
+    const isSheltered = (on: CombatMap): boolean =>
+      shelterOnLine(layoutOf(on, PIECES), HOME.x, HOME.y, covered.x, covered.y);
+    expect(isSheltered(map)).toBe(true);
+    expect(isSheltered(withPiece(map, covered, 'west', null))).toBe(false);
     expect(foreseen(state, A1, TEST_FRAG, covered).pieces).toMatchObject([
       { piece: 'half_wall', falls: true },
     ]);

@@ -1,10 +1,13 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
   timeout: 120_000,
-  fullyParallel: false,
-  workers: 1,
+  // Every test has a browser context of its own, so they run side by side, eight at once on the laptop of the Game
+  // designer, with 32 processors: all of them then take a minute, and the Game designer can go on working.
+  fullyParallel: true,
+  workers: Math.max(1, Math.floor(availableParallelism() / 4)),
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5176',

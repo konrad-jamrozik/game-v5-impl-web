@@ -79,7 +79,7 @@ export const TEST_TIERS: readonly string[] = [
 ];
 
 /** TAITEST, Nonsense: what no Tactical AI may do, and how much of it passes. */
-export interface NonsenseLimit {
+interface NonsenseLimit {
   readonly text: string;
   /** Whether `most` is a share of the stops, i.e. of the ends of the Phases of each Combatant, or how often in a fight. */
   readonly of: 'stops' | 'fights';

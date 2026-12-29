@@ -5,8 +5,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { GAME_BUILD } from '../../engine/index.ts';
 import { agencyCharts, capUpgradeIds } from '../agency-charts.ts';
-import { addressOf, shortNameOf } from '../autopilot-runs/addresses.ts';
-import { ableOf, deadOf, healthLostOf, incapacitatedOf, roundsOf } from '../autopilot-runs/comparing.ts';
+import { addressOf, shortNameOf } from '../../simulators/runs/addresses.ts';
+import { ableOf, deadOf, healthLostOf, incapacitatedOf, roundsOf } from '../../simulators/runs/comparing.ts';
 import { isRead } from '../autopilot-runs/kept-launch.ts';
 import type { PlayedRun } from '../autopilot-runs/launching.ts';
 import {
@@ -28,7 +28,7 @@ import {
   shortRunId,
   type RunBody,
   type RunCombat,
-} from '../autopilot-runs/run.ts';
+} from '../../simulators/runs/run.ts';
 import { combatMapCalled } from '../combat-maps.ts';
 import { decimalText, groupDigits } from '../format.ts';
 import { ratingsRatioText } from '../quick-combat/replay.ts';

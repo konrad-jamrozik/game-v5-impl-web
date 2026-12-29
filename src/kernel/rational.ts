@@ -4,7 +4,7 @@ import { EngineDefect } from './errors.ts';
  * Exact rational arithmetic on bigint, as NUMBERS, Exact evaluation requires. A Rational is always held in lowest
  * terms with a positive divisor, so two equal values have equal parts.
  */
-export type RationalLike = Rational | bigint | number;
+type RationalLike = Rational | bigint | number;
 
 function gcd(a: bigint, b: bigint): bigint {
   let x = a < 0n ? -a : a;
@@ -163,7 +163,7 @@ export function ratio(n: bigint | number, d: bigint | number): Rational {
  * because none can approach 2^53 in a playable Campaign and a number serializes to JSON and displays without
  * conversion.
  */
-export function toStored(value: bigint): number {
+function toStored(value: bigint): number {
   if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
     throw new EngineDefect(`Stored quantity out of the supported range: ${value.toString()}`);
   }
@@ -213,11 +213,6 @@ export function fromHundredths(hundredths: number): Rational {
   return Rational.from(hundredths, 100);
 }
 
-/** round down to hundredths( x ), as a Decimal quantity held in hundredths. */
-export function roundDownToHundredths(value: RationalLike): number {
-  return roundDown(Rational.of(value).mul(100));
-}
-
 /** round up to hundredths( x ), as a Decimal quantity held in hundredths. */
 export function roundUpToHundredths(value: RationalLike): number {
   return roundUp(Rational.of(value).mul(100));
@@ -226,25 +221,4 @@ export function roundUpToHundredths(value: RationalLike): number {
 /** p percent of x, i.e. (p × x) / 100, evaluated exactly and not rounded. */
 export function percentOf(p: RationalLike, x: RationalLike): Rational {
   return Rational.of(p).mul(x).div(100);
-}
-
-/** An exact Probability n / d, reported as a pair of whole numbers and never as a rounded decimal. */
-export interface ProbabilityPair {
-  readonly n: string;
-  readonly d: string;
-}
-
-export function toProbabilityPair(value: Rational): ProbabilityPair {
-  return { n: value.n.toString(), d: value.d.toString() };
-}
-
-/** Clamps a ratio to the Probability range 0 to 1, exactly. */
-export function clampProbability(value: Rational): Rational {
-  if (value.lt(0)) {
-    return Rational.ZERO;
-  }
-  if (value.gt(1)) {
-    return Rational.ONE;
-  }
-  return value;
 }

@@ -42,9 +42,13 @@ const LAYERS: Record<string, readonly string[]> = {
   gdr: ['gdr', 'kernel'],
   engine: ['engine', 'gdr', 'kernel'],
   ai: ['ai', 'engine'],
-  cli: ['cli', 'engine', 'ai'],
-  web: ['web', 'engine', 'ai'],
+  simulators: ['simulators', 'engine', 'ai'],
+  cli: ['cli', 'simulators', 'engine', 'ai'],
+  web: ['web', 'simulators', 'engine', 'ai'],
 };
+
+/** The layers that must run in a browser as well as on Node, so that they use nothing of Node. */
+const WITHOUT_NODE = ['kernel', 'gdr', 'engine', 'ai', 'simulators', 'web'];
 
 describe('PLACE: Repository root of an Implementation', () => {
   it('imports no path outside the Implementation directory', () => {
@@ -111,7 +115,7 @@ describe('Layer boundaries', () => {
       }
       for (const specifier of importsOf(file)) {
         if (!specifier.startsWith('.')) {
-          if (['kernel', 'gdr', 'engine', 'ai'].includes(layer) && /^(node:|fs$|path$)/.test(specifier)) {
+          if (WITHOUT_NODE.includes(layer) && /^(node:|fs$|path$)/.test(specifier)) {
             offenders.push(`${relative(root, file)} -> ${specifier}`);
           }
           continue;
@@ -150,9 +154,24 @@ describe('Layer boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('lets the adapters reach the engine only through its public API', () => {
+  it('PLACE, A part that may be dropped: lets only two files reach the folder of the Turn-based Combat mode', () => {
+    const rules = join(src, 'engine', 'mechanics', 'tactical-combat');
+    const folder = join(rules, 'turn-based') + sep;
+    const importers = files.filter(
+      (file) =>
+        file.startsWith(src + sep) &&
+        !file.startsWith(folder) &&
+        importsOf(file).some((specifier) => resolve(dirname(file), specifier).startsWith(folder)),
+    );
+    expect(importers.map((file) => relative(rules, file)).toSorted()).toEqual([
+      'setup-seed.ts',
+      'tactical-combat.ts',
+    ]);
+  });
+
+  it('lets the simulators and the adapters reach the engine only through its public API', () => {
     const offenders: string[] = [];
-    for (const layer of ['cli', 'web']) {
+    for (const layer of ['simulators', 'cli', 'web']) {
       const dir = join(src, layer);
       for (const file of files.filter((f) => f.startsWith(dir + sep))) {
         for (const specifier of importsOf(file)) {

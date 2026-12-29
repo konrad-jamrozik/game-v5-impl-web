@@ -1,10 +1,10 @@
 /**
- * CSIM2, Mission screen: the lines of the Tactical log as whoever leads one side may read them, each by what that side knew
+ * MSCR: the lines of the Tactical log as whoever leads one side may read them, each by what that side knew
  * of its opponents when it was read. What a side knows comes from the state, and nothing here decides it.
  */
 import type { PieceCatalog, Side, TacticalCombatState, TacticalLogEntry } from '../../engine/index.ts';
-import { logCombatants, logLine, logTone, type LogLine } from '../combat-v2/combat-model.ts';
-import { shownAs } from '../combat-v2/known-view.ts';
+import { logCombatants, logLine, logTone, type LogLine } from '../tactical-combat/combat-model.ts';
+import { shownAs } from '../tactical-combat/known-view.ts';
 
 /** The lines that a side may read of the first `read` entries of a Tactical log. */
 export interface KnownLog {

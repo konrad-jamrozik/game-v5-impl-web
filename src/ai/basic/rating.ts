@@ -5,7 +5,7 @@
 import type { AgentView, GameDataView } from '../../engine/player-api.ts';
 
 /** What somebody has on them, as far as a Combat rating reads it. */
-export interface RatedKit {
+interface RatedKit {
   readonly weapon: string;
   /** The `base_armor` of their Armor. */
   readonly armor: number;

@@ -4,8 +4,7 @@
  * or a Faction's countdowns; see PAPI, Player-visible information.
  */
 import type { Attribute, QuickCombatGroundGdr, QuickShooting, WeaponShot } from '../gdr/types.ts';
-import type { ProbabilityPair } from '../kernel/index.ts';
-import type { Attributes } from './mechanics/combat-v2/attributes.ts';
+import type { Attributes } from './mechanics/tactical-combat/attributes.ts';
 import type { Result } from './result.ts';
 import type { CommitOutcome } from './session/core.ts';
 import type {
@@ -26,16 +25,7 @@ import type {
   TurnSeriesValue,
 } from './state/types.ts';
 
-export type {
-  ProbabilityPair,
-  Result,
-  CommitOutcome,
-  TurnReport,
-  HistoryEntry,
-  OpenHistoryEntry,
-  Assignment,
-  SimpleAssignment,
-};
+export type { Result, CommitOutcome, TurnReport, HistoryEntry, OpenHistoryEntry };
 
 export interface AgentView {
   readonly id: string;
@@ -215,7 +205,7 @@ export interface MissionView {
 }
 
 /** A value that exists but is hidden from the player, as opposed to an absent value (null). */
-export type Unknown = 'unknown';
+type Unknown = 'unknown';
 
 export interface InvestigationView {
   readonly id: string;
@@ -769,7 +759,7 @@ export type ArticleSegmentView =
   | ArticleLinkView;
 
 /** COMP, Article links: an Article link, with its text and the identifier of the Player-visible article it links to. */
-export interface ArticleLinkView {
+interface ArticleLinkView {
   readonly kind: 'link';
   readonly text: string;
   readonly article: string;

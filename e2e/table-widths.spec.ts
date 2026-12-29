@@ -10,9 +10,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { ATTRIBUTE_ABBREVIATIONS } from '../src/engine/index.ts';
 import { autoResolveMission } from './missions-dialog.ts';
 import { openView } from './open-view.ts';
+import { REFERENCE_WINDOW } from './windows.ts';
 
-/** VIS, Reference window. */
-test.use({ viewport: { width: 1408, height: 784 } });
+test.use({ viewport: REFERENCE_WINDOW });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 const view = (page: Page, viewId: string) => id(page, `view-${viewId}`);

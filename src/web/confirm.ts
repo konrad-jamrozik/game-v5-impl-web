@@ -7,7 +7,7 @@ import { playSound } from './sound-player.ts';
 import { SOUND } from './sounds.ts';
 
 /** What a confirmation asks. */
-export interface ConfirmRequest {
+interface ConfirmRequest {
   /** The action as a question, e.g. "Dismiss 3 Agents?". */
   readonly title: string;
   /** What the action does; its line breaks are kept. */

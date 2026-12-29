@@ -2,17 +2,17 @@
  * Results of the Tactical combats of Missions that nobody fights, because a real one takes from a second to more than a
  * minute: those that a test decides by itself, and those that a test of many Turns has decided at once.
  */
-import { averageLevel, allAt, mostHealthOf } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { averageLevel, allAt, mostHealthOf } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import type {
   CombatantResult,
   TacticalCombatResult,
-} from '../../src/engine/mechanics/combat-v2/combat-result.ts';
-import { decodeTacticalSetupSeed } from '../../src/engine/mechanics/combat-v2/setup-seed.ts';
+} from '../../src/engine/mechanics/tactical-combat/combat-result.ts';
+import { decodeTacticalSetupSeed } from '../../src/engine/mechanics/tactical-combat/setup-seed.ts';
 import {
   conditionOf,
   type TacticalCombatantSetup,
   type TacticalCondition,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { personOfAgent, personOfEnemy, type Person } from '../../src/engine/mechanics/agents/agents.ts';
 import type { MissionFight } from '../../src/engine/mechanics/missions/mission-fight.ts';
 import { isRejection } from '../../src/engine/result.ts';

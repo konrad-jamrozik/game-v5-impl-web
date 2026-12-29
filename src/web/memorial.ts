@@ -4,7 +4,7 @@
 import { enemyLabels, type LabelledEnemy } from './enemy-labels.ts';
 
 /** A Mission site as the Memorial names it: its Instance ID, its Archetype's `name`, and its list of Enemies. */
-export interface MemorialSite {
+interface MemorialSite {
   readonly id: string;
   readonly name: string;
   readonly enemies: readonly LabelledEnemy[];
@@ -14,7 +14,7 @@ export interface MemorialSite {
  * The Mission site column: the Mission site's Instance ID, which its link opens (GUI, Links in tables), its Archetype
  * `name`, and "#" with the number that ends its Instance ID.
  */
-export interface MemorialMissionSite {
+interface MemorialMissionSite {
   readonly id: string;
   readonly name: string;
   /** E.g. "#75" for mission-site-75. */

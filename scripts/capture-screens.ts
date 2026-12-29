@@ -11,7 +11,8 @@
  * specifications next to the output directory, since a picture may lag the game by up to 72 hours.
  *
  * The pictures are deterministic, so that running the script twice writes byte-identical files:
- * - a fixed window of WINDOW, at one device pixel per CSS pixel, in the game's one dark theme;
+ * - a fixed window, WINDOW for the game and DESIGNER_WINDOW for a simulator, at one device pixel per CSS pixel, in the
+ *   game's one dark theme;
  * - a fixed clock, and fixed values of `Math.random` and `crypto.randomUUID`, e.g. for save times and Campaign IDs;
  * - reduced motion, under which the globe starts still and stays still, and CSS animations and transitions switched
  *   off; the globe is drawn with WebGL in software (SwiftShader), the same on every run;
@@ -26,13 +27,14 @@ import { join, resolve } from 'node:path';
 import { chromium, expect, type Locator, type Page } from '@playwright/test';
 import { autoResolveMission } from '../e2e/missions-dialog.ts';
 import { openView } from '../e2e/open-view.ts';
+import { DESIGNER_WINDOW, REFERENCE_WINDOW } from '../e2e/windows.ts';
 import config from '../playwright.config.ts';
 
 /**
- * VIS, Reference window: the window every picture is taken in; whole-screen pictures have this size, except the Main
- * menu, which is shown whole when it is longer.
+ * VIS, Reference window: the window every picture of the game is taken in; whole-screen pictures have this size, except
+ * the Main menu, which is shown whole when it is longer.
  */
-const WINDOW = { width: 1408, height: 784 };
+const WINDOW = REFERENCE_WINDOW;
 const SEED = 'screens';
 /** The Campaign configuration preset whose Prologue starts the Campaign with something on every screen. */
 const PRESET = 'showcase';
@@ -264,7 +266,7 @@ async function currentTurn(page: Page): Promise<number> {
 }
 
 /**
- * CSIM2, Mission screen: a picture of it before the Tactical combat begins, since one that goes on would be captured at
+ * MSCR: a picture of it before the Tactical combat begins, since one that goes on would be captured at
  * another moment on every run. It then leaves the Tactical combat, so that the Missions dialog asks again.
  */
 async function shootMissionScreen(page: Page): Promise<void> {
@@ -501,19 +503,22 @@ async function captureMainMenu(page: Page): Promise<void> {
 
 /**
  * The Quick combat simulator, in a new page opened at the address that shows it at once: a team against the Enemies of a
- * Mission that it may beat or not, with the odds of a hundred fights, and then, CSIM, Layout, the Quick combat replay,
+ * Mission that it may beat or not, with the odds of a hundred fights, and then, QSIM, Layout, the Quick combat replay,
  * which covers the teams once Fight is pressed, at rest half-way through its Attack list. CRPLAY, Playback: the slider
  * plays the attack it picks, so the picture waits until that attack has been played and the Pause button is disabled
- * again; it does not depend on how long anything took.
+ * again; it does not depend on how long anything took. The Player sees the replay too, so its picture is taken in the
+ * window of the game.
  */
 async function captureQuickCombatSimulator(page: Page): Promise<void> {
+  await page.setViewportSize(DESIGNER_WINDOW);
   await page.goto(`${baseURL}/?quick-combat-simulator`);
-  await expect(id(page, 'combat-simulator')).toBeVisible();
+  await expect(id(page, 'quick-combat-simulator')).toBeVisible();
   await id(page, 'combat-team-agents').selectOption('assault_team');
   await id(page, 'combat-team-enemies').selectOption('defend_against_office_raid');
   await id(page, 'sim-fight-many').click();
   await expect(id(page, 'sim-odds')).toBeVisible();
   await shootWindow(page, 'quick-combat-simulator');
+  await page.setViewportSize(WINDOW);
   await id(page, 'sim-fight').click();
   await expect(id(page, 'combat-replay')).toBeVisible();
   const slider = id(page, 'replay-slider');
@@ -528,6 +533,7 @@ async function captureQuickCombatSimulator(page: Page): Promise<void> {
  * starts on, with the Shot tab, the Sights view, and the readout of its Hit chance.
  */
 async function captureShootingSimulator(page: Page): Promise<void> {
+  await page.setViewportSize(DESIGNER_WINDOW);
   await page.goto(`${baseURL}/?shooting-simulator`);
   await expect(id(page, 'shooting-simulator')).toBeVisible();
   await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);

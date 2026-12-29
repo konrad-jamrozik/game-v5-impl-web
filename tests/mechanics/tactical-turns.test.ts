@@ -6,19 +6,19 @@
  * brought down by a few shots, so that no scene depends on where a shot goes.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { TICK, TIME_UNIT } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   startTacticalCombat,
   tacticalBodies,
   tacticalStateAt,
   type TacticalBody,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import {
   isWaiting,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalInput,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import {
   CONTENT,
   DUCKING_AT,

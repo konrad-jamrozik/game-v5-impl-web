@@ -77,7 +77,7 @@ export function rangeOf(values: readonly number[]): ValueRange {
 }
 
 /** AVIEW, Agent badges, Tint: how strong the tint is at its strongest. */
-export const FULL_TINT_PERCENT = 82;
+const FULL_TINT_PERCENT = 82;
 
 /**
  * AVIEW, Agent badges, Tint: the percent of Positive mixed into Raised, from 0 at the lowest value of the range up to 82

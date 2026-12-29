@@ -21,7 +21,7 @@ export interface LeadWorld {
 }
 
 /** The five conditions of LEAD, Lead availability, each read from one World state; never Player-visible. */
-export interface LeadAvailability {
+interface LeadAvailability {
   readonly available: boolean;
   /** Condition 1: Discovered. */
   readonly discovered: boolean;
@@ -208,7 +208,7 @@ export function leadCreditedToInvestigation(lead: LeadGdr, completedLead: string
   return names(lead.discoveredWhen);
 }
 
-export type LeadStatus = 'Available' | 'Inactive' | 'Archived';
+type LeadStatus = 'Available' | 'Inactive' | 'Archived';
 
 /**
  * LEAD, Lead status of a discovered Lead, in the order of the table: Archived when condition 2 or condition 5 of Lead
@@ -237,7 +237,7 @@ export function activeInvestigationOf(
  * LEAD, Initiative operation level: the level of every Lead and of every MissionSiteArchetype of kind initiative of a
  * Game build, by GDR identifier, in Game build order; null for one that has none.
  */
-export interface InitiativeOperationLevels {
+interface InitiativeOperationLevels {
   readonly leads: ReadonlyMap<string, number | null>;
   readonly missionSiteArchetypes: ReadonlyMap<string, number | null>;
 }
@@ -354,7 +354,7 @@ export function contractingCapGrowth(
 }
 
 /** The parts of a World state that Contracting cap growth reads. */
-export interface InitiativeWinWorld {
+interface InitiativeWinWorld {
   readonly missions: Readonly<Record<string, Mission>>;
   readonly missionSites: Readonly<Record<string, MissionSite>>;
   readonly investigations: Readonly<Record<string, Investigation>>;

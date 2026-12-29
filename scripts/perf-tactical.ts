@@ -15,7 +15,7 @@
  * - `--map` plays only that fight, `compound`, `town_block`, or `depot-hq` for the large fight, and `--seed` only
  *   that seed, e.g. `--seed 3`. `--seeds` plays only the first so many seeds, e.g. `--seeds 2` where a fight of 6
  *   seeds takes too long.
- * - `--speed` advances as the Combat simulator V2 does at that Speed, e.g. `--speed 4`: each call takes the
+ * - `--speed` advances as the Combat simulator does at that Speed, e.g. `--speed 4`: each call takes the
  *   Tactical combat on by the Ticks that pass in a frame of 1/60 s, and its time is that of a frame rather than of a
  *   Tick. A Time Unit is then given the time of each call by the share of its Ticks that fall in it.
  * - `--slowest` is how many of the slowest Time Units of each fight `--profile` keeps whole, by default 3.
@@ -45,7 +45,7 @@ import { sideBySide } from './side-by-side.ts';
 import { BENCHMARK, SEEDS, benchmarkJobs, type FightEnd, type FightJob } from './tactical-benchmark.ts';
 
 /** A Performance target of PERF that a fight of the benchmark is measured against, in milliseconds. */
-export interface FightTarget {
+interface FightTarget {
   readonly of: 'tick' | 'timeUnit';
   readonly measure: 'mean' | 'slowest';
   readonly limit: number;

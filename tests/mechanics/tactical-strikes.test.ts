@@ -6,14 +6,14 @@
  * and the strain of a fight is that of the worked examples of TSTRAIN.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { strikeChance, strikeReaches } from '../../src/engine/mechanics/combat-v2/strikes.ts';
-import { simOf, type Unit } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+import { TICK, TIME_UNIT } from '../../src/engine/mechanics/tactical-combat/shots.ts';
+import { strikeChance, strikeReaches } from '../../src/engine/mechanics/tactical-combat/strikes.ts';
+import { simOf, type Unit } from '../../src/engine/mechanics/tactical-combat/tactical-sim.ts';
 import type {
   TacticalCombatState,
   TacticalLogEntry,
   TacticalOrderRequest,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import {
   CONTENT,
   RULES,

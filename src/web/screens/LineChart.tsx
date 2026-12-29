@@ -11,7 +11,7 @@ import { LastTurnsCheckbox } from './LastTurnsCheckbox.tsx';
 import { ChartDot } from './SeriesChart.tsx';
 import { FullScreenButton, useChartFullScreen, usePlotSize } from './ChartFullScreen.tsx';
 
-export interface Point {
+interface Point {
   readonly turn: number;
   readonly value: number;
 }

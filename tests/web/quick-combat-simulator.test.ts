@@ -1,4 +1,4 @@
-/** CSIM: the teams, the Combat map, and the Seed field of the Quick combat simulator, and what its Fight fights. */
+/** QSIM: the teams, the Combat map, and the Seed field of the Quick combat simulator, and what its Fight fights. */
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
 import {
   decodeTacticalSetupSeed,
@@ -7,7 +7,7 @@ import {
   type QuickSetup,
 } from '../../src/engine/index.ts';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
-import { rowsOfTeam, withRowValue, type SideSetup } from '../../src/web/combat-v2/team-rows.ts';
+import { rowsOfTeam, withRowValue, type SideSetup } from '../../src/web/tactical-combat/team-rows.ts';
 import {
   FIRST_SEED,
   encodeSetup,
@@ -58,7 +58,7 @@ function seedOfTrained(setup: SimulatorSetup): string {
   return encodeTacticalSetupSeed({ ...held, agents: [{ ...agent!, attributes }, ...others] });
 }
 
-describe('CSIM: Teams', () => {
+describe('QSIM: Teams', () => {
   it('opens with the first team of Agents against the Enemies of the first Mission, on its Combat map', () => {
     const [mission] = ok(tools.getContent()).missionSiteArchetypes;
     expect(first.teams.agents).toEqual(teamOf(content.setup.teams.find(({ side }) => side === 'agents')!.id));
@@ -109,7 +109,7 @@ describe('CSIM: Teams', () => {
   });
 });
 
-describe('CSIM: Seed', () => {
+describe('QSIM: Seed', () => {
   it('fills the teams, the Combat map, and the seed from a Tactical setup seed', () => {
     const outpost = { ...against('raid_outpost'), seed: '4711' };
     const filled = withSeed(content, first, ` ${setupSeedOf(outpost)}\n`);
@@ -152,7 +152,7 @@ describe('CSIM: Seed', () => {
   });
 });
 
-describe('CSIM: Fighting', () => {
+describe('QSIM: Fighting', () => {
   it('fights the teams on the Combat map with the seed, and rejects a field that holds no number', () => {
     const fought = foughtOf(content, first) as QuickSetup;
     expect(fought).toMatchObject({ map: first.map, seed: FIRST_SEED });

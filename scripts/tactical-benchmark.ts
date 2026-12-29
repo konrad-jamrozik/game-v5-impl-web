@@ -5,7 +5,7 @@
  *
  * The Tactical combat benchmark: the Tactical AI plays both sides through the Session API, to the end, over the seeds 1
  * to 6: two TacticalCombatTeams of 6 on the CombatMap `compound`, two of 8 on `town_block`, and the large fight,
- * `depot-hq`, of 30 against 99 on `depot`. Each is set up as the Combat simulator V2 sets it up when the Game designer
+ * `depot-hq`, of 30 against 99 on `depot`. Each is set up as the Combat simulator sets it up when the Game designer
  * picks the two teams. A fight that the time limit ends counts like any other.
  */
 import { createHash } from 'node:crypto';
@@ -16,7 +16,7 @@ import {
   type Engine,
   type TacticalCombatState,
 } from '../src/engine/index.ts';
-import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/combat-v2/team-rows.ts';
+import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/tactical-combat/team-rows.ts';
 
 /** A fight of the benchmark: its CombatMap, and the TacticalCombatTeam of each side. */
 export interface Fight {
@@ -75,7 +75,7 @@ export interface Benchmark {
 
 /** Opens an engine on the Game build, with the setups of the benchmark. */
 export async function openBenchmark(): Promise<Benchmark> {
-  // As the Worker of the Combat simulator V2 does while the Combatants are placed.
+  // As the Worker of the Combat simulator does while the Combatants are placed.
   prepareTacticalCombats(Infinity);
   let id = 0;
   const engine = await createEngine({

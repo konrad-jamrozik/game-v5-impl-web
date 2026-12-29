@@ -56,7 +56,7 @@ export interface ShotGeometry {
   readonly sign: number;
 }
 
-export interface ShotInput {
+interface ShotInput {
   readonly shot: ShotKind;
   readonly hit: boolean;
   /** The damage of the attacker's Weapon. */
@@ -75,7 +75,7 @@ const T_BLADE = T_HIT - 0.05;
 // ---- Moments -------------------------------------------------------------------------------------
 
 /** One moment of an attack that is heard: how far the attack has played, and the Sound name. */
-export interface ShotMoment {
+interface ShotMoment {
   readonly at: number;
   readonly sound: string;
 }

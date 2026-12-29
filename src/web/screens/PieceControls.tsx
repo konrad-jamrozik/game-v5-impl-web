@@ -4,12 +4,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { PieceCatalog, PieceKind } from '../../engine/index.ts';
-import { QUARTER_TURN_KEY } from '../combat-simulator-v2.ts';
-import { PICTURE_HEIGHT, PICTURE_WIDTH, piecePicture } from '../combat-v2/piece-picture.ts';
+import { QUARTER_TURN_KEY } from '../combat-simulator.ts';
+import { PICTURE_HEIGHT, PICTURE_WIDTH, piecePicture } from '../tactical-combat/piece-picture.ts';
 import { Button } from '../ui.tsx';
 
 /** MAPED, Brushes, Variant: the first option of the select, the kind without a variant. */
-export const STANDARD_VARIANT = 'Standard';
+const STANDARD_VARIANT = 'Standard';
 
 /**
  * MAPED, Brushes, Variant: a select of the variants of a kind, by their `name`, after "Standard", the kind without a

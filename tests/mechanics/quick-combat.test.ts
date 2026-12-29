@@ -4,11 +4,11 @@
  * Tactical combats.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { allAt } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import {
   combatantOfArchetype,
   type TacticalCombatantSetup,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
 import { quickBuildOf } from '../../src/engine/mechanics/missions/mission-fight.ts';
 import {

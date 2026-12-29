@@ -6,22 +6,22 @@
  * nothing strains them.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import type { CombatMap, TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { shotPicture } from '../../src/engine/mechanics/combat-v2/shooting.ts';
-import { detectionChance } from '../../src/engine/mechanics/combat-v2/detection.ts';
-import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import type { CombatMap, TilePosition } from '../../src/engine/mechanics/tactical-combat/map.ts';
+import { shotPicture } from '../../src/engine/mechanics/tactical-combat/shooting.ts';
+import { detectionChance } from '../../src/engine/mechanics/tactical-combat/detection.ts';
+import { TICK, TIME_UNIT } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   sightTiles,
   startTacticalCombat,
   tacticalShots,
   type SightTile,
   type TacticalShotOption,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import { simOf } from '../../src/engine/mechanics/tactical-combat/tactical-sim.ts';
 import type {
   TacticalCombatState,
   TacticalLogEntry,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';

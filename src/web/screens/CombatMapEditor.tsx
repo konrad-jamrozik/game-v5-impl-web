@@ -2,13 +2,13 @@
  * MAPED: the panel of the Map editor, at the right side of the Map view, and its Export and Import dialogs. From top
  * to bottom it holds the map controls; the Brushes in their groups, with the Find field and the Recent row above them
  * and the controls that say which of several a Brush puts under them; the Region part while a Region is marked; Undo
- * and Redo; the checks; the Measures; Export and Import; and Try it. It draws what the Combat simulator V2 hands it and
- * reports what the Game designer asks for; the rules are in `combat-v2/map-editor.ts`, `combat-v2/map-regions.ts`, and
- * `combat-v2/map-generation.ts`.
+ * and Redo; the checks; the Measures; Export and Import; and Try it. It draws what the Combat simulator hands it and
+ * reports what the Game designer asks for; the rules are in `tactical-combat/map-editor.ts`, `tactical-combat/map-regions.ts`, and
+ * `tactical-combat/map-generation.ts`.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { COMBAT_MAP_MAX_SIZE, type Biome, type CombatMap, type PieceCatalog } from '../../engine/index.ts';
-import { MAKE_CHOICES, type Make } from '../combat-v2/map-generation.ts';
+import { MAKE_CHOICES, type Make } from '../tactical-combat/map-generation.ts';
 import {
   BRUSH_GROUPS,
   brushHasMaterial,
@@ -25,7 +25,7 @@ import {
   type BrushPicture,
   type BrushSettings,
   type MapCheck,
-} from '../combat-v2/map-editor.ts';
+} from '../tactical-combat/map-editor.ts';
 import {
   MIRRORS,
   brushesFound,
@@ -34,14 +34,14 @@ import {
   type MirrorAxis,
   type RecentBrush,
   type Region,
-} from '../combat-v2/map-regions.ts';
-import { FIND_KEY, REGION_KEYS } from '../combat-simulator-v2.ts';
+} from '../tactical-combat/map-regions.ts';
+import { FIND_KEY, REGION_KEYS } from '../combat-simulator.ts';
 import { Button, withShortcut } from '../ui.tsx';
 import { EditorDialog } from './EditorDialog.tsx';
 import { PiecePicture, QuarterTurnButton, VariantSelect } from './PieceControls.tsx';
 
 /** MAPED, Opening the Map editor: the line that stands at the top of the panel for a CombatMap of the Game build. */
-export const NOT_EDITED_LINE = 'A Combat map of the Game build is not edited. Duplicate it to edit a copy.';
+const NOT_EDITED_LINE = 'A Combat map of the Game build is not edited. Duplicate it to edit a copy.';
 
 const NOT_CUSTOM = 'A Combat map of the Game build is not edited';
 

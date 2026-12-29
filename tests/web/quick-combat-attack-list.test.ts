@@ -1,7 +1,8 @@
 /** CRPLAY, Attack list colours and Attack being played: the rows of the Attack list, and an attack in words. */
 import { describe, expect, it } from 'vite-plus/test';
 import { bootstrapGdrCatalog } from '../../src/gdr/index.ts';
-import type { QuickAttack, QuickChange, QuickHarm } from '../../src/engine/index.ts';
+import type { QuickChange } from '../../src/engine/mechanics/quick-combat/quick-combat.ts';
+import type { QuickAttack, QuickHarm } from '../../src/engine/index.ts';
 import {
   attackFateText,
   attackOddsText,

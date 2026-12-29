@@ -4,7 +4,7 @@
  * only where somebody watches it.
  */
 import { BrowserDatabase } from '../browser-database.ts';
-import type { TacticalRecording } from './recording.ts';
+import type { TacticalRecording } from '../../simulators/recordings/recording.ts';
 
 /** TREC, What is recorded: so many of the newest Tactical recordings are kept, and every one that has a Flag. */
 export const RECORDINGS_KEPT = 50;

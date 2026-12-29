@@ -1,5 +1,5 @@
 /**
- * CSIM: the Quick combat simulator. Two teams, given as the rows of the Combat simulator V2, fight on the ground of a
+ * QSIM: the Quick combat simulator. Two teams, given as the rows of the Combat simulator, fight on the ground of a
  * Combat map: one Quick combat, which its replay then shows on the whole screen, or a hundred, whose odds it tells. It
  * has no Campaign and keeps nothing but its setup, in Global configuration.
  */
@@ -34,7 +34,7 @@ import { Button, CloseControl, letGo, typingIn } from '../ui.tsx';
 import { TeamSide } from './CombatSetup.tsx';
 import { QuickCombatOnScreen } from './QuickCombatReplay.tsx';
 
-/** CSIM, Odds: how many Quick combats its button fights. */
+/** QSIM, Odds: how many Quick combats its button fights. */
 const ODDS_FIGHTS = 100;
 
 const OUTCOMES: readonly { readonly outcome: CombatOutcome; readonly tone: string }[] = [
@@ -45,7 +45,7 @@ const OUTCOMES: readonly { readonly outcome: CombatOutcome; readonly tone: strin
 
 const SIDE_WORDS: Readonly<Record<Side, string>> = { agents: 'Agents', enemies: 'Enemies' };
 
-/** CSIM, Odds: how the Quick combats of the same two teams ended, and what they cost each side on average. */
+/** QSIM, Odds: how the Quick combats of the same two teams ended, and what they cost each side on average. */
 function Odds({ totals }: { totals: QuickCombatTotals }) {
   const { fought, outcomes, fallen } = totals;
   const mean = (count: number): string => (count / fought).toFixed(2);
@@ -100,7 +100,7 @@ export function QuickCombatSimulator({ onClose }: { onClose: () => void }) {
 
 function Simulator({ content, onClose }: { content: SimulatorContent; onClose: () => void }) {
   const tools = theEngine().session.combatSimulator;
-  // CSIM, Teams: it opens with its setup as the Player last left it.
+  // QSIM, Teams: it opens with its setup as the Player last left it.
   const configuration = useSnapshot().configuration;
   const [setup, setSetup] = useState<SimulatorSetup>(() =>
     keptSetup(content, settingValue(configuration, 'combatSimulatorSetup')),
@@ -120,7 +120,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
   const [odds, setOdds] = useState<{ of: string; totals: QuickCombatTotals } | null>(null);
   const [problem, setProblem] = useState<{ of: string; message: string } | null>(null);
 
-  // CSIM, Opening the Quick combat simulator: the Escape key closes the replay, or else the simulator.
+  // QSIM, Opening the Quick combat simulator: the Escape key closes the replay, or else the simulator.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !typingIn(event.target)) {
@@ -167,7 +167,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
 
   if (replayShown && fought !== null) {
     return (
-      <main className="simulator" data-testid="combat-simulator">
+      <main className="simulator" data-testid="quick-combat-simulator">
         <QuickCombatOnScreen
           report={fought.report}
           combatKey={fought.number}
@@ -181,7 +181,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
   }
 
   return (
-    <main className="simulator quick-simulator" data-testid="combat-simulator">
+    <main className="simulator quick-simulator" data-testid="quick-combat-simulator">
       <CloseControl testId="simulator-close" title="Back to the Main menu" onClose={onClose} />
       <header className="simulator-head">
         <h1>Quick combat simulator</h1>

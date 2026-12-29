@@ -7,8 +7,8 @@ import { bootstrapGdrCatalog, type GdrCatalog } from '../src/gdr/index.ts';
 import {
   resultOfTacticalCombat,
   type TacticalCombatResult,
-} from '../src/engine/mechanics/combat-v2/combat-result.ts';
-import { decodeTacticalSetupSeed, foughtAgain } from '../src/engine/mechanics/combat-v2/setup-seed.ts';
+} from '../src/engine/mechanics/tactical-combat/combat-result.ts';
+import { decodeTacticalSetupSeed, foughtAgain } from '../src/engine/mechanics/tactical-combat/setup-seed.ts';
 import { isRejection } from '../src/engine/result.ts';
 import {
   fightMission,

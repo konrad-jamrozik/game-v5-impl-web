@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2, Combatant menu and PoV view: which click of the secondary mouse button opens the Combatant menu, whom
+ * Tests of CSIM, Combatant menu and PoV view: which click of the secondary mouse button opens the Combatant menu, whom
  * the PoV view shows, and where it looks.
  */
 import { describe, expect, it } from 'vite-plus/test';
@@ -9,17 +9,17 @@ import {
   type TacticalCombatState,
   type TilePosition,
 } from '../../src/engine/index.ts';
-import { outlinedIn } from '../../src/web/combat-v2/body-outlines.ts';
+import { outlinedIn } from '../../src/web/tactical-combat/body-outlines.ts';
 import {
   NO_SELECTION,
   menuCombatant,
   newSeed,
   selectionOf,
   shotProgress,
-} from '../../src/web/combat-v2/combat-model.ts';
-import { facingTurn, type FigurePose } from '../../src/web/combat-v2/combat-view.ts';
-import type { KnowledgeChoice } from '../../src/web/combat-v2/known-view.ts';
-import { POV_AIMING, POV_LOOKING, povEye, povLook, povMessage } from '../../src/web/combat-v2/pov.ts';
+} from '../../src/web/tactical-combat/combat-model.ts';
+import { facingTurn, type FigurePose } from '../../src/web/tactical-combat/combat-view.ts';
+import type { KnowledgeChoice } from '../../src/web/tactical-combat/known-view.ts';
+import { POV_AIMING, POV_LOOKING, povEye, povLook, povMessage } from '../../src/web/tactical-combat/pov.ts';
 import {
   at,
   begunByHand,
@@ -37,7 +37,7 @@ const E1 = 'enemies-1';
 const placing = (): TacticalCombatState =>
   scene(field(14, 10), [{ tile: at(1, 1) }, { tile: at(1, 3) }], [{ tile: at(9, 1) }]);
 
-describe('CSIM2: Combatant menu', () => {
+describe('CSIM: Combatant menu', () => {
   const openedOn = (
     state: TacticalCombatState,
     tile: TilePosition,
@@ -64,7 +64,7 @@ describe('CSIM2: Combatant menu', () => {
   });
 });
 
-describe('CSIM2: Layout', () => {
+describe('CSIM: Layout', () => {
   it('Voxels: outlines each Combatant Able to fight that a view draws on its own Tile', () => {
     const { combatants } = withValues(begunByHand(placing()), A2, { condition: 'incapacitated' });
     const figure = (id: string, ghost = false) => ({ id, ghost }) as FigurePose;
@@ -81,7 +81,7 @@ describe('CSIM2: Layout', () => {
   });
 });
 
-describe('CSIM2: PoV view', () => {
+describe('CSIM: PoV view', () => {
   it('Progress of the shot: the Shot type, with what has passed and what is left of the Aim, or with the Fire', () => {
     const state = begunByHand(placing());
     const doing = (action: TacticalAction | null) =>

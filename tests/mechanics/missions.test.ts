@@ -1,6 +1,6 @@
 /** Tests, from the former Acceptance examples, of MISSION (Missions) and RECOVER (Agent Recovery). */
 import { describe, expect, it } from 'vite-plus/test';
-import { advanceTurnOf } from '../../src/engine/game-rules.ts';
+import { advanceTurnOf } from '../../src/engine/play.ts';
 import {
   consequencesOf,
   createEnemy,
@@ -11,12 +11,12 @@ import {
 import { isRejection } from '../../src/engine/result.ts';
 import { seedRng } from '../../src/kernel/index.ts';
 import { exhaustionOf, personOfEnemy } from '../../src/engine/mechanics/agents/agents.ts';
-import { allAt } from '../../src/engine/mechanics/combat-v2/attributes.ts';
+import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import {
   healthRecoveryRateHundredths,
   recoveryTurnsRemaining,
 } from '../../src/engine/mechanics/recovery/recovery.ts';
-import { injectedRandom, seededRandom } from '../../src/engine/random.ts';
+import { seededRandom } from '../../src/engine/random.ts';
 import { checkInvariants } from '../../src/engine/state/invariants.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
 import type { GdrCatalog } from '../../src/gdr/index.ts';
@@ -52,6 +52,7 @@ import {
   winning,
   withAgents,
 } from '../helpers/game.ts';
+import { injectedRandom } from '../helpers/random.ts';
 
 // The values of the examples, e.g. `exhaustion_per_mission` 5, are Fixture values; see EXAMPLE_VALUES.
 useExampleCatalog({ legacy: true });

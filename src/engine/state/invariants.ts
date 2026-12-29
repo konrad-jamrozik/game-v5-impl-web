@@ -8,7 +8,7 @@ import {
   reachesActualRequiredProgress,
   requiredProgressRange,
 } from '../mechanics/investigations/investigations.ts';
-import { ATTRIBUTES } from '../mechanics/combat-v2/attributes.ts';
+import { ATTRIBUTES } from '../mechanics/tactical-combat/attributes.ts';
 import { healthOfAgent, mostHealthOfAgent, personOfEnemy } from '../mechanics/agents/agents.ts';
 import { explosivesCarried } from '../mechanics/equipment/equipment.ts';
 import { isServing, type CampaignState } from './types.ts';

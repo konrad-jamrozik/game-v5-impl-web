@@ -18,7 +18,7 @@ import type { ShootingEdits, ShootingValues } from './options.ts';
 export type ValueUnit = 'whole' | 'hundredths';
 
 /** A field of a Weapon handling: its property as a Tactical combat holds it, and as the GDR names it. */
-export interface HandlingField {
+interface HandlingField {
   readonly property: keyof WeaponHandling;
   readonly key: string;
   readonly unit: ValueUnit;

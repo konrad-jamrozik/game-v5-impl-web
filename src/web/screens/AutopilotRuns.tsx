@@ -3,7 +3,7 @@
  * along their Turns, and above them what the runs gained by going on at once.
  */
 import { memo, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import { deadOf } from '../autopilot-runs/comparing.ts';
+import { deadOf } from '../../simulators/runs/comparing.ts';
 import { isRead } from '../autopilot-runs/kept-launch.ts';
 import type { Launch, PlayedRun } from '../autopilot-runs/launching.ts';
 import {
@@ -24,7 +24,7 @@ import {
   stripPaths,
   stripTurns,
 } from '../autopilot-runs/run-strip.ts';
-import { COMBAT_KIND_NAMES, gainOf, setupOf, shortRunId, type RunCombat } from '../autopilot-runs/run.ts';
+import { COMBAT_KIND_NAMES, gainOf, setupOf, shortRunId, type RunCombat } from '../../simulators/runs/run.ts';
 import { combatMapCalled } from '../combat-maps.ts';
 import { groupDigits, panicText } from '../format.ts';
 import { theEngine } from '../store.ts';

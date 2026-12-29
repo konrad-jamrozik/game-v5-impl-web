@@ -5,12 +5,16 @@
  * Drill or handed on as a link.
  */
 import { useState } from 'react';
-import { setupContentOf } from '../combat-v2/team-rows.ts';
-import { pieceCatalogOfTools } from '../combat-v2/map-model.ts';
+import { setupContentOf } from '../tactical-combat/team-rows.ts';
+import { pieceCatalogOfTools } from '../tactical-combat/map-model.ts';
 import { askToConfirm } from '../confirm.ts';
 import { watchedFrom, type OpenedRecording } from '../recordings/opening.ts';
-import { recordingAddress, type Flag, type TacticalRecording } from '../recordings/recording.ts';
-import { fileNameOf } from '../recordings/recording-file.ts';
+import {
+  recordingAddress,
+  type Flag,
+  type TacticalRecording,
+} from '../../simulators/recordings/recording.ts';
+import { fileNameOf } from '../../simulators/recordings/recording-file.ts';
 import {
   endText,
   foughtText,

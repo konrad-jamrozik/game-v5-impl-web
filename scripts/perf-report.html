@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Combat simulator V2 profile</title>
+    <title>Combat simulator profile</title>
     <meta
       name="claude:search"
       content="A performance profile of a game's combat simulator, drawn from one saved benchmark run: the time of a Time Unit against its targets, where that time goes by kind of work, each fight from start to end, the functions that take the time, the frames and threads of the browser, and the earlier runs. The reader picks a fight and a seed."
@@ -622,7 +622,7 @@
           if (!D.browser.length) $('web').hidden = true;
           else {
             $('webtext').textContent =
-              `The Combat simulator V2 at the Speed 1× on the CombatMap ${D.browser[0].map}, in Chromium on the graphics card. The rules run in a Worker, so the page goes on drawing while they are worked out. The threads and the functions come from runs that were traced, which makes the page look somewhat busier than it is.`;
+              `The Combat simulator at the Speed 1× on the CombatMap ${D.browser[0].map}, in Chromium on the graphics card. The rules run in a Worker, so the page goes on drawing while they are worked out. The threads and the functions come from runs that were traced, which makes the page look somewhat busier than it is.`;
             if (!clean.length) $('frames').closest('.two>div').hidden = true;
             $('frames').innerHTML =
               `<tr><th></th><th class="n">Frames</th><th class="n">Middle</th><th class="n">99th percentile</th><th class="n">Slowest, target 50 ms</th><th class="n">Over 50 ms</th></tr>` +

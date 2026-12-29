@@ -3,35 +3,12 @@
  * tests offers no WebGL 2, so the Map view and the Sights view show their message, and the rest of the screen works.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { storedConfiguration } from './stored-configuration.ts';
+import { DESIGNER_WINDOW } from './windows.ts';
+
+test.use({ viewport: DESIGNER_WINDOW });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
-
-/** The Global configuration text that Game storage holds in the browser, or an empty text while it holds none. */
-const storedConfiguration = (page: Page): Promise<string> =>
-  page.evaluate(
-    () =>
-      new Promise<string>((resolve, reject) => {
-        const opening = indexedDB.open('game-v5-impl-web');
-        opening.onerror = () => {
-          reject(new Error('Game storage cannot be opened'));
-        };
-        opening.onsuccess = () => {
-          const database = opening.result;
-          const reading = database
-            .transaction('configuration', 'readonly')
-            .objectStore('configuration')
-            .get('global');
-          reading.onerror = () => {
-            database.close();
-            reject(new Error('Global configuration cannot be read'));
-          };
-          reading.onsuccess = () => {
-            database.close();
-            resolve(typeof reading.result === 'string' ? reading.result : '');
-          };
-        };
-      }),
-  );
 
 test('SSIM, Opening the Shooting simulator: its address shows the screen, which reads the Hit chance and opens as it was left', async ({
   page,
@@ -143,7 +120,7 @@ test('SSIM, Volley playback: Play Volley plays one Volley, reads Pause while it 
   await expect(bar).toHaveAttribute('aria-valuenow', String(end));
 });
 
-test('MENU, Simulators: with Combat simulator V2 shown and Dev mode on, the Simulators dialog offers the Shooting simulator', async ({
+test('MENU, Simulators: with Combat simulator shown and Dev mode on, the Simulators dialog offers the Shooting simulator', async ({
   page,
 }) => {
   // GUI, Developer tools: Dev mode and its checkbox wait for a Current campaign.
@@ -156,8 +133,8 @@ test('MENU, Simulators: with Combat simulator V2 shown and Dev mode on, the Simu
   await id(page, 'open-settings').click();
   await id(page, 'open-developer').click();
   await id(page, 'dev-mode').check();
-  await id(page, 'dev-show-combat-simulator-v2').click();
-  await expect(id(page, 'dev-show-combat-simulator-v2')).toBeChecked();
+  await id(page, 'dev-show-simulators').click();
+  await expect(id(page, 'dev-show-simulators')).toBeChecked();
   await id(page, 'close-developer').click();
   await id(page, 'to-menu').click();
   // The Escape key and a click outside close the dialog and leave the Main menu as it was.

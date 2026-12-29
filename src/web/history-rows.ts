@@ -3,7 +3,7 @@ import type { ActionRecordItem, HistoryEntry } from '../engine/index.ts';
 import type { Snapshot } from './store.ts';
 
 /** One row of the Turn by Turn table: an ended Turn from its History entry, or the current Turn. */
-export interface HistoryRow {
+interface HistoryRow {
   readonly turn: number;
   /** HVIEW: the current Turn's row, from the Open History entry, marked "now". */
   readonly now: boolean;

@@ -1,6 +1,6 @@
 /**
  * Whether the Player holds Ctrl or Alt now, for controls that do something else while it is held, e.g. CSCR, Undo and
- * redo, whose step changes with Ctrl, and CSIM2, View switches, which open their help with Alt. Leaving the window counts
+ * redo, whose step changes with Ctrl, and CSIM, View switches, which open their help with Alt. Leaving the window counts
  * as releasing the key, since the key-up then never reaches the page.
  */
 import { useEffect, useRef, useState } from 'react';

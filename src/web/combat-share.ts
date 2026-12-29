@@ -4,9 +4,9 @@
  */
 
 /** The colour class of each band, under VIS, Colours. */
-export type ShareTone = 'tone-bad' | 'tone-accent' | 'tone-warning' | 'tone-good' | 'tone-good-bright';
+type ShareTone = 'tone-bad' | 'tone-accent' | 'tone-warning' | 'tone-good' | 'tone-good-bright';
 
-export interface CombatShare {
+interface CombatShare {
   readonly percent: number;
   readonly tone: ShareTone;
 }

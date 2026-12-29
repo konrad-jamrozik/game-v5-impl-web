@@ -21,10 +21,10 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 const root = resolve(import.meta.dirname, '..');
 
 /** The version of the form of `run.json`; a change that an older reader would misread raises it. */
-export const RECORD_FORMAT = 1;
+const RECORD_FORMAT = 1;
 
 /** The checkout a run measured. */
-export interface MeasuredCode {
+interface MeasuredCode {
   readonly commit: string;
   readonly subject: string;
   readonly committedAt: string;
@@ -35,7 +35,7 @@ export interface MeasuredCode {
 }
 
 /** The machine a run ran on. */
-export interface Machine {
+interface Machine {
   readonly cpu: string;
   readonly threads: number;
   readonly memoryGiB: number;
@@ -104,7 +104,7 @@ function changesOfCheckout(): string {
   return [git('diff', 'HEAD'), ...news].join('\n');
 }
 
-export const machineOf = (): Machine => ({
+const machineOf = (): Machine => ({
   cpu: cpus()[0]?.model.trim() ?? 'unknown',
   threads: availableParallelism(),
   memoryGiB: Math.round(totalmem() / 2 ** 30),

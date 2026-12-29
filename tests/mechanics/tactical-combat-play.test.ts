@@ -9,9 +9,13 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap } from '../../src/engine/index.ts';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
-import { edgeOf, startingAreaAt, startingAreaTiles } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { STEP_TYPES, madeRaised, type StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
-import { TICK, aimTime, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { edgeOf, startingAreaAt, startingAreaTiles } from '../../src/engine/mechanics/tactical-combat/map.ts';
+import {
+  STEP_TYPES,
+  madeRaised,
+  type StepType,
+} from '../../src/engine/mechanics/tactical-combat/movement.ts';
+import { TICK, aimTime, tileDistance } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   ADVANCE_MAX_TICKS,
   advanceTacticalCombat,
@@ -21,13 +25,13 @@ import {
   tacticalPath,
   tacticalStateAt,
   type TacticalPath,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import {
   tacticalAiRulesOf,
   tacticalRulesOf,
   timeUnitsOf,
   type TacticalCombatState,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';

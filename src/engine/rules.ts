@@ -1,4 +1,4 @@
-import type { TacticalCombatResult } from './mechanics/combat-v2/combat-result.ts';
+import type { TacticalCombatResult } from './mechanics/tactical-combat/combat-result.ts';
 import type { CampaignSetup } from './session/campaign-setup-seed.ts';
 import type { Rejection } from './result.ts';
 
@@ -47,7 +47,7 @@ export interface ConfigurationValueDescriptor {
   isPermitted(value: unknown): value is number;
 }
 
-export interface PresetDescriptor {
+interface PresetDescriptor {
   readonly id: string;
   readonly name: string;
   readonly values: Readonly<Record<string, number>>;

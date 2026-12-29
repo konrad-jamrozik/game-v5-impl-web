@@ -1,5 +1,5 @@
 /**
- * CSIM2, Mission screen: what the screen of a Tactical combat is given to show that of a Mission of the Campaign, which the
+ * MSCR: what the screen of a Tactical combat is given to show that of a Mission of the Campaign, which the
  * Player plays, or watches; and CRPLAY, Whole screen: what the Quick combat replay is given of one fought in its place.
  */
 import type { QuickCombatReport, TacticalCombatReport, TacticalCombatState } from '../../engine/index.ts';
@@ -9,7 +9,7 @@ import { watchedFrom, type OpenedRecording } from '../recordings/opening.ts';
 import { recordingOfMission } from './watched-fight.ts';
 
 /** MISSION, Playing a Mission: the Player leads their Agents. */
-export interface MissionPlayed {
+interface MissionPlayed {
   readonly does: 'play';
   readonly title: MissionSiteTitle;
   /** The Tactical setup seed that the Mission is auto-resolved from. */

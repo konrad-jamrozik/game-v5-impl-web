@@ -1,12 +1,12 @@
 /**
- * CSIM2, Map selection: the screen over the Combat simulator V2 on which the Game designer selects its Combat map: every
+ * CSIM, Map selection: the screen over the Combat simulator on which the Game designer selects its Combat map: every
  * Combat map as a card with its picture from above, in the groups of `map-selection.ts`, beside the selected one, which
  * is shown larger, with the Mission that is fought on it. Nothing in the simulator changes until the Combat map is used.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { SIDES, SIDE_NAMES, type CombatMap, type PieceCatalog, type Side } from '../../engine/index.ts';
-import { areaOutline } from '../combat-v2/map-from-above.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import { areaOutline } from '../tactical-combat/map-from-above.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import { enemyLook } from '../enemy-look.ts';
 import { drawFigureBody, readPalette } from '../figure-body.ts';
 import { groupDigits } from '../format.ts';

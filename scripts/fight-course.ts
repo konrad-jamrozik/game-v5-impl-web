@@ -13,13 +13,13 @@ import {
   openChance,
   spreadPlace,
   tableInTheOpen,
-} from '../src/engine/mechanics/combat-v2/estimate.ts';
-import type { TacticalCombatResult } from '../src/engine/mechanics/combat-v2/combat-result.ts';
+} from '../src/engine/mechanics/tactical-combat/tactical-ai/estimate.ts';
+import type { TacticalCombatResult } from '../src/engine/mechanics/tactical-combat/combat-result.ts';
 import {
   isDucking,
   type TacticalCombatState,
   type TacticalHarmRecord,
-} from '../src/engine/mechanics/combat-v2/tactical-state.ts';
+} from '../src/engine/mechanics/tactical-combat/tactical-state.ts';
 import type { QuickRecord } from '../src/engine/mechanics/quick-combat/quick-combat.ts';
 import { must } from '../src/kernel/index.ts';
 
@@ -85,7 +85,7 @@ export interface KindCourse extends Deeds {
 }
 
 /** What the Explosives of one kind did that one side used: how many there were, and what they did to opponents. */
-export interface ExplosiveCourse {
+interface ExplosiveCourse {
   readonly side: Side;
   readonly explosive: string;
   readonly releases: number;

@@ -2,7 +2,7 @@
  * The result of every engine API operation. A failed operation changes nothing; see ENG, World state integrity.
  * The error representation is the Implementer's choice.
  */
-export type ErrorCode =
+type ErrorCode =
   /** The operation needs a Current campaign and the Session has none. */
   | 'no_current_campaign'
   /** The Principal has no access to this API surface. */
@@ -40,7 +40,7 @@ export type ErrorCode =
   /** The engine or the data of the Game build is defective. */
   | 'engine_defect';
 
-export interface EngineError {
+interface EngineError {
   readonly code: ErrorCode;
   /** A message for the caller. It contains only Player-visible information. */
   readonly message: string;
@@ -78,6 +78,9 @@ export interface Rejection {
 export function reject(reason: string, message: string, code: ErrorCode = 'rejected'): Rejection {
   return { rejected: true, code, reason, message };
 }
+
+/** The rejection of an input that is not made as the operation asks for it. */
+export const malformed = (message: string): Rejection => reject('malformed_input', message, 'invalid_input');
 
 export function isRejection(value: unknown): value is Rejection {
   return typeof value === 'object' && value !== null && (value as { rejected?: unknown }).rejected === true;

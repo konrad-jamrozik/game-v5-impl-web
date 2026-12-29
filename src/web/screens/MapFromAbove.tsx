@@ -5,8 +5,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { CombatMap, Side } from '../../engine/index.ts';
 import type { KnownCombatMap } from '../combat-maps.ts';
-import { mapFromAbove, type MapShape } from '../combat-v2/map-from-above.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import { mapFromAbove, type MapShape } from '../tactical-combat/map-from-above.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import { groupDigits } from '../format.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';

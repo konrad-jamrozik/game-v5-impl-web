@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite-plus';
 import { buildInfo, type BuildInfo } from './src/engine/game-build.ts';
@@ -208,7 +209,7 @@ const generated = [
   'dist/',
   '.data/',
   'src/gdr/generated/',
-  'src/engine/mechanics/combat-v2/generated/',
+  'src/engine/mechanics/tactical-combat/generated/',
   'src/web/globe/',
   'test-results/',
   'playwright-report/',
@@ -237,6 +238,9 @@ export default defineConfig(() => ({
   test: {
     include: ['tests/**/*.test.ts'],
     testTimeout: 120_000,
+    // As many test files at once as pay. On the laptop of the Game designer, with 32 processors, 30 at once took 47 s,
+    // left no memory for the last of them, and left the Game designer no processor; 14 at once take 37 s.
+    maxWorkers: Math.max(1, Math.min(14, availableParallelism() - 1)),
   },
   fmt: {
     printWidth: 110,
@@ -279,16 +283,29 @@ export default defineConfig(() => ({
     overrides: [
       {
         files: ['src/kernel/**'],
-        rules: restrict(['gdr', 'engine', 'ai', 'cli', 'web'], 'kernel imports nothing outside kernel.'),
+        rules: restrict(
+          ['gdr', 'engine', 'ai', 'simulators', 'cli', 'web'],
+          'kernel imports nothing outside kernel.',
+        ),
       },
-      { files: ['src/gdr/**'], rules: restrict(['engine', 'ai', 'cli', 'web'], 'gdr imports only kernel.') },
+      {
+        files: ['src/gdr/**'],
+        rules: restrict(['engine', 'ai', 'simulators', 'cli', 'web'], 'gdr imports only kernel.'),
+      },
       {
         files: ['src/engine/**'],
-        rules: restrict(['ai', 'cli', 'web'], 'engine imports only kernel and gdr.'),
+        rules: restrict(['ai', 'simulators', 'cli', 'web'], 'engine imports only kernel and gdr.'),
       },
       {
         files: ['src/ai/**'],
-        rules: restrict(['cli', 'web', 'gdr'], 'ai imports only the Player API types of the engine.'),
+        rules: restrict(
+          ['simulators', 'cli', 'web', 'gdr'],
+          'ai imports only the Player API types of the engine.',
+        ),
+      },
+      {
+        files: ['src/simulators/**'],
+        rules: restrict(['cli', 'web', 'gdr', 'kernel'], 'simulators imports only the engine and ai.'),
       },
       { files: ['src/cli/**'], rules: restrict(['web'], 'cli must not import web.', 'node') },
       {

@@ -18,7 +18,7 @@ type Acquisitions = Readonly<Record<string, number>>;
  * ECON, Upgrade bonus: the sum over every Upgrade with the given effect of increment × acquisitions, in hundredths.
  * No rounding occurs: a Decimal quantity times a whole number is a Decimal quantity.
  */
-export function effectTotalHundredths(
+function effectTotalHundredths(
   effect: UpgradeEffect,
   upgrades: readonly UpgradeGdr[],
   acquisitions: Acquisitions,
@@ -32,7 +32,7 @@ export function effectTotalHundredths(
   return total;
 }
 
-export interface AgencyCaps {
+interface AgencyCaps {
   readonly agentCap: number;
   readonly transportCap: number;
   readonly trainingCap: number;
@@ -42,7 +42,7 @@ export interface AgencyCaps {
  * The Upgrade bonus of an effect whose Increments are whole numbers, i.e. every effect but a Rate Upgrade's, in its
  * units; ECON, Upgrade makes the hundredths a multiple of 100.
  */
-export function wholeBonus(
+function wholeBonus(
   effect: UpgradeEffect,
   upgrades: readonly UpgradeGdr[],
   acquisitions: Acquisitions,

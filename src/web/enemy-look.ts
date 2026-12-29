@@ -3,7 +3,7 @@
  * fight from above.
  */
 
-export type EnemyShape = 'triangle' | 'square' | 'pentagon' | 'hexagon' | 'heptagon';
+type EnemyShape = 'triangle' | 'square' | 'pentagon' | 'hexagon' | 'heptagon';
 export type EnemyColour = 'yellow' | 'amber' | 'orange' | 'red' | 'violet';
 export interface EnemyLook {
   readonly shape: EnemyShape;

@@ -5,7 +5,7 @@
  * it while it had the other runs to play as well.
  */
 import type { FightAlone } from './combat-pool.ts';
-import type { RunCombat, RunSetup } from './run.ts';
+import type { RunCombat, RunSetup } from '../../simulators/runs/run.ts';
 import type { RunAnswer, RunRequest } from './run-worker.ts';
 
 /** How much of the Tactical combats is fought again, by how long it took in the runs, in milliseconds. */
@@ -20,7 +20,7 @@ const WARM = 6;
 type Timed = Pick<RunCombat, 'setupSeed'> & { readonly ms: number };
 
 /** Some of the Tactical combats of the runs, from the shortest to the longest that is short enough. */
-export function sampleOf(combats: readonly Timed[]): readonly Timed[] {
+function sampleOf(combats: readonly Timed[]): readonly Timed[] {
   const short = combats.filter(({ ms }) => ms <= LONGEST).sort((a, b) => a.ms - b.ms);
   const spread = Array.from(
     { length: Math.min(PARTS, short.length) },

@@ -1,5 +1,5 @@
 /**
- * Tests of CSIM2, Drawing of the Pieces, Roof: how high a roof lies, by the walls that carry it. The kinds of Piece and the
+ * Tests of CSIM, Drawing of the Pieces, Roof: how high a roof lies, by the walls that carry it. The kinds of Piece and the
  * PieceMaterials are Fixture ones, so that no test depends on the kinds of the Game build.
  */
 import { describe, expect, it } from 'vite-plus/test';
@@ -11,8 +11,8 @@ import {
   type PieceKind,
   type PieceMaterial,
 } from '../../src/engine/index.ts';
-import { lookGeometry } from '../../src/web/combat-v2/map-look.ts';
-import { mapShown } from '../../src/web/combat-v2/map-model.ts';
+import { lookGeometry } from '../../src/web/tactical-combat/map-look.ts';
+import { mapShown } from '../../src/web/tactical-combat/map-model.ts';
 import { HALF_WALL_TOP, WALL_TOP, boxPart, piecesWith } from '../helpers/tactical-combat.ts';
 
 const HIGH_WALL_TOP = 60;

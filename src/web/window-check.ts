@@ -111,7 +111,7 @@ export function measureWindow(): WindowMeasure {
   });
 }
 
-export interface WindowAssessment {
+interface WindowAssessment {
   /** How many px the viewport lacks in each direction; 0 when it has enough. */
   readonly lackWidth: number;
   readonly lackHeight: number;

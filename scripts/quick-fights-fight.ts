@@ -3,9 +3,9 @@
  * fights each Mission of its part as a Quick combat, as often as asked for, and tells what became of them.
  */
 import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
-import type { TacticalSetupSeed } from '../src/engine/mechanics/combat-v2/setup-seed.ts';
-import { tacticalContentOf } from '../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import type { CombatantResult } from '../src/engine/mechanics/combat-v2/combat-result.ts';
+import type { TacticalSetupSeed } from '../src/engine/mechanics/tactical-combat/setup-seed.ts';
+import { tacticalContentOf } from '../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import type { CombatantResult } from '../src/engine/mechanics/tactical-combat/combat-result.ts';
 import { foughtQuickly } from '../src/engine/mechanics/quick-combat/quick-combat.ts';
 import { isRejection } from '../src/engine/result.ts';
 import { courseOfQuickCombat } from './fight-course.ts';

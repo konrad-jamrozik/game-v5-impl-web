@@ -3,6 +3,9 @@
  * message, and the rest of the screen works.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { DESIGNER_WINDOW } from './windows.ts';
+
+test.use({ viewport: DESIGNER_WINDOW });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 

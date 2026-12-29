@@ -9,11 +9,11 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { TilePosition, VoxelPoint } from '../../engine/index.ts';
-import type { CombatView, ScenePoint, ShotMark } from '../combat-v2/combat-view.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
-import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
-import { muzzleGlow } from '../combat-v2/shot-effects.ts';
-import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
+import type { CombatView, ScenePoint, ShotMark } from '../tactical-combat/combat-view.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
+import type { OutlineBox } from '../tactical-combat/piece-catalogue.ts';
+import { muzzleGlow } from '../tactical-combat/shot-effects.ts';
+import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../tactical-combat/map-scene.ts';
 import {
   SIGHTS_FIT,
   sightsCameraOf,

@@ -3,8 +3,8 @@
  * PieceMaterials, and the Explosives are Fixture ones, so that no test depends on those of the Game build.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { pieceBreaking } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { mapShown } from '../../src/web/combat-v2/map-model.ts';
+import { pieceBreaking } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import { mapShown } from '../../src/web/tactical-combat/map-model.ts';
 import {
   BREAK_NOTHING,
   BREAK_SMALL_HOLE,
@@ -15,7 +15,7 @@ import {
   brokenWith,
   catalogueBlast,
   oneKindGround,
-} from '../../src/web/combat-v2/piece-catalogue.ts';
+} from '../../src/web/tactical-combat/piece-catalogue.ts';
 import { CONTENT, PIECES, SANDBAGS_TOP, TEST_FRAG, TEST_ROCKET } from '../helpers/tactical-combat.ts';
 
 /** How the camera of these tests looks: a point 1 metre over the floor is seen 0.3 Tiles north-west of where it stands. */

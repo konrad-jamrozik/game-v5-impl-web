@@ -46,7 +46,7 @@ import { PLACEMENT_SEED, sameTile, shootingSetup } from './shot.ts';
 export type CombatSimulatorTools = Engine['session']['combatSimulator'];
 
 /** The controls by which the Combatants are placed. */
-export type PlacementControls = Pick<
+type PlacementControls = Pick<
   ShootingControls,
   | 'shootingLevel'
   | 'shooterTile'
@@ -107,14 +107,14 @@ export type PlacedCombat =
   | { readonly ok: false; readonly message: string };
 
 /** SSIM, Shooter and target: the Facing of a Combatant on `tile` that faces the target on `target`. */
-export const facingTarget = (tile: TilePosition, target: TilePosition): Facing =>
+const facingTarget = (tile: TilePosition, target: TilePosition): Facing =>
   facingNearest(target.x - tile.x, target.y - tile.y);
 
 /**
  * SSIM, Shooter and target, Target crossing: the Facing of a target on `target` that crosses the line from a shooter on
  * `shooter`, to the right of the shooter, i.e. the Facing nearest to the direction square to that line.
  */
-export function crossingFacing(shooter: TilePosition, target: TilePosition): Facing {
+function crossingFacing(shooter: TilePosition, target: TilePosition): Facing {
   const dx = target.x - shooter.x;
   const dy = target.y - shooter.y;
   // Columns grow to the east and rows to the south, so the right of a shooter that looks along (dx, dy) is (-dy, dx).
@@ -125,7 +125,7 @@ export function crossingFacing(shooter: TilePosition, target: TilePosition): Fac
  * SSIM, Shooter and target, Target: the Facing of the target on `target` with the shooter on `shooter`: across the line
  * from the shooter while the target crosses it, else the Facing of the select, or the one toward the shooter.
  */
-export function targetFacingOf(
+function targetFacingOf(
   controls: Pick<PlacementControls, 'targetFacing' | 'targetCrossing'>,
   shooter: TilePosition,
   target: TilePosition,
@@ -140,7 +140,7 @@ export function targetFacingOf(
  * SSIM, Shooter and target: the Tile the shooter stands on where the Place input refuses the one it had, e.g. once the
  * target was moved next to it: 20 Tiles south of the target, or 20 north where the ground ends sooner.
  */
-export function shooterFallbackTile(target: TilePosition): TilePosition {
+function shooterFallbackTile(target: TilePosition): TilePosition {
   const south = target.y + SHOOTER_START_DISTANCE;
   return { x: target.x, y: south < SHOOTING_GROUND_SIZE ? south : target.y - SHOOTER_START_DISTANCE };
 }
@@ -171,7 +171,7 @@ function placed(
  * SSIM, Shooter and target, Second Agent: the Tiles next to the shooter on `shooter`, the one toward the target on
  * `target` first, and the others by how far they turn from it.
  */
-export function tilesNextTo(shooter: TilePosition, target: TilePosition): readonly TilePosition[] {
+function tilesNextTo(shooter: TilePosition, target: TilePosition): readonly TilePosition[] {
   const toward = FACINGS.indexOf(facingTarget(shooter, target));
   return [0, 1, -1, 2, -2, 3, -3, 4].map((turn) => {
     const step = facingStep(FACINGS[(toward + turn + FACINGS.length) % FACINGS.length] as Facing);

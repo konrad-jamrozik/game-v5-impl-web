@@ -1,7 +1,7 @@
 /** Tests of SOUNDS, Tactical combat Sounds, Blow: which Sound a Blow plays, and when. */
 import { describe, expect, it } from 'vite-plus/test';
 import type { TacticalCombatState } from '../../src/engine/index.ts';
-import { playBlowSounds } from '../../src/web/combat-v2/blow-sounds.ts';
+import { playBlowSounds } from '../../src/web/tactical-combat/blow-sounds.ts';
 
 /** A Tactical log with a Blow that hits at 5 Time Units, and at 8 two that hit and one that hits nobody. */
 const STRUCK = {

@@ -80,11 +80,11 @@ export const PLAYER_ACTIONS = [
   'assignAgentsToInvestigation',
   'deployAgents',
 ] as const;
-export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
+type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
 /** The names of the cheat operations of `developer.actions`. */
-export const DEVELOPER_ACTIONS = ['addMoney', 'addAgents', 'overrideRandomOutcome'] as const;
-export type DeveloperActionName = (typeof DEVELOPER_ACTIONS)[number];
+const DEVELOPER_ACTIONS = ['addMoney', 'addAgents', 'overrideRandomOutcome'] as const;
+type DeveloperActionName = (typeof DEVELOPER_ACTIONS)[number];
 
 const SIMPLE_ASSIGNMENTS: readonly string[] = ['Standby', 'Contracting', 'Training'];
 

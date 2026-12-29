@@ -4,10 +4,10 @@
  */
 
 /** MUSIC, Fades: the length of the fade in at the start and the fade out at the end of a Track, in seconds. */
-export const TRACK_FADE_SECONDS = 3;
+const TRACK_FADE_SECONDS = 3;
 
 /** MUSIC, Fades: the rate of the fades when Music on changes; a full fade takes 1 second. */
-export const TOGGLE_FADE_PER_SECOND = 1;
+const TOGGLE_FADE_PER_SECOND = 1;
 
 /** MUSIC, Soundtrack: the file name without its extension, unchanged. */
 export function trackTitle(fileName: string): string {

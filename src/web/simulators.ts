@@ -1,19 +1,9 @@
 /**
  * MENU, Simulators: which screens the Simulators dialog of the Main menu offers, and what one line under each says it
- * is for. SSIM, Opening the Shooting simulator, TSIM, Opening the Tactics simulator, and TSUITE, Opening the Test suite
- * screen: which address opens the game at each. Nothing here reads a browser.
+ * is for. Nothing here reads a browser.
  */
 import type { GlobalConfigurationReport } from '../engine/index.ts';
-import { combatSimulatorV2ButtonShown } from './combat-simulator-v2.ts';
-
-/** A screen that the Simulators dialog may offer. */
-export type Simulator =
-  | 'autopilotSimulator'
-  | 'quickCombatSimulator'
-  | 'combatSimulatorV2'
-  | 'shootingSimulator'
-  | 'tacticsSimulator'
-  | 'testSuite';
+import type { Simulator } from '../simulators/addresses.ts';
 
 /** One screen the Simulators dialog offers: its button, and the line under it that says what the screen is for. */
 export interface OfferedSimulator {
@@ -35,8 +25,8 @@ const SIMULATORS: readonly OfferedSimulator[] = [
     purpose: 'Two teams fight a Quick combat, watched in its replay, or a hundred at once to see the odds.',
   },
   {
-    simulator: 'combatSimulatorV2',
-    name: 'Combat simulator V2',
+    simulator: 'combatSimulator',
+    name: 'Combat simulator',
     purpose: 'A Combat map in three dimensions, on which a Tactical combat is built and tried.',
   },
   {
@@ -56,78 +46,24 @@ const SIMULATORS: readonly OfferedSimulator[] = [
   },
 ];
 
-/**
- * CSIM, Opening the Quick combat simulator: it is shown while the Global configuration setting Quick combat simulator
- * shown is on.
- */
-export function quickCombatSimulatorShown(configuration: GlobalConfigurationReport): boolean {
-  return (
-    configuration.settings.find((item) => item.setting === 'combatSimulatorShown')?.effectiveValue === true
-  );
-}
+const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
+  configuration.settings.find((item) => item.setting === setting)?.effectiveValue === true;
 
 /**
- * SSIM, Opening the Shooting simulator: the same gate hides it and the Combat simulator V2: the settings Combat
- * simulator V2 shown and Dev mode on.
+ * CSIM, Opening the Combat simulator; SSIM, Opening the Shooting simulator; TSIM, Opening the Tactics simulator; TSUITE,
+ * Opening the Test suite screen; ASIM, Opening the Autopilot simulator: one pair of settings shows them all, Simulators
+ * shown and Dev mode on.
  */
-export const shootingSimulatorShown = combatSimulatorV2ButtonShown;
-
-/** TSIM, Opening the Tactics simulator: the same gate hides it and the Combat simulator V2. */
-export const tacticsSimulatorShown = combatSimulatorV2ButtonShown;
-
-/** TSUITE, Opening the Test suite screen: the same gate hides it and the Combat simulator V2. */
-export const testSuiteShown = combatSimulatorV2ButtonShown;
-
-/** ASIM, Opening the Autopilot simulator: the same gate hides it and the Combat simulator V2. */
-export const autopilotSimulatorShown = combatSimulatorV2ButtonShown;
+export const simulatorsShown = (configuration: GlobalConfigurationReport): boolean =>
+  settingOn(configuration, 'simulatorsShown') && settingOn(configuration, 'devModeOn');
 
 /**
  * MENU, Simulators: the screens the Simulators dialog offers, in the order of `SIMULATORS`, each while it is shown. The
- * Main menu shows the Simulators button while this is not empty.
+ * Main menu shows the Simulators button while this is not empty. QSIM, Opening the Quick combat simulator: that one has
+ * a setting of its own.
  */
 export function offeredSimulators(configuration: GlobalConfigurationReport): readonly OfferedSimulator[] {
-  const shown: Readonly<Record<Simulator, boolean>> = {
-    autopilotSimulator: autopilotSimulatorShown(configuration),
-    quickCombatSimulator: quickCombatSimulatorShown(configuration),
-    combatSimulatorV2: combatSimulatorV2ButtonShown(configuration),
-    shootingSimulator: shootingSimulatorShown(configuration),
-    tacticsSimulator: tacticsSimulatorShown(configuration),
-    testSuite: testSuiteShown(configuration),
-  };
-  return SIMULATORS.filter((item) => shown[item.simulator]);
-}
-
-/** CSIM, Opening the Quick combat simulator: the key of an address's query that opens the game at the screen. */
-export const QUICK_COMBAT_SIMULATOR_QUERY = 'quick-combat-simulator';
-
-/** Whether `search`, the query of an address with its question mark, opens the game at the Quick combat simulator. */
-export function opensAtQuickCombatSimulator(search: string): boolean {
-  return new URLSearchParams(search).has(QUICK_COMBAT_SIMULATOR_QUERY);
-}
-
-/** SSIM, Opening the Shooting simulator: the key of an address's query that opens the game at the screen. */
-export const SHOOTING_SIMULATOR_QUERY = 'shooting-simulator';
-
-/** Whether `search`, the query of an address with its question mark, opens the game at the Shooting simulator. */
-export function opensAtShootingSimulator(search: string): boolean {
-  return new URLSearchParams(search).has(SHOOTING_SIMULATOR_QUERY);
-}
-
-/** TSIM, Opening the Tactics simulator: the key of an address's query that opens the game at the screen. */
-export const TACTICS_SIMULATOR_QUERY = 'tactics-simulator';
-
-/** Whether `search`, the query of an address with its question mark, opens the game at the Tactics simulator. */
-export function opensAtTacticsSimulator(search: string): boolean {
-  return new URLSearchParams(search).has(TACTICS_SIMULATOR_QUERY);
-}
-
-/**
- * TSUITE, Opening the Test suite screen: the key of an address's query that opens the game at the screen, beside which
- * the query may name a fight; see `tactics/test-address.ts`.
- */
-export const TEST_SUITE_QUERY = 'tactical-ai-tests';
-
-/** Whether `search`, the query of an address with its question mark, opens the game at the Test suite screen. */
-export function opensAtTestSuite(search: string): boolean {
-  return new URLSearchParams(search).has(TEST_SUITE_QUERY);
+  const shown = simulatorsShown(configuration);
+  const quickShown = settingOn(configuration, 'combatSimulatorShown');
+  return SIMULATORS.filter(({ simulator }) => (simulator === 'quickCombatSimulator' ? quickShown : shown));
 }

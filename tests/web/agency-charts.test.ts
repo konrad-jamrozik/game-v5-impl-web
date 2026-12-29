@@ -1,13 +1,13 @@
 /** CVIEW, Agency charts. */
 import { describe, expect, it } from 'vite-plus/test';
 import type { HistoryEntry, OpenHistoryEntry, StateSummary } from '../../src/engine/index.ts';
+import { chartEntryOf } from '../../src/simulators/runs/turn-entry.ts';
 import {
   ACTIVITY_SERIES,
   activityBars,
   agencyCharts,
   assetLines,
   capUpgradeIds,
-  chartEntryOf,
   ratingsOverTime,
   moneyFlow,
   rankBands,

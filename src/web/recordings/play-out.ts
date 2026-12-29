@@ -3,7 +3,7 @@
  * that what is played out can be watched while the rest still is.
  */
 import { TICK, type TacticalCombatState, type TacticalInputRecord } from '../../engine/index.ts';
-import type { TacticalRunner } from '../combat-v2/tactical-runner.ts';
+import type { TacticalRunner } from '../tactical-combat/tactical-runner.ts';
 
 /** How many Ticks the first stretch has, which is short, so that the fight can be watched almost at once. */
 const FIRST_STRETCH = 20;

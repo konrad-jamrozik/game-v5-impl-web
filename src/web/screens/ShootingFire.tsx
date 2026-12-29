@@ -160,7 +160,7 @@ function ObservedCounts(props: { observed: Observed }) {
 }
 
 /** SSIM, Fire mode: the Fire buttons fire that many Volleys of the Shot type. */
-export const FIRE_COUNTS = [1, 10, 100] as const;
+const FIRE_COUNTS = [1, 10, 100] as const;
 
 /**
  * SSIM, Fire mode: "Fire ×1", "Fire ×10", and "Fire ×100", the "Aim again" checkbox, and "Clear marks", which stand in

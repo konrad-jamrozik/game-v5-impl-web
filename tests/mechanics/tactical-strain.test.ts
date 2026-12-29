@@ -7,26 +7,26 @@
  * Ducking threshold 25, and their Nerve threshold 50.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { TICK, TIME_UNIT } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   blastComposureDamage,
   moraleDamageOfFall,
   moraleWonByFall,
   shotComposureDamage,
-} from '../../src/engine/mechanics/combat-v2/strain.ts';
+} from '../../src/engine/mechanics/tactical-combat/strain.ts';
 import {
   startTacticalCombat,
   tacticalShots,
   tacticalStrain,
   type TacticalShotOption,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import { simOf } from '../../src/engine/mechanics/tactical-combat/tactical-sim.ts';
 import type {
   TacticalCombatState,
   TacticalCombatant,
   TacticalLogEntry,
-} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
-import type { ShotRandom } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
+} from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
+import type { ShotRandom } from '../../src/engine/mechanics/tactical-combat/tactical-ticks.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
