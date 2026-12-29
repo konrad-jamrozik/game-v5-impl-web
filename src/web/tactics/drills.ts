@@ -53,7 +53,6 @@ import {
   type Drill,
   type DrillCombatant,
 } from './drill-ground.ts';
-import type { TacticsValues } from './values.ts';
 
 // Open ground and the Drills that have its sides: 4 Agents to the south and 2 Enemies that Hold position 36 Tiles
 // north of them.
@@ -527,12 +526,11 @@ interface DrillFight {
   readonly mode?: CombatMode;
   readonly seed: string;
   readonly plainView: boolean;
-  readonly values: TacticsValues;
 }
 
 /**
  * TSIM, Tactics panel, Setup, Place: the setup of the Tactical combat of a Drill on its Combat map, with a Decision
- * trace and with the Tactics values, whose Combatant archetypes are those of `content`.
+ * trace, by the values that `content` is of.
  */
 export function drillSetup(
   content: SetupContent,
@@ -568,9 +566,7 @@ export function drillSetup(
     plainView: fight.plainView,
     trace: true,
     mode: fight.mode ?? 'simultaneous',
-    aiParameters: { ...fight.values.ai, ...drill.ai },
-    detectionParameters: fight.values.detection,
-    strainParameters: fight.values.strain,
+    ...(drill.ai === undefined ? {} : { aiParameters: { ...content.ai, ...drill.ai } }),
   };
 }
 

@@ -1,6 +1,6 @@
 /**
  * TSIM: the Tactics simulator. A Drill, i.e. a small fight that brings its own Combat map, is placed, run, and steered
- * here, to see what the Tactical AI makes of it, also with other Tactics values. What shows of it, and what the pointer
+ * here, to see what the Tactical AI makes of it, also with other values. What shows of it, and what the pointer
  * and the keys do to it, are the parts in `fight/`, of which every screen is made on which a Tactical combat shows. What
  * else stands in its Combat panel is in `TacticsPanel.tsx`.
  */
@@ -8,19 +8,19 @@ import { useMemo, useRef, useState } from 'react';
 import type { CombatMap, TacticalCombatSetup, TacticalCombatState } from '../../engine/index.ts';
 import type { OpenedRecording } from '../recordings/opening.ts';
 import { newSeed, seedAfter } from '../tactical-combat/combat-model.ts';
+import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { mapShown } from '../tactical-combat/map-model.ts';
 import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
 import type { ViewOptions } from '../tactical-combat/view-options.ts';
 import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
 import { TACTICS_HELP_PARTS } from '../tactics/help.ts';
 import { SETUP_TABS, TACTICS_TABS } from '../tactics/options.ts';
-import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf } from '../tactics/values.ts';
+import { useTried } from '../variants/tried.ts';
 import { ArchetypesTab } from './CombatSetup.tsx';
 import { begunAgain } from './fight/fight.ts';
 import { FightMapView } from './fight/FightMapView.tsx';
 import { FightMenu, SidesLine } from './fight/FightOnMap.tsx';
 import { FightPanel } from './fight/FightPanel.tsx';
-import { useFightContent } from './fight/use-fight-content.ts';
 import { useFightKeys } from './fight/use-fight-keys.ts';
 import { useFightPointer } from './fight/use-fight-pointer.ts';
 import { useFightView } from './fight/use-fight-view.ts';
@@ -29,13 +29,7 @@ import { useTacticsOptions } from './fight/use-view-options.ts';
 import { PanelTabs } from './PanelTabs.tsx';
 import { RestartButtons, SimulatorBar, endCombat } from './SimulatorBar.tsx';
 import { DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
-import {
-  useArchetypeEdits,
-  useBuiltInMaps,
-  useSetupContent,
-  useTacticsValues,
-  withArchetypeEdits,
-} from './use-setup-content.ts';
+import { useBuiltInMaps, useSetupContent } from './use-setup-content.ts';
 
 /**
  * `musicShown`: whether the Music control on the Map view is shown. `opened`: TREC, what of a Tactical recording the
@@ -52,17 +46,13 @@ export function TacticsSimulator({
   opened?: OpenedRecording | null;
   onOpen: (opened: OpenedRecording) => void;
 }) {
-  const content = useFightContent();
+  const { rules } = useTried();
+  /** What the next Tactical combat is set up and fought with. One under way has its own; see `held.content`. */
+  const content = fightContentOf(rules);
   const { tools, pieces } = content;
   const builtIn = useBuiltInMaps(tools);
   const setupContent = useSetupContent(content);
-  const valuesBase = useTacticsValues(tools);
   const { options, tactics, heldNow, setBoth, setOptions, setTactics } = useTacticsOptions();
-  const archetypeEdits = useArchetypeEdits(setupContent, options);
-  const valueEdits = useMemo(
-    () => (valuesBase === null ? NO_VALUE_EDITS : keptValueEdits(valuesBase, tactics.values)),
-    [valuesBase, tactics.values],
-  );
   const scene = useRef<MapSceneHandle | null>(null);
   const [setupMessage, setSetupMessage] = useState<string | null>(null);
   /** Changes what the setup holds, which takes the message of the rejection of the setup before away. */
@@ -80,7 +70,7 @@ export function TacticsSimulator({
   const mapPlain = useMemo(() => (map === null ? null : mapShown(map, pieces)), [map, pieces]);
 
   const held = useFight({
-    content,
+    variant: rules,
     speed: options.speed,
     scene,
     recording: {
@@ -106,16 +96,12 @@ export function TacticsSimulator({
   });
   const { tactical, shownState, recorded } = held;
 
-  /** The Drill on a Combat map, with the Tactics values and the Combatant archetypes that are in force now. */
+  /** The Drill on a Combat map, with the values that are in force now. */
   const setupOn = (
     ground: CombatMap,
     how: Pick<TacticalCombatState, 'seed' | 'plainView' | 'mode'>,
-  ): TacticalCombatSetup | null => {
-    const filled = withArchetypeEdits(setupContent, heldNow.current.view);
-    return filled === null || valuesBase === null
-      ? null
-      : drillSetup(filled, drill, ground, { ...how, values: tacticsValuesOf(valuesBase, valueEdits) });
-  };
+  ): TacticalCombatSetup | null =>
+    setupContent === null ? null : drillSetup(setupContent, drill, ground, how);
   /**
    * Setup, Place, and Placement, Randomize: starts the Tactical combat of the Drill with a Decision trace, places each
    * Combatant on their Tile with their Facing, and shows Placement.
@@ -141,7 +127,7 @@ export function TacticsSimulator({
   };
   /**
    * Run controls, Restart combat, and Restart with new seed, whose seed the Seed field then holds: both begin the Drill
-   * again, so that it has the Tactics values in force. Where the rules refuse these, Restart combat goes back to Begin.
+   * again, so that it has the values in force. Where the rules refuse it with these, Restart combat goes back to Begin.
    */
   const restart = (withNewSeed: boolean) => {
     const first = held.begun();
@@ -171,38 +157,22 @@ export function TacticsSimulator({
     setSetupMessage(null);
   };
 
-  const view = useFightView({ content, held, options, isOpen: true, hidesEnemies: false });
-  const pointer = useFightPointer({ tools, held, view, ordersByPointerOn: options.ordersByPointerOn });
+  const view = useFightView({ held, options, isOpen: true, hidesEnemies: false });
+  const pointer = useFightPointer({ held, view, ordersByPointerOn: options.ordersByPointerOn });
   useFightKeys({ held, view, options, setOptions, scene, isOpen: true, records: true });
 
   /** The two tabs that the setup, the fight, and the end all have. */
-  const valuesTab =
-    valuesBase === null ? null : (
-      <ValuesTab
-        base={valuesBase}
-        edits={valueEdits}
-        onEdits={(values) => {
-          setTactics({ values });
-        }}
-        kind={tactics.valuesOf}
-        onKind={(valuesOf) => {
-          setTactics({ valuesOf });
-        }}
-      />
-    );
-  const archetypesTab =
-    setupContent === null ? null : (
-      <ArchetypesTab
-        content={setupContent}
-        edits={archetypeEdits}
-        onEdits={(archetypes) => {
-          setUp({ archetypes });
-        }}
-      />
-    );
-  const filled = withArchetypeEdits(setupContent, options);
+  const valuesTab = (
+    <ValuesTab
+      group={tactics.valuesOf}
+      onGroup={(valuesOf) => {
+        setTactics({ valuesOf });
+      }}
+    />
+  );
+  const archetypesTab = setupContent === null ? null : <ArchetypesTab content={setupContent} />;
   const setup =
-    tactical !== null || filled === null ? null : (
+    tactical !== null || setupContent === null ? null : (
       <>
         <PanelTabs
           testId="tsim"
@@ -218,7 +188,7 @@ export function TacticsSimulator({
           archetypesTab
         ) : (
           <DrillTab
-            content={filled}
+            content={setupContent}
             drill={drill}
             cutOut={cutOut}
             onDrill={selectDrill}
@@ -247,7 +217,6 @@ export function TacticsSimulator({
           map. */}
       <SimulatorBar
         title="Tactics simulator"
-        content={content}
         held={held}
         view={view}
         options={options}
@@ -283,7 +252,6 @@ export function TacticsSimulator({
         </div>
         {options.panel === 'hidden' || map === null ? null : (
           <FightPanel
-            content={content}
             held={held}
             view={view}
             pointer={pointer}
@@ -325,14 +293,7 @@ export function TacticsSimulator({
           />
         )}
       </div>
-      <FightMenu
-        content={content}
-        held={held}
-        view={view}
-        pointer={pointer}
-        options={options}
-        setOptions={setOptions}
-      />
+      <FightMenu held={held} view={view} pointer={pointer} options={options} setOptions={setOptions} />
     </main>
   );
 }

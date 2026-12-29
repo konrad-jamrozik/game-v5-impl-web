@@ -190,7 +190,7 @@ export const plansSeenOf = (sim: Sim, unit: Unit): ShooterPlans =>
 function plansWith(sim: Sim, unit: Unit, shoots: boolean): ShooterPlans {
   const { handling, weaponDamage } = unit.c;
   // Every wound widens a cone by a little, for which what is kept for each need not be formed anew.
-  const cone = Math.max(1, Math.round(20 * unit.stats.cone)) / 20;
+  const cone = unit.stats.cone === 0 ? 0 : Math.max(1, Math.round(20 * unit.stats.cone)) / 20;
   if (!shoots) {
     const strikes = strikePlanOf(sim, unit);
     return {

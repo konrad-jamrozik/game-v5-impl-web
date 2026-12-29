@@ -32,6 +32,14 @@ import {
 import { fightsOf, resultIn, resultsIn, testJudges, type SuiteKnown } from '../tactics/test-judges.ts';
 import { Button, letGo } from '../ui.tsx';
 
+/** VARIANT: says that a result is not one of the game as it is. */
+const WithVariant = ({ name }: { name: string | null }) =>
+  name === null ? null : (
+    <p className="combat-panel-line variant-named" data-testid="suite-variant">
+      With the Variant {name}
+    </p>
+  );
+
 /** One test of the suite: its name, which chooses it, and its fights by their seeds, each of which is pressed to play it. */
 const TestRow = memo(function TestRow(props: {
   test: SuiteTest;
@@ -286,6 +294,7 @@ export const TestsTab = memo(function TestsTab(props: {
         >
           {runLine(known, mode)}
         </p>
+        <WithVariant name={known.variant?.name ?? null} />
         {known.failure === null ? null : (
           <p className="combat-panel-line tone-warning" data-testid="suite-failure">
             {known.failure}
@@ -354,6 +363,8 @@ export function FightEvents(props: { events: readonly FightEvent[]; onEvent: (ev
 export const FightOutcome = memo(function FightOutcome(props: {
   /** What came of the fight; null while it is still played out. */
   result: TestResult | null;
+  /** VARIANT: the name of the one with which it was fought; null for the game as it is. */
+  variant: string | null;
   /** What is said in place of the result while there is none. */
   unwatchable: string | null;
   /** The shots and the hits of the sides, in one line. */
@@ -372,6 +383,7 @@ export const FightOutcome = memo(function FightOutcome(props: {
   return (
     <section className="combat-panel-part" aria-label="Combat outcome" data-testid="suite-outcome">
       <p className="combat-panel-phase">{outcomeText(result)}</p>
+      <WithVariant name={props.variant} />
       <div>
         {expectationsIn(result).map(({ text, held }) => (
           <p key={text} className="combat-panel-line" data-held={held}>

@@ -4,7 +4,6 @@
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
 import { COMBAT_MODES, type CombatMode } from '../../engine/index.ts';
-import { NO_ARCHETYPE_EDITS, archetypeEditsOf, type ArchetypeEdits } from './archetypes.ts';
 import {
   OPENING_PANEL_CHOICE,
   OPENING_SEED,
@@ -42,8 +41,6 @@ export interface ViewOptions {
   readonly mapId: string;
   /** Setup: the two teams, from the first change to a row on; null for the teams the setup opens with. */
   readonly teams: TeamsSetup | null;
-  /** Setup, Combatant archetypes: the values changed. */
-  readonly archetypes: ArchetypeEdits;
   /** Setup: what the Seed field holds. */
   readonly seed: string;
   /** Setup: whether the Tactical combat is started in Plain view. */
@@ -129,7 +126,6 @@ export interface ViewOptions {
 export const OPENING_VIEW_OPTIONS: ViewOptions = {
   mapId: '',
   teams: null,
-  archetypes: NO_ARCHETYPE_EDITS,
   seed: OPENING_SEED,
   plainViewOn: false,
   combatMode: 'simultaneous',
@@ -259,7 +255,6 @@ export function viewOptionsOf(value: unknown, opening: ViewOptions = OPENING_VIE
   return {
     mapId: textOr(held['mapId'], opening.mapId),
     teams: teamsOf(held['teams']),
-    archetypes: archetypeEditsOf(held['archetypes']),
     seed: textOr(held['seed'], opening.seed),
     plainViewOn: onOff(held['plainViewOn'], opening.plainViewOn),
     combatMode: COMBAT_MODES.find((mode) => mode === held['combatMode']) ?? opening.combatMode,

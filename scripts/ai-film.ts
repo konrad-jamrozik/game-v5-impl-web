@@ -9,7 +9,7 @@
  * - `--from 100 --to 300`: only what happens between these times, in Time Units; from the start to the end without them.
  * - `--every 50`: how many Time Units a picture stands for; 50 without it, which is a Combat round in real time.
  * - `--columns 4`: how many pictures stand side by side.
- * - `--set weigh.way=0.3`: another value than that of the game, as for `npm run ai:test`; may be given several times.
+ * - `--variant shorter-ways`: plays the test with a Variant in place of the game, as `npm run ai:test` does.
  *
  * Agents are blue and Enemies red, each with the number in their name. A filled disc is upright, a white one Kneeling, and
  * a grey one Ducking; one with a broken rim has little Health left, and a cross has fallen. A thick line is the way that
@@ -28,8 +28,7 @@ import {
 } from '../src/engine/index.ts';
 import { answered, begunFight, openArena } from '../src/web/tactics/test-fights.ts';
 import { groundOf } from './ai-test-drawing.ts';
-import { tryIn } from './ai-test-fight.ts';
-import { triedValueOf } from './tried-values.ts';
+import { fightVariantNamed } from './variant-file.ts';
 
 const { values } = parseArgs({
   options: {
@@ -41,7 +40,8 @@ const { values } = parseArgs({
     to: { type: 'string', default: '1000000' },
     every: { type: 'string', default: '50' },
     columns: { type: 'string', default: '4' },
-    set: { type: 'string', multiple: true, default: [] },
+    variant: { type: 'string' },
+    folder: { type: 'string' },
   },
 });
 const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
@@ -68,7 +68,9 @@ const EDGES = {
   door: 'stroke="#48c" stroke-width="4" stroke-dasharray="3 3"',
 } as const;
 
-const arena = tryIn(await openArena(), values.set.map(triedValueOf));
+const arena = await openArena(
+  values.variant === undefined ? undefined : fightVariantNamed(values.variant, values.folder),
+);
 let state: TacticalCombatState = begunFight(arena, { id: values.test, mode, seed: values.seed });
 const width = state.map.width * TILE;
 const height = state.map.height * TILE;

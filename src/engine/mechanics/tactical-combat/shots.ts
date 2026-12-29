@@ -8,12 +8,12 @@
  * the content that they are formed from are held as the content gives them, in whole hundredths.
  */
 import { exp2 } from '../../../kernel/index.ts';
-import { SHOT_TYPES, type ShotType, type WeaponHandlingGdr } from '../../../gdr/index.ts';
+import { SHOT_TYPES, SHOT_TYPE_KEYS, type ShotType, type WeaponHandlingGdr } from '../../../gdr/index.ts';
 import type { WeaponCarry } from './bodies.ts';
 import type { TilePosition } from './map.ts';
 import { TICK, TIME_UNIT, stepTypeRules, type StepRules, type StepType } from './movement.ts';
 
-export { SHOT_TYPES, TICK, TIME_UNIT, type ShotType };
+export { SHOT_TYPES, SHOT_TYPE_KEYS, TICK, TIME_UNIT, type ShotType };
 
 /** The Shot types as the Glossary names them. */
 export const SHOT_TYPE_NAMES: Readonly<Record<ShotType, string>> = {
@@ -380,7 +380,7 @@ export function unsteadinessOf(rules: ShotRules, stepType: StepType | null, sinc
 
 /** What the Firing cone of a shot has besides that of the weapon and the Unsteadiness of the shooter. */
 export interface ShotCircumstances {
-  /** ATTR, Level factor: that of the Shooting accuracy of the shooter with the wounds they have. */
+  /** ATTR, Level factor: that of the Shooting accuracy of the shooter with the wounds they have; 0 where they always hit. */
   readonly cone: number;
   /** TSTRAIN, Composure damage: what that of the shooter widens a Spread by, at least 1. */
   readonly spreadFactor: number;
@@ -412,7 +412,8 @@ export interface SpreadOfShot {
  * TCOMBAT, Firing cone: the Spread of the weapon, times the Unsteadiness of the shooter, times what their
  * Composure damage widens it by, times `unseen_attacker_spread` where the shooter is an Unseen attacker, times
  * `unspotted_spread` where the target is not Spotted, times the Level factor of their Shooting accuracy, and at least
- * the `pellet_spread` of a Weapon handling that has one.
+ * the `pellet_spread` of a Weapon handling that has one. VARIANT, Always hitting: the shots of whoever always hits stray
+ * nowhere, those of a Weapon handling with pellets among them, and are aimed at what is seen.
  */
 export function shotSpread(
   rules: ShotRules,
@@ -421,6 +422,9 @@ export function shotSpread(
   unsteadiness: number,
   circumstances: ShotCircumstances,
 ): SpreadOfShot {
+  if (circumstances.cone === 0) {
+    return { spread: 0, trained: 0 };
+  }
   const spread =
     weaponSpread *
     unsteadiness *

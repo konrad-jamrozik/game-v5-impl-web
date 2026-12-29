@@ -1590,7 +1590,9 @@ export function aimOf(seen: Seen, spread: number): PlanePoint {
   if (seen.given !== null) {
     return seen.given;
   }
-  return seen.visible ? chosenAim(seen, spread).aim : seen.middle;
+  // VARIANT, Always hitting: whoever always hits aims at what their shot meets, also of a body that lies low.
+  const met = spread === 0 && seen.struck?.visible === true ? seen.struck : seen;
+  return met.visible ? chosenAim(met, spread).aim : met.middle;
 }
 
 /**

@@ -68,6 +68,7 @@ describe('GUI: Changed settings', () => {
       'missionScreenViewOptions',
       'shootingSimulatorOptions',
       'autopilotSimulatorSetup',
+      'triedVariant',
       'customCombatMaps',
       'screenLimit',
       'sidePanelHidden',

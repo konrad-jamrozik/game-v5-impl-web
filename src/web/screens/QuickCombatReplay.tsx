@@ -981,6 +981,14 @@ export function QuickCombatOnScreen(props: {
                   {outcome}
                 </span>{' '}
                 after {roundsText(report.record.rounds.length)}
+                {shown === null || shown.variant === null ? null : (
+                  <>
+                    {' · '}
+                    <span className="variant-named" data-testid="sim-replay-variant">
+                      With the Variant {shown.variant}
+                    </span>
+                  </>
+                )}
               </span>
             </h2>
             {compared === undefined ? null : (

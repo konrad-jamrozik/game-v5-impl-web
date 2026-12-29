@@ -21,7 +21,6 @@ import { CombatantMenu } from '../CombatantMenu.tsx';
 import { PovView } from '../PovView.tsx';
 import { SideLine } from '../SideLine.tsx';
 import type { OptionsHeld } from './FightControls.tsx';
-import type { FightContent } from './use-fight-content.ts';
 import type { FightPointer } from './use-fight-pointer.ts';
 import type { FightView } from './use-fight-view.ts';
 import type { FightOnScreen } from './use-fight.ts';
@@ -133,19 +132,18 @@ export function FightPov({
  * goes by the state shown, so it keeps up with the fight and with the replay.
  */
 export function FightMenu({
-  content: { content, weaponName },
   held,
   view,
   pointer,
   options,
   setOptions,
 }: OptionsHeld & {
-  content: FightContent;
   held: FightOnScreen;
   view: FightView;
   pointer: FightPointer;
 }) {
   const { recorded, orders } = held;
+  const { content, weaponName } = held.content;
   const { selected } = orders;
   const { read: shownState, strain } = view;
   const { menu } = pointer;

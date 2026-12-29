@@ -211,7 +211,6 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-.good-text,
 .tone-good {
   color: var(--positive);
 }
@@ -458,16 +457,6 @@ input::placeholder {
 /* UVIEW, Upgrade cards: the tally sits below the Buy button, so the button keeps its place as the tally grows. */
 .upgrade-card .tally {
   margin-top: 12px;
-}
-
-.with-meter {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.with-meter.wide .meter {
-  width: 160px;
 }
 
 /* VIS, Tables: every column has a fixed width from the table's <colgroup>, and neither what the rows hold nor the
@@ -2722,11 +2711,6 @@ th.check.sortable {
   border-top: 1px solid var(--divider);
 }
 
-.dialog-card {
-  padding: 12px;
-  background: var(--background);
-}
-
 .dialog-row {
   display: flex;
   flex-direction: column;
@@ -2751,11 +2735,6 @@ th.check.sortable {
 .sit-line > :last-child:not(:first-child) {
   flex: none;
   text-align: right;
-}
-
-.sit-sub {
-  color: var(--text-secondary);
-  font-size: 13px;
 }
 
 .dialog-row + .dialog-row {
@@ -3509,18 +3488,6 @@ th.check.sortable {
   padding: 18px;
   background: var(--surface);
   border-top: 2px solid var(--border);
-}
-
-.card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.card-head h4 {
-  margin-right: 8px;
 }
 
 .card-actions {
@@ -4602,10 +4569,6 @@ input[type='checkbox']:focus-visible {
 /* VIS, Checkboxes: the pointer over a disabled checkbox, or over its label, shows that it cannot be changed. */
 label:has(> input[type='checkbox']:disabled) {
   cursor: not-allowed;
-}
-
-.tone-muted-text {
-  color: var(--text-muted);
 }
 
 .menu-side .btn-main {
@@ -6334,18 +6297,6 @@ label:has(> input[type='checkbox']:disabled) {
   margin-left: 0;
 }
 
-/* STVIEW and ACQVIEW: the totals, the grouped table, the steppers, and the bar that sums a sale or a purchase. */
-.equipment-totals {
-  width: auto;
-  margin-bottom: 14px;
-  background: var(--control-backdrop);
-}
-
-.equipment-total td {
-  border-top: 1px solid var(--border);
-  font-weight: 600;
-}
-
 /* VIS, Tables: a group row folds its group when pressed anywhere. GUI, Changed settings: its toggle is drawn as one. */
 .equipment-table .group-row.foldable,
 .changed-settings-toggle {
@@ -6542,10 +6493,6 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 8px;
 }
 
-.equipment-detail {
-  display: block;
-}
-
 /* CRPLAY, Whole screen: the Quick combat replay covers the whole screen, as a Detail view without the inset
    and without the Accent top edge. It sits above the screen and below the Scrim of a dialog. */
 .replay-whole-screen,
@@ -6689,13 +6636,6 @@ label:has(> input[type='checkbox']:disabled) {
 
 .simulator-head h1 {
   font-size: 32px;
-}
-
-/* CSIM, Layout: one row of controls, and under it the Map view, which takes all the height left. */
-.tactical-screen-head {
-  align-items: center;
-  /* Room for Help and the close control. */
-  padding-right: 96px;
 }
 
 /* CSIM, Layout: the second line of the row of controls: the Run controls at its left end, and the View switches and
@@ -7007,10 +6947,6 @@ label:has(> input[type='checkbox']:disabled) {
 
 .combat-side-fold:hover {
   color: var(--text);
-}
-
-.tactical-screen-head .inline {
-  margin: 0;
 }
 
 /* CSIM, Layout, Run controls: the Time line, Play, the Speed select, and the steps, in the row of controls. The Time
@@ -8251,8 +8187,7 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-.combat-setup-table .simulator-number,
-.combat-archetypes-table .simulator-number {
+.combat-setup-table .simulator-number {
   width: 42px;
 }
 
@@ -8261,12 +8196,8 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 /* The sticky heads of the Combat simulator would slide under the tabs, so those of the Combat panel stay in place. */
-.combat-setup-table th,
-.combat-archetypes-table th {
-  position: static;
-}
-
 .combat-setup-table th {
+  position: static;
   vertical-align: bottom;
 }
 
@@ -8281,15 +8212,9 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM, Setup: a select or a field whose value is not the one it opens with is outlined in Accent, and a text that a
-   field does not take in Warning. */
+/* CSIM, Setup: a select or a field whose value is not the one it opens with is outlined in Accent. */
 .simulator-table .combat-set {
   border-color: var(--accent);
-}
-
-.simulator-table .combat-refused {
-  border-color: var(--warning);
-  outline-color: var(--warning);
 }
 
 /* CSIM, Setup: the seed, Plain view, and Place stay at the bottom while what is over them scrolls. */
@@ -8308,48 +8233,10 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 8px 20px;
 }
 
-/* CSIM, Combatant archetypes: in a narrow Combat panel the table scrolls by itself. */
-.combat-archetypes-scroll {
-  overflow-x: auto;
-}
-
-.combat-archetypes-count {
-  align-self: center;
-  margin: 0;
-}
-
-.combat-archetypes-table [scope='col'] {
-  text-align: right;
-}
-
-.combat-archetypes-table tbody + tbody .combat-archetypes-heads th {
-  padding-top: 14px;
-}
-
-.combat-archetypes-table .combat-archetypes-name {
-  color: var(--text);
-  font-weight: 400;
-  white-space: nowrap;
-}
-
-.combat-archetypes-table td {
-  text-align: right;
-}
-
-.combat-archetypes-table .btn {
-  height: 28px;
-  padding: 0 8px;
-}
-
 /* CSIM, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
    name, the health, and the Task of its Combatant. */
 .combat-panel-narrow {
   width: 320px;
-}
-
-.combat-panel-narrow .combat-run {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
 }
 
 .combat-panel-narrow .combat-row:has(.combat-row-tactician) {
@@ -8425,17 +8312,6 @@ label:has(> input[type='checkbox']:disabled) {
 .combat-fight .combat-panel-buttons .btn,
 .combat-ended .combat-panel-buttons .btn {
   height: 30px;
-}
-
-/* CSIM, Fight: the Time line stands beside the Run controls, and keeps its width while its digits change. */
-.combat-run {
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: center;
-  gap: 16px;
-}
-
-.combat-run .combat-panel-phase {
-  min-width: 132px;
 }
 
 /* CSIM, Fight: a checkbox or a select beside its name, and several of them on one line. */
@@ -9970,136 +9846,66 @@ label:has(> input[type='checkbox']:disabled) {
   width: 100%;
 }
 
-/* SSIM, Values: the editor of the Shooting values. */
-.ssim-values-actions .btn {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 13px;
+/* SSIM, Values: the tables of the Shooting values. That of the Weapon handlings takes the whole width of the tab, its
+   fields growing with it. The wider the panel is, the fewer lines a Weapon takes with its Shot types. */
+.ssim-values {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px 12px;
 }
 
-.ssim-values-refusal {
-  margin: 8px 12px 0;
+.ssim-values > .values-table {
+  width: 100%;
 }
 
-.ssim-values .ssim-values-heading {
-  padding: 10px 12px 4px;
+.ssim-values > .values-table input.value-field {
+  width: 100%;
+  min-width: 34px;
 }
 
-.ssim-values > .ssim-values-table {
-  margin: 0 8px;
+.ssim-values .values-table th small {
+  max-width: 104px;
+  white-space: normal;
 }
 
-.ssim-values-table th,
-.ssim-values-table td {
-  padding: 3px 3px;
+@container (max-width: 800px) {
+  .ssim-values > .values-table :is(th, td) {
+    padding: 2px 1px;
+  }
+
+  .ssim-values > .values-table input.value-field {
+    padding: 0 2px;
+  }
+
+  .ssim-values > .values-table .btn {
+    padding: 0 4px;
+  }
+}
+
+@container (min-width: 1000px) {
+  .ssim-values .values-table th small {
+    max-width: none;
+    white-space: nowrap;
+  }
+}
+
+@container (min-width: 1700px) {
+  .ssim-values .values-table :is(th small, .value-name-part) {
+    display: inline;
+  }
+
+  .ssim-values .values-table th small {
+    margin-left: 6px;
+  }
 }
 
 .ssim-values-parameters {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px 16px;
-  padding: 0 8px 12px;
-}
-
-/* SSIM, Values: a header named by the property of its GDR takes a line for each part of the name. */
-.ssim-key {
-  font-family: var(--font-figure);
-  word-spacing: normal;
-  font-size: 11px;
-}
-
-th.ssim-key span {
-  display: block;
-}
-
-.ssim-values-weapon span,
-.ssim-values-weapon small {
-  display: block;
-  max-width: 112px;
-  white-space: normal;
-}
-
-.ssim-values-weapon small {
-  font-size: 11px;
-}
-
-input.ssim-value {
-  width: 42px;
-  height: 26px;
-  padding: 0 4px;
-  font: 12px var(--font-figure);
-  word-spacing: normal;
-  text-align: right;
-}
-
-/* SSIM, Values: the Weapon handlings table takes the whole width of the tab, its fields growing with it, and where
-   there is room, each header and each Weapon stands on one line. */
-.ssim-values {
-  container-type: inline-size;
-}
-
-.ssim-values > .ssim-values-table {
-  width: calc(100% - 16px);
-}
-
-.ssim-values-table input.ssim-value {
-  width: 100%;
-  min-width: 32px;
-}
-
-@container (min-width: 900px) {
-  .ssim-values th.ssim-key span {
-    display: inline;
-  }
-
-  .ssim-values .ssim-values-table th,
-  .ssim-values .ssim-values-table td {
-    padding: 3px 5px;
-  }
-}
-
-@container (min-width: 800px) {
-  .ssim-values td.ssim-values-weapon {
-    min-width: 200px;
-  }
-
-  .ssim-values .ssim-values-table input.ssim-value {
-    min-width: 44px;
-  }
-
-  .ssim-values .ssim-values-weapon span,
-  .ssim-values .ssim-values-weapon small {
-    max-width: 200px;
-  }
-}
-
-@container (min-width: 1250px) {
-  .ssim-values .ssim-values-weapon {
-    max-width: none;
-  }
-
-  .ssim-values .ssim-values-weapon span,
-  .ssim-values .ssim-values-weapon small {
-    display: inline;
-    max-width: none;
-  }
-
-  .ssim-values .ssim-values-weapon span {
-    margin-right: 6px;
-  }
-}
-
-/* SSIM, Values, Edits: a field outlined in Accent while its value differs from the Game build's, and in Danger while
-   the value entered in it is not applied. */
-input.ssim-value-edited {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-input.ssim-value-refused {
-  border-color: var(--danger);
-  box-shadow: inset 0 0 0 1px var(--danger);
+  gap: 12px 24px;
 }
 
 /* SSIM, Volley playback: Play Volley, the Speed select, and the time shown in one row; under it the Time bar in its
@@ -10299,33 +10105,6 @@ input.ssim-seed {
   flex-basis: 100%;
 }
 
-/* SSIM, Layout: in half the screen, the Values table takes narrower fields, so that each Weapon handling has its
-   whole row in sight. */
-.ssim-half .ssim-values-table th,
-.ssim-half .ssim-values-table td {
-  padding: 3px 2px;
-}
-
-.ssim-half input.ssim-value {
-  padding: 0 3px;
-}
-
-/* SSIM, Layout, Panel: over the whole screen, the Values table is seen whole, each Weapon in one line of its name and
-   its Shot types. */
-.ssim-whole .ssim-values-weapon {
-  max-width: 330px;
-}
-
-.ssim-whole .ssim-values-weapon span,
-.ssim-whole .ssim-values-weapon small {
-  display: inline;
-  max-width: none;
-}
-
-.ssim-whole .ssim-values-weapon span {
-  margin-right: 6px;
-}
-
 /* SSIM, Charts, and Layout, Panel: over the whole screen, the table of Hits expected in 400 Ticks is compact, so that it
    stands whole beside the charts. */
 .ssim-whole .ssim-chart .ssim-table th,
@@ -10385,53 +10164,6 @@ input.ssim-seed {
   gap: 2px;
   margin: 0;
   padding-left: 18px;
-}
-
-/* TSIM, Values: the table of the values. */
-.tsim-table {
-  border-collapse: collapse;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tsim-table th,
-.tsim-table td {
-  padding: 2px 5px;
-  border-bottom: 1px solid var(--raised);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.tsim-table thead th {
-  border-bottom-color: var(--border);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.tsim-table .num {
-  text-align: right;
-}
-
-/* TSIM, Values: a value that differs from that of the Game build is marked, and a refused one in Warning. */
-.tsim-value-input {
-  width: 72px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.tsim-values-table tr.tsim-edited .ssim-key {
-  color: var(--accent-text);
-}
-
-.tsim-value-input.tsim-refused {
-  border-color: var(--warning);
-}
-
-.tsim-refusal {
-  display: block;
-  max-width: 320px;
-  white-space: normal;
-  font-size: 11px;
 }
 
 .tsim-drill-side {
@@ -10868,7 +10600,8 @@ input.ssim-seed {
   letter-spacing: 0.06em;
 }
 
-.auto-simulator .btn[aria-pressed='true'] {
+.auto-simulator .btn[aria-pressed='true'],
+.variant-dialog .btn[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent-text);
 }
@@ -10887,13 +10620,19 @@ input.ssim-seed {
   margin-top: 8px;
 }
 
-.auto-folder {
+/* TREC, Folder: into which part of the folder something is written. */
+.folder-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   font-size: 13px;
+}
+
+.folder-line .btn {
+  height: 30px;
+  padding: 0 10px;
 }
 
 .auto-kept-list {
@@ -11399,18 +11138,65 @@ input.ssim-seed {
   min-height: 2.8em;
 }
 
-.auto-field-row .auto-variant-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+/* MENU, The Variant that is tried: the list of the Variants, and beside it, or under it in a row of two lines, the
+   button of its values and what else is to be known of it. */
+.variant-choice {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px 8px;
+}
+
+.variant-choice select {
+  width: 250px;
+  height: 30px;
+  padding: 0 8px;
   font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.variant-choice .variant-tried {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.variant-choice-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.variant-choice-line .btn {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.variant-choice-line span {
+  min-width: 0;
+  max-width: 420px;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* VARIANT: other values than those of the game, each in a line. */
+/* What was fought with another Variant than the game as it is says so. */
+.variant-named {
+  color: var(--accent-text);
+}
+
+.sim2-bar .variant-choice {
+  display: grid;
+  grid-auto-rows: 30px;
+  width: 250px;
+}
+
+/* What is otherwise in the Variant that is tried. */
 .dialog.variant-dialog {
-  max-width: 620px;
+  max-width: 760px;
 }
 
 .variant-body {
@@ -11420,40 +11206,174 @@ input.ssim-seed {
   padding-bottom: 14px;
 }
 
-.variant-row {
-  display: grid;
-  grid-template-columns: 1fr 84px 124px 84px;
+.variant-cheat {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-height: 36px;
-  gap: 12px;
+  gap: 8px;
   border-bottom: 1px solid var(--divider);
   font-size: 14px;
 }
 
-.variant-row input {
-  width: 100%;
-  height: 28px;
+.variant-cheat .inline {
+  margin: 0;
 }
 
-.variant-row .btn {
+.variant-cheat .btn {
   height: 28px;
   padding: 0 10px;
 }
 
-.dialog-actions.variant-actions {
-  align-items: center;
-  justify-content: space-between;
+.variant-won input[type='number'] {
+  width: 64px;
+  height: 28px;
+  padding: 0 6px;
 }
 
+.dialog-actions.variant-actions {
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* The name and the reason have a line of their own, under which the folder and the buttons stand. */
 .variant-name {
   display: flex;
-  flex: 1;
+  flex: 2 1 40%;
   align-items: center;
-  gap: 10px;
+  min-width: 0;
+  gap: 8px;
 }
 
 .variant-name input {
   flex: 1;
+  width: 0;
+  min-width: 120px;
+  height: 36px;
+}
+
+.variant-why {
+  flex: 3 1 50%;
+}
+
+.variant-actions .folder-line {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.variant-unread {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/* MENU, Changing a value: the tables of values that can be changed. */
+.values-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.values-head .btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.values-table {
+  justify-self: start;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.values-table th,
+.values-table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--raised);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.values-table th {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.values-table tr:first-child > [scope='rowgroup'] {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.values-table tbody + tbody > tr:first-child > th {
+  padding-top: 14px;
+}
+
+.values-table th small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* A property is called as its GDR calls it; over a narrow column its name takes a line for each of its parts. */
+.values-table .value-name {
+  color: var(--text-muted);
+  font: 11px var(--font-figure);
+  word-spacing: normal;
+  text-align: right;
+  vertical-align: bottom;
+}
+
+.values-table .value-name .value-name-part {
+  display: block;
+}
+
+.values-table .btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+input.value-field {
+  width: 72px;
+  height: 26px;
+  padding: 0 4px;
+  font: 12px var(--font-figure);
+  word-spacing: normal;
+  text-align: right;
+}
+
+/* A field is outlined in Accent while its value is otherwise than in the game, and in Danger while the game cannot have
+   what was entered in it. */
+input.value-changed {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+input.value-refused {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.values-list th {
+  min-width: 200px;
+  padding-right: 20px;
+  white-space: normal;
+}
+
+/* In the dialog, several lists stand under one another, and their fields are in line at its right edge. */
+.variant-dialog .values-list,
+.variant-dialog .values-list th {
+  width: 100%;
+}
+
+.values-list input.value-field {
+  width: 84px;
+}
+
+/* What the game has is as wide in every list, so that the lists under one another are in line. */
+.values-list .muted {
+  min-width: 112px;
 }
 
 /* The run that is selected. */
@@ -11476,7 +11396,6 @@ input.ssim-seed {
 }
 
 .auto-simulator .auto-run-buttons .btn,
-.auto-simulator .auto-folder .btn,
 .auto-reference .btn {
   height: 30px;
   padding: 0 10px;

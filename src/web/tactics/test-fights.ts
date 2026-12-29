@@ -21,6 +21,7 @@ import {
   type RecordedFight,
   type RecordedNonsense,
   type RecordedStop,
+  type RulesVariant,
   type Side,
   type TacticalCombatState,
 } from '../../engine/index.ts';
@@ -41,7 +42,6 @@ import {
   type NormalMap,
   type SuiteTest,
 } from './tactical-ai-tests.ts';
-import type { TacticsValues } from './values.ts';
 
 /** How many fights the Test suite screen plays at once, at most. More than this only slow each other and the screen. */
 export const FIGHTS_AT_ONCE = 8;
@@ -52,7 +52,6 @@ export interface Arena {
   readonly content: SetupContent;
   readonly pieces: PieceCatalog;
   readonly maps: readonly CombatMap[];
-  readonly values: TacticsValues;
   /** The Combat maps of the tests that were built so far, by their `id`, so that all fights of a test have the same one. */
   readonly grounds: Map<string, CombatMap | null>;
 }
@@ -92,15 +91,18 @@ export function answered<T>(result: Answer<T>): T {
   return result.value;
 }
 
-/** An engine of its own with the Game build, for a thread that plays fights and has no Session. */
-export async function openArena(): Promise<Arena> {
+/** An engine of its own, with the game as it is or with a Variant, for a thread that plays fights and has no Session. */
+export async function openArena(variant: RulesVariant | null = null): Promise<Arena> {
   prepareTacticalCombats(Infinity);
   let id = 0;
-  const engine = await createEngine({
-    storage: new MemoryStorage(),
-    newId: () => `id-${(id += 1)}`,
-    randomNumbers: (n) => Array.from({ length: n }, () => 7),
-  });
+  const engine = await createEngine(
+    {
+      storage: new MemoryStorage(),
+      newId: () => `id-${(id += 1)}`,
+      randomNumbers: (n) => Array.from({ length: n }, () => 7),
+    },
+    variant === null ? {} : { variant },
+  );
   const tools = engine.session.combatSimulator;
   const content = setupContentOf(tools);
   if (content === null) {
@@ -111,11 +113,6 @@ export async function openArena(): Promise<Arena> {
     content,
     pieces: pieceCatalogOfTools(tools),
     maps: answered(tools.getCombatMaps()),
-    values: {
-      ai: answered(tools.getTacticalAiParameters()),
-      detection: answered(tools.getTacticalDetectionParameters()),
-      strain: answered(tools.getTacticalStrainParameters()),
-    },
     grounds: new Map(),
   };
 }
@@ -153,7 +150,7 @@ export function begunFight(
   { id, mode, seed }: TestFight,
   test: SuiteTest = suiteTestOf(id),
 ): TacticalCombatState {
-  const { tools, content, values } = arena;
+  const { tools, content } = arena;
   const map = suiteMapOf(test, arena);
   if (map === null) {
     throw new Error(`The Game build has no Combat map of ${id}.`);
@@ -167,9 +164,7 @@ export function begunFight(
     return answered(tools.applyTacticalInput(answered(tools.startTacticalCombat(setup)), begin));
   }
   const plainView = test.plainView === true;
-  let state = answered(
-    tools.startTacticalCombat(drillSetup(content, test, map, { mode, seed, plainView, values })),
-  );
+  let state = answered(tools.startTacticalCombat(drillSetup(content, test, map, { mode, seed, plainView })));
   for (const input of drillPlaceInputs(test, state)) {
     state = answered(tools.applyTacticalInput(state, input));
   }

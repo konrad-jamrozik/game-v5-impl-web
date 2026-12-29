@@ -11,39 +11,13 @@ import {
   fightMission,
   fightMissionQuickly,
   missionFights,
-  quickBuildOf,
   resultOfReport,
   setupSeedOfMission,
   tacticalBuildOf,
 } from './mechanics/missions/mission-fight.ts';
-import { aimSpreads, hitCounts, shotPicture, volleys } from './mechanics/tactical-combat/shooting.ts';
-import {
-  advanceTacticalCombat,
-  applyTacticalInput,
-  startTacticalCombat,
-  tacticalOutlook,
-  tacticalPath,
-  bodyVoxelsOf,
-  exposures,
-  pieceBreaking,
-  pieceVoxels,
-  sightLines,
-  tacticalBlast,
-  tacticalBodies,
-  tacticalShots,
-  tacticalStateAt,
-  tacticalStrain,
-  tacticalVoxelsOfFire,
-  sightTiles,
-} from './mechanics/tactical-combat/tactical-combat.ts';
-import { issue, type TacticalCombatState } from './mechanics/tactical-combat/tactical-state.ts';
-import {
-  quickCombatRatingsOf,
-  quickCombatReportOf,
-  quickCombatTotalsOf,
-} from './mechanics/quick-combat/quick-combat-report.ts';
-import { isRejection, type Rejection } from './result.ts';
+import { isRejection } from './result.ts';
 import { checkGameAction } from './actions/actions.ts';
+import { answerCombatTool } from './combat-tools.ts';
 import { advanceTurnOf, applyActionTo, checkAdvanceTurn } from './play.ts';
 import { playPrologue } from './prologue/prologue.ts';
 import type { ConfigurationValueDescriptor, GameRules } from './rules.ts';
@@ -59,7 +33,6 @@ import {
   currentRetiredWorldStateView,
   estimateTeamProgressGain,
   gameDataView,
-  combatSimulatorContentView,
   historyView,
   initiativeOperationLevelsView,
   inspectCampaignState,
@@ -111,23 +84,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
   // TCOMBAT and TAI: what a Tactical combat reads of the Game build, formed now, so that a CombatMap that is not a valid
   // Combat map is reported when the game starts.
-  const { content: tactical, maps: combatMaps } = tacticalBuildOf(gdrs);
-  const quick = quickBuildOf(gdrs);
-  /** QCOMBAT: one Quick combat, or many of the same two sides; undefined for any other tool. */
-  const quickCombats = (tool: string, args: unknown): unknown => {
-    if (tool === 'fightQuickCombat') {
-      return quickCombatReportOf(quick, gdrs.missionSiteArchetypes, args);
-    }
-    if (tool === 'fightQuickCombats') {
-      const { setup, count } = (args ?? {}) as { setup?: unknown; count?: unknown };
-      return quickCombatTotalsOf(quick, setup, count);
-    }
-    return undefined;
-  };
-  // TCOMBAT, Tactical combat in the Session API: a state is handed out frozen, so that it comes back with no copy and
-  // no check.
-  const handedOut = (value: TacticalCombatState | Rejection): TacticalCombatState | Rejection =>
-    isRejection(value) ? value : issue(value, tactical);
+  tacticalBuildOf(gdrs);
   return {
     gameBuild: GAME_BUILD,
     presets: gdrs.campaignConfigurations.map((preset) => ({
@@ -280,168 +237,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       throw new Error(`There is no developer query ${query}`);
     },
-    developerTool(_state, tool, args) {
-      const fought = quickCombats(tool, args);
-      if (fought === undefined) {
-        throw new Error(`There is no developer tool ${tool}`);
-      }
-      return fought;
-    },
-    combatSimulatorTool(tool, args) {
-      if (tool === 'getContent') {
-        return combatSimulatorContentView(gdrs);
-      }
-      const fought = quickCombats(tool, args);
-      if (fought !== undefined) {
-        return fought;
-      }
-      if (tool === 'rateSides') {
-        return quickCombatRatingsOf(quick, gdrs.missionSiteArchetypes, args);
-      }
-      if (tool === 'getCombatMaps') {
-        return combatMaps;
-      }
-      // TCOMBAT, Tactical combat in the Session API: none of them keeps anything.
-      const given = (args ?? {}) as Record<string, unknown>;
-      if (tool === 'getWeaponHandlings') {
-        return tactical.handlings;
-      }
-      if (tool === 'getExplosives') {
-        return tactical.explosives;
-      }
-      if (tool === 'getTacticalCombatParameters') {
-        return tactical.rules;
-      }
-      if (tool === 'getTacticalAiParameters') {
-        return tactical.ai;
-      }
-      if (tool === 'getAttributeParameters') {
-        return tactical.attributes;
-      }
-      if (tool === 'getCombatantArchetypes') {
-        return tactical.archetypes;
-      }
-      if (tool === 'getTacticalCombatTeams') {
-        return tactical.teams;
-      }
-      if (tool === 'getTacticalDetectionParameters') {
-        return tactical.detection;
-      }
-      if (tool === 'getTacticalStrainParameters') {
-        return tactical.strain;
-      }
-      if (tool === 'getTacticalStrain') {
-        return tacticalStrain(tactical, given['state']);
-      }
-      if (tool === 'getShotPicture') {
-        return shotPicture(
-          tactical,
-          given['state'],
-          given['shooter'],
-          given['target'],
-          given['spreads'],
-          given['aimPoint'],
-          given['fromHip'],
-          given['trained'],
-        );
-      }
-      if (tool === 'getAimSpreads') {
-        return aimSpreads(
-          tactical,
-          given['handling'],
-          given['parameters'],
-          given['shooter'],
-          given['ticks'],
-          given['fromHip'],
-        );
-      }
-      if (tool === 'getVolleys') {
-        return volleys(
-          tactical,
-          given['handling'],
-          given['parameters'],
-          given['shooter'],
-          given['shotType'],
-          given['span'],
-          given['lowered'],
-        );
-      }
-      if (tool === 'getHitCounts') {
-        return hitCounts(given['hitChances']);
-      }
-      if (tool === 'getPieceKinds') {
-        return tactical.pieces.kinds;
-      }
-      if (tool === 'getPieceMaterials') {
-        return tactical.pieces.materials;
-      }
-      if (tool === 'getBiomes') {
-        return gdrs.biomes;
-      }
-      if (tool === 'getPieceVoxels') {
-        return pieceVoxels(tactical, given['kind']);
-      }
-      if (tool === 'getTacticalBlast') {
-        return tacticalBlast(tactical, given['state'], given['combatant'], given['explosive'], given['tile']);
-      }
-      if (tool === 'getBodyVoxels') {
-        return bodyVoxelsOf(given['facing'], given['stance'], given['lean'], given['figure']);
-      }
-      if (tool === 'getPieceBreaking') {
-        return pieceBreaking(
-          tactical,
-          given['combatMap'],
-          given['broken'],
-          given['point'],
-          given['breachRadius'],
-        );
-      }
-      if (tool === 'startTacticalCombat') {
-        return handedOut(startTacticalCombat(tactical, args));
-      }
-      if (tool === 'applyTacticalInput') {
-        return handedOut(applyTacticalInput(tactical, given['state'], given['input']));
-      }
-      if (tool === 'advanceTacticalCombat') {
-        const each = given['each'];
-        return handedOut(
-          advanceTacticalCombat(
-            tactical,
-            given['state'],
-            given['ticks'],
-            undefined,
-            typeof each === 'function' ? (each as (state: TacticalCombatState) => void) : undefined,
-          ),
-        );
-      }
-      if (tool === 'getExposures') {
-        return exposures(tactical, given['state']);
-      }
-      if (tool === 'getTacticalPath') {
-        return tacticalPath(tactical, given['state'], given['combatant'], given['tile'], given['stepType']);
-      }
-      if (tool === 'getTacticalShots') {
-        return tacticalShots(tactical, given['state'], given['combatant'], given['tile']);
-      }
-      if (tool === 'getTacticalOutlook') {
-        return tacticalOutlook(tactical, given['state'], given['combatant'], given['tile']);
-      }
-      if (tool === 'getTacticalStateAt') {
-        return handedOut(tacticalStateAt(tactical, given['state'], given['time']));
-      }
-      if (tool === 'getSightTiles') {
-        return sightTiles(tactical, given['state'], given['who']);
-      }
-      if (tool === 'getVoxelsOfFire') {
-        return tacticalVoxelsOfFire(tactical, given['state'], given['combatant']);
-      }
-      if (tool === 'getSightLines') {
-        return sightLines(tactical, given['state'], given['combatant']);
-      }
-      if (tool === 'getTacticalBodies') {
-        return tacticalBodies(tactical, given['state']);
-      }
-      throw new Error(`There is no Combat simulator operation ${tool}`);
-    },
+    developerTool: (_state, tool, args) => answerCombatTool(gdrs, tool, args),
+    combatSimulatorTool: (tool, args) => answerCombatTool(gdrs, tool, args),
   };
 }

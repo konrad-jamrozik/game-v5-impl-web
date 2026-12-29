@@ -7,11 +7,11 @@
  *
  * Usage: npm run ai:test -- --mode turnBased
  * While a Tactical AI or a value is being changed: --only <id> plays one test, or several between commas, --seed <n>
- * one seed of it, --tiers <n> stops after so many tiers, and --set strain.duckingThreshold=600 plays with another value
- * than that of the game; `tried-values.ts` says which there are. A run with any of these judges nothing.
+ * one seed of it, --tiers <n> stops after so many tiers, and --variant <name or file> plays with a Variant in place of the
+ * game; `variant-file.ts` says how one is named. A run with any of these judges nothing.
  *
- * Beside it, `npm run ai:look` shows why the Combatants of one fight do what they do, `npm run ai:compare` plays several
- * variants on more seeds, and `npm run ai:same` says which fights a change leaves alone.
+ * Beside it, `npm run ai:look` shows why the Combatants of one fight do what they do, `npm run ai:compare` plays the game
+ * and several Variants on more seeds, and `npm run ai:same` says which fights a change leaves alone.
  */
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
@@ -26,7 +26,7 @@ import { testFightAddress } from '../src/web/tactics/test-address.ts';
 import { verdictOf, type TestResult } from '../src/web/tactics/test-fights.ts';
 import type { TestJob } from './ai-test-fight.ts';
 import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
-import { triedValueOf } from './tried-values.ts';
+import { fightVariantNamed } from './variant-file.ts';
 
 const { values } = parseArgs({
   options: {
@@ -34,18 +34,20 @@ const { values } = parseArgs({
     only: { type: 'string' },
     seed: { type: 'string' },
     tiers: { type: 'string' },
-    set: { type: 'string', multiple: true, default: [] },
+    variant: { type: 'string' },
+    folder: { type: 'string' },
   },
 });
 const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
 if (mode === undefined) {
   throw new Error(`There is no Combat mode ${values.mode}; name one of ${COMBAT_MODES.join(', ')}.`);
 }
-const tried = values.set.map(triedValueOf);
+const played =
+  values.variant === undefined ? {} : { variant: fightVariantNamed(values.variant, values.folder) };
 const threads = openThreads<TestResult>(new URL('./ai-test-fight.ts', import.meta.url), FIGHT_THREADS);
 const seeds = values.seed === undefined ? TEST_SEEDS : [values.seed];
-/** Whether the game shows these fights: it plays them with the values of its Game build alone. */
-const isShown = tried.length === 0 && seeds.every(isWatchedSeed);
+/** Whether the game shows these fights as they were judged, whichever Variant is tried there. */
+const isShown = played.variant === undefined && seeds.every(isWatchedSeed);
 
 /** One line for each thing that is wrong with the fights of a test, and where the game shows one of them. */
 function wrongLines(test: SuiteTest, results: readonly TestResult[]): readonly string[] {
@@ -72,7 +74,7 @@ function wrongLines(test: SuiteTest, results: readonly TestResult[]): readonly s
 
 /** Plays some tests or Normal maps on every seed and reports each; returns whether all of them are passed. */
 async function run(specs: readonly SuiteTest[]): Promise<boolean> {
-  const jobs: TestJob[] = specs.flatMap(({ id }) => seeds.map((seed) => ({ id, mode, seed, tried })));
+  const jobs: TestJob[] = specs.flatMap(({ id }) => seeds.map((seed) => ({ id, mode, seed, ...played })));
   const results = await threads.run(jobs);
   let passed = true;
   for (const spec of specs) {
@@ -93,8 +95,13 @@ async function run(specs: readonly SuiteTest[]): Promise<boolean> {
 
 const started = performance.now();
 const partial =
-  values.only !== undefined || values.seed !== undefined || values.tiers !== undefined || tried.length > 0;
-console.log(`Test run · ${COMBAT_MODE_NAMES[mode]}${partial ? ' · a part, which judges nothing' : ''}`);
+  values.only !== undefined ||
+  values.seed !== undefined ||
+  values.tiers !== undefined ||
+  played.variant !== undefined;
+console.log(
+  `Test run · ${COMBAT_MODE_NAMES[mode]}${played.variant === undefined ? '' : ` · the Variant ${played.variant.name}`}${partial ? ' · judges nothing' : ''}`,
+);
 let ok = true;
 if (values.only !== undefined) {
   const specs = TEST_SUITE.filter((each) => (values.only as string).split(',').includes(each.id));

@@ -4,7 +4,7 @@
  * fights as the command is checked in `e2e/test-suite.spec.ts`.
  */
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { createTacticalTools, type NonsenseKind } from '../../src/engine/index.ts';
+import { createTacticalTools, type NonsenseKind, type RulesVariant } from '../../src/engine/index.ts';
 import { TacticalRunner } from '../../src/web/tactical-combat/tactical-runner.ts';
 import {
   NONSENSE,
@@ -23,7 +23,8 @@ import {
   type TestFight,
   type TestResult,
 } from '../../src/web/tactics/test-fights.ts';
-import { TestJudges } from '../../src/web/tactics/test-judges.ts';
+import { TestJudges, resultIn, resultsIn } from '../../src/web/tactics/test-judges.ts';
+import type { JudgedAnswer, JudgedAsk } from '../../src/web/tactics/test-worker.ts';
 
 /** A fight in which everything held, without Nonsense, but for what is given. */
 const resultOf = (fight: TestFight, other: Partial<TestResult> = {}): TestResult => ({
@@ -47,6 +48,32 @@ const passesWith = (test: SuiteTest, count: number, other: Partial<TestResult>):
       resultOf({ id: test.id, mode: 'turnBased', seed }, place < count ? other : {}),
     ),
   ).passes;
+
+/** Has each Web Worker judge its fights at once, each as `holds` says; returns what they were asked so far. */
+function judgeAtOnce(holds: (fight: TestFight) => boolean): JudgedAsk[] {
+  const asked: JudgedAsk[] = [];
+  vi.stubGlobal(
+    'Worker',
+    class {
+      private answer: (event: { data: JudgedAnswer }) => void = () => {};
+      addEventListener(kind: string, listener: (event: { data: JudgedAnswer }) => void): void {
+        if (kind === 'message') {
+          this.answer = listener;
+        }
+      }
+      postMessage(ask: JudgedAsk): void {
+        asked.push(ask);
+        const { fight } = ask;
+        const result = resultOf(fight, { held: suiteTestOf(fight.id).expects.map(() => holds(fight)) });
+        queueMicrotask(() => {
+          this.answer({ data: { ok: true, result } });
+        });
+      }
+      terminate(): void {}
+    },
+  );
+  return asked;
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -80,26 +107,7 @@ describe('TAITEST: Test run', () => {
 
   it('plays each fight of one Test tier after the other, and nothing after a tier that is not passed', async () => {
     let fails: string | null = SUITE_STEPS[1]!.tests.at(-1)!.id;
-    let played: string[] = [];
-    /** A Web Worker that judges each fight at once. */
-    class Judge {
-      private answer: (event: { data: unknown }) => void = () => {};
-      addEventListener(kind: string, listener: (event: { data: unknown }) => void): void {
-        if (kind === 'message') {
-          this.answer = listener;
-        }
-      }
-      postMessage(fight: TestFight): void {
-        played.push(`${fight.id} ${fight.seed}`);
-        const { expects } = suiteTestOf(fight.id);
-        const result = resultOf(fight, { held: expects.map(() => fight.id !== fails) });
-        queueMicrotask(() => {
-          this.answer({ data: { ok: true, result } });
-        });
-      }
-      terminate(): void {}
-    }
-    vi.stubGlobal('Worker', Judge);
+    const asked = judgeAtOnce(({ id }) => id !== fails);
     const judges = new TestJudges();
     const runOf = async () => {
       judges.makeRun('turnBased');
@@ -108,17 +116,48 @@ describe('TAITEST: Test run', () => {
       });
       return judges.now().run;
     };
+    const played = () => asked.splice(0).map(({ fight: { id, seed } }) => `${id} ${seed}`);
     const fightsOf = (tests: readonly SuiteTest[]): string[] =>
       tests.flatMap(({ id }) => TEST_SEEDS.map((seed) => `${id} ${seed}`)).sort();
 
     expect(await runOf()).toEqual({ mode: 'turnBased', step: 1, state: 'failed' });
-    expect(played.sort()).toEqual(fightsOf([...SUITE_STEPS[0]!.tests, ...SUITE_STEPS[1]!.tests]));
+    expect(played().sort()).toEqual(fightsOf([...SUITE_STEPS[0]!.tests, ...SUITE_STEPS[1]!.tests]));
 
     // The next Test run plays every fight anew.
     fails = null;
-    played = [];
     expect(await runOf()).toEqual({ mode: 'turnBased', step: SUITE_STEPS.length - 1, state: 'passed' });
-    expect(played.sort()).toEqual(fightsOf(TEST_SUITE));
+    expect(played().sort()).toEqual(fightsOf(TEST_SUITE));
+    judges.close();
+  });
+
+  it('keeps the results of each Variant apart from those of the game, whatever the Variant is called', async () => {
+    const asked = judgeAtOnce(() => true);
+    const judges = new TestJudges();
+    const [test] = SUITE_STEPS[0]!.tests;
+    const judgedWith = async (variant: RulesVariant | null) => {
+      judges.judgeWith(variant);
+      judges.judge(test!, 'turnBased');
+      await vi.waitFor(() => {
+        expect(resultsIn(judges.now(), test!, 'turnBased')).toHaveLength(TEST_SEEDS.length);
+      });
+      return asked.splice(0).map((ask) => ask.variant?.name ?? null);
+    };
+    const variant: RulesVariant = { name: 'one', values: { 'tactical_ai.weigh': { to_post: 0 } } };
+    const other: RulesVariant = { name: 'one', values: { 'tactical_ai.weigh': { to_post: 1 } } };
+    const allWith = (name: string | null) => TEST_SEEDS.map(() => name);
+    expect(await judgedWith(null)).toEqual(allWith(null));
+    expect(await judgedWith(variant)).toEqual(allWith('one'));
+    expect(await judgedWith(other)).toEqual(allWith('one'));
+    // All three are known by now.
+    expect(await judgedWith(null)).toEqual([]);
+    expect(await judgedWith({ ...variant, name: 'renamed' })).toEqual([]);
+
+    // A fight that was watched counts only where it was fought with that with which the fights are judged.
+    const fight: TestFight = { id: test!.id, mode: 'turnBased', seed: TEST_SEEDS[0]! };
+    judges.add(resultOf(fight, { rounds: 99 }), null);
+    expect(resultIn(judges.now(), fight)?.rounds).toBe(3);
+    judges.add(resultOf(fight, { rounds: 99 }), variant);
+    expect(resultIn(judges.now(), fight)?.rounds).toBe(99);
     judges.close();
   });
 

@@ -44,6 +44,7 @@ import {
   type SpreadOfShot,
   type WeaponHandling,
 } from './shots.ts';
+import { alwaysHits } from './stats.ts';
 import type { TacticalContent } from './tactical-combat.ts';
 import { SIDE_NAMES } from './map.ts';
 import { bodyOfUnit, lineOfFire, pictureOf, simOf } from './tactical-sim.ts';
@@ -385,7 +386,11 @@ function shootingOf(
     ),
     rules,
     shooter,
-    circumstances: { ...PLAIN_SHOT, cone: levelFactor(rules, shooter.shootingAccuracy) },
+    circumstances: {
+      ...PLAIN_SHOT,
+      // Whoever asks stands for an Agent.
+      cone: alwaysHits(content.variant, 'agents') ? 0 : levelFactor(rules, shooter.shootingAccuracy),
+    },
   };
 }
 
@@ -546,7 +551,8 @@ export function volleys(
   /** Writes the Firing cone of a shot at each time not written yet: that of the weapon, times the Unsteadiness. */
   const reach = (until: number): void => {
     for (let time = spreads.length; time <= Math.min(until, span); time += 1) {
-      const spread = (settled ?? start) * unsteadinessOf(rules, lastStepType, time);
+      const spread =
+        circumstances.cone === 0 ? 0 : (settled ?? start) * unsteadinessOf(rules, lastStepType, time);
       trained.push(spread);
       spreads.push(spread * circumstances.cone);
     }

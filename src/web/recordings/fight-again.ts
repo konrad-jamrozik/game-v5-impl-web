@@ -10,7 +10,6 @@ import {
   decodeTacticalSetupSeed,
   deepEqual,
   setupOfTacticalSetupSeed,
-  type Engine,
   type Result,
   type Side,
   type TacticalCombatSetup,
@@ -18,6 +17,7 @@ import {
   type TacticalCombatantSetup,
   type TacticalInput,
 } from '../../engine/index.ts';
+import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import {
   hasMissions,
   isSameRow,
@@ -33,8 +33,6 @@ import {
 } from '../tactical-combat/team-rows.ts';
 import { kindOfName } from '../../simulators/recordings/recording.ts';
 
-type Tools = Engine['session']['combatSimulator'];
-
 /** A Tactical combat that is to be fought again. */
 export interface FoughtAgain {
   readonly setup: TacticalCombatSetup;
@@ -44,8 +42,12 @@ export interface FoughtAgain {
   readonly atBegin: readonly TacticalInput[];
 }
 
-/** Sets up the Tactical combat of the text of a Tactical setup seed again, by the rules of the present Game build. */
-export function setUpAgain(tools: Tools, text: string): Result<FoughtAgain> {
+/**
+ * Sets up the Tactical combat of the text of a Tactical setup seed again, by the rules of the present Game build and, as
+ * VARIANT says, with the Variant that it was fought with.
+ */
+export function setUpAgain(text: string): Result<FoughtAgain> {
+  const { tools } = fightContentOf(null);
   const held = decodeTacticalSetupSeed(text);
   const setup = held.ok ? setupOfTacticalSetupSeed(held.value) : held;
   if (!held.ok || !setup.ok) {

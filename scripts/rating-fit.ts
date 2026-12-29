@@ -11,6 +11,8 @@
  *   e.g. to measure the grounds once more after the levels were rounded.
  * - `--reference rifle`: the Weapon whose `rating_factor` stays, because fights only tell what a Weapon is worth beside
  *   another one.
+ * - `--variant <name or file>`: judges the values of a Variant in place of those of the game, e.g. for a sample that was
+ *   fought with it; `variant-file.ts` says how one is named.
  *
  * It takes a team whose Combat rating is the share s of the Enemies' to win with the probability 1 ÷ (1 + s^−k), and
  * looks for the k and the values that make what became of the fights most likely. Each value is held near the one of the
@@ -24,7 +26,7 @@
  * - Each measured value beside the one of the Game build, with the bounds of one standard error.
  */
 import { parseArgs } from 'node:util';
-import { ATTRIBUTES, bootstrapGdrCatalog } from '../src/gdr/index.ts';
+import { ATTRIBUTES } from '../src/gdr/index.ts';
 import { personOfEnemy, type Person } from '../src/engine/mechanics/agents/agents.ts';
 import {
   exactRatingOf,
@@ -36,6 +38,7 @@ import { must } from '../src/kernel/index.ts';
 import { errorsOf, solved } from './equations.ts';
 import { agentOf, enemiesAt } from './mission-fight-setup.ts';
 import { fightsIn } from './sample-fights.ts';
+import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
 const GROUPS = ['level', 'weapon', 'explosive', 'ground', 'exhaustion'] as const;
 type Group = (typeof GROUPS)[number];
@@ -45,10 +48,14 @@ const { values: options, positionals: files } = parseArgs({
   options: {
     free: { type: 'string', default: GROUPS.join(',') },
     reference: { type: 'string', default: 'rifle' },
+    variant: { type: 'string' },
+    folder: { type: 'string' },
   },
 });
 const freeGroups = GROUPS.filter((group) => options.free.split(',').includes(group));
-const gdrs = bootstrapGdrCatalog();
+const variant =
+  options.variant === undefined ? undefined : fightVariantNamed(options.variant, options.folder);
+const gdrs = gdrsWith(variant);
 const now = ratingRulesOf(gdrs);
 
 /** Some persons who are alike. */
@@ -284,7 +291,7 @@ const gameOdds = oddsOf(trialOf(slopeAlone, game.at));
 const lossOf = (odds: Vector): string =>
   (-all.reduce((sum, index) => sum + logOf(fights[index]!.won, odds[index]!), 0) / fights.length).toFixed(4);
 console.log(
-  `${fights.length} fights. The values of the Game build: loss ${lossOf(gameOdds)}, k ${game.at[0]!.toFixed(2)} ± ${game.errors[0]!.toFixed(2)}`,
+  `${fights.length} fights. The values of ${variant === undefined ? 'the Game build' : `the Variant ${variant.name}`}: loss ${lossOf(gameOdds)}, k ${game.at[0]!.toFixed(2)} ± ${game.errors[0]!.toFixed(2)}`,
 );
 const BOUNDS = [0, 0.5, 0.65, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.75, 2, 2.5, Infinity];
 BOUNDS.slice(1).forEach((to, place) => {

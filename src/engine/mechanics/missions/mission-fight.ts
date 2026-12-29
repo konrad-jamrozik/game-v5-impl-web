@@ -192,6 +192,8 @@ export function setupSeedOfMission(world: CurrentWorldState, fight: MissionFight
     seed: missionCombatSeed(world.seed, fight.mission.id),
     mode: 'simultaneous',
     plainView: false,
+    // Whoever fights it, e.g. a Web Worker, has no other way to know with which values the Campaign is played.
+    ...(gdrs.variant === undefined ? {} : { variant: gdrs.variant }),
     values: {},
     inputs: BEGIN_ALONE,
   });
@@ -242,7 +244,8 @@ export function checkPlayedCombat(setupSeed: string, played: string): Rejection 
 
 /** Fights the Tactical combat of a Mission, given as its Tactical setup seed, to its end. */
 export function fightMission(setupSeed: string, gdrs: GdrCatalog): TacticalCombatResult {
-  const result = foughtOut(tacticalBuildOf(gdrs), setupSeed);
+  const held = decodeTacticalSetupSeed(setupSeed);
+  const result = isRejection(held) ? held : foughtOut(tacticalBuildOf(gdrs), held);
   if (isRejection(result)) {
     throw new EngineDefect(`The Tactical combat of a Mission was not fought: ${result.message}`);
   }

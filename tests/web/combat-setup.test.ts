@@ -21,7 +21,6 @@ import {
   openingTeams,
   rowsOfTeam,
   setupContentOf,
-  setupContentWith,
   tacticalSetupOf,
   withAddedRow,
   withRowExplosive,
@@ -198,17 +197,6 @@ describe('CSIM: Setup, Teams', () => {
     expect(agent).toMatchObject({
       attributes: allAt(reached),
       healthHundredths: mostHealthOf(content.rules, reached),
-    });
-  });
-
-  it('each Combatant has the level that the Combatant archetypes tab holds for their kind', async () => {
-    const { content, teamsOf, started, archetypeOf } = await setup();
-    const { id, level } = archetypeOf('enemies');
-    const tried = setupContentWith(content, { [id]: { level: level + 130 } });
-    const teams = teamsOf([{ archetype: archetypeOf('agents').id }], [{ archetype: id }]);
-    expect(hasOf(ok(started(teams, tried)).combatants[1]!)).toMatchObject({
-      attributes: allAt(level + 130),
-      healthHundredths: mostHealthOf(content.rules, level + 130),
     });
   });
 

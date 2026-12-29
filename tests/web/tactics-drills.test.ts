@@ -15,20 +15,10 @@ import {
   drillPlaceInputs,
   drillSetup,
 } from '../../src/web/tactics/drills.ts';
-import type { TacticsValues } from '../../src/web/tactics/values.ts';
-import { placeInputs, placesOf, type Engine, type TacticalCombatState } from '../../src/engine/index.ts';
+import { placeInputs, placesOf, type TacticalCombatState } from '../../src/engine/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
-type Tools = Engine['session']['combatSimulator'];
-
 const ALL = [...DRILLS, ...TACTICAL_AI_TESTS];
-
-/** The Tactics values of the Game build. */
-const valuesOfTools = (tools: Tools): TacticsValues => ({
-  ai: ok(tools.getTacticalAiParameters()),
-  detection: ok(tools.getTacticalDetectionParameters()),
-  strain: ok(tools.getTacticalStrainParameters()),
-});
 
 describe('TSIM: Drills', () => {
   it('each is fought on a valid Combat map, with its Combatants on their Tiles and with the Stances it sets', async () => {
@@ -37,7 +27,6 @@ describe('TSIM: Drills', () => {
     const content = setupContentOf(tools)!;
     const pieces = pieceCatalogOfTools(tools);
     const builtIn = ok(tools.getCombatMaps());
-    const values = valuesOfTools(tools);
     expect(new Set(ALL.map(({ id }) => id)).size).toBe(ALL.length);
     for (const drill of ALL) {
       const map = drillMap(drill, pieces, builtIn);
@@ -46,7 +35,7 @@ describe('TSIM: Drills', () => {
         mapChecks(map!, pieces).filter((check) => !check.holds),
         drill.id,
       ).toEqual([]);
-      const fight = { seed: '1', plainView: drill.plainView === true, values };
+      const fight = { seed: '1', plainView: drill.plainView === true };
       let state = ok(tools.startTacticalCombat(drillSetup(content, drill, map!, fight)));
       expect(state.trace).toEqual([]);
       for (const input of drillPlaceInputs(drill, state)) {
@@ -87,11 +76,7 @@ describe('TSIM: Drills', () => {
     const drill = DRILLS.find((item) => item.id === 'compound')!;
     const map = drillMap(drill, pieceCatalogOfTools(tools), ok(tools.getCombatMaps()))!;
     const started = (seed: string) =>
-      ok(
-        tools.startTacticalCombat(
-          drillSetup(content, drill, map, { seed, plainView: false, values: valuesOfTools(tools) }),
-        ),
-      );
+      ok(tools.startTacticalCombat(drillSetup(content, drill, map, { seed, plainView: false })));
     const tilesOf = (state: TacticalCombatState) => state.combatants.map((item) => item.tile);
     const first = started('1');
     let again = started('2');
@@ -108,11 +93,10 @@ describe('TSIM: Drills', () => {
     const content = setupContentOf(tools)!;
     const pieces = pieceCatalogOfTools(tools);
     const builtIn = ok(tools.getCombatMaps());
-    const values = valuesOfTools(tools);
     for (const drill of ALL) {
       const map = drillMap(drill, pieces, builtIn)!;
       for (const seed of ['2', '3', '4', '5', '6', '7', '8']) {
-        const fight = { seed, plainView: drill.plainView === true, values };
+        const fight = { seed, plainView: drill.plainView === true };
         let state = ok(tools.startTacticalCombat(drillSetup(content, drill, map, fight)));
         for (const input of drillPlaceInputs(drill, state)) {
           state = ok(tools.applyTacticalInput(state, input));

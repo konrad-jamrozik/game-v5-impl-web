@@ -31,7 +31,6 @@ import { FightHelp, useFightHelp } from './fight/FightHelp.tsx';
 import { FightMapView } from './fight/FightMapView.tsx';
 import { FightMenu, SidesLine } from './fight/FightOnMap.tsx';
 import { FightPanel } from './fight/FightPanel.tsx';
-import { useFightContent } from './fight/use-fight-content.ts';
 import { useFightKeys } from './fight/use-fight-keys.ts';
 import { useFightPointer } from './fight/use-fight-pointer.ts';
 import { useFightView } from './fight/use-fight-view.ts';
@@ -46,13 +45,12 @@ export function MissionFight({ mission, onClose }: { mission: MissionOnScreen; o
   const hidesEnemies = plays !== null && !snapshot.revealed;
   /** TREC, What is recorded: Flags are for the Game designer. */
   const records = snapshot.status.devMode;
-  const content = useFightContent();
-  const { tools } = content;
   const { options, setOptions } = useViewOptions(MISSION_VIEW_OPTIONS_SETTING, OPENING_MISSION_VIEW_OPTIONS);
   const viewOptions = { options, setOptions };
   const scene = useRef<MapSceneHandle | null>(null);
   const held = useFight({
-    content,
+    // The game itself is never played with a Variant.
+    variant: null,
     speed: options.speed,
     scene,
     recording: {
@@ -66,8 +64,8 @@ export function MissionFight({ mission, onClose }: { mission: MissionOnScreen; o
     isTaken: (input) => plays === null || isInputOfSide(input, 'agents'),
   });
   const { tactical } = held;
-  const view = useFightView({ content, held, options, isOpen: true, hidesEnemies });
-  const pointer = useFightPointer({ tools, held, view, ordersByPointerOn: options.ordersByPointerOn });
+  const view = useFightView({ held, options, isOpen: true, hidesEnemies });
+  const pointer = useFightPointer({ held, view, ordersByPointerOn: options.ordersByPointerOn });
   useFightKeys({ held, view, options, setOptions, scene, isOpen: true, records });
   const help = useFightHelp(held.setRun);
 
@@ -78,14 +76,14 @@ export function MissionFight({ mission, onClose }: { mission: MissionOnScreen; o
     if (played === null) {
       return;
     }
-    const made = setUpAgain(tools, played.setupSeed);
+    const made = setUpAgain(played.setupSeed);
     if (made.ok) {
       place(made.value.placed);
     } else {
       notify('error', `This Tactical combat cannot be fought: ${made.error.message}`);
       close();
     }
-  }, [tools]);
+  }, []);
 
   /**
    * Leaving it: a Tactical combat that has ended counts for the Mission. One that has not is lost, so the Player is
@@ -138,7 +136,6 @@ export function MissionFight({ mission, onClose }: { mission: MissionOnScreen; o
             <FightHelp
               help={help}
               held={held}
-              tools={tools}
               parts={missionHelpParts(records)}
               sectionsOf={missionSwitchHelp}
             />
@@ -184,7 +181,6 @@ export function MissionFight({ mission, onClose }: { mission: MissionOnScreen; o
         {options.panel === 'hidden' || map === null ? null : (
           <FightPanel
             {...viewOptions}
-            content={content}
             held={held}
             view={view}
             pointer={pointer}
@@ -200,7 +196,7 @@ export function MissionFight({ mission, onClose }: { mission: MissionOnScreen; o
           />
         )}
       </div>
-      <FightMenu {...viewOptions} content={content} held={held} view={view} pointer={pointer} />
+      <FightMenu {...viewOptions} held={held} view={view} pointer={pointer} />
     </main>
   );
 }

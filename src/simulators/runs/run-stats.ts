@@ -1,8 +1,8 @@
 /**
  * ASIM, An Autopilot run while it goes on: how a Campaign that the Basic Autopilot AI plays stands at its Current Turn:
  * its Agency, the work of its Agents, its strength, and its Missions. Everything is read through queries of Player API,
- * but for the names of the Initiative Mission sites by their Initiative operation levels, which are data of the Game
- * build.
+ * but for the names of the Initiative Mission sites by their Initiative operation levels, and the rules by which dice
+ * tell the Health of everybody, which are data of the Game build.
  */
 import { makePlan, type BasicAiThresholds } from '../../ai/index.ts';
 import {
@@ -15,6 +15,8 @@ import {
   type MissionSiteKind,
   type PlayerApi,
   type Result,
+  type RulesVariant,
+  type TacticalRules,
 } from '../../engine/index.ts';
 import type { RunEnding, RunGame } from './run.ts';
 
@@ -108,9 +110,10 @@ export interface RunStats {
   readonly investigatedLeads: readonly { readonly name: string; readonly agents: number }[];
 }
 
-/** What the stats read of the Game build beside a Campaign. */
+/** What the stats read of the Game build, or of a Variant of it, beside a Campaign. */
 export interface StatsData {
   readonly game: GameDataView;
+  readonly rules: TacticalRules;
   readonly upgrades: RunGame['upgrades'];
   readonly panicLimit: RunGame['panicLimit'];
   /** The name, and the Enemies, of each MissionSiteArchetype by its identifier. */
@@ -129,13 +132,16 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
-/** Reads the Game build from a Campaign that is made for it alone and played by nobody. */
-export async function statsDataOfGameBuild(): Promise<StatsData> {
-  const engine = await createEngine({
-    storage: new MemoryStorage(),
-    newId: () => 'stats',
-    randomNumbers: (count) => new Array<number>(count).fill(1),
-  });
+/** Reads the Game build, or a Variant of it, from a Campaign that is made for it alone and played by nobody. */
+export async function readStatsData(variant: RulesVariant | undefined): Promise<StatsData> {
+  const engine = await createEngine(
+    {
+      storage: new MemoryStorage(),
+      newId: () => 'stats',
+      randomNumbers: (count) => new Array<number>(count).fill(1),
+    },
+    variant === undefined ? {} : { variant },
+  );
   value(await engine.session.campaign.create({ seed: 'stats' }));
   value(engine.session.developer.enable());
   const levels = value(engine.developer.queries.getInitiativeOperationLevels()).missionSiteArchetypes;
@@ -143,6 +149,7 @@ export async function statsDataOfGameBuild(): Promise<StatsData> {
   const { agency, panicLimit } = value(engine.player.queries.getCurrentLiveWorldState());
   return {
     game,
+    rules: value(engine.session.combatSimulator.getTacticalCombatParameters()),
     panicLimit,
     upgrades: agency.upgrades.map(({ id, name, effect }) => ({ id, name, effect })),
     archetypes: new Map(

@@ -8,7 +8,6 @@
 import {
   DIRECTIONS,
   HIT_COUNTS_SHOTS_MAX,
-  LEVEL_DEFAULT,
   SHOOTING_GROUND_SIZE,
   SHOT_PICTURE_SPREADS_MAX,
   VOLLEYS_SPAN_MAX,
@@ -34,13 +33,7 @@ import {
   type WeaponHandling,
 } from '../../engine/index.ts';
 import type { FiredVolley } from './fire.ts';
-import {
-  SHOOTER_START_DISTANCE,
-  shootingValuesOf,
-  type ShootingControls,
-  type ShootingEdits,
-  type ShootingValues,
-} from './options.ts';
+import { SHOOTER_START_DISTANCE, type ShootingControls, type ShootingValues } from './options.ts';
 import { PLACEMENT_SEED, sameTile, shootingSetup } from './shot.ts';
 
 export type CombatSimulatorTools = Engine['session']['combatSimulator'];
@@ -204,7 +197,7 @@ export function placedCombat(
   seed: string = PLACEMENT_SEED,
 ): PlacedCombat {
   const started = tools.startTacticalCombat(
-    shootingSetup(content, map, values, handling.weapon, controls.shootingLevel, controls.secondAgent, seed),
+    shootingSetup(content, map, values, handling, controls.shootingLevel, controls.secondAgent, seed),
   );
   if (!started.ok) {
     return { ok: false, message: started.error.message };
@@ -485,60 +478,6 @@ export function hitChancesOf(
     chances.push(...result.value.ends.map((ends) => ends.hitChance));
   }
   return chances;
-}
-
-/** The shooter by which the Shooting values are checked; what the engine checks of them does not depend on it. */
-const CHECKING_SHOOTER: AimShooter = {
-  shootingAccuracy: LEVEL_DEFAULT,
-  kneeling: false,
-  lastStepType: null,
-  targetSteps: null,
-};
-
-/**
- * SSIM, Values, Edits: why the GDRs would not permit the Shooting values `values`, as the engine says when it reads them
- * as `startTacticalCombat` reads them; null where they are permitted.
- */
-export function valuesProblem(tools: CombatSimulatorTools, values: ShootingValues): string | null {
-  for (const handling of values.handlings) {
-    const result = tools.getAimSpreads(handling, values.parameters, CHECKING_SHOOTER, 0);
-    if (!result.ok) {
-      return result.error.message;
-    }
-  }
-  return null;
-}
-
-/**
- * SSIM, Values: the edits of `edits` whose values their GDR permits, so that the setting holds no other: the edits of
- * each Weapon handling are kept where the engine permits that Weapon handling with them, and the edits of the
- * TacticalCombatParameters where it permits them all.
- */
-export function permittedEdits(
-  tools: CombatSimulatorTools,
-  base: ShootingValues,
-  edits: ShootingEdits,
-): ShootingEdits {
-  const handlings = Object.fromEntries(
-    Object.entries(edits.handlings).filter(([weapon, edit]) => {
-      const values = shootingValuesOf(base, { handlings: { [weapon]: edit }, parameters: {} });
-      const handling = values.handlings.find((item) => item.weapon === weapon);
-      return (
-        handling !== undefined &&
-        valuesProblem(tools, { handlings: [handling], parameters: base.parameters }) === null
-      );
-    }),
-  );
-  const first = base.handlings[0];
-  const parameters =
-    first !== undefined &&
-    valuesProblem(tools, {
-      handlings: [first],
-      parameters: shootingValuesOf(base, { handlings: {}, parameters: edits.parameters }).parameters,
-    }) !== null
-      ? {}
-      : edits.parameters;
-  return { handlings, parameters };
 }
 
 /** SSIM, Hit counts: the Hit counts of a Volley of the Shot type, from a lowered weapon and aiming again at once. */

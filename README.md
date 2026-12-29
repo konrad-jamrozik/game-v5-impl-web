@@ -49,8 +49,59 @@ npm run autopilot:read                             # the runs and What-ifs of th
 npm run ai:flag                                    # the Tactical recordings of the folder, and their Flags
 ```
 
+Its folder `variants` holds the [Variants](#variants) that the simulators and the commands offer by their names.
+
 A command that plays the game many times waits until the one before it is done, and says for which one it waits; see
 `scripts/one-at-a-time.ts`.
+
+## Variants
+
+A Variant is the game with some of its values changed, or with a Cheat, as VARIANT describes. Every simulator of the Main
+menu offers the same list of them, and every command that plays the game takes one with `--variant`: by its name, where the
+folder above holds it as `variants/<name>.yaml`, or by a path that ends with `.yaml`. The game itself stays as it is. To
+try another value for the sake of the balance needs the approval of the Game designer first, as BALANCE says.
+
+```yaml
+variant: bolder-teams # the file has the same name
+why: Whether a lower Combat margin wins more Campaigns
+values: # only what is changed, by the names that it has in the files of content/
+  basic_autopilot_ai: # the Tuning parameters of the Basic Autopilot AI
+    combat_margin: 110
+  weapons.basic_pistol: # content/combat/weapons.yaml, the GDR whose id is basic_pistol
+    price: 8
+  tactical_combat_parameters: # a file that holds a single GDR
+    phase_time: 450
+  mission_site_archetypes.raid_outpost: # one Elite in place of its Soldiers
+    enemies: { soldier: null, elite: 1 }
+  faction_operation_levels.operation_level_5: # without this property, which it may lack
+    min_turns_between: null
+  tactical_ai.weigh: # numbers of the Tactical AI that are in no GDR; its numbers.ts leads to them
+    way: 0.3
+```
+
+A Cheat settles what the game leaves open. Either of the two may stand in a file without any `values`, or beside them.
+
+```yaml
+variant: seventy-percent
+cheats:
+  always_hit: agents # or enemies: every shot of this side hits
+  missions_by_dice: # dice decide every Mission of a Campaign, so nobody fights
+    won: 70 # so many percent of the Missions
+    enemies_left: 60 # so many percent of their Health the Enemies of a Lost Mission keep; all of it without this
+    losses: # how the Agents fare; without this nothing happens to them
+      wiped_of_lost: 30 # so many percent of the Lost Missions end Wiped, and the others Retreated
+      won: # so many percent of the Agents are dead, Incapacitated, or hurt, and the last two lose so much of their Health
+        dead: 5
+        incapacitated: 10
+        hurt: 20
+        health_lost_incapacitated: 90
+        health_lost_hurt: 40
+        exhaustion: 8 # points that everybody gains
+        rounds_used: 30 # percent of those carried
+        explosives_used: 40
+      retreated: # with the same eight values
+      wiped: # and these with them too
+```
 
 ## Benchmarks
 
@@ -204,11 +255,11 @@ A run of `ai:test` judges, and these commands help between two such runs. Workin
 specification, says which of them to use when, and the comment at the top of each script explains its options.
 
 ```sh
-npm run ai:compare -- --mode simultaneous --tiers 1-4 plain "weigh.way=0.3"  # how likely each version passes
-npm run ai:film -- --test meeting --seed 3 --out meeting.png                 # one fight as a strip of pictures
-npm run ai:look -- --test two_rooms --seed 7 --from 0 --to 12                # every decision in one fight
-npm run ai:same -- --code <folder> --seeds 4                                 # which fights go otherwise than there
-npm run ai:flag -- 1                                                         # what happened at the newest Flag
+npm run ai:compare -- --mode simultaneous --tiers 1-4 --variant shorter-ways  # how likely each version passes
+npm run ai:film -- --test meeting --seed 3 --out meeting.png                  # one fight as a strip of pictures
+npm run ai:look -- --test two_rooms --seed 7 --from 0 --to 12                 # every decision in one fight
+npm run ai:same -- --code <folder> --seeds 4                                  # which fights go otherwise than there
+npm run ai:flag -- 1                                                          # what happened at the newest Flag
 ```
 
 A Flag is a moment of a fight that the Game designer marked with `F9` on the Combat simulator, the Tactics simulator,
@@ -229,7 +280,8 @@ played. `npm run autopilot:read` tells it in text, by the names and the addresse
 ```sh
 npm run autopilot:run -- --why "<what for>" --runs 12 --seed one            # 12 Campaigns with Quick combats
 npm run autopilot:run -- --why "<what for>" --combats tactical --turns 100  # one with Tactical combats, for 100 Turns
-npm run autopilot:run -- --why "<what for>" --variant bolder-teams.yaml     # with other values than those of the game
+npm run autopilot:run -- --why "<what for>" --variant bolder-teams          # with a Variant in place of the game
+npm run balance:limits                              # what the game allows at all: its Limit cases, as BALANCE lists them
 npm run autopilot:read                              # what the folder holds
 npm run autopilot:read -- k3f9                      # a launch: its runs all together, and one by one
 npm run autopilot:read -- k3f9 m2x1                 # two launches beside each other
@@ -241,8 +293,8 @@ npm run ai:flag -- p2w8/T7@57.5 --who agents-1      # who stood where in its sev
 
 Whatever measures or tunes the balance needs the approval of the Game designer first, as BALANCE says.
 [Run a study](https://github.com/konrad-jamrozik/game-v5/blob/main/.claude/skills/run-a-study.md) in the Spec repo says
-how a question is answered with these commands, and VARIANT says how the file with other values is written. `--json`
-gives what a file of the folder holds, for a script that computes with it.
+how a question is answered with these commands. `--json` gives what a file of the folder holds, for a script that computes
+with it.
 
 ## Fights of Missions
 
@@ -286,7 +338,7 @@ npm run fights:sample -- --out measured.jsonl --fights 40 --course              
 npm run fights:sample -- --out held.jsonl --fights 20 --from 5000 --course      # another one, to judge them by
 npm run quick:fit -- measured.jsonl --out ../game-v5/content/quick-combat       # measure, and write the content
 npm run quick:compare -- held.jsonl                                             # how far apart the two kinds of fight are
-npm run quick:compare -- held.jsonl --set luck=0,boldness.agents=0.2            # with other values, before writing them
+npm run quick:compare -- held.jsonl --variant less-luck                         # with a Variant, before writing its values
 ```
 
 A sample at the large Mission sites takes hours: a fight of 80 Agents against 99 Enemies takes more than a minute, and

@@ -6,9 +6,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SIDES, type CombatMode, type FightRecord, type TacticalCombatState } from '../../engine/index.ts';
+import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { newSeed, sideShotsLine } from '../tactical-combat/combat-model.ts';
+import { fightContentOf, type FightContent } from '../tactical-combat/fight-content.ts';
 import { inWorker } from '../tactical-combat/frame-profile.ts';
 import { mapShown } from '../tactical-combat/map-model.ts';
 import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
@@ -36,10 +38,10 @@ import {
 } from '../tactics/test-fights.ts';
 import { testJudges } from '../tactics/test-judges.ts';
 import { Button } from '../ui.tsx';
+import { useTried } from '../variants/tried.ts';
 import { FightMapView } from './fight/FightMapView.tsx';
 import { FightMenu, SidesLine } from './fight/FightOnMap.tsx';
 import { FightPanel } from './fight/FightPanel.tsx';
-import { useFightContent } from './fight/use-fight-content.ts';
 import { useFightKeys } from './fight/use-fight-keys.ts';
 import { useFightPointer } from './fight/use-fight-pointer.ts';
 import { useFightView } from './fight/use-fight-view.ts';
@@ -50,12 +52,14 @@ import { PanelTabs } from './PanelTabs.tsx';
 import { RestartButtons, SimulatorBar } from './SimulatorBar.tsx';
 import { TacticianTab } from './TacticsPanel.tsx';
 import { FightOutcome, TestsTab } from './TestSuitePanel.tsx';
-import { useBuiltInMaps, useSetupContent, useTacticsValues } from './use-setup-content.ts';
+import { useBuiltInMaps, useSetupContent } from './use-setup-content.ts';
 
 /** TSUITE: the fight of the suite that is watched: which it is, by its number too, and what came of it once it is played out. */
 interface Watched {
   readonly number: number;
   readonly fight: TestFight;
+  /** What it was begun with, which may be another Variant than the one that is tried by now. */
+  readonly arena: Arena;
   readonly record: FightRecord | null;
   readonly result: TestResult | null;
   /** Why the fight could not be played out, which leaves it without a result for good; null otherwise. */
@@ -70,9 +74,20 @@ const notPlayed = (failure: string): string => `The fight could not be played: $
 const NO_EVENTS: readonly FightEvent[] = [];
 const NO_SHOTS: FightRecord['shots'] = [];
 
+/** What the fights of the suite are begun with, as in a Test run of the game or of a Variant. */
+function useArena(content: FightContent): Arena | null {
+  const { tools, pieces } = content;
+  const maps = useBuiltInMaps(tools);
+  const setupContent = useSetupContent(content);
+  return useMemo(
+    () => (setupContent === null ? null : { tools, content: setupContent, pieces, maps, grounds: new Map() }),
+    [tools, setupContent, pieces, maps],
+  );
+}
+
 /**
- * `musicShown`: whether the Music control on the Map view is shown. `opening`: the fight that the screen opens with, and
- * the time in it at which it stands, or null for a fight that is played from its start.
+ * `musicShown`: whether the Music control on the Map view is shown. `opening`: the fight that the screen opens with, which
+ * the address names, and the time in it at which it stands, or null for a fight that is played from its start.
  */
 export function TestSuiteScreen({
   musicShown,
@@ -83,41 +98,35 @@ export function TestSuiteScreen({
   onClose: () => void;
   opening: { readonly fight: TestFight; readonly time: number | null } | null;
 }) {
-  const content = useFightContent();
-  const { tools, pieces } = content;
-  const builtIn = useBuiltInMaps(tools);
-  const setupContent = useSetupContent(content);
-  const valuesBase = useTacticsValues(tools);
+  const { rules } = useTried();
+  /** With what a fight is begun now, and with what one of the game as it is. */
+  const tried = useArena(fightContentOf(rules));
+  const ofTheGame = useArena(fightContentOf(null));
   const { options, tactics, heldNow, setOptions, setSuite } = useTacticsOptions();
   const { suite } = tactics;
   const scene = useRef<MapSceneHandle | null>(null);
-  // What the fights of the suite are begun with, which is what the Game build gives and never the Tactics values, so
-  // that a fight is the one of the Test run whatever was tried in the Tactics simulator.
-  const arena = useMemo(
-    (): Arena | null =>
-      setupContent === null || valuesBase === null
-        ? null
-        : { tools, content: setupContent, pieces, maps: builtIn, values: valuesBase, grounds: new Map() },
-    [tools, setupContent, pieces, builtIn, valuesBase],
-  );
   /** The fight of the suite that is watched, and what came of it; null before the first. */
   const [watchedFight, setWatchedFight] = useState<Watched | null>(null);
   const suiteFight: TestFight = watchedFight?.fight ?? suite;
+  const arena = watchedFight?.arena ?? tried;
   const map = useMemo(
     () => (arena === null ? null : suiteMapOf(suiteTestOf(suiteFight.id), arena)),
     [arena, suiteFight.id],
   );
-  const mapPlain = useMemo(() => (map === null ? null : mapShown(map, pieces)), [map, pieces]);
+  const mapPlain = useMemo(
+    () => (map === null || arena === null ? null : mapShown(map, arena.pieces)),
+    [map, arena],
+  );
   /** The fight that is watched where its Tactical combat has this number, i.e. where it is the one that shows. */
   const watchedAs = (number: number | null): Watched | null =>
     watchedFight !== null && watchedFight.number === number ? watchedFight : null;
 
   const held = useFight({
-    content,
+    variant: rules,
     speed: options.speed,
     scene,
     recording: {
-      content: setupContent,
+      content: arena?.content ?? null,
       screen: 'testSuite',
       onMission: false,
       records: true,
@@ -146,10 +155,10 @@ export function TestSuiteScreen({
   /**
    * The same fight: begins a fight of the suite as the Test run does, has the Worker play it whole with the code of the
    * Test run, and only then shows its replay: standing at the time `at`, or, where that is null, from its start, played
-   * at once.
+   * at once. It is a fight of the Variant that is tried, unless `own` says otherwise.
    */
-  const watchFight = (next: TestFight, at: number | null) => {
-    if (arena === null) {
+  const watchFight = (next: TestFight, at: number | null, own: Arena | null = tried) => {
+    if (own === null) {
       return;
     }
     const { id, mode, seed } = next;
@@ -162,13 +171,14 @@ export function TestSuiteScreen({
     }
     let begun: TacticalCombatState;
     try {
-      begun = begunFight(arena, next);
+      begun = begunFight(own, next);
     } catch (error) {
       testJudges.fail(error instanceof Error ? error.message : String(error));
       return;
     }
     const number = held.openBegun(begun, isSameTest);
-    setWatchedFight({ number, fight: next, record: null, result: null, failure: null });
+    const shows = { number, fight: next, arena: own };
+    setWatchedFight({ ...shows, record: null, result: null, failure: null });
     playedOut.current = number;
     const test = suiteTestOf(id);
     void held.runner.current?.record(begun, playOptionsOf(test), held.course.current).then((played) => {
@@ -179,14 +189,14 @@ export function TestSuiteScreen({
       if (!played.ok || played.value.record === null) {
         const message = played.ok ? 'The Worker gave no record of the fight.' : played.error.message;
         testJudges.fail(message);
-        setWatchedFight({ number, fight: next, record: null, result: null, failure: notPlayed(message) });
+        setWatchedFight({ ...shows, record: null, result: null, failure: notPlayed(message) });
         return;
       }
       inWorker(played.value.milliseconds, played.value.probes);
       const { state, record } = played.value;
       const result = resultOf(next, record);
-      testJudges.add(result);
-      setWatchedFight({ number, fight: next, record, result, failure: null });
+      testJudges.add(result, begun.variant ?? null);
+      setWatchedFight({ ...shows, record, result, failure: null });
       held.showFight({ number, combat: state, replay: begun, extra: 0 });
       if (at === null) {
         held.setRun(true);
@@ -197,20 +207,26 @@ export function TestSuiteScreen({
   };
   const watchNow = useRef(watchFight);
   watchNow.current = watchFight;
-  // Opening: the screen opens with the fight of the address, or, paused at its start, with the one watched last.
-  const openingFight = useRef(opening);
+  // Opening: the screen opens with the fight of the address, or, paused at its start, with the one watched last. The
+  // address names one of the game as it is, whatever is tried, so that everybody sees by it what they were told of.
+  const openingFight = useRef(opening === null ? null : { ...opening, own: ofTheGame });
   useEffect(() => {
-    const { id, mode, seed } = heldNow.current.tactics.suite;
-    const first = openingFight.current ?? { fight: { id, mode, seed }, time: 0 };
-    watchNow.current(first.fight, first.time);
+    if (openingFight.current === null) {
+      const { id, mode, seed } = heldNow.current.tactics.suite;
+      watchNow.current({ id, mode, seed }, 0);
+    } else {
+      const { fight, time, own } = openingFight.current;
+      watchNow.current(fight, time, own);
+    }
     return () => {
       playedOut.current = null;
     };
   }, [heldNow]);
   // Tests: the fights of the chosen test are judged without being asked for, and none once the screen closes.
   useEffect(() => {
+    testJudges.judgeWith(rules);
     testJudges.judge(suiteTestOf(suiteFight.id), suiteFight.mode);
-  }, [suiteFight.id, suiteFight.mode]);
+  }, [rules, suiteFight.id, suiteFight.mode]);
   useEffect(
     () => () => {
       testJudges.close();
@@ -221,6 +237,9 @@ export function TestSuiteScreen({
   const restart = (withNewSeed: boolean) => {
     if (withNewSeed) {
       watchFight({ ...suiteFight, seed: newSeed(Math.random(), suiteFight.seed) }, null);
+    } else if (tactical !== null && !isPlayedAlike(tactical.variant ?? null, rules)) {
+      // MENU, Changing a value: what is tried meanwhile holds for the fight that begins again.
+      watchFight(suiteFight, null);
     } else {
       held.seek(0);
       held.setRun(true);
@@ -262,8 +281,8 @@ export function TestSuiteScreen({
     [tactical],
   );
 
-  const view = useFightView({ content, held, options, isOpen: true, hidesEnemies: false });
-  const pointer = useFightPointer({ tools, held, view, ordersByPointerOn: options.ordersByPointerOn });
+  const view = useFightView({ held, options, isOpen: true, hidesEnemies: false });
+  const pointer = useFightPointer({ held, view, ordersByPointerOn: options.ordersByPointerOn });
   useFightKeys({
     held,
     view,
@@ -302,7 +321,6 @@ export function TestSuiteScreen({
     <main className="simulator tactical-screen" data-testid="test-suite">
       <SimulatorBar
         title="Tactical AI test suite"
-        content={content}
         held={held}
         view={view}
         options={options}
@@ -385,14 +403,16 @@ export function TestSuiteScreen({
               onSeek={held.seekByHand}
               onEvent={pressEvent}
               link={() =>
-                `${window.location.origin}${window.location.pathname}${testFightAddress(watched.fight, shownState.time)}`
+                // The address of a fight of the suite names no Variant, but that of a Tactical recording holds it.
+                (tactical.variant ?? null) === null
+                  ? `${window.location.origin}${window.location.pathname}${testFightAddress(watched.fight, shownState.time)}`
+                  : recorded.link()
               }
             />
           )}
         </div>
         {options.panel === 'hidden' || map === null ? null : (
           <FightPanel
-            content={content}
             held={held}
             view={view}
             pointer={pointer}
@@ -420,6 +440,7 @@ export function TestSuiteScreen({
               watched: (
                 <FightOutcome
                   result={watched?.result ?? null}
+                  variant={tactical?.variant?.name ?? null}
                   unwatchable={unwatchable}
                   shots={shots}
                   events={events}
@@ -430,14 +451,7 @@ export function TestSuiteScreen({
           />
         )}
       </div>
-      <FightMenu
-        content={content}
-        held={held}
-        view={view}
-        pointer={pointer}
-        options={options}
-        setOptions={setOptions}
-      />
+      <FightMenu held={held} view={view} pointer={pointer} options={options} setOptions={setOptions} />
     </main>
   );
 }

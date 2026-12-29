@@ -112,7 +112,7 @@ describe('QSIM: Teams', () => {
 describe('QSIM: Seed', () => {
   it('fills the teams, the Combat map, and the seed from a Tactical setup seed', () => {
     const outpost = { ...against('raid_outpost'), seed: '4711' };
-    const filled = withSeed(content, first, ` ${setupSeedOf(outpost)}\n`);
+    const filled = withSeed(content, first, ` ${setupSeedOf(outpost)}\n`, null);
     expect(foughtOf(content, filled)).toEqual(foughtOf(content, outpost));
     expect(filled.seed).toBe('4711');
     expect(holdsSetupSeed(filled)).toBe(false);
@@ -120,21 +120,35 @@ describe('QSIM: Seed', () => {
 
   it('keeps a Tactical setup seed that no rows can hold, and Fight fights it as it is', () => {
     const text = seedOfTrained(against('raid_outpost'));
-    const held = withSeed(content, first, text);
+    const held = withSeed(content, first, text, null);
     expect(held).toEqual({ ...first, seed: text });
     expect(holdsSetupSeed(held)).toBe(true);
     expect(heldBySeed(held.seed)).toEqual({
       agents: first.teams.agents.rows.length,
       enemies: against('raid_outpost').teams.enemies.rows.length,
       map: 'forest_outpost',
+      variant: null,
     });
     expect(foughtOf(content, held)).toBe(text);
     expect(setupSeedOf(held)).toBe(text);
     // One that is damaged stays in the field as well, where it can be seen, and holds nobody.
-    const damaged = withSeed(content, first, text.slice(0, -20));
+    const damaged = withSeed(content, first, text.slice(0, -20), null);
     expect(holdsSetupSeed(damaged)).toBe(true);
     expect(heldBySeed(damaged.seed)).toBeNull();
     expect(tools.fightQuickCombat(foughtOf(content, damaged)).ok).toBe(false);
+  });
+
+  it('keeps a Tactical setup seed that was fought with another Variant than the one tried, and fights with its own', () => {
+    const held = ok(decodeTacticalSetupSeed(setupSeedOf(first)));
+    const variant = { name: 'sharp-knives', values: { 'weapons.knife': { base_weapon_damage: 90 } } };
+    const text = encodeTacticalSetupSeed({ ...held, variant });
+    const kept = withSeed(content, first, text, null);
+    expect(kept.seed).toBe(text);
+    expect(heldBySeed(kept.seed)?.variant).toEqual(variant);
+    // Under any other name it is the same Variant.
+    const filled = withSeed(content, first, text, { ...variant, name: 'sharper' });
+    expect(holdsSetupSeed(filled)).toBe(false);
+    expect(foughtOf(content, filled)).toEqual(foughtOf(content, { ...first, seed: held.seed }));
   });
 
   it('draws a new seed for the same teams, within a Tactical setup seed as well', () => {

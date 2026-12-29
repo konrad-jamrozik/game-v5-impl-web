@@ -77,7 +77,7 @@ const numberText = (value: number, decimals = 0): string => {
 };
 
 /** What stands in the middle of some values, and between which two the half of them lies that is nearest to it. */
-function spreadText(values: readonly number[], decimals = 0, unit = ''): string | null {
+export function spreadText(values: readonly number[], decimals = 0, unit = ''): string | null {
   const spread = spreadOf(values);
   if (spread === null) {
     return null;

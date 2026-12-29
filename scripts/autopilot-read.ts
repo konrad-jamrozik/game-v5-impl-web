@@ -52,6 +52,7 @@ import {
   durationText,
   endLine,
   factionCardsOf,
+  foughtAs,
   missionDetails,
   playedWithFacts,
   several,
@@ -65,6 +66,8 @@ import {
   CONDITIONS,
   COMBAT_KINDS,
   COMBAT_KIND_NAMES,
+  DECIDED_BY_NAMES,
+  decidedBy,
   endOfResult,
   gainOf,
   sameEnd,
@@ -95,6 +98,7 @@ import {
   verdictsOf,
 } from '../src/web/autopilot-runs/what-if-lines.ts';
 import { combatCalled, type WhatIf, type WhatIfHead } from '../src/simulators/runs/what-if.ts';
+import { variantLines } from '../src/simulators/variants/variant.ts';
 import { logLines } from '../src/web/tactical-combat/combat-model.ts';
 import { decimalText, groupDigits, wholeText } from '../src/web/format.ts';
 import { attackFateText, attackOddsText, attackResultText } from '../src/web/quick-combat/attack-list.ts';
@@ -114,6 +118,7 @@ import {
 } from './autopilot-files.ts';
 import { buildHere } from './build-here.ts';
 import { recordingsFolder } from './recordings-folder.ts';
+import { columns, indented } from './text-columns.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -133,47 +138,22 @@ const gdrs = bootstrapGdrCatalog();
 const roundTime = gdrs.tacticalCombatParameters.phaseTime;
 const aiName = (ai: string): string => AUTOPILOT_AIS.find(({ id }) => id === ai)?.name ?? ai;
 
-/** Rows of cells as lines whose columns stand under each other; those in `right` end where the others end. */
-function columns(rows: readonly (readonly string[])[], right: readonly number[] = []): string[] {
-  const widths = rows.reduce<number[]>((most, row) => {
-    row.forEach((cell, place) => {
-      most[place] = Math.max(most[place] ?? 0, cell.length);
-    });
-    return most;
-  }, []);
-  return rows.map((row) =>
-    row
-      .map((cell, place) =>
-        right.includes(place) ? cell.padStart(widths[place] ?? 0) : cell.padEnd(widths[place] ?? 0),
-      )
-      .join('  ')
-      .trimEnd(),
-  );
-}
-const indented = (lines: readonly string[]): string[] => lines.map((line) => `  ${line}`);
-
 /* Lists */
-
-const kindsFought = (kind: CombatKind): string => `${COMBAT_KIND_NAMES[kind]}s`;
 
 const launchLine = (launch: LaunchHead): string =>
   [
     whenText(launch.begun),
     shortRunId(launch.id),
-    `${several(launch.runs, 'Autopilot run')} with ${kindsFought(launch.combats)}`,
+    several(launch.runs, 'Autopilot run'),
+    DECIDED_BY_NAMES[decidedBy(launch)],
     ...playedWithFacts(launch).map(({ text }) => text),
     aiName(launch.ai),
     `Game build ${launch.gameBuild}`,
   ].join(' · ');
 
 /** What the Variant changes with which something was played; nothing for the game as it is. */
-const variantLines = ({ variant }: Pick<LaunchHead, 'variant'>): readonly string[] =>
-  variant === undefined
-    ? []
-    : playedWithFacts({ variant }).flatMap(({ text, help }) => [
-        `Variant ${text}`,
-        ...indented(help.split('\n')),
-      ]);
+const linesOfVariant = ({ variant }: Pick<LaunchHead, 'variant'>): readonly string[] =>
+  variant === undefined ? [] : [`Variant ${variant.name}`, ...indented(variantLines(variant))];
 
 /** Who launched runs by a command, and what for; null for those of the Autopilot simulator. */
 const launchedBy = ({ by, why }: LaunchHead): string | null =>
@@ -303,7 +283,7 @@ function tellLaunches(folder: string, launches: readonly LaunchHead[]): void {
       ...indented(
         [
           launchedBy(launch),
-          ...variantLines(launch),
+          ...linesOfVariant(launch),
           gainLine(launch),
           heads.length === 0 ? null : `The computer worked ${durationText(work / heads.length)} on a run`,
           leftOutText(side),
@@ -397,9 +377,9 @@ function tellRun(folder: string, run: Run): void {
   say(
     `Autopilot run ${name}, ID ${head.id}`,
     standingText(head) + (head.failure === null ? '' : `: ${head.failure}`),
-    `Seed ${head.seed} · ${kindsFought(head.combats)} · ${aiName(head.ai)} · Game build ${head.gameBuild} · ended ${whenText(head.ended)}`,
+    `Seed ${head.seed} · ${DECIDED_BY_NAMES[decidedBy(head)]} · ${aiName(head.ai)} · Game build ${head.gameBuild} · ended ${whenText(head.ended)}`,
     ...(launched === null ? [] : [launched]),
-    ...variantLines(head),
+    ...linesOfVariant(head),
     `Campaign setup seed: ${head.campaignSetupSeed}`,
     `The computer worked on it for ${durationText(head.ms.turns + head.ms.combats)}${head.ms.combats === 0 ? '' : `, ${durationText(head.ms.combats)} of that on its Tactical combats`}.`,
     ...(head.replayOf === null
@@ -491,9 +471,9 @@ const NOT_KEPT = 'It is not kept from beginning to end, so this is how the code 
 
 /** What went on in a Tactical combat. */
 async function tellTacticalLog(folder: string, combat: KeptCombat): Promise<void> {
-  const { tools, pieces } = await openArena();
   const { end, setupSeed, wholeName } = combat;
   const held = answered(decodeTacticalSetupSeed(setupSeed));
+  const { tools, pieces } = await openArena(held.variant);
   const bytes = seenKept(folder, wholeName);
   const seen = bytes === null ? null : await tacticalSeen(bytes);
   const fought = fightAgain(held, { trace: true });
@@ -525,8 +505,8 @@ async function tellTacticalLog(folder: string, combat: KeptCombat): Promise<void
 
 /** What went on in a Quick combat. */
 async function tellQuickLog(folder: string, combat: KeptCombat): Promise<void> {
-  const arena = await openArena();
   const { setupSeed, wholeName } = combat;
+  const arena = await openArena(setupOf(setupSeed)?.variant);
   const bytes = seenKept(folder, wholeName);
   const went = bytes === null ? null : await quickSeen(bytes);
   const fought = arena.tools.fightQuickCombat(setupSeed);
@@ -578,11 +558,11 @@ async function tellCombat(folder: string, { kept }: FoundKept, combat: KeptComba
   const side = (of: 'agents' | 'enemies'): string[] =>
     indented(columns(end[of].map((person, place) => personRow(setup?.[of][place], person))));
   say(
-    `${shortName}, a ${COMBAT_KIND_NAMES[kind]} on ${map}: ${asked?.name ?? ofRun?.name ?? ''}`,
+    `${shortName} on ${map}${foughtAs(kind)}: ${asked?.name ?? ofRun?.name ?? ''}`,
     ofRun === null
       ? `Of the What-if ${shortRunId(kept.head.id)}, which fights ${shortRunId(asked?.run ?? '')}/${asked?.n ?? 0} of Turn ${asked?.turn ?? 0} again`
       : `${missionDetails(ofRun)} · the Mission was ${ofRun.result}`,
-    `${endLine(end, roundsOf(end, roundTime))}, after ${end.time / TIME_UNIT} TU`,
+    `${endLine(end, roundsOf(end, roundTime))}${kind === 'dice' ? '' : `, after ${end.time / TIME_UNIT} TU`}`,
     ...(ofRun === null
       ? []
       : [
@@ -598,6 +578,10 @@ async function tellCombat(folder: string, { kept }: FoundKept, combat: KeptComba
     `Seed ${setup?.seed ?? '?'} · fought by the Game build ${gameBuild}`,
     `Tactical setup seed: ${setupSeed}`,
   );
+  if (kind === 'dice') {
+    say('', 'Dice decided it, so nothing went on in it.');
+    return;
+  }
   if (values.log) {
     await (kind === 'tactical' ? tellTacticalLog : tellQuickLog)(folder, combat);
     return;
@@ -659,7 +643,7 @@ function tellWhatIf(whatIf: WhatIf): void {
   const gaps = gapsOf(body.combats, roundTime);
   say(
     `What-if ${name}, ID ${head.id}, begun ${whenText(head.begun)} with the Game build ${head.gameBuild}`,
-    `It fights ${shortRunId(asked.run)}/${asked.n} again: ${asked.name} in Turn ${asked.turn}, a ${COMBAT_KIND_NAMES[asked.kind]}: ${endLine(asked.end, roundsOf(asked.end, roundTime))}`,
+    `It fights ${shortRunId(asked.run)}/${asked.n} again: ${asked.name} in Turn ${asked.turn}${foughtAs(asked.kind)}: ${endLine(asked.end, roundsOf(asked.end, roundTime))}`,
     ...COMBAT_KINDS.filter((kind) => setup.counts[kind] > 0).map(
       (kind) => `${several(setup.counts[kind], COMBAT_KIND_NAMES[kind])}: ${countsText(head.outcomes[kind])}`,
     ),

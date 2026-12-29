@@ -23,7 +23,6 @@ import * as named from '../src/web/tactics/drill-ground.ts';
 import { Ground, at, type DrillCombatant } from '../src/web/tactics/drill-ground.ts';
 import { drillName, drillSetup } from '../src/web/tactics/drills.ts';
 import type { TacticalAiTest, TestExpectation } from '../src/web/tactics/tactical-ai-tests.ts';
-import type { TacticsValues } from '../src/web/tactics/values.ts';
 
 /** One call of a method of `Ground`. */
 type GroundCall =
@@ -316,14 +315,10 @@ function commentLines(texts: readonly string[], indent: string): string[] {
 export function draftedTest(
   { drill, map }: Pick<CutOut, 'drill' | 'map'>,
   about: DraftAbout,
-  {
-    content,
-    pieces,
-    values,
-  }: { readonly content: SetupContent; readonly pieces: PieceCatalog; readonly values: TacticsValues },
+  { content, pieces }: { readonly content: SetupContent; readonly pieces: PieceCatalog },
 ): Draft {
   const { id, name, shows, mode, expects } = about;
-  const fight = { seed: '1', plainView: true, mode, values };
+  const fight = { seed: '1', plainView: true, mode };
   const plainSide = (side: Side): DrillCombatant[] =>
     drill[side].map((combatant) =>
       plainCombatant(combatant, (one) => {

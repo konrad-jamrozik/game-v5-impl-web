@@ -2,6 +2,7 @@
  * ATTR, Stats: every number that the Attributes of a person come to in a Tactical combat. The rules read a Stat here and
  * never the level itself, but where two people are compared directly, e.g. in the Noticing distance.
  */
+import type { RulesVariant } from '../../../gdr/index.ts';
 import {
   levelFactor,
   levelWounded,
@@ -12,12 +13,16 @@ import {
   type Attributes,
   type LevelRules,
 } from './attributes.ts';
+import type { Side } from './map.ts';
 import { TICK } from './movement.ts';
 import type { TacticalRules, TacticalStrainRules } from './tactical-state.ts';
 
 /** What the Health of somebody spoils, which each wound changes. */
 interface SteadyStats {
-  /** ATTR, Level factor: what the Firing cone of their shots and what the Throw scatter of their throws is multiplied by. */
+  /**
+   * ATTR, Level factor: what the Firing cone of their shots and what the Throw scatter of their throws is multiplied by.
+   * VARIANT, Always hitting: the first is 0 for whoever always hits, which no level comes to.
+   */
   readonly cone: number;
   readonly scatter: number;
   /** What their Melee skill counts as, in hundredths of a level. */
@@ -53,6 +58,10 @@ interface StatValues {
   readonly mostHealthHundredths: number;
 }
 
+/** VARIANT, Cheats, Always hitting: whether every shot of a side goes where it is aimed. */
+export const alwaysHits = (variant: RulesVariant | undefined, side: Side | undefined): boolean =>
+  variant?.alwaysHit !== undefined && variant.alwaysHit === side;
+
 /** TCOMBAT, Wounds: the Stats that the wounds of somebody spoil. */
 function steadyStatsOf(rules: LevelRules, values: StatValues): SteadyStats {
   const { attributes, healthHundredths, mostHealthHundredths } = values;
@@ -85,11 +94,11 @@ export function weightOf(
   return weight;
 }
 
-/** The Stats of somebody once their Health is another than it was. */
-export const woundedStats = (rules: LevelRules, stats: Stats, values: StatValues): Stats => ({
-  ...stats,
-  ...steadyStatsOf(rules, values),
-});
+/** The Stats of somebody once their Health is another than it was. Whoever always hits does so with every wound. */
+export function woundedStats(rules: LevelRules, stats: Stats, values: StatValues): Stats {
+  const steady = steadyStatsOf(rules, values);
+  return { ...stats, ...steady, cone: stats.cone === 0 ? 0 : steady.cone };
+}
 
 /**
  * ATTR, Stats: those of somebody. In a Turn-based Tactical combat a shot costs whoever makes it the same, so there
@@ -100,15 +109,18 @@ export function statsOf(
     readonly rules: TacticalRules;
     readonly strain: TacticalStrainRules;
     readonly mode: 'simultaneous' | 'turnBased';
+    readonly variant?: RulesVariant;
   },
-  values: StatValues,
+  values: StatValues & { readonly side?: Side },
 ): Stats {
   const { rules, strain } = read;
   const { attributes } = values;
   const per = (amount: number, level: number): number => Math.round((amount * level) / 100);
   const quickness = read.mode === 'turnBased' ? 1 : levelFactor(rules, attributes.reflexes);
+  const steady = steadyStatsOf(rules, values);
   return {
-    ...steadyStatsOf(rules, values),
+    ...steady,
+    cone: alwaysHits(read.variant, values.side) ? 0 : steady.cone,
     mostHealth: mostHealthOf(rules, attributes.toughness),
     carryingCapacity: carryingCapacityOf(strain, attributes.strength),
     throwRange: throwRangeOf(rules, attributes.strength),

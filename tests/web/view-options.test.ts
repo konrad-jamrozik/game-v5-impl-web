@@ -28,7 +28,6 @@ describe('CSIM: View options', () => {
     expect(OPENING_VIEW_OPTIONS).toEqual({
       mapId: '',
       teams: null,
-      archetypes: {},
       seed: '1',
       plainViewOn: false,
       combatMode: 'simultaneous',
@@ -101,7 +100,6 @@ describe('CSIM: View options', () => {
         },
         enemies: { team: 'patrol_team', rows: [{ archetype: 'soldier' }] },
       },
-      archetypes: { field_agent: { level: 330, terror: 5 } },
       legendExpanded: false,
       crownsShown: false,
       voxelsShown: true,
@@ -151,10 +149,6 @@ describe('CSIM: View options', () => {
         '{"seed":5,"teams":{"agents":{"team":"a","rows":[{"weapon":"rifle"}]},"enemies":{"team":"b","rows":[]}}}',
       ),
     ).toEqual(OPENING_VIEW_OPTIONS);
-    // Combatant archetypes: a value that its field would not take is dropped.
-    expect(
-      viewOptionsOf('{"archetypes":{"a":{"level":-5,"terror":12,"size":3},"b":{"terror":101},"c":7}}'),
-    ).toEqual({ ...OPENING_VIEW_OPTIONS, archetypes: { a: { terror: 12 } } });
     expect(viewOptionsOf('not JSON')).toEqual(OPENING_VIEW_OPTIONS);
     expect(viewOptionsOf(null)).toEqual(OPENING_VIEW_OPTIONS);
   });

@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from 'react';
 import { BrowserDatabase } from '../browser-database.ts';
 import { askToKeepStorage } from '../lasting-storage.ts';
+import { oneByOne } from '../one-by-one.ts';
 import type { Folder } from '../recordings/folder.ts';
 import { askForFolder, folderToWrite } from '../recordings/recordings.ts';
 import { packed, unpacked } from '../../simulators/recordings/seen.ts';
@@ -103,16 +104,8 @@ const tellFailure = (failure: string | null): void => {
   }
 };
 
-/** What the two places still have to do, one step after the other. */
-let queue: Promise<unknown> = Promise.resolve();
-function queued<T>(failed: string, work: () => Promise<T>): Promise<T | null> {
-  const step = queue.then(work).catch((error: unknown) => {
-    tellFailure(`${failed}: ${error instanceof Error ? error.message : String(error)}`);
-    return null;
-  });
-  queue = step;
-  return step;
-}
+/** What the two places still have to do. */
+const queued = oneByOne(tellFailure);
 
 const NOT_KEPT = 'The browser could not keep an Autopilot run';
 const NOT_WRITTEN = 'The folder could not be written into';
@@ -185,7 +178,7 @@ export async function keepWhatIf(whatIf: WhatIf, seen: SeenParts): Promise<boole
   keepSeen(whatIf.head.id, seen);
   makeRoomForSeen();
   keep({ kind: 'whatIf', ...whatIf });
-  await queue;
+  await queued(NOT_KEPT, () => Promise.resolve());
   return listed.has(fileNameOf('whatIf', whatIf.head.id));
 }
 

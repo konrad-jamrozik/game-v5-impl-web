@@ -17,6 +17,7 @@ import {
   tacticalStrainParametersOfValue,
   type CombatParametersGdr,
   type CombatantArchetype,
+  type RulesVariant,
   type TacticalAiParametersGdr,
   type TacticalCombatParametersGdr,
   type TacticalDetectionParametersGdr,
@@ -70,6 +71,7 @@ import {
 import { STEP_TYPES, type StepType } from './movement.ts';
 import type { PieceCatalog } from './pieces.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
+import type { TacticalAiNumbers } from './tactical-ai/numbers.ts';
 import {
   ROUNDS_MAX,
   SHOT_TYPES,
@@ -104,6 +106,9 @@ export interface TacticalBuild {
   readonly pieces: PieceCatalog;
   /** The Weapons of the Game build, by their identifiers. */
   readonly weapons: ReadonlyMap<string, WeaponGdr>;
+  /** VARIANT: the one whose values these are, and what it changes of the numbers of the Tactical AI. */
+  readonly variant?: RulesVariant;
+  readonly aiNumbers?: TacticalAiNumbers;
 }
 
 /** TCOMBAT, TacticalCombatParameters: the values a Tactical combat started with, as their GDR holds them. */
@@ -1019,6 +1024,8 @@ export interface TacticalPhase {
 
 export interface TacticalCombatState {
   readonly format: typeof TACTICAL_COMBAT_FORMAT;
+  /** VARIANT: the one whose values it is fought with; absent where they are those of the game. */
+  readonly variant?: RulesVariant;
   /** TCOMBAT, Combat mode. */
   readonly mode: CombatMode;
   /** The Phase under way; null in a Simultaneous Tactical combat and during Placement. */
@@ -1146,6 +1153,11 @@ export interface TacticalCombatSetup {
   readonly enemies: readonly TacticalCombatantSetup[];
   /** A permitted Campaign seed. */
   readonly seed: string;
+  /**
+   * VARIANT: the one whose values it is fought with, or null for those of the game. Where this says nothing, they are those
+   * of whoever starts it, i.e. of the Session.
+   */
+  readonly variant?: RulesVariant | null;
   /** TCOMBAT, Combat mode: Simultaneous unless this says otherwise. */
   readonly mode?: CombatMode;
   /**
@@ -2634,6 +2646,8 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   }
   return {
     format: TACTICAL_COMBAT_FORMAT,
+    // Whoever handed the state in had the Game build picked by its Variant.
+    ...(build.variant === undefined ? {} : { variant: build.variant }),
     mode: mode as CombatMode,
     turn,
     made,

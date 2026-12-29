@@ -115,7 +115,7 @@ import {
   RegenerateControls,
   RegionPart,
 } from './CombatMapEditor.tsx';
-import type { FightContent } from './fight/use-fight-content.ts';
+import type { FightContent } from '../tactical-combat/fight-content.ts';
 import type { OwnKeys } from './fight/use-fight-keys.ts';
 import { GenerateMapDialog } from './GenerateMapDialog.tsx';
 

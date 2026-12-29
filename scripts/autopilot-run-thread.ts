@@ -36,7 +36,7 @@ export interface RunJob {
 export type RunDone = RunHead | null;
 
 serveJobs(async ({ folder, launch, place, setup, until }: RunJob): Promise<RunDone> => {
-  await readyToPlay();
+  await readyToPlay(setup.variant);
   if (Date.now() >= until) {
     return null;
   }

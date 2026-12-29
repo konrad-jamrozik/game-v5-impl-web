@@ -11,12 +11,11 @@
 import {
   decodeTacticalSetupSeed,
   fightAgain,
-  type Engine,
-  type PieceCatalog,
   type Result,
   type TacticalCombatState,
 } from '../../engine/index.ts';
 import { seenOfCombat } from '../autopilot-runs/combats-seen.ts';
+import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { TacticalRunner } from '../tactical-combat/tactical-runner.ts';
 import { playedOut } from './play-out.ts';
 import { inOrder, markOf, type TacticalRecording } from '../../simulators/recordings/recording.ts';
@@ -60,8 +59,6 @@ export interface WatchedBy {
 }
 
 export interface WatchingScreen {
-  readonly tools: Engine['session']['combatSimulator'];
-  readonly pieces: PieceCatalog;
   /** The number of the course under which the Worker keeps the states. */
   readonly course: number;
   readonly timeShown: () => number;
@@ -108,12 +105,13 @@ async function partedAt(
 
 /** Shows a Tactical recording on a screen, which goes on as long as the screen shows it. */
 export async function watchRecording(recording: TacticalRecording, screen: WatchingScreen): Promise<void> {
-  const { tools, pieces, course, isLeft } = screen;
+  const { course, isLeft } = screen;
   const held = decodeTacticalSetupSeed(recording.setup);
   if (!held.ok) {
     screen.tell({ ...NOT_WATCHED_YET, refused: held.error.message });
     return;
   }
+  const { tools, pieces } = fightContentOf(held.value.variant ?? null);
   const seen = await seenKept(recording);
   if (isLeft()) {
     return;
@@ -232,7 +230,6 @@ export async function watchRecording(recording: TacticalRecording, screen: Watch
  * it. It is refused where the present Game build cannot start its Tactical combat.
  */
 export async function momentOf(
-  { tools, pieces }: Pick<WatchingScreen, 'tools' | 'pieces'>,
   recording: TacticalRecording,
   time: number,
 ): Promise<Result<TacticalCombatState>> {
@@ -244,6 +241,7 @@ export async function momentOf(
   if (!begun.ok) {
     return begun;
   }
+  const { tools, pieces } = fightContentOf(held.value.variant ?? null);
   const seen = await seenKept(recording);
   const states = seen === null ? null : statesSeen(tools, pieces, held.value, seen, recording.time);
   if (states !== null) {

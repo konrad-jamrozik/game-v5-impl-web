@@ -11,6 +11,7 @@ import {
   TIME_UNIT,
   isWaiting,
   type Result,
+  type RulesVariant,
   type TacticalCombatState,
   type TacticalInput,
 } from '../../../engine/index.ts';
@@ -32,6 +33,7 @@ import {
   type BlastsRead,
   type ReplayStep,
 } from '../../tactical-combat/combat-model.ts';
+import { fightContentOf } from '../../tactical-combat/fight-content.ts';
 import {
   endFrame,
   inWorker,
@@ -51,7 +53,6 @@ import { TACTICAL_SOUNDS } from '../../sounds.ts';
 import type { FightEvent } from '../../tactics/suite-lines.ts';
 import { useRecordedFight, type FightScreen } from '../use-recorded-fight.tsx';
 import { shownOf, type Fight } from './fight.ts';
-import type { FightContent } from './use-fight-content.ts';
 import { useOrders } from './use-orders.ts';
 
 /** CSIM, Fight: a frame that comes late, e.g. after the window was hidden, lets no more time pass than this. */
@@ -93,7 +94,8 @@ const OPENS_NOTHING = (): void => undefined;
 
 /** What a screen says of the Tactical combats that it holds. Its functions are called only once it is drawn. */
 interface FightOn {
-  readonly content: FightContent;
+  /** MENU: the Variant that is tried, by which the screen shows what it holds no Tactical combat of; null for none. */
+  readonly variant: RulesVariant | null;
   readonly speed: number;
   readonly scene: { readonly current: MapSceneHandle | null };
   /** TREC: how they are recorded. */
@@ -123,7 +125,8 @@ interface FightOn {
 export type FightOnScreen = ReturnType<typeof useFight>;
 
 export function useFight(on: FightOn) {
-  const { tools, pieces, shotOf } = on.content;
+  // Whichever Variant a state is fought with, it is asked for by the same operations.
+  const { tools } = fightContentOf(null);
   const { speed, scene, recording } = on;
   /** CSIM, Fight: the Web Worker in which the Ticks of a running Tactical combat are worked out. */
   const runner = useRef<TacticalRunner | null>(null);
@@ -150,6 +153,9 @@ export function useFight(on: FightOn) {
   const [fight, setFight] = useState<Fight | null>(null);
   /** The Tactical combat as it stands now, which a frame reads before the screen has drawn the one before. */
   const fightNow = useRef<Fight | null>(null);
+  // MENU, A fight keeps its own: whatever is tried meanwhile, a Tactical combat shows by the values that it is fought with.
+  const content = fightContentOf(fight === null ? on.variant : (fight.combat.variant ?? null));
+  const { pieces, shotOf } = content;
   /**
    * CSIM, Blasts on the Map view: the Explosives of the Tactical log of one Tactical combat as the Map view draws
    * them: those of the state shown last, by the length of its Tactical log, and those of the longest Tactical log
@@ -276,7 +282,6 @@ export function useFight(on: FightOn) {
 
   // TREC: the Tactical combat that shows is recorded, and a Tactical recording may show in place of one set up here.
   const recorded = useRecordedFight({
-    tools,
     pieces,
     content: recording.content,
     screen: recording.screen,
@@ -846,6 +851,8 @@ export function useFight(on: FightOn) {
     },
     /** The number of the course that shows, by which the Worker keeps its states. */
     course,
+    /** What the Tactical combat that shows is shown with, or the next one while none does. */
+    content,
     fight,
     tactical,
     shownState,

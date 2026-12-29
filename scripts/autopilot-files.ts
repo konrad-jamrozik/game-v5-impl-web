@@ -26,7 +26,7 @@ import {
   type KeptHead,
   type KeptKind,
 } from '../src/simulators/runs/run-files.ts';
-import type { CombatEnd, CombatKind, RunCombat } from '../src/simulators/runs/run.ts';
+import { decidedBy, type CombatEnd, type DecidedBy, type RunCombat } from '../src/simulators/runs/run.ts';
 import { seenFileName, seenInFile } from '../src/simulators/runs/seen-file.ts';
 import { combatCalled, setupSeedOf } from '../src/simulators/runs/what-if.ts';
 import { recordingOfMission } from '../src/web/missions/watched-fight.ts';
@@ -94,7 +94,7 @@ export interface KeptCombat {
   readonly wholeName: string;
   /** The Game build that fought it, which for one of a What-if is not that of its Tactical setup seed. */
   readonly gameBuild: string;
-  readonly kind: CombatKind;
+  readonly kind: DecidedBy;
   readonly setupSeed: string;
   readonly end: CombatEnd;
   /** What the run holds of it; null for one of a What-if. */
@@ -130,7 +130,7 @@ function combatIn(kept: Kept, called: string): KeptCombat | null {
         ? null
         : {
             ...named(called),
-            kind: kept.head.combats,
+            kind: decidedBy(kept.head),
             setupSeed: ofRun.setupSeed,
             end: ofRun.end,
             ofRun,
@@ -195,10 +195,12 @@ export function recordingOfCombat({
   setupSeed,
   end,
 }: KeptCombat): TacticalRecording {
-  if (kind === 'quick') {
+  if (kind !== 'tactical') {
     throw new Error(
-      `${shortName} is a Quick combat, in which nobody stands anywhere. What went on in it is told by ` +
-        `npm run autopilot:read -- ${shortName} --log.`,
+      kind === 'dice'
+        ? `Dice decided ${shortName}, so nobody fought it.`
+        : `${shortName} is a Quick combat, in which nobody stands anywhere. What went on in it is told by ` +
+            `npm run autopilot:read -- ${shortName} --log.`,
     );
   }
   const recording = recordingOfMission({ setupSeed, ...end }, mapNameOf, new Date(), { name, gameBuild });

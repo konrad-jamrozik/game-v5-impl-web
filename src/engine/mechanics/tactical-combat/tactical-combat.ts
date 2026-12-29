@@ -159,6 +159,7 @@ import {
   type ShotRandom,
 } from './tactical-ticks.ts';
 import { divideByPlace } from './tactical-ai/fire-teams.ts';
+import { decideWith, tacticalAiNumbersOf } from './tactical-ai/numbers.ts';
 import { command, stanceOf } from './tactical-ai/tactician.ts';
 import { withAllShown } from './turn-based/changes.ts';
 import { appliedToTurns } from './turn-based/inputs.ts';
@@ -193,7 +194,11 @@ export interface TacticalContent extends TacticalBuild {
 
 /** What a Tactical combat reads of the GDRs of a Game build. */
 export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
+  const { variant } = gdrs;
+  const aiNumbers = tacticalAiNumbersOf(variant?.values ?? {});
   return {
+    ...(variant === undefined ? {} : { variant }),
+    ...(aiNumbers === undefined ? {} : { aiNumbers }),
     combatParameters: gdrs.combatParameters,
     rating: ratingRulesOf(gdrs),
     pieces: pieceCatalogOfGdrs(gdrs),
@@ -210,6 +215,15 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
     weapons: gdrs.weapons,
     armors: gdrs.armors,
   };
+}
+
+/**
+ * The state that a value handed to an operation is, or null when it is not one. From here on the Tactical AI decides by
+ * the numbers of the Variant that the Tactical combat is fought with.
+ */
+function readState(value: unknown, build: TacticalBuild): TacticalCombatState | null {
+  decideWith(build.aiNumbers);
+  return tacticalCombatStateOf(value, build);
 }
 
 /**
@@ -727,6 +741,7 @@ export function startTacticalCombat(
   const sim = simOf(
     {
       format: TACTICAL_COMBAT_FORMAT,
+      ...(content.variant === undefined ? {} : { variant: content.variant }),
       mode: mode,
       turn: null,
       made: [],
@@ -914,7 +929,7 @@ export function applyTacticalInput(
   stateValue: unknown,
   input: unknown,
 ): TacticalCombatState | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   return state === null ? malformed(NOT_A_STATE) : applied(state, input, build);
 }
 
@@ -935,7 +950,7 @@ export function advanceTacticalCombat(
   each?: (state: TacticalCombatState) => void,
 ): TacticalCombatState | Rejection {
   const checked = probing.on ? probeStart('state.check') : 0;
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (probing.on) {
     probeEnd('state.check', checked);
   }
@@ -951,20 +966,28 @@ export function advanceTacticalCombat(
   if (state.stage === 'ended' || ticks === 0) {
     return state;
   }
+  // Whoever is handed a state may ask about a Tactical combat of another Variant.
+  const handed =
+    each === undefined
+      ? undefined
+      : (now: TacticalCombatState): void => {
+          each(now);
+          decideWith(build.aiNumbers);
+        };
   if (state.mode === 'turnBased') {
-    return advancedByTurns(state, build, ticks, randomOf, each) ?? malformed(NOT_A_STATE);
+    return advancedByTurns(state, build, ticks, randomOf, handed) ?? malformed(NOT_A_STATE);
   }
   const read = probing.on ? probeStart('state.read') : 0;
   const sim = takeUp(state, build);
   if (probing.on) {
     probeEnd('state.read', read);
   }
-  if (each === undefined) {
+  if (handed === undefined) {
     advance(sim, ticks, randomOf);
   } else {
     for (let count = 0; count < ticks && sim.stage === 'fight'; count += 1) {
       advance(sim, 1, randomOf);
-      each(stateOf(sim));
+      handed(stateOf(sim));
     }
   }
   const written = probing.on ? probeStart('state.write') : 0;
@@ -985,7 +1008,7 @@ export function tacticalStateAt(
   stateValue: unknown,
   time: unknown,
 ): TacticalCombatState | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1081,7 +1104,7 @@ export function exposures(
   build: TacticalBuild,
   stateValue: unknown,
 ): readonly CombatantExposure[] | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1096,7 +1119,7 @@ export function tacticalStrain(
   build: TacticalBuild,
   stateValue: unknown,
 ): readonly TacticalStrain[] | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1116,7 +1139,7 @@ export function tacticalPath(
   tileValue: unknown,
   stepType: unknown,
 ): TacticalPath | null | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1193,7 +1216,7 @@ export function tacticalShots(
   id: unknown,
   tileValue: unknown,
 ): readonly TacticalShotOption[] | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1287,7 +1310,7 @@ export function tacticalOutlook(
   id: unknown,
   tileValue: unknown,
 ): TacticalOutlook | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1399,7 +1422,7 @@ export function tacticalBodies(
   build: TacticalBuild,
   stateValue: unknown,
 ): readonly TacticalBody[] | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1428,7 +1451,7 @@ export function tacticalBodies(
           ? fireSpreadOf(known, unit, sighted, found)
           : shown === null
             ? null
-            : { spread: shown, trained: shown / unit.stats.cone };
+            : { spread: shown, trained: unit.stats.cone === 0 ? 0 : shown / unit.stats.cone };
     return {
       combatant: c.id,
       kneelsUp,
@@ -1486,7 +1509,7 @@ export function tacticalVoxelsOfFire(
   stateValue: unknown,
   id: unknown,
 ): readonly CombatantVoxelsOfFire[] | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1543,7 +1566,7 @@ export function sightTiles(
   stateValue: unknown,
   who: unknown,
 ): readonly SightTile[] | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1593,7 +1616,7 @@ export function sightLines(
   stateValue: unknown,
   id: unknown,
 ): readonly SightLine[] | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -1677,7 +1700,7 @@ export function tacticalBlast(
   explosiveId: unknown,
   tileValue: unknown,
 ): TacticalBlast | Rejection {
-  const state = tacticalCombatStateOf(stateValue, build);
+  const state = readState(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }

@@ -7,8 +7,8 @@
  *
  * - `<file>...`: the files of the samples; what each side did in a fight is told only of those fought with `--course`.
  * - `--times 60`: how many Quick combats of each Mission. The more, the surer the chance to win that they foretell.
- * - `--set luck=0,boldness.agents=0.2`: tries other values of the QuickCombatModel, named as `src/gdr/types.ts`
- *   names them, without a change of the content.
+ * - `--variant <name or file>`: fights the Quick combats with a Variant in place of the game, e.g. with another `luck` in
+ *   its `quick_combat_model`; `variant-file.ts` says how one is named.
  *
  * What it prints, of the Tactical combats first and of the Quick combats second:
  * - By Mission site and by the share of the Enemies' Combat rating that the team had: how many of 100 fights are Won,
@@ -24,7 +24,7 @@
  * - How long a Quick combat of the largest Mission of the samples takes to compute, on one thread with no other beside it.
  */
 import { parseArgs } from 'node:util';
-import { ATTRIBUTES, bootstrapGdrCatalog } from '../src/gdr/index.ts';
+import { ATTRIBUTES } from '../src/gdr/index.ts';
 import type { Side } from '../src/engine/index.ts';
 import { must } from '../src/kernel/index.ts';
 import { logisticWeights } from './equations.ts';
@@ -37,28 +37,31 @@ import {
   lossOf,
   openQuickFights,
   timesOf,
-  withSet,
   type Outcome,
   type QuickOutcomes,
   type SitesSums,
 } from './quick-fights.ts';
 import type { SampledFight } from './sample-fights.ts';
+import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
 const { values: options, positionals: files } = parseArgs({
   allowPositionals: true,
-  options: { times: { type: 'string', default: '60' }, set: { type: 'string' } },
+  options: {
+    times: { type: 'string', default: '60' },
+    variant: { type: 'string' },
+    folder: { type: 'string' },
+  },
 });
-const gdrs = bootstrapGdrCatalog();
-const quick = openQuickFights(files);
+const variant =
+  options.variant === undefined ? undefined : fightVariantNamed(options.variant, options.folder);
+const gdrs = gdrsWith(variant);
+const quick = openQuickFights(files, variant);
 const { fights } = quick;
 if (fights.length === 0) {
   throw new Error('Name at least one file of fights that `npm run fights:sample` fought.');
 }
 const times = Number(options.times);
-const numbers = {
-  model: withSet(gdrs.quickCombatModel, options.set),
-  grounds: [...gdrs.quickCombatGrounds.values()],
-};
+const numbers = { model: gdrs.quickCombatModel, grounds: [...gdrs.quickCombatGrounds.values()] };
 const { each: quicks } = await quick.fight(numbers, { times });
 const allCoursed = fights.every(({ course }) => course !== undefined);
 const COURSE_TIMES = 3;

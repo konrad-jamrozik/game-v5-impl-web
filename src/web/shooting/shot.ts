@@ -77,23 +77,27 @@ const SECOND_AGENT_NAME = 'Second Agent';
 /** SSIM, Shooter and target: the seed of the Tactical combat the screen measures in, in which no time passes. */
 export const PLACEMENT_SEED = '1';
 
+/** How many Fires a Magazine holds here: the most there may be, so that no Volley fired is cut short by a Refill. */
+const NEVER_EMPTY = 10_000;
+
 /**
  * SSIM, Shooter and target: the setup of the Tactical combat on the ground `map`: the shooter on the Agents' side, with
  * the Second Agent after it where `secondAgent` is true, and the target alone on the Enemies' side, each unhurt, with no
- * armor and no Explosive, the target and the Second Agent invincible, and the Shooting values in place of those of the
- * Game build. The Shooting accuracy of the shooter is that of its control; every other Attribute of everybody is that of
- * a trained soldier. It is in Plain view, so that the shooter shoots at whatever it sees.
+ * armor and no Explosive, the target and the Second Agent invincible, and all with the Weapon whose Weapon handling is
+ * given. It is fought with the Variant that is tried. The Shooting accuracy of the shooter is that of its control; every
+ * other Attribute of everybody is that of a trained soldier. It is in Plain view, so that the shooter shoots at whatever
+ * they see.
  */
 export function shootingSetup(
   content: CombatSimulatorContent,
   map: CombatMap,
-  values: ShootingValues,
-  weapon: string,
+  { variant }: Pick<ShootingValues, 'variant'>,
+  handling: WeaponHandling,
   shootingAccuracy: number,
   secondAgent: boolean,
   seed: string,
 ): TacticalCombatSetup {
-  const combatant = { weapon, armor: content.armors[0]?.id ?? '', effectiveArmor: 0 };
+  const combatant = { weapon: handling.weapon, armor: content.armors[0]?.id ?? '', effectiveArmor: 0 };
   const bystander = { ...combatant, invincible: true };
   return {
     map,
@@ -103,8 +107,8 @@ export function shootingSetup(
     ],
     enemies: [{ ...bystander, name: TARGET_NAME }],
     seed,
-    weaponHandlings: values.handlings,
-    parameters: values.parameters,
+    variant,
+    weaponHandlings: [{ ...handling, magazine: NEVER_EMPTY }],
     plainView: true,
   };
 }

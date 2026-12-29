@@ -15,6 +15,7 @@
  * - `--seeds 12`: how many fights of each kind.
  * - `--mode simultaneous`: the Combat mode.
  * - `--quick`: fights Quick combats in place of Tactical combats, thousands of them in seconds.
+ * - `--variant <name or file>`: fights with a Variant in place of the game; `variant-file.ts` says how one is named.
  * - `--json <file>`: writes every fight to a file as well.
  *
  * Each line tells of the fights of one team at one Mission site: how many ended in each Combat outcome, the median of
@@ -23,7 +24,6 @@
  */
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
 import { COMBAT_MODES, TIME_UNIT, type CombatMode } from '../src/engine/index.ts';
 import { levelAfterMissions } from '../src/engine/mechanics/tactical-combat/attributes.ts';
 import {
@@ -34,6 +34,7 @@ import {
   type MissionFightResult,
 } from './mission-fight-setup.ts';
 import { FIGHT_THREADS, sideBySide } from './side-by-side.ts';
+import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
 const { values } = parseArgs({
   options: {
@@ -49,13 +50,16 @@ const { values } = parseArgs({
     seeds: { type: 'string', default: '12' },
     mode: { type: 'string', default: 'simultaneous' },
     quick: { type: 'boolean', default: false },
+    variant: { type: 'string' },
+    folder: { type: 'string' },
     json: { type: 'string' },
   },
 });
 const { quick } = values;
 const numbers = (text: string): number[] => text.split(',').map(Number);
 
-const gdrs = bootstrapGdrCatalog();
+const variant = values.variant === undefined ? undefined : fightVariantNamed(values.variant, values.folder);
+const gdrs = gdrsWith(variant);
 const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
 const sites = gdrs.missionSiteArchetypes.filter(({ id }) => values.sites?.split(',').includes(id) ?? true);
 const [weapon, armor] = [values.weapon, values.armor];
@@ -109,7 +113,15 @@ const bouts: Bout[] = sites.flatMap(({ id: site, teamLimit }) =>
 const seeds = Array.from({ length: Number(values.seeds) }, (_, place) => String(place + 1));
 const enemiesWithoutExplosives = values['enemies-without-explosives'];
 const jobs: MissionFightJob[] = bouts.flatMap(({ site, team }) =>
-  seeds.map((seed) => ({ site, team: [team], enemiesWithoutExplosives, mode, seed, quick })),
+  seeds.map((seed) => ({
+    site,
+    team: [team],
+    enemiesWithoutExplosives,
+    mode,
+    seed,
+    quick,
+    ...(variant === undefined ? {} : { variant }),
+  })),
 );
 
 const median = (all: readonly number[]): number =>

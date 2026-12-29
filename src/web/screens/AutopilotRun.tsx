@@ -25,7 +25,8 @@ import {
   type Standing,
 } from '../autopilot-runs/run-lines.ts';
 import {
-  COMBAT_KIND_NAMES,
+  DECIDED_BY_NAMES,
+  decidedBy,
   goesOnAfter,
   playedWith,
   setupOf,
@@ -134,8 +135,10 @@ const CombatRow = memo(function CombatRow(props: {
   roundTime: number;
   selected: boolean;
   parted: boolean;
-  /** Whether the computer's work on it is told, which a run of Quick combats does not measure. */
+  /** Whether the computer's work on it is told, which only a run with Tactical combats measures. */
   timed: boolean;
+  /** Whether it was fought at all, and not decided by dice. */
+  fought: boolean;
   onSelect: (n: number) => void;
   onWatch: (combat: RunCombat) => void;
   onWhatIf: (combat: RunCombat) => void;
@@ -203,6 +206,7 @@ const CombatRow = memo(function CombatRow(props: {
         <Button
           testId={`auto-watch-${n}`}
           tooltip="Watch the Combat just as it was fought"
+          disabledReason={props.fought ? null : 'Dice decided it, so there is nothing to watch'}
           onClick={() => {
             props.onWatch(combat);
           }}
@@ -211,7 +215,7 @@ const CombatRow = memo(function CombatRow(props: {
         </Button>
         <Button
           testId={`auto-what-if-${n}`}
-          tooltip="Fight the Combat again with other seeds, as Tactical combats, as Quick combats, or as some of each"
+          tooltip={`${props.fought ? 'Fight the Combat again' : 'Have the two teams fight each other'} with other seeds, as Tactical combats, as Quick combats, or as some of each`}
           onClick={() => {
             props.onWhatIf(combat);
           }}
@@ -233,7 +237,8 @@ function Combats(props: {
   const { run } = props;
   const roundTime = useRoundTime();
   const parted = run.replay?.otherwise?.combat ?? null;
-  const timed = run.setup.combats === 'tactical';
+  const decided = decidedBy(run.setup);
+  const timed = decided === 'tactical';
   const { combats } = run.body;
   return (
     <div className="auto-combats">
@@ -307,6 +312,7 @@ function Combats(props: {
               selected={combat.n === props.selected}
               parted={combat.n === parted}
               timed={timed}
+              fought={decided !== 'dice'}
               onSelect={props.onSelect}
               onWatch={props.onWatch}
               onWhatIf={props.onWhatIf}
@@ -500,7 +506,7 @@ export function RunPane(props: {
         <span>
           Seed <code data-testid="auto-run-seed">{setup.seed}</code>
         </span>
-        <span>{COMBAT_KIND_NAMES[setup.combats]}s</span>
+        <span>{DECIDED_BY_NAMES[decidedBy(setup)]}</span>
         {playedWithFacts(setup).map(({ text, help }) => (
           <span key={text} title={help}>
             {text}
@@ -508,7 +514,7 @@ export function RunPane(props: {
         ))}
         <span title="How long the computer worked on the run: on its Turns, and on its Tactical combats">
           Work {durationText(run.ms.turns)}
-          {setup.combats === 'tactical' ? ` + ${durationText(run.ms.combats)} on Tactical combats` : ''}
+          {decidedBy(setup) === 'tactical' ? ` + ${durationText(run.ms.combats)} on Tactical combats` : ''}
         </span>
         {otherBuild ? (
           <span

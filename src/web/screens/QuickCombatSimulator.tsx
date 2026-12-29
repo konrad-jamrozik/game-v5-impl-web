@@ -9,8 +9,10 @@ import {
   type CombatOutcome,
   type QuickCombatReport,
   type QuickCombatTotals,
+  type RulesVariant,
   type Side,
 } from '../../engine/index.ts';
+import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { groupDigits } from '../format.ts';
 import {
   encodeSetup,
@@ -23,16 +25,20 @@ import {
   withNewSeed,
   withSeed,
   withSide,
+  type HeldBySeed,
   type SimulatorContent,
   type SimulatorSetup,
 } from '../quick-combat/simulator.ts';
 import { ratingsRatioText } from '../quick-combat/replay.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
+import { setSetting, settingValue, useSnapshot } from '../store.ts';
+import { fightContentOf, type FightContent } from '../tactical-combat/fight-content.ts';
 import { Button, CloseControl, letGo, typingIn } from '../ui.tsx';
+import { useTried } from '../variants/tried.ts';
 import { TeamSide } from './CombatSetup.tsx';
 import { QuickCombatOnScreen } from './QuickCombatReplay.tsx';
+import { VariantChoice } from './VariantChoice.tsx';
 
 /** QSIM, Odds: how many Quick combats its button fights. */
 const ODDS_FIGHTS = 100;
@@ -85,8 +91,18 @@ function Odds({ totals }: { totals: QuickCombatTotals }) {
   );
 }
 
+/** QSIM, Seed: what the Seed field holds in place of the rows, and why the rows do not hold it. */
+function heldText(held: HeldBySeed, map: string, tried: RulesVariant | null): string {
+  const { agents, enemies, variant } = held;
+  const who = `The Seed field holds a Tactical setup seed of ${groupDigits(agents)} Agents and ${groupDigits(enemies)} Enemies on ${map}.`;
+  return isPlayedAlike(variant, tried)
+    ? `${who} No row can make all of them, e.g. an Agent who has trained, so they fight just as it holds them.`
+    : `${who} They fight as it says, with ${variant === null ? 'the game as it is' : `the Variant ${variant.name}`}.`;
+}
+
 export function QuickCombatSimulator({ onClose }: { onClose: () => void }) {
-  const tools = theEngine().session.combatSimulator;
+  const { rules } = useTried();
+  const { tools } = fightContentOf(rules);
   const content = useMemo(() => simulatorContentOf(tools), [tools]);
   return content === null ? (
     <main className="simulator">
@@ -94,12 +110,22 @@ export function QuickCombatSimulator({ onClose }: { onClose: () => void }) {
       <p className="warning-text">The Quick combat simulator could not read the Game build.</p>
     </main>
   ) : (
-    <Simulator content={content} onClose={onClose} />
+    <Simulator tools={tools} rules={rules} content={content} onClose={onClose} />
   );
 }
 
-function Simulator({ content, onClose }: { content: SimulatorContent; onClose: () => void }) {
-  const tools = theEngine().session.combatSimulator;
+function Simulator({
+  tools,
+  rules,
+  content,
+  onClose,
+}: {
+  tools: FightContent['tools'];
+  /** VARIANT: what is tried, whose the tools and the content are; null for the game as it is. */
+  rules: RulesVariant | null;
+  content: SimulatorContent;
+  onClose: () => void;
+}) {
   // QSIM, Teams: it opens with its setup as the Player last left it.
   const configuration = useSnapshot().configuration;
   const [setup, setSetup] = useState<SimulatorSetup>(() =>
@@ -116,7 +142,8 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
 
   const [fought, setFought] = useState<{ number: number; report: QuickCombatReport } | null>(null);
   const [replayShown, setReplayShown] = useState(false);
-  // What the setup was when the odds were told or a Fight was rejected: neither says anything of another setup.
+  // What the setup and the Variant were when the odds were told or a Fight was rejected: neither says anything of others.
+  const asked = `${encoded} ${JSON.stringify(rules)}`;
   const [odds, setOdds] = useState<{ of: string; totals: QuickCombatTotals } | null>(null);
   const [problem, setProblem] = useState<{ of: string; message: string } | null>(null);
 
@@ -148,7 +175,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
   const fight = () => {
     const result = tools.fightQuickCombat(inForce);
     if (!result.ok) {
-      setProblem({ of: encoded, message: result.error.message });
+      setProblem({ of: asked, message: result.error.message });
       return;
     }
     setProblem(null);
@@ -158,11 +185,11 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
   const tellOdds = () => {
     const result = tools.fightQuickCombats(inForce, ODDS_FIGHTS);
     if (!result.ok) {
-      setProblem({ of: encoded, message: result.error.message });
+      setProblem({ of: asked, message: result.error.message });
       return;
     }
     setProblem(null);
-    setOdds({ of: encoded, totals: result.value });
+    setOdds({ of: asked, totals: result.value });
   };
 
   if (replayShown && fought !== null) {
@@ -185,6 +212,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
       <CloseControl testId="simulator-close" title="Back to the Main menu" onClose={onClose} />
       <header className="simulator-head">
         <h1>Quick combat simulator</h1>
+        <VariantChoice />
       </header>
       <div className="quick-simulator-columns">
         <section className="pane quick-simulator-teams" aria-label="Teams">
@@ -192,7 +220,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
             <p data-testid="sim-held-seed">
               {heldAsItIs === null
                 ? 'The Seed field holds a Tactical setup seed that cannot be read.'
-                : `The Seed field holds a Tactical setup seed of ${groupDigits(heldAsItIs.agents)} Agents and ${groupDigits(heldAsItIs.enemies)} Enemies on ${mapName(heldAsItIs.map)}. No row can make all of them, e.g. an Agent who has trained, so they fight just as it holds them.`}
+                : heldText(heldAsItIs, mapName(heldAsItIs.map), rules)}
             </p>
           ) : (
             SIDES.map((side) => (
@@ -241,7 +269,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
               value={setup.seed}
               onChange={(event) => {
                 const text = event.target.value;
-                setSetup((was) => withSeed(content, was, text));
+                setSetup((was) => withSeed(content, was, text, rules));
               }}
             />
           </label>
@@ -266,7 +294,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
               Fight {groupDigits(ODDS_FIGHTS)}
             </Button>
           </div>
-          {problem === null || problem.of !== encoded ? null : (
+          {problem === null || problem.of !== asked ? null : (
             <p className="warning-text" data-testid="sim-problem">
               {problem.message}
             </p>
@@ -292,7 +320,7 @@ function Simulator({ content, onClose }: { content: SimulatorContent; onClose: (
               </tr>
             </tbody>
           </table>
-          {odds === null || odds.of !== encoded ? null : <Odds totals={odds.totals} />}
+          {odds === null || odds.of !== asked ? null : <Odds totals={odds.totals} />}
         </section>
       </div>
     </main>

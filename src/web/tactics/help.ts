@@ -6,7 +6,7 @@
 import { HELP_PARTS } from '../tactical-combat/combat-model.ts';
 
 const TABS_HELP =
-  'Drill: the situation to set up, i.e. a Drill, a Tactical AI test with what must come of it, or the Cut-out of a recorded fight that the screen was opened with, its Combatants, the Combat mode, and the seed; Place puts each Combatant on their Tile. Fight: the parts of the Combat panel. Tactician: for each side, its Search Tile, the Plan of each Fire team with the Job of each of its Combatants, of which pressing one selects its Combatants, and the Tactician log of every Plan and Job that was settled. Values: the values of the Tactical AI, of Detection, and of Strain for the next Place, Restart combat, or Restart with new seed. Combatant archetypes: the level of each kind of Combatant in all their Attributes, and their Terror, for the next Place, Restart combat, or Restart with new seed.';
+  'Drill: the situation to set up, i.e. a Drill, a Tactical AI test with what must come of it, or the Cut-out of a recorded fight that the screen was opened with, its Combatants, the Combat mode, and the seed; Place puts each Combatant on their Tile. Fight: the parts of the Combat panel. Tactician: for each side, its Search Tile, the Plan of each Fire team with the Job of each of its Combatants, of which pressing one selects its Combatants, and the Tactician log of every Plan and Job that was settled. Values: the values of the Tactical AI, of Detection, and of Strain for the next Place, Restart combat, or Restart with new seed. Combatant archetypes: the level of each kind of Combatant in all their Attributes, and their Terror, for the next Place, Restart combat, or Restart with new seed. What is changed on these two tabs belongs to the Variant that is tried, which holds on every simulator.';
 
 /** The help of the Combat simulator without the Map editor, which no other screen has. */
 export const WATCHING_PARTS = HELP_PARTS.map((part) =>
@@ -27,7 +27,7 @@ const STEERING_PARTS: ReadonlySet<string> = new Set(['Placement', 'Fight', 'Expl
 export const SUITE_HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
   {
     heading: 'Tactical AI test suite',
-    text: 'Each fight is played here by the same code and on the same seed as in a Test run, so it is the same fight, shot for shot.',
+    text: 'Each fight is played here by the same code and on the same seed as in a Test run, so it is the same fight, shot for shot. While a Variant is tried, it is that of a Test run with this Variant, and what is judged with it is kept apart.',
   },
   {
     heading: 'Tests',

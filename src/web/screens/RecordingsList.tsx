@@ -5,8 +5,8 @@
  * Drill or handed on as a link.
  */
 import { useState } from 'react';
+import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { setupContentOf } from '../tactical-combat/team-rows.ts';
-import { pieceCatalogOfTools } from '../tactical-combat/map-model.ts';
 import { askToConfirm } from '../confirm.ts';
 import { watchedFrom, type OpenedRecording } from '../recordings/opening.ts';
 import {
@@ -25,23 +25,24 @@ import {
 } from '../recordings/recording-lines.ts';
 import { deleteRecording, fileOfRecording, useRecordings } from '../recordings/recordings.ts';
 import { momentOf } from '../recordings/watching.ts';
-import { notify, theEngine } from '../store.ts';
+import { notify } from '../store.ts';
 import { cutOutOf, lookedAt } from '../tactics/cut-out.ts';
 import { Button } from '../ui.tsx';
+import { triedNow } from '../variants/tried.ts';
 import { CopyLink } from './FightTimeline.tsx';
-import { FlagRows, FolderLine } from './RecordingParts.tsx';
+import { FlagRows, RecordingsFolder } from './RecordingParts.tsx';
 
 /** TREC, Cut-outs: the moment of a Flag as a Cut-out, of those who were selected or of what the camera looked at. */
 async function drillOfFlag(recording: TacticalRecording, flag: Flag): Promise<OpenedRecording | null> {
-  const tools = theEngine().session.combatSimulator;
-  const pieces = pieceCatalogOfTools(tools);
-  const content = setupContentOf(tools);
-  const moment = await momentOf({ tools, pieces }, recording, flag.time);
+  // It is fought with the Variant that is tried, as every Drill is.
+  const content = setupContentOf(fightContentOf(triedNow().rules).tools);
+  const moment = await momentOf(recording, flag.time);
   if (!moment.ok || content === null) {
     notify('error', moment.ok ? 'The Game build has no Combatant archetypes.' : moment.error.message);
     return null;
   }
   const about = { combatants: flag.selected, near: lookedAt(flag.camera) };
+  const { pieces } = fightContentOf(moment.value.variant ?? null);
   const made = cutOutOf(moment.value, about, { content, pieces });
   if (!made.ok) {
     notify('error', made.error.message);
@@ -93,7 +94,7 @@ export function RecordingsList(props: { onOpen: (opened: OpenedRecording) => voi
     <section className="recordings" aria-label="Tactical recordings" data-testid="recordings">
       <div className="recordings-head">
         <h3 className="label">Tactical recordings</h3>
-        <FolderLine />
+        <RecordingsFolder />
       </div>
       {list.length === 0 ? <p className="muted">None yet</p> : null}
       {list.map((recording) => (

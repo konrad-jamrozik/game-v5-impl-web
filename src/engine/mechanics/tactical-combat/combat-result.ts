@@ -7,7 +7,7 @@ import { EngineDefect } from '../../../kernel/index.ts';
 import { isRejection, type Rejection } from '../../result.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import type { Side } from './map.ts';
-import { decodeTacticalSetupSeed, foughtAgain, type SetupSeedBuild } from './setup-seed.ts';
+import { foughtAgain, type SetupSeedBuild, type TacticalSetupSeed } from './setup-seed.ts';
 import type { TacticalCombatState, TacticalCondition, TacticalLogEntry } from './tactical-state.ts';
 
 /** One Combatant when a Tactical combat has ended. */
@@ -131,17 +131,15 @@ export function resultOfTacticalCombat(state: TacticalCombatState): TacticalComb
 }
 
 /**
- * Fights the Tactical combat of a Tactical setup seed, given as its text, to its end, and tells its Result. `each`,
- * where given, is handed the state after each Tick, as it stands only for the call, with a Decision trace where `trace`
- * asks for one.
+ * Fights the Tactical combat of a Tactical setup seed to its end, and tells its Result. `each`, where given, is handed the
+ * state after each Tick, as it stands only for the call, with a Decision trace where `trace` asks for one.
  */
 export function foughtOut(
   build: Pick<SetupSeedBuild, 'content' | 'maps'>,
-  setupSeed: string,
+  held: TacticalSetupSeed,
   each?: (state: TacticalCombatState) => void,
   trace = false,
 ): TacticalCombatResult | Rejection {
-  const held = decodeTacticalSetupSeed(setupSeed);
-  const state = isRejection(held) ? held : foughtAgain(build, held, null, trace, each);
+  const state = foughtAgain(build, held, null, trace, each);
   return isRejection(state) ? state : resultOfTacticalCombat(state);
 }

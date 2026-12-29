@@ -20,15 +20,17 @@
  *   `fight-course.ts`. `quick-fit.ts` reads it.
  * - `--quick`: fights Quick combats in place of Tactical combats, e.g. with `--again <file>` those of the same Missions.
  * - `--again <file>`: fights the Missions of that file once more in place of drawn ones, with the same teams and the
- *   same randomness, and tells how often both came out alike. It shows what a change of a rule does to them. `--sites`
- *   and `--fights` then say how many of them, those of the lowest places first.
+ *   same randomness, and tells how often both came out alike. It shows what a change of a rule, or a Variant, does to
+ *   them. `--sites` and `--fights` then say how many of them, those of the lowest places first.
+ * - `--variant <name or file>`: fights with a Variant in place of the game; `variant-file.ts` says how one is named. A file
+ *   holds the fights of one Variant, or of the game.
  *
  * The same place of a Mission site in the sample is always the same fight as long as the Combat rating is the same,
  * however many are asked for.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
+import type { GdrCatalog } from '../src/gdr/index.ts';
 import { ATTRIBUTES, COMBAT_MODES, type CombatMode } from '../src/engine/index.ts';
 import type { Attributes } from '../src/engine/mechanics/tactical-combat/attributes.ts';
 import { carryingCapacityOf } from '../src/engine/mechanics/tactical-combat/stats.ts';
@@ -40,6 +42,7 @@ import {
   type MissionFightResult,
 } from './mission-fight-setup.ts';
 import { FIGHT_THREADS, sideBySide } from './side-by-side.ts';
+import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
 /** One line of the file. */
 export interface SampledFight extends MissionFightJob, MissionFightResult {
@@ -52,8 +55,6 @@ export const fightsIn = (file: string): SampledFight[] =>
   (existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [])
     .filter((line) => line !== '')
     .map((line) => JSON.parse(line) as SampledFight);
-
-const gdrs = bootstrapGdrCatalog();
 
 /** Numbers from 0 to 1 that follow from a text alone (mulberry32 over a hash of it). */
 function drawsOf(text: string): () => number {
@@ -69,11 +70,6 @@ function drawsOf(text: string): () => number {
   };
 }
 
-/** Every Weapon of an Agent, the knife among them, which only an Agent without a better one has. */
-const weapons = [...gdrs.weapons.values()].filter(
-  ({ id, price }) => price !== null || id === gdrs.combatParameters.fallbackWeapon,
-);
-const armors = [...gdrs.armors.values()].sort((a, b) => a.armor - b.armor);
 const EXPLOSIVES: readonly Readonly<Record<string, number>>[] = [
   {},
   {},
@@ -100,7 +96,12 @@ const AGENTS_PER_ENEMY = [0.5, 2] as const;
 const LEVELS = { least: 200, most: 1300, step: 10 } as const;
 
 /** TSTRAIN, Load: what somebody with all of it carries, in hundredths of a kilogram. */
-function loadOf(weapon: string, armorPoints: number, explosives: Readonly<Record<string, number>>): number {
+function loadOf(
+  weapon: string,
+  armorPoints: number,
+  explosives: Readonly<Record<string, number>>,
+  gdrs: GdrCatalog,
+): number {
   const handling = must(
     gdrs.weaponHandlings.find((each) => each.weapon === weapon),
     `The Weapon handling of ${weapon}`,
@@ -118,7 +119,17 @@ function loadOf(weapon: string, armorPoints: number, explosives: Readonly<Record
 }
 
 /** The team of one fight of the sample, whose Combat rating is a share of the Enemies' between two others. */
-function drawTeam(site: string, place: number, [least, most]: readonly [number, number]): AlikeAgents[] {
+function drawTeam(
+  site: string,
+  place: number,
+  [least, most]: readonly [number, number],
+  gdrs: GdrCatalog,
+): AlikeAgents[] {
+  // Every Weapon of an Agent, the knife among them, which only an Agent without a better one has.
+  const weapons = [...gdrs.weapons.values()].filter(
+    ({ id, price }) => price !== null || id === gdrs.combatParameters.fallbackWeapon,
+  );
+  const armors = [...gdrs.armors.values()].sort((a, b) => a.armor - b.armor);
   const archetype = gdrs.missionSiteArchetypes.find(({ id }) => id === site);
   if (archetype === undefined) {
     throw new Error(`There is no MissionSiteArchetype ${site}.`);
@@ -160,7 +171,7 @@ function drawTeam(site: string, place: number, [least, most]: readonly [number, 
       const armor =
         armors
           .slice(0, part.heaviest + 1)
-          .findLast((each) => loadOf(part.weapon, each.armor, part.explosives) <= capacity) ??
+          .findLast((each) => loadOf(part.weapon, each.armor, part.explosives, gdrs) <= capacity) ??
         must(armors[0], 'An Armor');
       return {
         agents: part.agents,
@@ -191,6 +202,8 @@ if (import.meta.main) {
       again: { type: 'string' },
       course: { type: 'boolean', default: false },
       quick: { type: 'boolean', default: false },
+      variant: { type: 'string' },
+      folder: { type: 'string' },
     },
   });
   const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
@@ -198,11 +211,14 @@ if (import.meta.main) {
   if (mode === undefined || out === undefined) {
     throw new Error('Name a file with --out, and one of the Combat modes with --mode.');
   }
+  const variant = values.variant === undefined ? undefined : fightVariantNamed(values.variant, values.folder);
+  const gdrs = gdrsWith(variant);
   const shares = values.share.split(',').map(Number) as [number, number];
   const from = Number(values.from);
   const asked = {
     ...(values.course ? { withCourse: true } : {}),
     ...(values.quick ? { quick: true } : {}),
+    ...(variant === undefined ? {} : { variant }),
   };
   const wanted = (values.sites ?? gdrs.missionSiteArchetypes.map(({ id }) => id).join(','))
     .split(',')
@@ -213,7 +229,11 @@ if (import.meta.main) {
   const before = values.again === undefined ? null : fightsIn(values.again);
   const keyOf = (fight: Pick<SampledFight, 'site' | 'place' | 'mode'>): string =>
     `${fight.site}:${fight.place}:${fight.mode}`;
-  const held = new Set(fightsIn(out).map(keyOf));
+  const there = fightsIn(out);
+  if (there.some((fight) => JSON.stringify(fight.variant) !== JSON.stringify(variant))) {
+    throw new Error(`${out} holds fights with other values. Name another file with --out.`);
+  }
+  const held = new Set(there.map(keyOf));
 
   type Job = MissionFightJob & Pick<SampledFight, 'place'>;
   const jobsAt = (site: string, fights: number): Job[] =>
@@ -223,7 +243,7 @@ if (import.meta.main) {
           .map((place) => ({
             site,
             place,
-            team: drawTeam(site, place, shares),
+            team: drawTeam(site, place, shares, gdrs),
             enemiesWithoutExplosives: false,
             mode,
             seed: String(place + 1),

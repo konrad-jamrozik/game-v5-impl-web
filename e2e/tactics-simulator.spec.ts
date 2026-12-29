@@ -31,27 +31,31 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Values, and Combata
   await expect(id(page, 'tsim-drill-enemies')).toContainText('Cult leader');
   // Combatant archetypes: each Combatant of a Drill has the values of the tab, e.g. the Health of the level in it.
   await id(page, 'tsim-tab-archetypes').click();
-  await id(page, 'archetype-field_agent-level').fill('7.7');
-  await id(page, 'archetype-field_agent-level').press('Enter');
+  await id(page, 'value-agent_archetypes.level').fill('7.7');
+  await id(page, 'value-agent_archetypes.level').press('Enter');
   await id(page, 'tsim-tab-drill').click();
   await expect(id(page, 'tsim-drill-agents')).toContainText('77 / 77');
   await id(page, 'tsim-drill').selectOption('flank');
   await expect(id(page, 'tsim-drill-enemies')).toContainText('Hold position');
   await expect(id(page, 'combat-plain-view')).toBeChecked();
 
-  // Values: a field takes only a value the property permits; one that differs is counted, whichever GDR is shown.
+  // Values: a value that the game cannot have changes nothing, and each one that is changed is counted, whichever GDR is
+  // shown, but not those of another tab.
   await id(page, 'tsim-tab-values').click();
-  await id(page, 'tsim-value-field-rethink_time').fill('soon');
-  await id(page, 'tsim-value-field-rethink_time').press('Enter');
-  await expect(id(page, 'tsim-values-count')).toHaveText('The Tactics values are those of the Game build.');
-  await id(page, 'tsim-value-field-rethink_time').fill('300');
-  await id(page, 'tsim-value-field-rethink_time').press('Enter');
-  await id(page, 'tsim-values-of').selectOption('strain');
-  await id(page, 'tsim-value-field-ducking_threshold').fill('9');
-  await id(page, 'tsim-value-field-ducking_threshold').press('Enter');
-  await expect(id(page, 'tsim-values-count')).toHaveText('2 Tactics values differ from the Game build.');
-  await id(page, 'tsim-values-reset-all').click();
-  await expect(id(page, 'tsim-values-count')).toHaveText('The Tactics values are those of the Game build.');
+  const rethink = id(page, 'value-tactical_ai_parameters.rethink_time');
+  await rethink.fill('soon');
+  await rethink.press('Enter');
+  await expect(id(page, 'values-refusal')).toContainText('rethink_time');
+  await expect(id(page, 'values-count')).toHaveText('Every value is as in the game.');
+  await rethink.fill('300');
+  await rethink.press('Enter');
+  await expect(id(page, 'values-refusal')).toHaveCount(0);
+  await id(page, 'tsim-values-of').selectOption('tactical_strain_parameters');
+  await id(page, 'value-tactical_strain_parameters.ducking_threshold').fill('9');
+  await id(page, 'value-tactical_strain_parameters.ducking_threshold').press('Enter');
+  await expect(id(page, 'values-count')).toHaveText('2 values are changed.');
+  await id(page, 'values-reset-all').click();
+  await expect(id(page, 'values-count')).toHaveText('Every value is as in the game.');
 
   await id(page, 'tsim-tab-drill').click();
   await id(page, 'combat-place').click();

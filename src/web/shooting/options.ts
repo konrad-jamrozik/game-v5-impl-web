@@ -1,9 +1,8 @@
 /**
- * SSIM, Values: the Global configuration setting Shooting simulator options, which holds the edits of the Shooting
- * values and what each control of the Shooting simulator was last set to, but the Seed field, so that the screen opens
- * as it was left. The setting holds them as the text of a JSON object, `{ controls, edits }`, and empty text for the
- * Game build default. A control the object does not hold, or holds a value for that the control does not offer, opens
- * as it is said to; an edit of a Weapon or a property that the Game build no longer has is dropped.
+ * SSIM: the Global configuration setting Shooting simulator options, which holds what each control of the Shooting
+ * simulator was last set to, but the Seed field, so that the screen opens as it was left. The setting holds them as the
+ * text of a JSON object, `{ controls }`, and empty text for the Game build default. A control the object does not hold, or
+ * holds a value for that the control does not offer, opens as it is said to.
  */
 import {
   DIRECTIONS,
@@ -17,6 +16,7 @@ import {
   STEP_TYPES,
   type Direction,
   type Facing,
+  type RulesVariant,
   type ShootingEdge,
   type ShotType,
   type StepType,
@@ -118,68 +118,47 @@ export const CHART_AIM_MOST = 240;
 export const CHART_DISTANCE_LEAST = 1;
 export const CHART_DISTANCE_MOST = 50;
 
-/**
- * SSIM, Values, Edits: the Game designer's edits of the Shooting values, each a value in the units a Tactical combat
- * holds it in, as `getWeaponHandlings` and `getTacticalCombatParameters` give them: of each Weapon handling by the
- * identifier of its Weapon and by property, e.g. `{ rifle: { aimHalfTime: 25 } }`; and of the TacticalCombatParameters
- * by the path of a property, e.g. `burstInterval` or `shotTypes.snapShot.aim`.
- */
-export interface ShootingEdits {
-  readonly handlings: Readonly<Record<string, Readonly<Record<string, number | null>>>>;
-  readonly parameters: Readonly<Record<string, number>>;
-}
-
-export interface ShootingOptions {
-  readonly controls: ShootingControls;
-  readonly edits: ShootingEdits;
-}
-
 /** SSIM, Shooter and target: the shooter starts 20 Tiles south of the target. */
 export const SHOOTER_START_DISTANCE = 20;
 
-export const NO_EDITS: ShootingEdits = { handlings: {}, parameters: {} };
-
-/** The Game build default: no edit, and each control as it is said to open. */
-export function openingShootingOptions(): ShootingOptions {
+/** The Game build default: each control as it is said to open. */
+export function openingShootingControls(): ShootingControls {
   const target = SHOOTING_TARGET_TILE;
   return {
-    controls: {
-      look: 'textured',
-      gridShown: true,
-      tab: 'shot',
-      panelWhole: false,
-      sightsEnlarged: false,
-      voxelsShown: false,
-      playbackSpeed: OPENING_PLAYBACK_SPEED,
-      sandbags: false,
-      edge: 'none',
-      wallToLeanFrom: false,
-      shooterTile: { x: target.x, y: target.y + SHOOTER_START_DISTANCE },
-      targetTile: target,
-      targetFacing: null,
-      weapon: '',
-      shotType: null,
-      shootingLevel: LEVEL_DEFAULT,
-      lastStep: null,
-      targetCrossing: null,
-      shooterKneeling: false,
-      shooterLean: null,
-      targetKneeling: false,
-      targetLean: null,
-      secondAgent: false,
-      secondKneeling: true,
-      secondTile: null,
-      ringShown: false,
-      ringDistance: null,
-      spreadByHand: false,
-      handSpread: 1,
-      aimPoint: null,
-      chartAim: null,
-      chartDistance: null,
-      chartsHidden: [],
-      aimAgain: false,
-    },
-    edits: NO_EDITS,
+    look: 'textured',
+    gridShown: true,
+    tab: 'shot',
+    panelWhole: false,
+    sightsEnlarged: false,
+    voxelsShown: false,
+    playbackSpeed: OPENING_PLAYBACK_SPEED,
+    sandbags: false,
+    edge: 'none',
+    wallToLeanFrom: false,
+    shooterTile: { x: target.x, y: target.y + SHOOTER_START_DISTANCE },
+    targetTile: target,
+    targetFacing: null,
+    weapon: '',
+    shotType: null,
+    shootingLevel: LEVEL_DEFAULT,
+    lastStep: null,
+    targetCrossing: null,
+    shooterKneeling: false,
+    shooterLean: null,
+    targetKneeling: false,
+    targetLean: null,
+    secondAgent: false,
+    secondKneeling: true,
+    secondTile: null,
+    ringShown: false,
+    ringDistance: null,
+    spreadByHand: false,
+    handSpread: 1,
+    aimPoint: null,
+    chartAim: null,
+    chartDistance: null,
+    chartsHidden: [],
+    aimAgain: false,
   };
 }
 
@@ -210,36 +189,8 @@ function pointOf(value: unknown): VoxelPoint | null {
   return typeof x === 'number' && typeof y === 'number' && typeof z === 'number' ? { x, y, z } : null;
 }
 
-function editsOf(value: unknown): ShootingEdits {
-  if (!isRecord(value)) {
-    return NO_EDITS;
-  }
-  const handlings: Record<string, Record<string, number | null>> = {};
-  if (isRecord(value['handlings'])) {
-    for (const [weapon, edit] of Object.entries(value['handlings'])) {
-      if (isRecord(edit)) {
-        const kept = Object.entries(edit).filter(
-          (entry): entry is [string, number | null] => typeof entry[1] === 'number' || entry[1] === null,
-        );
-        if (kept.length > 0) {
-          handlings[weapon] = Object.fromEntries(kept);
-        }
-      }
-    }
-  }
-  const parameters: Record<string, number> = {};
-  if (isRecord(value['parameters'])) {
-    for (const [path, edit] of Object.entries(value['parameters'])) {
-      if (typeof edit === 'number') {
-        parameters[path] = edit;
-      }
-    }
-  }
-  return { handlings, parameters };
-}
-
-/** The options that the value of the setting holds; see the head of this module. */
-export function shootingOptionsOf(value: unknown): ShootingOptions {
+/** The controls that the value of the setting holds; see the head of this module. */
+export function shootingControlsOf(value: unknown): ShootingControls {
   let held: Record<string, unknown> = {};
   if (typeof value === 'string' && value !== '') {
     try {
@@ -251,7 +202,7 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
       held = {};
     }
   }
-  const opening = openingShootingOptions().controls;
+  const opening = openingShootingControls();
   const given = isRecord(held['controls']) ? held['controls'] : {};
   const level = given['shootingLevel'];
   const handSpread = given['handSpread'];
@@ -260,143 +211,59 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
   const chartDistance = given['chartDistance'];
   const chartsHidden = given['chartsHidden'];
   return {
-    controls: {
-      look: choiceOf(MAP_LOOKS, given['look'], opening.look),
-      gridShown: onOff(given['gridShown'], opening.gridShown),
-      tab: choiceOf(SHOOTING_TABS, given['tab'], opening.tab),
-      panelWhole: onOff(given['panelWhole'], opening.panelWhole),
-      sightsEnlarged: onOff(given['sightsEnlarged'], opening.sightsEnlarged),
-      voxelsShown: onOff(given['voxelsShown'], opening.voxelsShown),
-      playbackSpeed: choiceOf(PLAYBACK_SPEEDS, given['playbackSpeed'], opening.playbackSpeed),
-      sandbags: onOff(given['sandbags'], opening.sandbags),
-      edge: choiceOf(SHOOTING_EDGES, given['edge'], opening.edge),
-      wallToLeanFrom: onOff(given['wallToLeanFrom'], opening.wallToLeanFrom),
-      shooterTile: tileOf(given['shooterTile'], opening.shooterTile),
-      targetTile: tileOf(given['targetTile'], opening.targetTile),
-      targetFacing: orNone(FACINGS, given['targetFacing']),
-      weapon: typeof given['weapon'] === 'string' ? given['weapon'] : opening.weapon,
-      shotType: orNone(SHOT_TYPES, given['shotType']),
-      shootingLevel: isWhole(level) && level >= 0 && level <= ACCURACY_MOST ? level : opening.shootingLevel,
-      lastStep: orNone(STEP_TYPES, given['lastStep']),
-      targetCrossing: orNone(STEP_TYPES, given['targetCrossing']),
-      shooterKneeling: onOff(given['shooterKneeling'], opening.shooterKneeling),
-      shooterLean: orNone(DIRECTIONS, given['shooterLean']),
-      targetKneeling: onOff(given['targetKneeling'], opening.targetKneeling),
-      targetLean: orNone(DIRECTIONS, given['targetLean']),
-      secondAgent: onOff(given['secondAgent'], opening.secondAgent),
-      secondKneeling: onOff(given['secondKneeling'], opening.secondKneeling),
-      secondTile: tileOf(given['secondTile'], null),
-      ringShown: onOff(given['ringShown'], opening.ringShown),
-      ringDistance: isWhole(ringDistance) && ringDistance >= 0 ? ringDistance : null,
-      spreadByHand: onOff(given['spreadByHand'], opening.spreadByHand),
-      handSpread:
-        typeof handSpread === 'number' && handSpread >= HAND_SPREAD_LEAST && handSpread <= HAND_SPREAD_MOST
-          ? handSpread
-          : opening.handSpread,
-      aimPoint: pointOf(given['aimPoint']),
-      chartAim: isWhole(chartAim) && chartAim >= 0 && chartAim <= CHART_AIM_MOST ? chartAim : null,
-      chartDistance:
-        isWhole(chartDistance) &&
-        chartDistance >= CHART_DISTANCE_LEAST &&
-        chartDistance <= CHART_DISTANCE_MOST
-          ? chartDistance
-          : null,
-      chartsHidden: Array.isArray(chartsHidden)
-        ? chartsHidden.filter((weapon): weapon is string => typeof weapon === 'string')
-        : opening.chartsHidden,
-      aimAgain: onOff(given['aimAgain'], opening.aimAgain),
-    },
-    edits: editsOf(held['edits']),
+    look: choiceOf(MAP_LOOKS, given['look'], opening.look),
+    gridShown: onOff(given['gridShown'], opening.gridShown),
+    tab: choiceOf(SHOOTING_TABS, given['tab'], opening.tab),
+    panelWhole: onOff(given['panelWhole'], opening.panelWhole),
+    sightsEnlarged: onOff(given['sightsEnlarged'], opening.sightsEnlarged),
+    voxelsShown: onOff(given['voxelsShown'], opening.voxelsShown),
+    playbackSpeed: choiceOf(PLAYBACK_SPEEDS, given['playbackSpeed'], opening.playbackSpeed),
+    sandbags: onOff(given['sandbags'], opening.sandbags),
+    edge: choiceOf(SHOOTING_EDGES, given['edge'], opening.edge),
+    wallToLeanFrom: onOff(given['wallToLeanFrom'], opening.wallToLeanFrom),
+    shooterTile: tileOf(given['shooterTile'], opening.shooterTile),
+    targetTile: tileOf(given['targetTile'], opening.targetTile),
+    targetFacing: orNone(FACINGS, given['targetFacing']),
+    weapon: typeof given['weapon'] === 'string' ? given['weapon'] : opening.weapon,
+    shotType: orNone(SHOT_TYPES, given['shotType']),
+    shootingLevel: isWhole(level) && level >= 0 && level <= ACCURACY_MOST ? level : opening.shootingLevel,
+    lastStep: orNone(STEP_TYPES, given['lastStep']),
+    targetCrossing: orNone(STEP_TYPES, given['targetCrossing']),
+    shooterKneeling: onOff(given['shooterKneeling'], opening.shooterKneeling),
+    shooterLean: orNone(DIRECTIONS, given['shooterLean']),
+    targetKneeling: onOff(given['targetKneeling'], opening.targetKneeling),
+    targetLean: orNone(DIRECTIONS, given['targetLean']),
+    secondAgent: onOff(given['secondAgent'], opening.secondAgent),
+    secondKneeling: onOff(given['secondKneeling'], opening.secondKneeling),
+    secondTile: tileOf(given['secondTile'], null),
+    ringShown: onOff(given['ringShown'], opening.ringShown),
+    ringDistance: isWhole(ringDistance) && ringDistance >= 0 ? ringDistance : null,
+    spreadByHand: onOff(given['spreadByHand'], opening.spreadByHand),
+    handSpread:
+      typeof handSpread === 'number' && handSpread >= HAND_SPREAD_LEAST && handSpread <= HAND_SPREAD_MOST
+        ? handSpread
+        : opening.handSpread,
+    aimPoint: pointOf(given['aimPoint']),
+    chartAim: isWhole(chartAim) && chartAim >= 0 && chartAim <= CHART_AIM_MOST ? chartAim : null,
+    chartDistance:
+      isWhole(chartDistance) && chartDistance >= CHART_DISTANCE_LEAST && chartDistance <= CHART_DISTANCE_MOST
+        ? chartDistance
+        : null,
+    chartsHidden: Array.isArray(chartsHidden)
+      ? chartsHidden.filter((weapon): weapon is string => typeof weapon === 'string')
+      : opening.chartsHidden,
+    aimAgain: onOff(given['aimAgain'], opening.aimAgain),
   };
 }
 
-/** The value of the setting that holds some options. */
-export function shootingOptionsText(options: ShootingOptions): string {
-  return JSON.stringify(options);
-}
+/** The value of the setting that holds some controls. */
+export const shootingOptionsText = (controls: ShootingControls): string => JSON.stringify({ controls });
 
-/** The Weapon handlings and the TacticalCombatParameters by which the screen measures. */
+/** SSIM, Glossary, Shooting values: those by which the screen measures. */
 export interface ShootingValues {
+  /** MENU: the Variant that is tried, of which they are; null for the game as it is. */
+  readonly variant: RulesVariant | null;
+  /** The Weapon handlings of the Weapons with which somebody shoots: of a Knife there is nothing to show here. */
   readonly handlings: readonly WeaponHandling[];
   readonly parameters: TacticalRules;
-}
-
-/** The value at a path of an object, e.g. `shotTypes.snapShot.aim`, or undefined where it has none. */
-function valueAt(value: unknown, path: readonly string[]): unknown {
-  let at = value;
-  for (const key of path) {
-    if (!isRecord(at)) {
-      return undefined;
-    }
-    at = at[key];
-  }
-  return at;
-}
-
-/** The object with the value at a path replaced; a path it does not hold leaves it as it is. */
-function withValueAt(value: Record<string, unknown>, path: readonly string[], replaced: unknown): unknown {
-  const [key, ...rest] = path;
-  if (key === undefined || !(key in value)) {
-    return value;
-  }
-  const inner = value[key];
-  if (rest.length === 0) {
-    return { ...value, [key]: replaced };
-  }
-  return isRecord(inner) ? { ...value, [key]: withValueAt(inner, rest, replaced) } : value;
-}
-
-/**
- * SSIM, Glossary, Shooting values: those of the Game build, `base`, with the edits in place of the values they change.
- * An edit of a Weapon that has no Weapon handling in the Game build, or of a property that a Weapon handling or the
- * TacticalCombatParameters does not have, is dropped, and so is one that names `weapon` or `shotTypes`, which are not
- * edited.
- */
-export function shootingValuesOf(base: ShootingValues, edits: ShootingEdits): ShootingValues {
-  const handlings = base.handlings.map((handling): WeaponHandling => {
-    const edit = edits.handlings[handling.weapon];
-    if (edit === undefined) {
-      return handling;
-    }
-    const changed: Record<string, unknown> = { ...handling };
-    for (const [property, value] of Object.entries(edit)) {
-      if (property in handling && property !== 'weapon' && property !== 'shotTypes') {
-        changed[property] = value;
-      }
-    }
-    return changed as unknown as WeaponHandling;
-  });
-  let parameters: unknown = base.parameters;
-  for (const [path, value] of Object.entries(edits.parameters)) {
-    const keys = path.split('.');
-    if (typeof valueAt(parameters, keys) === 'number') {
-      parameters = withValueAt(parameters as Record<string, unknown>, keys, value);
-    }
-  }
-  return { handlings, parameters: parameters as TacticalRules };
-}
-
-/**
- * SSIM, Values: the edits that still name a Weapon handling and a property of the Game build, so that the setting
- * drops those the Game build no longer has.
- */
-export function keptEdits(base: ShootingValues, edits: ShootingEdits): ShootingEdits {
-  const handlings: Record<string, Readonly<Record<string, number | null>>> = {};
-  for (const [weapon, edit] of Object.entries(edits.handlings)) {
-    const handling = base.handlings.find((item) => item.weapon === weapon);
-    if (handling !== undefined) {
-      const kept = Object.entries(edit).filter(
-        ([property]) => property in handling && property !== 'weapon' && property !== 'shotTypes',
-      );
-      if (kept.length > 0) {
-        handlings[weapon] = Object.fromEntries(kept);
-      }
-    }
-  }
-  const parameters = Object.fromEntries(
-    Object.entries(edits.parameters).filter(
-      ([path]) => typeof valueAt(base.parameters, path.split('.')) === 'number',
-    ),
-  );
-  return { handlings, parameters };
 }

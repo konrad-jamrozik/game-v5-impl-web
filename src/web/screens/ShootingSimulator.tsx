@@ -6,10 +6,9 @@
  * It has no Campaign.
  *
  * Everything it shows is what a Tactical combat would do, because it is one: `shooting/measure.ts` builds the ground
- * round the target, starts the Tactical combat with the Shooting values, places the two Combatants in Placement, and
- * asks the operations of `session.combatSimulator` for the Firing cone and the Hit chance. This component holds the
- * controls, which the Global configuration setting Shooting simulator options keeps, and draws what those operations
- * answer.
+ * round the target, starts the Tactical combat with the Variant that is tried, places the two Combatants in Placement, and
+ * asks the operations of the engine for the Firing cone and the Hit chance. This component holds the controls, which the
+ * Global configuration setting Shooting simulator options keeps, and draws what those operations answer.
  */
 import {
   useCallback,
@@ -36,7 +35,6 @@ import {
   rotatedFacing,
   shootingGround,
   weaponPoint,
-  type CombatSimulatorContent,
   type Direction,
   type Facing,
   type ShootingEdge,
@@ -59,7 +57,6 @@ import {
   heardShotsFrom,
   pointedTile,
   tileUnder,
-  type ShotOf,
 } from '../tactical-combat/combat-model.ts';
 import {
   scenePointOfVoxels,
@@ -71,7 +68,8 @@ import {
 } from '../tactical-combat/combat-view.ts';
 import { TacticalRunner } from '../tactical-combat/tactical-runner.ts';
 import { fireVolleys, type FireOrder, type FiredShot, type FiredVolley } from '../shooting/fire.ts';
-import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../tactical-combat/map-model.ts';
+import { fightContentOf } from '../tactical-combat/fight-content.ts';
+import { heightOfVoxels, mapShown } from '../tactical-combat/map-model.ts';
 import { seenFrom } from '../tactical-combat/pov.ts';
 import { landsAfter } from '../tactical-combat/shot-effects.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../tactical-combat/map-scene.ts';
@@ -91,23 +89,18 @@ import {
   volleyPlayOf,
   widestSpread,
 } from '../shooting/playback.ts';
-import { valueOfText, valueText } from '../shooting/values.ts';
-import { setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
+import { hundredthsOfText, plainText } from '../format.ts';
+import { setSetting, settingValue, useSnapshot } from '../store.ts';
 import {
   HAND_SPREAD_LEAST,
   HAND_SPREAD_MOST,
   HAND_SPREAD_STEP,
-  NO_EDITS,
   SHOOTING_OPTIONS_SETTING,
   SHOOTING_TABS,
   ACCURACY_MOST,
-  keptEdits,
-  shootingOptionsOf,
+  shootingControlsOf,
   shootingOptionsText,
-  shootingValuesOf,
   type ShootingControls,
-  type ShootingEdits,
-  type ShootingOptions,
   type ShootingTab,
   type ShootingValues,
 } from '../shooting/options.ts';
@@ -115,7 +108,6 @@ import {
   aimedSpread,
   distanceToTarget,
   observedOf,
-  permittedEdits,
   placedCombat,
   secondMayStand,
   shooterMayStand,
@@ -138,6 +130,7 @@ import {
   spreadDegreesText,
 } from '../shooting/shot.ts';
 import { Button, CloseControl, NumberField, typingIn } from '../ui.tsx';
+import { useTried } from '../variants/tried.ts';
 import { ShotTypeButtons } from './ShotTypeButtons.tsx';
 import { HelpNote, type HelpPart, type HelpSymbol } from './HelpNote.tsx';
 import { MapView } from './MapView.tsx';
@@ -147,6 +140,7 @@ import { ValuesTab } from './ShootingValues.tsx';
 import { VolleyPlayback } from './ShootingPlayback.tsx';
 import { SightsView } from './SightsView.tsx';
 import { useBodyOutlines, useOutlineBoxes } from './use-body-outlines.ts';
+import { VariantChoice } from './VariantChoice.tsx';
 
 /** SSIM, Layout: the names of the tabs of the Shooting panel. */
 const TAB_NAMES: Readonly<Record<ShootingTab, string>> = { shot: 'Shot', charts: 'Charts', values: 'Values' };
@@ -283,70 +277,39 @@ function useFrameClock(running: boolean): number {
 }
 
 export function ShootingSimulator({ onClose }: { onClose: () => void }) {
-  const { session } = theEngine();
-  const tools = session.combatSimulator;
   const snapshot = useSnapshot();
+  const { rules } = useTried();
+  const { tools, content, pieces, shotOf, weaponName } = fightContentOf(rules);
 
-  // SSIM, Values: the screen opens as it was left, by the Global configuration setting Shooting simulator options.
+  // The screen opens as it was left, by the Global configuration setting Shooting simulator options.
   const optionsValue = settingValue(snapshot.configuration, SHOOTING_OPTIONS_SETTING);
-  const options = useMemo(() => shootingOptionsOf(optionsValue), [optionsValue]);
-  const optionsNow = useRef<ShootingOptions>(options);
-  optionsNow.current = options;
-  const store = (next: ShootingOptions) => {
-    optionsNow.current = next;
-    void setSetting(SHOOTING_OPTIONS_SETTING, shootingOptionsText(next));
-  };
+  const controls = useMemo(() => shootingControlsOf(optionsValue), [optionsValue]);
+  const controlsNow = useRef<ShootingControls>(controls);
+  controlsNow.current = controls;
   /** Sets some controls, and keeps them in the setting. */
   const setControls = (change: Partial<ShootingControls>) => {
-    store({ ...optionsNow.current, controls: { ...optionsNow.current.controls, ...change } });
+    controlsNow.current = { ...controlsNow.current, ...change };
+    void setSetting(SHOOTING_OPTIONS_SETTING, shootingOptionsText(controlsNow.current));
   };
   const setControlsNow = useRef(setControls);
   setControlsNow.current = setControls;
-  /** SSIM, Values, Edits: sets the edits of the Shooting values, and keeps them in the setting. */
-  const setEdits = (edits: ShootingEdits) => {
-    store({ ...optionsNow.current, edits });
-  };
-  const { controls } = options;
 
-  // What the screen reads of the Game build once: the Weapons and the archetype of an Agent, the kinds of Piece, and
-  // the Shooting values of the Game build.
-  const content = useMemo<CombatSimulatorContent | null>(() => {
-    const result = tools.getContent();
-    return result.ok ? result.value : null;
-  }, [tools]);
-  const pieces = useMemo(() => pieceCatalogOfTools(tools), [tools]);
-  const base = useMemo<ShootingValues | null>(() => {
+  const values = useMemo<ShootingValues | null>(() => {
     const handlings = tools.getWeaponHandlings();
     const parameters = tools.getTacticalCombatParameters();
-    // Of a Weapon with which nobody shoots, e.g. a Knife, there is nothing to show here.
     return handlings.ok && parameters.ok
       ? {
+          variant: rules,
           handlings: handlings.value.filter(({ shotTypes }) => shotTypes.length > 0),
           parameters: parameters.value,
         }
       : null;
-  }, [tools]);
-  // SSIM, Glossary, Shooting values: those of the Game build with the edits in place of the values they change. Edits
-  // of a Weapon or a property that the Game build no longer has are dropped, and so are those its GDR does not permit.
-  // They are read by their text, so that a change of a control alone keeps the same Shooting values.
-  const editsText = JSON.stringify(options.edits);
-  const edits = useMemo(
-    () =>
-      base === null
-        ? NO_EDITS
-        : permittedEdits(tools, base, keptEdits(base, JSON.parse(editsText) as ShootingEdits)),
-    [tools, base, editsText],
-  );
-  const values = useMemo(() => (base === null ? null : shootingValuesOf(base, edits)), [base, edits]);
+  }, [tools, rules]);
+  /** What the marks and the playback stand for beside the controls; the name of a Variant changes nothing of a shot. */
+  const shootingWith = rules === null ? null : { ...rules, name: '' };
   const handling = values === null ? null : handlingOf(controls, values.handlings);
   const shotType = handling === null ? null : shotTypeOf(controls, handling);
   const fromHip = shotType !== null && isFromHip(shotType);
-  const shotOf = useMemo<ShotOf>(() => {
-    const shots = new Map(content?.weapons.map((weapon) => [weapon.id, weapon.shot]));
-    return (weapon) => shots.get(weapon) ?? null;
-  }, [content]);
-  const weaponName = (weapon: string): string =>
-    content?.weapons.find((item) => item.id === weapon)?.name ?? weapon;
 
   // SSIM, Ground: the Combat map that the screen builds round the target's Tile, with the Pieces the controls put round
   // the target. The Tile is read by its column and row, so that a change of another control keeps the same ground.
@@ -413,7 +376,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const placedX = placedTile.x;
   const placedY = placedTile.y;
   useEffect(() => {
-    const now = optionsNow.current.controls.shooterTile;
+    const now = controlsNow.current.shooterTile;
     if (now.x !== placedX || now.y !== placedY) {
       setControlsNow.current({ shooterTile: { x: placedX, y: placedY } });
     }
@@ -528,7 +491,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     chartDistance: null,
     chartsHidden: null,
     aimAgain: null,
-    edits: editsText,
+    shootingWith,
   });
   const [played, setPlayed] = useState<Played | null>(null);
   const shownPlay = played !== null && played.key === playKey && volleyPlay !== null ? played : null;
@@ -625,7 +588,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     shootingLevel,
     weapon: handling?.weapon ?? null,
     shotType,
-    edits: editsText,
+    shootingWith,
   });
   const firingKeyNow = useRef(firingKey);
   firingKeyNow.current = firingKey;
@@ -660,15 +623,16 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     setFired((was) => (was === NOTHING_FIRED || was.key === firingKey ? was : NOTHING_FIRED));
     setPlayback((was) => (was === null || was.key === firingKey ? was : null));
   }, [firingKey]);
+  // Whatever is fired with it says itself with which Variant.
   const runner = useRef<TacticalRunner | null>(null);
   useEffect(() => {
-    const made = new TacticalRunner(tools);
+    const made = new TacticalRunner(fightContentOf(null).tools);
     runner.current = made;
     return () => {
       made.close();
       runner.current = null;
     };
-  }, [tools]);
+  }, []);
   // SSIM, Fire mode, Firing: "Fire ×1" plays its Volley on the Map view at the Speed 1×, and its Volley counts as fired
   // once it is played. SOUNDS, Tactical combat Sounds: its shots are heard as the time moves on.
   const shotOfNow = useRef(shotOf);
@@ -757,15 +721,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     const pressSeed = `${seed}#${presses.current.count}`;
     setLastPress(pressSeed);
     return {
-      setup: shootingSetup(
-        content,
-        ground,
-        values,
-        handling.weapon,
-        shootingLevel,
-        secondAgent,
-        PLACEMENT_SEED,
-      ),
+      setup: shootingSetup(content, ground, values, handling, shootingLevel, secondAgent, PLACEMENT_SEED),
       places: combat.places,
       shooter: combat.shooter,
       target: combat.target,
@@ -1131,7 +1087,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   // Facing it has, unless it crosses the line from the shooter.
   const turnTarget = (eighths: -1 | 1) => {
     const now = combatNow.current;
-    const held = optionsNow.current.controls;
+    const held = controlsNow.current;
     if (held.targetCrossing !== null || now === null || !now.ok) {
       return;
     }
@@ -1140,7 +1096,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   };
   /** SSIM, Layout, Panel: steps the Shooting panel between half the screen and the whole of it. */
   const stepPanel = () => {
-    setControls({ panelWhole: !optionsNow.current.controls.panelWhole });
+    setControls({ panelWhole: !controlsNow.current.panelWhole });
   };
   const keysNow = useRef({ turnTarget, stepPanel });
   keysNow.current = { turnTarget, stepPanel };
@@ -1189,6 +1145,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       {/* SSIM, Layout: one row above the Map view and the Shooting panel. */}
       <div className="ssim-bar">
         <h1>Shooting simulator</h1>
+        <VariantChoice />
         <div className="ssim-bar-controls">
           <Button
             testId="ssim-look"
@@ -1426,17 +1383,8 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                   setControls={setControls}
                 />
               )
-            ) : base === null || values === null ? (
-              <div className="ssim-values" data-testid="ssim-values" />
             ) : (
-              <ValuesTab
-                tools={tools}
-                base={base}
-                edits={edits}
-                values={values}
-                weaponName={weaponName}
-                setEdits={setEdits}
-              />
+              <ValuesTab handlings={values?.handlings ?? []} weaponName={weaponName} />
             )}
           </div>
         </aside>
@@ -1671,10 +1619,10 @@ function ShotTab(props: {
                 <NumberField
                   label="Shooting accuracy"
                   testId="ssim-shooting-accuracy"
-                  stored={valueText(controls.shootingLevel, 'hundredths')}
+                  stored={plainText(controls.shootingLevel)}
                   onCommit={(text) => {
-                    const level = valueOfText(text, 'hundredths', false);
-                    if (level !== null && Number.isInteger(level) && level >= 0 && level <= ACCURACY_MOST) {
+                    const level = hundredthsOfText(text);
+                    if (level !== null && level <= ACCURACY_MOST) {
                       setControls({ shootingLevel: level });
                     }
                   }}

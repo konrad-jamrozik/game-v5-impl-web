@@ -1,10 +1,8 @@
 /**
  * CSIM, Setup: what the Combat panel shows while no Tactical combat is under way: the Teams tab, which says who fights,
  * the Combatant archetypes tab, which the Tactics simulator has too, and under either the Combat mode, the seed, the
- * Plain view checkbox, and Place. What a row and a field hold is decided in `tactical-combat/team-rows.ts` and in
- * `tactical-combat/archetypes.ts`.
+ * Plain view checkbox, and Place. What a row holds is decided in `tactical-combat/team-rows.ts`.
  */
-import { useMemo, useState } from 'react';
 import {
   COMBAT_MODES,
   COMBAT_MODE_NAMES,
@@ -12,27 +10,10 @@ import {
   SIDES,
   SIDE_NAMES,
   type CombatMode,
-  type CombatantArchetype,
   type Side,
 } from '../../engine/index.ts';
+import { groupOf } from '../../simulators/variants/values.ts';
 import { levelText } from '../attributes.ts';
-import {
-  ARCHETYPE_COLUMNS,
-  NO_ARCHETYPE_EDITS,
-  archetypeCountLine,
-  archetypeEditCount,
-  archetypeValue,
-  archetypeValueOfText,
-  archetypeValueText,
-  archetypesCopyText,
-  hasArchetypeValue,
-  editedValue,
-  permittedLine,
-  withArchetypeEdit,
-  withoutArchetypeEdits,
-  type ArchetypeColumn,
-  type ArchetypeEdits,
-} from '../tactical-combat/archetypes.ts';
 import { INVALID_MAP_LINE } from '../tactical-combat/combat-model.ts';
 import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import {
@@ -49,7 +30,6 @@ import {
   rowExplosive,
   rowValue,
   rowsOfTeam,
-  setupContentWith,
   withAddedRow,
   withRowExplosive,
   withRowValue,
@@ -63,7 +43,9 @@ import { groupDigits } from '../format.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { Button, letGo } from '../ui.tsx';
+import { useValueEditing } from '../variants/value-editing.ts';
 import { PanelTabs } from './PanelTabs.tsx';
+import { ValueTable, ValuesHead, type ValueColumn, type ValueRow } from './ValueFields.tsx';
 
 /** CSIM, Setup: its two tabs. */
 export type CombatSetupTab = 'teams' | 'archetypes';
@@ -370,165 +352,50 @@ export function TeamSide(props: {
   );
 }
 
-/**
- * CSIM, Combatant archetypes, Edits: one field. It takes its text once it is left or the Enter key is pressed. A text
- * that is no permitted value is outlined in Warning, and the field does not take it but goes back to the value it had.
- */
-function ArchetypeField(props: {
-  archetype: CombatantArchetype;
-  column: ArchetypeColumn;
-  edits: ArchetypeEdits;
-  onEdits: (edits: ArchetypeEdits) => void;
-}) {
-  const { archetype, edits } = props;
-  const { value, name } = props.column;
-  const [draft, setDraft] = useState<string | null>(null);
-  const given = archetypeValue(archetype, value);
-  const held = editedValue(archetype, edits, value);
-  const typed = draft === null ? null : archetypeValueOfText(value, draft);
-  const refused = draft !== null && typed === null;
-  const whose = `${name} of the ${archetype.name}`;
-  const take = () => {
-    setDraft(null);
-    if (typed !== null && typed !== held) {
-      props.onEdits(withArchetypeEdit(archetype, edits, value, typed));
-    }
-  };
-  return (
-    <input
-      className={`simulator-number${refused ? ' combat-refused' : setClass(held !== given)}`}
-      type="number"
-      min={0}
-      step={value === 'level' ? 'any' : 1}
-      aria-label={whose}
-      title={
-        refused
-          ? permittedLine(value)
-          : held === given
-            ? whose
-            : `${whose}. Game build: ${archetypeValueText(value, given)}`
-      }
-      data-testid={`archetype-${archetype.id}-${value}`}
-      value={draft ?? archetypeValueText(value, held)}
-      onChange={(event) => {
-        setDraft(event.target.value);
-      }}
-      onBlur={take}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          take();
-        }
-      }}
-    />
-  );
-}
+/** CSIM, Combatant archetypes: the group of the values of a Combatant archetype, as the GDR files have it. */
+const archetypeGroup = (side: Side, id: string): string =>
+  groupOf(side === 'agents' ? 'agent_archetypes' : 'enemy_archetypes', id);
+
+const TERROR = 'terror';
+
+/** CSIM, Combatant archetypes: the columns. */
+const ARCHETYPE_COLUMNS: readonly ValueColumn[] = [
+  {
+    name: 'level',
+    note: 'Their level in each of the twelve Attributes; an Agent has it before their first Mission',
+  },
+  { name: TERROR, note: 'The points of Morale damage that the first sight of them does to each opponent' },
+];
+
+/** The groups of the Combatant archetypes who have Terror: an Agent has none. */
+const isOfEnemies = ({ place }: ValueRow): boolean => place.group.startsWith('enemy_archetypes');
 
 /**
- * CSIM, Combatant archetypes: the table of what each kind of Combatant is good at, with Reset in each row, Reset all,
- * and Copy as GDR text. The Tactics simulator shows it too, for the Combatant archetypes of its Tactics values.
+ * CSIM, Combatant archetypes: the table of what each kind of Combatant is good at, whose values can be changed. The Tactics
+ * simulator shows it too.
  */
-export function ArchetypesTab(props: {
-  /** What the Game build gives the setup. */
-  content: SetupContent;
-  edits: ArchetypeEdits;
-  onEdits: (edits: ArchetypeEdits) => void;
-}) {
-  const { content, edits } = props;
-  const [copied, setCopied] = useState(false);
-  const count = archetypeEditCount(edits);
-  const change = (next: ArchetypeEdits) => {
-    setCopied(false);
-    props.onEdits(next);
-  };
+export function ArchetypesTab({ content }: { content: SetupContent }) {
+  const editing = useValueEditing();
+  const parts = SIDES.map((side) => ({
+    head: SIDE_NAMES[side],
+    style: { color: MAP_PALETTE.areas[side] },
+    rows: content.archetypes
+      .filter((archetype) => archetype.side === side)
+      .map((archetype) => ({
+        place: { group: archetypeGroup(side, archetype.id), path: [] },
+        name: archetype.name,
+        title: `${archetype.description} Carries: ${carriedLine(content, archetype)}.`,
+      })),
+  }));
   return (
     <section className="combat-panel-part" aria-label="Combatant archetypes" data-testid="combat-archetypes">
-      <div className="combat-panel-buttons">
-        <Button
-          testId="archetypes-reset-all"
-          sound="select"
-          disabledReason={count > 0 ? null : 'Every value is that of the Game build'}
-          onClick={() => {
-            change(NO_ARCHETYPE_EDITS);
-          }}
-        >
-          Reset all
-        </Button>
-        <Button
-          testId="archetypes-copy-gdr"
-          sound="select"
-          tooltip="agent_archetypes.yaml and enemy_archetypes.yaml with the changed values"
-          onClick={() => {
-            void navigator.clipboard?.writeText(archetypesCopyText(content.archetypes, edits)).then(() => {
-              setCopied(true);
-            });
-          }}
-        >
-          Copy as GDR text
-        </Button>
-        <p className="combat-panel-line secondary combat-archetypes-count" data-testid="archetypes-count">
-          {archetypeCountLine(count)}
-          {copied ? ' Copied.' : null}
-        </p>
-      </div>
-      <div className="combat-archetypes-scroll">
-        <table className="simulator-table combat-archetypes-table">
-          {/* The heads stand over the rows of each side, so that those of the second side are read without scrolling. */}
-          {SIDES.map((side) => (
-            <tbody key={side}>
-              <tr className="combat-archetypes-heads">
-                <th scope="rowgroup" style={{ color: MAP_PALETTE.areas[side] }}>
-                  {SIDE_NAMES[side]}
-                </th>
-                {ARCHETYPE_COLUMNS.map((column) => (
-                  <th key={column.value} scope="col" title={column.note}>
-                    {column.name}
-                  </th>
-                ))}
-                <th />
-              </tr>
-              {content.archetypes
-                .filter((archetype) => archetype.side === side)
-                .map((archetype) => (
-                  <tr key={archetype.id}>
-                    <th
-                      className="combat-archetypes-name"
-                      scope="row"
-                      title={`${archetype.description} Carries: ${carriedLine(content, archetype)}.`}
-                    >
-                      {archetype.name}
-                    </th>
-                    {ARCHETYPE_COLUMNS.map((column) => (
-                      <td key={column.value}>
-                        {hasArchetypeValue(archetype, column.value) ? (
-                          <ArchetypeField
-                            archetype={archetype}
-                            column={column}
-                            edits={edits}
-                            onEdits={change}
-                          />
-                        ) : null}
-                      </td>
-                    ))}
-                    <td>
-                      <Button
-                        testId={`archetype-reset-${archetype.id}`}
-                        sound="select"
-                        disabledReason={
-                          edits[archetype.id] === undefined ? 'Its values are those of the Game build' : null
-                        }
-                        onClick={() => {
-                          change(withoutArchetypeEdits(edits, archetype.id));
-                        }}
-                      >
-                        Reset
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          ))}
-        </table>
-      </div>
+      <ValuesHead editing={editing} places={parts.flatMap(({ rows }) => rows.map(({ place }) => place))} />
+      <ValueTable
+        editing={editing}
+        parts={parts}
+        columns={ARCHETYPE_COLUMNS}
+        has={(row, column) => column !== TERROR || isOfEnemies(row)}
+      />
     </section>
   );
 }
@@ -623,15 +490,12 @@ export function SetupFoot(props: {
 
 /** CSIM, Setup: the setup of the Combat simulator. */
 export function CombatSetup(props: {
-  /** What the Game build gives the setup. */
+  /** What the setup is filled from. A row opens with what its Combatant archetype has, also as the other tab changed it. */
   content: SetupContent;
   tab: CombatSetupTab;
   onTab: (tab: CombatSetupTab) => void;
   teams: TeamsSetup;
   onTeams: (teams: TeamsSetup) => void;
-  /** CSIM, Combatant archetypes: the values changed, and a change of one. */
-  edits: ArchetypeEdits;
-  onEdits: (edits: ArchetypeEdits) => void;
   mode: CombatMode;
   onMode: (mode: CombatMode) => void;
   seed: string;
@@ -643,9 +507,7 @@ export function CombatSetup(props: {
   message: string | null;
   onPlace: () => void;
 }) {
-  const { content, teams, edits } = props;
-  // A row opens with what its Combatant archetype has, with the values changed on the other tab.
-  const tried = useMemo(() => setupContentWith(content, edits), [content, edits]);
+  const { content, teams } = props;
   return (
     <>
       <PanelTabs testId="combat-setup" tabs={COMBAT_SETUP_TABS} current={props.tab} onTab={props.onTab} />
@@ -654,7 +516,7 @@ export function CombatSetup(props: {
           {SIDES.map((side) => (
             <TeamSide
               key={side}
-              content={tried}
+              content={content}
               side={side}
               setup={teams[side]}
               onSetup={(setup) => {
@@ -664,7 +526,7 @@ export function CombatSetup(props: {
           ))}
         </section>
       ) : (
-        <ArchetypesTab content={content} edits={edits} onEdits={props.onEdits} />
+        <ArchetypesTab content={content} />
       )}
       <SetupFoot
         mode={{ value: props.mode, onChoose: props.onMode }}

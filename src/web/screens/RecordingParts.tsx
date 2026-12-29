@@ -157,7 +157,7 @@ function folderText({ state, name, missing }: FolderShown): string {
  * TREC, Folder: how the folder stands, and the buttons with which the game is let write into it and another is chosen.
  * `missingOnly` leaves out what the folder does not need now.
  */
-export function FolderLine({ missingOnly = false }: { missingOnly?: boolean }) {
+export function RecordingsFolder({ missingOnly = false }: { missingOnly?: boolean }) {
   const { folder, failure } = useRecordings();
   const { state, missing, found } = folder;
   const needed = state === 'notChosen' || state === 'notAllowed';
@@ -225,7 +225,7 @@ export function FlagsPart(props: {
       {flagged ? (
         <>
           <FlagRows recording={recording} onShow={props.onShow} showTooltip="Show this moment" />
-          <FolderLine missingOnly />
+          <RecordingsFolder missingOnly />
         </>
       ) : null}
     </section>

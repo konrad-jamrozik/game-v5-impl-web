@@ -390,12 +390,6 @@ interface Kept {
 const kept = { phases: new WeakMap<Ground, Kept>(), live: new WeakMap<Ground, Kept>() };
 const KEPT = 600;
 
-/** Forgets all of that, for a script that next has the same grounds weighed by other numbers of `WEIGHTS`. */
-export function forgetKept(): void {
-  kept.phases = new WeakMap();
-  kept.live = new WeakMap();
-}
-
 function keptOn({ ground, turnBased }: Sim): Kept {
   const by = turnBased ? kept.phases : kept.live;
   let on = by.get(ground);

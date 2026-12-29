@@ -24,11 +24,11 @@ import {
   type TacticalCombatSetup,
   type TacticalCombatTeamGdr,
   type TacticalCombatTeamRowGdr,
+  type TacticalAiRules,
   type TacticalCombatantSetup,
   type TacticalRules,
 } from '../../engine/index.ts';
-import { valueText } from '../shooting/values.ts';
-import { archetypesWith, type ArchetypeEdits } from './archetypes.ts';
+import { plainText } from '../format.ts';
 
 /** A Weapon or an Armor as a select offers it. */
 interface Offered {
@@ -47,6 +47,8 @@ export interface SetupContent {
   /** What Missions bring an Agent, and what a level of Toughness comes to. */
   readonly attributes: AttributeParametersGdr;
   readonly rules: TacticalRules;
+  /** The values of the Tactical AI, in place of which a Drill can have some of its own. */
+  readonly ai: TacticalAiRules;
 }
 
 /** CSIM, Setup: what the Game build gives the setup; null where an operation that returns it is rejected. */
@@ -60,6 +62,7 @@ export function setupContentOf(
     | 'getTacticalCombatTeams'
     | 'getAttributeParameters'
     | 'getTacticalCombatParameters'
+    | 'getTacticalAiParameters'
   >,
 ): SetupContent | null {
   const content = tools.getContent();
@@ -69,6 +72,7 @@ export function setupContentOf(
   const teams = tools.getTacticalCombatTeams();
   const attributes = tools.getAttributeParameters();
   const rules = tools.getTacticalCombatParameters();
+  const ai = tools.getTacticalAiParameters();
   if (
     !content.ok ||
     !handlings.ok ||
@@ -76,7 +80,8 @@ export function setupContentOf(
     !archetypes.ok ||
     !teams.ok ||
     !attributes.ok ||
-    !rules.ok
+    !rules.ok ||
+    !ai.ok
   ) {
     return null;
   }
@@ -89,6 +94,7 @@ export function setupContentOf(
     explosives: explosives.value,
     attributes: attributes.value,
     rules: rules.value,
+    ai: ai.value,
   };
 }
 
@@ -113,12 +119,6 @@ export const missionTeams = (
       explosives: null,
     })),
   }));
-
-/** CSIM, Combatant archetypes: what the setup is filled from, with each value changed in place of the Game build's. */
-export const setupContentWith = (content: SetupContent, edits: ArchetypeEdits): SetupContent => ({
-  ...content,
-  archetypes: archetypesWith(content.archetypes, edits),
-});
 
 /** CSIM, Combatant archetypes: what a Combatant archetype carries, e.g. "Rifle, Padded jacket, 1 Frag grenade". */
 export function carriedLine(content: SetupContent, archetype: CombatantArchetype): string {
@@ -215,7 +215,7 @@ export function missionsToLevel(
 /** CSIM, Setup, Teams: the most Health that the Combatant of a row has, e.g. "52.7"; empty text without a level. */
 export function mostHealthText(content: SetupContent, row: CombatantRow): string {
   const level = levelOfRow(content, row);
-  return Number.isNaN(level) ? '' : valueText(mostHealthOf(content.rules, level), 'hundredths');
+  return Number.isNaN(level) ? '' : plainText(mostHealthOf(content.rules, level));
 }
 
 /** What a row opens with in a select or a field: a Combatant starts unhurt and rested. */

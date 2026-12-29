@@ -52,7 +52,6 @@ import type { TacticalRunner } from '../../tactical-combat/tactical-runner.ts';
 import type { ViewOptions } from '../../tactical-combat/view-options.ts';
 import { fireVoxelBoxes } from '../../tactical-combat/voxels-of-fire.ts';
 import { useBodyOutlines, useOutlineBoxes } from '../use-body-outlines.ts';
-import type { FightContent } from './use-fight-content.ts';
 import type { FightOnScreen } from './use-fight.ts';
 import { useFiringCone } from './use-firing-cone.ts';
 import { useLogLines } from './use-log-lines.ts';
@@ -85,7 +84,6 @@ const askVoxelsOfFire = (
 export type FightView = ReturnType<typeof useFightView>;
 
 export function useFightView(on: {
-  readonly content: FightContent;
   readonly held: FightOnScreen;
   readonly options: ViewOptions;
   /** CSIM, Combat panel: whether the screen shows it, which it does whenever the Map editor and the Piece catalogue are closed. */
@@ -94,7 +92,7 @@ export function useFightView(on: {
   readonly hidesEnemies: boolean;
 }) {
   const { options, isOpen, hidesEnemies } = on;
-  const { tools, pieces, shotOf } = on.content;
+  const { tools, pieces, shotOf } = on.held.content;
   const { runner, fight, tactical, shownState, ended, rewound, running, blastsOf, scorched } = on.held;
   const { selection, selected, hover, dragged, stepType, shotType, pointerMark } = on.held.orders;
   const { sightOf, sightLinesOn, aimLinesOn, spreadConeOn, povOn, contactsOn, voxelsShown } = options;

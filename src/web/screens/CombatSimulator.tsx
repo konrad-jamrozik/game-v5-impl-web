@@ -9,6 +9,7 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import type { Explosive, TacticalCombatState } from '../../engine/index.ts';
+import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import {
   CATALOGUE_KEY,
   EDIT_MAP_KEY,
@@ -22,19 +23,20 @@ import type { OpenedRecording } from '../recordings/opening.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { HELP_PARTS, newSeed, seedAfter } from '../tactical-combat/combat-model.ts';
+import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { mapChecks } from '../tactical-combat/map-editor.ts';
 import { mapShown } from '../tactical-combat/map-model.ts';
 import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
 import { keptTeams, openingTeams, rowsOfTeam, tacticalSetupOf } from '../tactical-combat/team-rows.ts';
 import { VIEW_OPTIONS_SETTING, type ViewOptions } from '../tactical-combat/view-options.ts';
 import { Button } from '../ui.tsx';
+import { useTried } from '../variants/tried.ts';
 import { CombatMapSelection } from './CombatMapSelection.tsx';
 import { CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } from './CombatSetup.tsx';
 import { begunAgain } from './fight/fight.ts';
 import { FightMapView } from './fight/FightMapView.tsx';
 import { FightMenu, SidesLine } from './fight/FightOnMap.tsx';
 import { FightPanel } from './fight/FightPanel.tsx';
-import { useFightContent } from './fight/use-fight-content.ts';
 import { useFightKeys } from './fight/use-fight-keys.ts';
 import { useFightPointer } from './fight/use-fight-pointer.ts';
 import { useFightView } from './fight/use-fight-view.ts';
@@ -43,12 +45,7 @@ import { useViewOptions } from './fight/use-view-options.ts';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
 import { RestartButtons, SimulatorBar, endCombat } from './SimulatorBar.tsx';
 import { EDITOR_HELP_PARTS, useCustomMaps, useMapEditor } from './use-map-editor.tsx';
-import {
-  useArchetypeEdits,
-  useBuiltInMaps,
-  useSetupContent,
-  withArchetypeEdits,
-} from './use-setup-content.ts';
+import { useBuiltInMaps, useSetupContent } from './use-setup-content.ts';
 
 /**
  * `musicShown`: whether the Music control on the Map view is shown. `opened`: TREC, what of a Tactical recording the
@@ -65,8 +62,10 @@ export function CombatSimulator({
   opened?: OpenedRecording | null;
   onOpen: (opened: OpenedRecording) => void;
 }) {
-  const content = useFightContent();
-  const { tools, pieces } = content;
+  const { rules } = useTried();
+  /** What the next Tactical combat is set up and fought with. One under way has its own; see `held.content`. */
+  const content = fightContentOf(rules);
+  const { tools } = content;
   const builtIn = useBuiltInMaps(tools);
   const customs = useCustomMaps();
   const setupContent = useSetupContent(content);
@@ -76,7 +75,6 @@ export function CombatSimulator({
     return result.ok ? result.value : [];
   }, [tools]);
   const { options, setOptions, optionsNow } = useViewOptions(VIEW_OPTIONS_SETTING);
-  const archetypeEdits = useArchetypeEdits(setupContent, options);
   const scene = useRef<MapSceneHandle | null>(null);
   /** Opening the Piece catalogue, and Map selection: whether each is open. */
   const [isCatalogueOpen, setCatalogueOpen] = useState(false);
@@ -91,7 +89,7 @@ export function CombatSimulator({
   };
 
   const held = useFight({
-    content,
+    variant: rules,
     speed: options.speed,
     scene,
     recording: {
@@ -102,8 +100,8 @@ export function CombatSimulator({
       opened,
       onOpen,
       onFightAgain: ({ setup, placed }) => {
-        const filled = withArchetypeEdits(setupContent, optionsNow.current);
-        const rows = filled === null || shownTeams === null ? null : teamsOfSetup(filled, setup, shownTeams);
+        const rows =
+          setupContent === null || shownTeams === null ? null : teamsOfSetup(setupContent, setup, shownTeams);
         const isListed = [...builtIn, ...customs].some((item) => item.id === placed.map.id);
         setOptions({
           combatMode: placed.mode,
@@ -120,6 +118,7 @@ export function CombatSimulator({
     },
   });
   const { tactical, recorded } = held;
+  const { pieces } = held.content;
 
   // Layout, Combat map: the screen opens with the Combat map it showed last, which the view options hold.
   const mapListed =
@@ -147,8 +146,7 @@ export function CombatSimulator({
    * Placement.
    */
   const place = () => {
-    const filled = withArchetypeEdits(setupContent, optionsNow.current);
-    if (map === null || filled === null || shownTeams === null) {
+    if (map === null || setupContent === null || shownTeams === null) {
       return;
     }
     // A Tactical combat under way is dropped for this one, so this one has the seed that the Seed field then holds.
@@ -158,7 +156,7 @@ export function CombatSimulator({
     const { plainViewOn, combatMode } = optionsNow.current;
     const started = tools.startTacticalCombat(
       again === null
-        ? tacticalSetupOf(filled, map, shownTeams, { seed, plainView: plainViewOn, mode: combatMode })
+        ? tacticalSetupOf(setupContent, map, shownTeams, { seed, plainView: plainViewOn, mode: combatMode })
         : { ...again.setup, seed },
     );
     setSetupMessage(started.ok ? null : started.error.message);
@@ -166,10 +164,12 @@ export function CombatSimulator({
       recorded.keepAgain(again, held.place(started.value));
     }
   };
-  /** The Tactical combat of `first`, which stands right after Begin, begun with another seed; null where it is refused. */
+  /**
+   * The Tactical combat of `first`, which stands right after Begin, begun again with a seed and with the Variant that is
+   * tried; null where it is refused.
+   */
   const reseeded = (first: TacticalCombatState, seed: string): TacticalCombatState | null => {
-    const filled = withArchetypeEdits(setupContent, optionsNow.current);
-    if (filled === null || shownTeams === null) {
+    if (setupContent === null || shownTeams === null) {
       return null;
     }
     const again = recorded.again();
@@ -177,7 +177,7 @@ export function CombatSimulator({
     const started = begunAgain(
       tools,
       again === null
-        ? tacticalSetupOf(filled, first.map, shownTeams, { seed, plainView, mode })
+        ? tacticalSetupOf(setupContent, first.map, shownTeams, { seed, plainView, mode })
         : { ...again.setup, seed },
       first,
       () => again?.atBegin ?? [],
@@ -202,7 +202,9 @@ export function CombatSimulator({
         held.restart(again);
       }
     } else if (first !== null) {
-      held.restart(first);
+      // MENU, Changing a value: what is tried meanwhile holds for the Tactical combat that begins again.
+      const isAsBegun = recorded.again() !== null || isPlayedAlike(first.variant ?? null, rules);
+      held.restart(isAsBegun ? first : (reseeded(first, first.seed) ?? first));
     }
   };
 
@@ -223,7 +225,7 @@ export function CombatSimulator({
   const catalogue = usePieceCatalogue({
     open: isCatalogueOpen && tactical === null,
     tools,
-    pieces,
+    pieces: content.pieces,
     explosives,
     combatMap: map,
     options,
@@ -242,9 +244,8 @@ export function CombatSimulator({
 
   /** The Combat panel shows whenever the Map editor and the Piece catalogue are closed. */
   const isOpen = !editor.isOpen && !isCatalogueOpen;
-  const view = useFightView({ content, held, options, isOpen, hidesEnemies: false });
+  const view = useFightView({ held, options, isOpen, hidesEnemies: false });
   const pointer = useFightPointer({
-    tools,
     held,
     view,
     ordersByPointerOn: options.ordersByPointerOn,
@@ -298,7 +299,6 @@ export function CombatSimulator({
     <main className="simulator tactical-screen" data-testid="combat-simulator">
       <SimulatorBar
         title="Combat simulator"
-        content={content}
         held={held}
         view={view}
         options={options}
@@ -393,7 +393,6 @@ export function CombatSimulator({
         {catalogue?.panel ?? null}
         {isOpen && options.panel !== 'hidden' && map !== null ? (
           <FightPanel
-            content={content}
             held={held}
             view={view}
             pointer={pointer}
@@ -409,10 +408,6 @@ export function CombatSimulator({
                   teams={shownTeams}
                   onTeams={(next) => {
                     setUp({ teams: next });
-                  }}
-                  edits={archetypeEdits}
-                  onEdits={(archetypes) => {
-                    setUp({ archetypes });
                   }}
                   mode={options.combatMode}
                   onMode={(combatMode) => {
@@ -442,14 +437,7 @@ export function CombatSimulator({
           />
         ) : null}
       </div>
-      <FightMenu
-        content={content}
-        held={held}
-        view={view}
-        pointer={pointer}
-        options={options}
-        setOptions={setOptions}
-      />
+      <FightMenu held={held} view={view} pointer={pointer} options={options} setOptions={setOptions} />
       {isSelectingMap ? (
         <CombatMapSelection
           groups={mapGroups}

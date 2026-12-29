@@ -41,7 +41,6 @@ import type {
   BiomeGdr,
   CombatMapGdr,
   CombatantArchetype,
-  CombatantSide,
   EnemyArchetypeGdr,
   ExplosiveGdr,
   PieceKindGdr,
@@ -2484,95 +2483,6 @@ function authoredParameters(
   return { properties: { ...nested, ...authoredOf(flat, TACTICAL_COMBAT_PARAMETERS_PROPERTIES) } };
 }
 
-/** A value of an authored GDR as a line of its YAML file writes it, e.g. `5.4`, `[hip_shot, snap_shot]`, or `{ aim: 1 }`. */
-function yamlValueText(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map(yamlValueText).join(', ')}]`;
-  }
-  if (typeof value === 'object' && value !== null) {
-    const record = value as Record<string, unknown>;
-    if (typeof record['$decimal'] === 'string') {
-      // A Decimal quantity as authored: without the zeros that end its decimals, e.g. 5.40 as 5.4 and 1.00 as 1.
-      return record['$decimal'].replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
-    }
-    const entries: readonly (readonly [string, unknown])[] = Array.isArray(record['$entries'])
-      ? (record['$entries'] as [string, unknown][])
-      : Object.entries(record);
-    return `{ ${entries.map(([key, item]) => `${key}: ${yamlValueText(item)}`).join(', ')} }`;
-  }
-  return String(value);
-}
-
-/** The text of a GDR file of authored GDRs, one after another, each property on a line of its own. */
-function gdrFileText(gdrs: readonly Readonly<Record<string, unknown>>[]): string {
-  return gdrs
-    .map((gdr) =>
-      Object.entries(gdr)
-        .filter(([, value]) => value !== undefined && value !== null)
-        .map(([key, value]) => `${key}: ${yamlValueText(value)}`)
-        .join('\n'),
-    )
-    .join('\n---\n');
-}
-
-/** The authored GDRs of the GDR file at `path` of `files`, in their order; none where it has no such file. */
-const authoredGdrsOf = (files: readonly RawGdrFile[], path: string): readonly Record<string, unknown>[] =>
-  (files.find((file) => file.path === path)?.gdrs ?? []).filter(
-    (gdr): gdr is Record<string, unknown> => typeof gdr === 'object' && gdr !== null,
-  );
-
-/** SSIM, Values, Copy as GDR text: the GDR files that hold the Shooting values, by their paths under `content/`. */
-const SHOOTING_VALUES_FILES = {
-  weaponHandlings: 'tactical-combat/weapon_handlings.yaml',
-  tacticalCombatParameters: 'tactical-combat/tactical_combat_parameters.yaml',
-} as const;
-
-/**
- * SSIM, Values, Copy as GDR text: the text of the GDR files of the Weapon handlings and of the TacticalCombatParameters
- * of `files`, as authored, with the values `handlings` and `parameters` in place of theirs, each given as a Tactical
- * combat holds it, e.g. as `getWeaponHandlings` and `getTacticalCombatParameters` return them. Each GDR keeps its
- * identifier and the order of its properties; a Weapon handling of a Weapon that `handlings` does not name stays as it
- * is, and a property that is none, e.g. `pellets` of null, is left out. The text holds no comment of the files.
- */
-export function shootingValuesGdrFiles(
-  handlings: readonly Readonly<Record<string, unknown>>[],
-  parameters: Readonly<Record<string, unknown>>,
-  files: readonly RawGdrFile[],
-): readonly { readonly path: string; readonly text: string }[] {
-  const handlingGdrs = authoredGdrsOf(files, SHOOTING_VALUES_FILES.weaponHandlings).map((gdr) => {
-    const handling = handlings.find((item) => item['weapon'] === gdr['weapon']);
-    if (handling === undefined) {
-      return gdr;
-    }
-    const { shotTypes } = handling;
-    const given: Record<string, unknown> =
-      Array.isArray(shotTypes) && shotTypes.length === 0 ? heldByGdr(handling) : { ...handling };
-    if (Array.isArray(given['shotTypes'])) {
-      given['shotTypes'] = (given['shotTypes'] as unknown[]).map((shotType) =>
-        SHOT_TYPES.includes(shotType as ShotType) ? SHOT_TYPE_KEYS[shotType as ShotType] : shotType,
-      );
-    }
-    const authored = authoredOf(given, WEAPON_HANDLING_PROPERTIES);
-    for (const [property, key] of [
-      ['pellets', 'pellets'],
-      ['pelletSpread', 'pellet_spread'],
-    ] as const) {
-      if (given[property] === null) {
-        authored[key] = null;
-      }
-    }
-    return { ...gdr, ...authored };
-  });
-  const authoredParametersOf = authoredParameters(parameters);
-  const parameterGdrs = authoredGdrsOf(files, SHOOTING_VALUES_FILES.tacticalCombatParameters).map((gdr) =>
-    'problem' in authoredParametersOf ? gdr : { ...gdr, ...authoredParametersOf.properties },
-  );
-  return [
-    { path: SHOOTING_VALUES_FILES.weaponHandlings, text: gdrFileText(handlingGdrs) },
-    { path: SHOOTING_VALUES_FILES.tacticalCombatParameters, text: gdrFileText(parameterGdrs) },
-  ];
-}
-
 /**
  * TAI, TacticalAiParameters: each property as a Tactical combat holds it and as its GDR authors it, and whether it is
  * a whole number or a Decimal quantity held in hundredths.
@@ -2602,15 +2512,6 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
 );
 
 /**
- * TAI, TacticalAiParameters: each property in the order of its table: its name as a Tactical combat holds it, its
- * authored name, and whether it is authored as a whole number or as a number held in hundredths.
- */
-export const TACTICAL_AI_PARAMETER_KEYS: readonly (readonly [string, string, 'whole' | 'hundredths'])[] =
-  TACTICAL_AI_PARAMETERS_PROPERTIES.map(
-    ([property, key, kind]) => [property, key, kind as 'whole' | 'hundredths'] as const,
-  );
-
-/**
  * TAI, Tactical AI in the Session API: TacticalAiParameters given as a value with all its properties as a Tactical
  * combat holds them, read by the schema the TacticalAiParameters GDR of a Game build is read by and checked by the same
  * rules; otherwise the first problem.
@@ -2631,32 +2532,6 @@ export function tacticalAiParametersOfValue(value: unknown): TacticalAiParameter
   const parameters = parsed.data as TacticalAiParametersGdr;
   const problem = tacticalAiParametersProblems(parameters)[0];
   return problem === undefined ? parameters : { problem };
-}
-
-/** The text of the GDR file at `path` of `files`, as authored, with the values `parameters` in place of its own. */
-const parametersGdrFile = (
-  parameters: Readonly<Record<string, unknown>>,
-  files: readonly RawGdrFile[],
-  path: string,
-  table: PropertyTable,
-): { readonly path: string; readonly text: string } => {
-  const authored = authoredOf({ ...parameters }, table);
-  return { path, text: gdrFileText(authoredGdrsOf(files, path).map((gdr) => ({ ...gdr, ...authored }))) };
-};
-
-/** TSIM, AI values, Copy as GDR text: the GDR file that holds the TacticalAiParameters, by its path under `content/`. */
-const TACTICAL_AI_PARAMETERS_FILE = 'tactical-ai/tactical_ai_parameters.yaml';
-
-/**
- * TSIM, AI values, Copy as GDR text: the text of the GDR file of the TacticalAiParameters of `files`, as authored, with
- * the values `parameters` in place of its own, given as a Tactical combat holds them. The text holds no comment of the
- * file.
- */
-export function tacticalAiParametersGdrFile(
-  parameters: Readonly<Record<string, unknown>>,
-  files: readonly RawGdrFile[],
-): { readonly path: string; readonly text: string } {
-  return parametersGdrFile(parameters, files, TACTICAL_AI_PARAMETERS_FILE, TACTICAL_AI_PARAMETERS_PROPERTIES);
 }
 
 /** TDETECT, TacticalDetectionParameters: each property, authored and as a Tactical combat holds it. */
@@ -2724,12 +2599,6 @@ const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
   ['wakingShare', 'waking_share', 'hundredths'],
 ];
 
-/** TACTICAL_AI_PARAMETER_KEYS, for the TacticalDetectionParameters and for the TacticalStrainParameters. */
-export const TACTICAL_DETECTION_PARAMETER_KEYS =
-  TACTICAL_DETECTION_PARAMETERS_PROPERTIES as typeof TACTICAL_AI_PARAMETER_KEYS;
-export const TACTICAL_STRAIN_PARAMETER_KEYS =
-  TACTICAL_STRAIN_PARAMETERS_PROPERTIES as typeof TACTICAL_AI_PARAMETER_KEYS;
-
 /**
  * TDETECT, Tactical Detection in the Session API: TacticalDetectionParameters given as a value with all its properties
  * as a Tactical combat holds them, read and checked as the GDR of a Game build is; otherwise the first problem.
@@ -2771,69 +2640,6 @@ export function tacticalStrainParametersOfValue(
   }
   const problem = tacticalStrainParametersProblems(parsed.data)[0];
   return problem === undefined ? parsed.data : { problem };
-}
-
-/** The GDR files that hold the TacticalDetectionParameters and the TacticalStrainParameters, by their paths. */
-const TACTICAL_DETECTION_PARAMETERS_FILE = 'tactical-detection/tactical_detection_parameters.yaml';
-const TACTICAL_STRAIN_PARAMETERS_FILE = 'tactical-strain/tactical_strain_parameters.yaml';
-
-/** tacticalAiParametersGdrFile, for the TacticalDetectionParameters. */
-export const tacticalDetectionParametersGdrFile = (
-  parameters: Readonly<Record<string, unknown>>,
-  files: readonly RawGdrFile[],
-): { readonly path: string; readonly text: string } =>
-  parametersGdrFile(
-    parameters,
-    files,
-    TACTICAL_DETECTION_PARAMETERS_FILE,
-    TACTICAL_DETECTION_PARAMETERS_PROPERTIES,
-  );
-
-/** tacticalAiParametersGdrFile, for the TacticalStrainParameters. */
-export const tacticalStrainParametersGdrFile = (
-  parameters: Readonly<Record<string, unknown>>,
-  files: readonly RawGdrFile[],
-): { readonly path: string; readonly text: string } =>
-  parametersGdrFile(
-    parameters,
-    files,
-    TACTICAL_STRAIN_PARAMETERS_FILE,
-    TACTICAL_STRAIN_PARAMETERS_PROPERTIES,
-  );
-
-/** The GDR files that hold the Combatant archetypes of each side, by their paths under `content/`. */
-const COMBATANT_ARCHETYPES_FILES: Readonly<Record<CombatantSide, string>> = {
-  agents: 'agents/agent_archetypes.yaml',
-  enemies: 'combat/enemy_archetypes.yaml',
-};
-
-/**
- * CSIM, Setup, Copy as GDR text: the text of the GDR file of the Combatant archetypes of `side`, as
- * `files` author it, with the level and the `terror` of `archetypes` in place of theirs, each found by its identifier.
- * A `terror` of 0 is left out, as a GDR that holds none leaves it out. The text holds no comment of the file.
- */
-export function combatantArchetypesGdrFile(
-  side: CombatantSide,
-  archetypes: readonly Pick<CombatantArchetype, 'id' | 'level' | 'terror'>[],
-  files: readonly RawGdrFile[],
-): { readonly path: string; readonly text: string } {
-  const path = COMBATANT_ARCHETYPES_FILES[side];
-  const gdrs = authoredGdrsOf(files, path).map((gdr) => {
-    const given = archetypes.find((archetype) => archetype.id === gdr['id']);
-    if (given === undefined) {
-      return gdr;
-    }
-    const { weapon, armor, explosives, ...rest } = gdr;
-    return {
-      ...rest,
-      level: authoredHundredths(given.level),
-      terror: given.terror === 0 ? null : given.terror,
-      weapon,
-      armor,
-      explosives,
-    };
-  });
-  return { path, text: gdrFileText(gdrs) };
 }
 
 /** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */
@@ -3124,8 +2930,17 @@ function isTypeName(value: unknown): value is TypeName {
   return typeof value === 'string' && Object.hasOwn(schemas, value);
 }
 
-/** Validates the GDRs of a Game build and returns its catalog, or reports every violation as a data defect. */
-export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
+/** Where a GDR lies among the files of a Game build: the path of its file and its number in it, from 1 on. */
+export const placeOfGdr = (path: string, index: number): string => `${path}#${index + 1}`;
+
+/** Some GDRs once each was read and checked for itself, by where they lie. */
+export type ReadGdrs = Map<string, AnyGdr>;
+
+/**
+ * Validates the GDRs of a Game build and returns its catalog, or reports every violation as a data defect. What `read`
+ * holds already is not read again, and what is read is added to it.
+ */
+export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = new Map()): GdrCatalog {
   const problems: string[] = [];
   const byType = new Map<string, AnyGdr[]>();
   /** Every GDR of a known Type as authored, for the Placeholders of the Compendium articles (COMP). */
@@ -3143,7 +2958,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
       problems.push(`${file.path}: a file in a directory of one file per GDR holds exactly one GDR`);
     }
     file.gdrs.forEach((raw, index) => {
-      const where = `${file.path}#${index + 1}`;
+      const where = placeOfGdr(file.path, index);
       const type = (raw as { type?: unknown } | null)?.type;
       if (!isTypeName(type)) {
         problems.push(`${where}: unknown GDR Type ${JSON.stringify(type)}`);
@@ -3155,15 +2970,19 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
       if (onePerFile && segments[2] !== `${String((raw as RawGdr)['id'])}.yaml`) {
         problems.push(`${file.path}: a file in a directory of one file per GDR is named after its GDR`);
       }
-      const parsed = schemas[type].safeParse(raw);
-      if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          problems.push(`${where} (${type}): ${issue.path.join('.')} ${issue.message}`.trim());
+      let gdr = read.get(where);
+      if (gdr === undefined) {
+        const parsed = schemas[type].safeParse(raw);
+        if (!parsed.success) {
+          for (const issue of parsed.error.issues) {
+            problems.push(`${where} (${type}): ${issue.path.join('.')} ${issue.message}`.trim());
+          }
+          return;
         }
-        return;
+        gdr = parsed.data;
+        read.set(where, gdr);
       }
       const list = byType.get(type) ?? [];
-      const gdr = parsed.data as AnyGdr;
       if (list.some((other) => other.id === gdr.id)) {
         problems.push(`${where}: a second ${type} has the identifier ${gdr.id}`);
       }

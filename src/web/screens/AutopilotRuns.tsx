@@ -26,7 +26,8 @@ import {
   stripTurns,
 } from '../autopilot-runs/run-strip.ts';
 import {
-  COMBAT_KIND_NAMES,
+  DECIDED_BY_NAMES,
+  decidedBy,
   gainOf,
   playedWith,
   setupOf,
@@ -110,7 +111,7 @@ export function GainTiles({ launch }: { launch: Launch }) {
   const gain = times === null ? null : gainOf(times, played);
   const elapsed = times?.elapsed ?? (state === 'playing' ? now - launch.begunAt : null);
   const measured =
-    head.combats === 'tactical'
+    decidedBy(head) === 'tactical'
       ? 'Some of their Tactical combats were fought again once the last run had ended, with nothing else going on, to measure how much faster the computer is then'
       : 'One of the runs was played again once the last had ended, with nothing else going on, to measure how much faster the computer is then';
   // What hangs on how long the runs take alone, which is known a little later than their end.
@@ -127,7 +128,7 @@ export function GainTiles({ launch }: { launch: Launch }) {
             <span className="muted"> / {groupDigits(runs.length)}</span>
           </>
         }
-        note={state === 'starting' ? 'starting' : COMBAT_KIND_NAMES[head.combats].concat('s')}
+        note={state === 'starting' ? 'starting' : DECIDED_BY_NAMES[decidedBy(head)]}
       />
       <Tile
         label="Elapsed"
@@ -430,7 +431,7 @@ export function RunsTable(props: {
   const { launch, selected } = props;
   const roundTime = useRoundTime();
   const turns = stripTurns(launch.runs.map(({ body, head }) => body.stats?.turn ?? head?.turn ?? 0));
-  const fighting = launch.runs.some(({ head, setup }) => head === null && setup.combats === 'tactical');
+  const fighting = launch.runs.some(({ head, setup }) => head === null && decidedBy(setup) === 'tactical');
   const ticks = Array.from({ length: Math.floor(turns / 50) }, (_, place) => (place + 1) * 50).filter(
     (tick) => tick < turns,
   );

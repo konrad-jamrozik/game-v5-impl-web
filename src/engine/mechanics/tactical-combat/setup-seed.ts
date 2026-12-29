@@ -10,6 +10,7 @@
  * The text is `ts1-` followed by what `compactJson` makes of it, with equal Combatants written once. It fits into a link
  * even for the largest Tactical combats.
  */
+import { isRulesVariant, type RulesVariant } from '../../../gdr/index.ts';
 import { compactJson, deepEqual, isPermittedSeed, valueOfCompactJson } from '../../../kernel/index.ts';
 import { isRejection, reject, type Rejection } from '../../result.ts';
 import type { CombatMap, Side } from './map.ts';
@@ -64,6 +65,9 @@ export interface TacticalSetupSeed {
   readonly seed: string;
   readonly mode: CombatMode;
   readonly plainView: boolean;
+  /** VARIANT: the one whose values the Tactical combat is fought with; absent where they are those of the game. */
+  readonly variant?: RulesVariant;
+  /** What else is otherwise in it, beside the values of the Variant or of the game. */
   readonly values: TacticalOwnValues;
   /** Every Tactical input with its time, in order: those of Placement and Begin at the time 0, then those of the fight. */
   readonly inputs: readonly TacticalInputRecord[];
@@ -182,6 +186,7 @@ export function tacticalSetupSeedOf(
     seed: state.seed,
     mode: state.mode,
     plainView: state.plainView,
+    ...(content.variant === undefined ? {} : { variant: content.variant }),
     values: ownValuesOf(content, state),
     inputs: [],
   };
@@ -233,6 +238,7 @@ export function setupOfSetupSeed(
     agents: held.agents,
     enemies: held.enemies,
     seed: held.seed,
+    variant: held.variant ?? null,
     mode: held.mode,
     plainView: held.plainView,
     ...(Object.fromEntries(given) as Partial<TacticalCombatSetup>),
@@ -386,6 +392,7 @@ export function encodeTacticalSetupSeed(held: TacticalSetupSeed): string {
     o: held.values,
     p: placed.map(({ input }) => placeTold(input as PlaceInput)),
     i: held.inputs.slice(placed.length).map(({ time, input }) => [time, input]),
+    ...(held.variant === undefined ? {} : { w: held.variant }),
   })}`;
 }
 
@@ -413,7 +420,20 @@ export function decodeTacticalSetupSeed(text: string): TacticalSetupSeed | Rejec
   if (!isRecord(parsed)) {
     return damaged();
   }
-  const { b: gameBuild, m: map, c: mode, v: plainView, s: seed, a, e, k, o: values, p, i } = parsed;
+  const {
+    b: gameBuild,
+    m: map,
+    c: mode,
+    v: plainView,
+    s: seed,
+    a,
+    e,
+    k,
+    o: values,
+    p,
+    i,
+    w: variant,
+  } = parsed;
   const kinds: readonly unknown[] = Array.isArray(k) ? (k as unknown[]) : [];
   const agents = sideOfRuns(a, kinds);
   const enemies = sideOfRuns(e, kinds);
@@ -426,6 +446,7 @@ export function decodeTacticalSetupSeed(text: string): TacticalSetupSeed | Rejec
     !COMBAT_MODES.some((each) => each === mode) ||
     !isPermittedSeed(seed) ||
     !isRecord(values) ||
+    (variant !== undefined && !isRulesVariant(variant)) ||
     agents === null ||
     enemies === null ||
     inputs.length < placed.length + made.length ||
@@ -441,6 +462,7 @@ export function decodeTacticalSetupSeed(text: string): TacticalSetupSeed | Rejec
     seed,
     mode: mode as CombatMode,
     plainView: plainView === 1,
+    ...(variant === undefined ? {} : { variant }),
     values: values,
     inputs,
   };

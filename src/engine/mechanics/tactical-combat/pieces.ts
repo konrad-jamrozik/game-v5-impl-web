@@ -436,14 +436,30 @@ export function pieceCatalogOf(
 
 const cataloguesOf = new WeakMap<GdrCatalog, PieceCatalog>();
 
+/** The catalogue that was formed of each list of PieceKinds, with the PieceMaterials it was formed with. */
+const formedOf = new WeakMap<
+  GdrCatalog['pieceKinds'],
+  { readonly materials: GdrCatalog['pieceMaterials']; readonly catalogue: PieceCatalog }
+>();
+
 /**
  * The catalogue of the kinds of Piece and the PieceMaterials of a Game build: one for each Game build, so that the
- * Voxels of a kind are formed once and what is kept for a ground is found again.
+ * Voxels of a kind are formed once and what is kept for a ground is found again. VARIANT: a Variant that leaves the
+ * Pieces as they are has the same Voxels, but a catalogue with a number of its own, so that what is kept for a ground by
+ * its other values is never taken for that of the game.
  */
 export function pieceCatalogOfGdrs(gdrs: GdrCatalog): PieceCatalog {
   let catalogue = cataloguesOf.get(gdrs);
   if (catalogue === undefined) {
-    catalogue = pieceCatalogOf(gdrs.pieceKinds.map(pieceKindOf), gdrs.pieceMaterials.map(pieceMaterialOf));
+    const { pieceKinds, pieceMaterials: materials } = gdrs;
+    const formed = formedOf.get(pieceKinds);
+    if (formed?.materials === materials) {
+      catalogues += 1;
+      catalogue = { ...formed.catalogue, serial: catalogues };
+    } else {
+      catalogue = pieceCatalogOf(pieceKinds.map(pieceKindOf), materials.map(pieceMaterialOf));
+      formedOf.set(pieceKinds, { materials, catalogue });
+    }
     cataloguesOf.set(gdrs, catalogue);
   }
   return catalogue;

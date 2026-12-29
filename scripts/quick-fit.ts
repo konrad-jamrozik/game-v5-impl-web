@@ -7,8 +7,8 @@
  * - `<file>...`: the files of the samples, fought with `--course`.
  * - `--out <folder>`: where `quick_combat_model.yaml` and `quick_combat_grounds.yaml` are written, e.g.
  *   `../game-v5/content/quick-combat`. Without it nothing is written, and only what came of it is told.
- * - `--set luck=0.4,boldness.agents=0.2`: other values than those of the Game build to start from, named as
- *   `src/gdr/types.ts` names them.
+ * - `--variant <name or file>`: starts from the values of a Variant in place of those of the game, and fights with them;
+ *   `variant-file.ts` says how one is named.
  * - `--search 1`: how many times it then goes through the values that no count of a course gives, tries each a step
  *   higher and a step lower, and keeps what foretells the outcomes better. One time takes some ten minutes.
  * - `--steps 9 --times 3`: how often the values are corrected, and how often each Mission is fought for it.
@@ -30,11 +30,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-  bootstrapGdrCatalog,
-  type QuickCombatGroundGdr,
-  type QuickCombatModelGdr,
-} from '../src/gdr/index.ts';
+import type { QuickCombatGroundGdr, QuickCombatModelGdr } from '../src/gdr/index.ts';
 import type { Side } from '../src/engine/index.ts';
 import { must } from '../src/kernel/index.ts';
 import {
@@ -49,37 +45,46 @@ import {
   type Sums,
   type WeaponSums,
 } from './fight-sums.ts';
-import {
-  SIDES,
-  chanceOf,
-  lossOf,
-  openQuickFights,
-  valueAt,
-  withSet,
-  withValue,
-  type Open,
-  type QuickFightsResult,
-} from './quick-fights.ts';
+import { SIDES, chanceOf, lossOf, openQuickFights, type QuickFightsResult } from './quick-fights.ts';
+import { fightVariantNamed, gdrsWith } from './variant-file.ts';
 
 const { values: options, positionals: files } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: 'string' },
-    set: { type: 'string' },
+    variant: { type: 'string' },
+    folder: { type: 'string' },
     search: { type: 'string', default: '0' },
     steps: { type: 'string', default: '9' },
     times: { type: 'string', default: '3' },
   },
 });
-const gdrs = bootstrapGdrCatalog();
-const quick = openQuickFights(files);
+const variant =
+  options.variant === undefined ? undefined : fightVariantNamed(options.variant, options.folder);
+const gdrs = gdrsWith(variant);
+const quick = openQuickFights(files, variant);
 const { fights } = quick;
 if (fights.length === 0 || fights.some(({ course }) => course === undefined)) {
   throw new Error('Name files of fights that `npm run fights:sample -- --course` fought.');
 }
 
+/** Some values open to be changed. */
+type Open<T> = { -readonly [K in keyof T]: T[K] extends object ? Open<T[K]> : T[K] };
+
+/** The `path` of a value of the QuickCombatModel, e.g. `luck` or `boldness.agents`, as the code names it. */
+function valueAt(held: QuickCombatModelGdr, path: string): number {
+  const [name, side] = path.split('.') as [keyof QuickCombatModelGdr, string | undefined];
+  const own = held[name] as number | Readonly<Record<string, number>>;
+  return typeof own === 'number' ? own : must(own[side ?? ''], path);
+}
+/** The same QuickCombatModel with another value there. */
+function withValue(held: QuickCombatModelGdr, path: string, value: number): QuickCombatModelGdr {
+  const [name, side] = path.split('.') as [keyof QuickCombatModelGdr, string | undefined];
+  return { ...held, [name]: side === undefined ? value : { ...(held[name] as object), [side]: value } };
+}
+
 /** The values as they are corrected; each Combat map is kept by its Mission site. */
-let model: Open<QuickCombatModelGdr> = structuredClone(withSet(gdrs.quickCombatModel, options.set));
+let model: Open<QuickCombatModelGdr> = structuredClone(gdrs.quickCombatModel);
 const siteIds = [...new Set(fights.map(({ site }) => site))];
 const mapOf = (site: string): string =>
   must(

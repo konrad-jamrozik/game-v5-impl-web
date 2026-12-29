@@ -5,7 +5,7 @@
  * set up there. `fight/use-fight.ts` holds the Tactical combat that shows; this only tells it which.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { TICK, type Engine, type PieceCatalog, type TacticalCombatState } from '../../engine/index.ts';
+import { TICK, type PieceCatalog, type TacticalCombatState } from '../../engine/index.ts';
 import type { CameraState } from '../tactical-combat/camera.ts';
 import { selectionOf, type Selection } from '../tactical-combat/combat-model.ts';
 import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
@@ -55,8 +55,9 @@ interface ShownFight {
 
 /** What the screen is, and what it does when it is told to. Its functions are called only once it is drawn. */
 export interface FightScreen {
-  readonly tools: Engine['session']['combatSimulator'];
+  /** The Pieces that the Tactical combat it holds is fought among. */
   readonly pieces: PieceCatalog;
+  /** What a Tactical combat that is set up next is filled from. */
   readonly content: SetupContent | null;
   readonly screen: RecordedOn;
   /** MSCR: whether it shows the Tactical combat of a Mission, which is not fought again from there. */
@@ -120,6 +121,8 @@ interface RecordedFight {
   readonly flagSet: string | null;
   readonly flags: readonly Flag[];
   readonly showFlag: (flag: Flag) => void;
+  /** The address at which the game shows this Tactical combat at this moment, which holds all that it is fought from. */
+  readonly link: () => string;
   /** What the Combat panel holds of the Tactical recording, and what stands under the Map view while one is watched. */
   readonly panel: { readonly flags: ReactNode; readonly tactics?: TacticsParts };
   readonly timeline: ReactNode;
@@ -221,7 +224,7 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
       return;
     }
     const recording = now.current.records ? kept(opened.recording) : opened.recording;
-    const { tools, pieces, course, makeRoom } = now.current;
+    const { course, makeRoom } = now.current;
     const number = makeRoom();
     const own = course.current;
     watched.current = { number, recording };
@@ -229,8 +232,6 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
     let isSelected = false;
     let isShown = false;
     await watchRecording(recording, {
-      tools,
-      pieces,
       course: own,
       timeShown: () => {
         const shows = now.current.fightNow.current;
@@ -271,11 +272,11 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
 
   useEffect(() => {
     closed.current = false;
-    const { opened, tools } = now.current;
+    const { opened } = now.current;
     if (opened?.kind === 'watch') {
       void watchNow.current(opened);
     } else if (opened?.kind === 'again') {
-      const made = setUpAgain(tools, opened.recording.setup);
+      const made = setUpAgain(opened.recording.setup);
       if (made.ok) {
         const number = now.current.makeRoom();
         again.current = { number, by: made.value };
@@ -355,10 +356,12 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
     setCamera(from === null ? null : { ...from });
     on.run(running);
   };
-  const address = (of: TacticalRecording | null): string =>
-    of === null || shown === null
+  const link = (): string => {
+    const of = isShown ? recording : recorder.upToDate();
+    return of === null || shown === null
       ? window.location.href
       : `${window.location.origin}${window.location.pathname}${recordingAddress(of, shown.time)}`;
+  };
 
   const end = isShown ? combat : null;
   const course = useMemo(() => (end === null ? null : courseOf(end)), [end]);
@@ -427,13 +430,14 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
     flagSet: flagSet?.moment ?? null,
     flags: recording?.flags ?? NO_FLAGS,
     showFlag,
+    link,
     panel: {
       flags:
         !isPlaced || !records ? null : (
           <FlagsPart
             recording={recording}
             onShow={showFlag}
-            link={isShown || screen === 'testSuite' ? null : () => address(recorder.upToDate())}
+            link={isShown || screen === 'testSuite' ? null : link}
           />
         ),
       ...(tactics === null ? {} : { tactics }),
@@ -452,7 +456,7 @@ export function useRecordedFight(on: FightScreen): RecordedFight {
           onSeek={on.seek}
           onEvent={on.onEvent}
           onFlag={showFlag}
-          link={records ? () => address(recording) : null}
+          link={records ? link : null}
           onFightAgain={
             onMission
               ? null

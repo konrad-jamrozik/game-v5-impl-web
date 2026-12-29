@@ -1,8 +1,7 @@
 /**
- * TSIM, Values: what each property of the three GDRs of the Tactics values means, by its authored name, as the comment
- * beside it in the GDR file of the Game build says, for the tooltip of its field.
+ * TSIM, Values: the three GDRs whose values the tab shows, and what each property of them means, by its authored name, as
+ * the comment beside it in the GDR file of the Game build says, for the tooltip of its field.
  */
-import type { TacticalParametersKind } from '../../engine/index.ts';
 
 const AI_NOTES: Readonly<Record<string, string>> = {
   reaction_delay:
@@ -122,8 +121,15 @@ const STRAIN_NOTES: Readonly<Record<string, string>> = {
     'the share of their current Health down to which their Stun falls before an Unconscious Combatant comes to',
 };
 
-export const VALUE_NOTES: Readonly<Record<TacticalParametersKind, Readonly<Record<string, string>>>> = {
-  ai: { ...AI_NOTES, ...PLAN_NOTES },
-  detection: DETECTION_NOTES,
-  strain: STRAIN_NOTES,
-};
+/** TSIM, Values: the GDRs that the select of the tab offers. */
+export const VALUES_CHOICES: readonly {
+  /** The name of the group of its values. */
+  readonly group: string;
+  readonly label: string;
+  /** What each value means, by its name. */
+  readonly notes: Readonly<Record<string, string>>;
+}[] = [
+  { group: 'tactical_ai_parameters', label: 'Tactical AI', notes: { ...AI_NOTES, ...PLAN_NOTES } },
+  { group: 'tactical_detection_parameters', label: 'Detection', notes: DETECTION_NOTES },
+  { group: 'tactical_strain_parameters', label: 'Strain', notes: STRAIN_NOTES },
+];

@@ -10,8 +10,10 @@ import {
   isTacticalSetupSeedText,
   type Engine,
   type QuickSetup,
+  type RulesVariant,
   type Side,
 } from '../../engine/index.ts';
+import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { newSeed } from '../tactical-combat/combat-model.ts';
 import {
   combatantsOfTeams,
@@ -101,27 +103,49 @@ export function withSide(
 /** QSIM, Seed: whether the Seed field holds a Tactical setup seed, whose teams fight in place of those of the rows. */
 export const holdsSetupSeed = ({ seed }: SimulatorSetup): boolean => isTacticalSetupSeedText(seed);
 
-/** QSIM, Seed: how many of each side a Tactical setup seed holds, and its Combat map; null for one that is damaged. */
-export function heldBySeed(seed: string): (Readonly<Record<Side, number>> & { readonly map: string }) | null {
+/** QSIM, Seed: what a Tactical setup seed holds. */
+export interface HeldBySeed extends Readonly<Record<Side, number>> {
+  /** The `id` of its Combat map. */
+  readonly map: string;
+  /** VARIANT: the one with which it is fought; null for the game as it is. */
+  readonly variant: RulesVariant | null;
+}
+
+/** QSIM, Seed: how many of each side a Tactical setup seed holds, and with what; null for one that is damaged. */
+export function heldBySeed(seed: string): HeldBySeed | null {
   const held = decodeTacticalSetupSeed(seed);
   if (!held.ok) {
     return null;
   }
-  const { agents, enemies, map } = held.value;
-  return { agents: agents.length, enemies: enemies.length, map: typeof map === 'string' ? map : map.id };
+  const { agents, enemies, map, variant = null } = held.value;
+  return {
+    agents: agents.length,
+    enemies: enemies.length,
+    map: typeof map === 'string' ? map : map.id,
+    variant,
+  };
 }
 
 /**
  * QSIM, Seed: the setup once the Seed field holds another text. A Tactical setup seed fills the rows, the Combat map, and
- * the seed; where no row makes one of its Combatants, e.g. an Agent who has trained, the field keeps the text.
+ * the seed; where no row makes one of its Combatants, e.g. an Agent who has trained, or where it is fought with other
+ * values than those that are tried, the field keeps the text.
  */
-export function withSeed(content: SimulatorContent, setup: SimulatorSetup, text: string): SimulatorSetup {
+export function withSeed(
+  content: SimulatorContent,
+  setup: SimulatorSetup,
+  text: string,
+  tried: RulesVariant | null,
+): SimulatorSetup {
   const trimmed = text.trim();
   if (!isTacticalSetupSeedText(trimmed)) {
     return { ...setup, seed: text };
   }
   const held = decodeTacticalSetupSeed(trimmed);
-  const teams = held.ok ? teamsOfSetup(content.setup, held.value, setup.teams) : null;
+  const teams =
+    held.ok && isPlayedAlike(held.value.variant ?? null, tried)
+      ? teamsOfSetup(content.setup, held.value, setup.teams)
+      : null;
   if (!held.ok || teams === null) {
     return { ...setup, seed: trimmed };
   }
@@ -144,7 +168,10 @@ export function withNewSeed(setup: SimulatorSetup, random: number): SimulatorSet
     : setup;
 }
 
-/** QSIM, Seed: what Fight fights: the teams of the rows, or the Tactical setup seed that the Seed field holds. */
+/**
+ * QSIM, Seed: what Fight fights: the teams of the rows, with the values of whoever is asked to, or the Tactical setup
+ * seed that the Seed field holds, with its own.
+ */
 export function foughtOf(content: SimulatorContent, setup: SimulatorSetup): string | QuickSetup {
   return holdsSetupSeed(setup)
     ? setup.seed

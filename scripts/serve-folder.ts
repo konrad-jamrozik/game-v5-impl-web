@@ -4,7 +4,8 @@
  * asks for it with `src/web/recordings/served-folder.ts`:
  *
  * - `GET /_folder` tells its name as JSON, or `null` where there is none.
- * - `GET /_folder/` and `GET /_folder/autopilot_runs/` list the files of the game in it, each with its size in bytes.
+ * - `GET /_folder/`, `GET /_folder/autopilot_runs/`, and `GET /_folder/variants/` list the files of the game there, each
+ *   with its size in bytes.
  * - `GET`, `PUT`, and `DELETE` with the name of such a file read it, with the status 204 where there is none, write it, or
  *   remove it.
  *
@@ -15,6 +16,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, join } from 'node:path';
 import { isRecordingFile } from '../src/simulators/recordings/recording-name.ts';
 import { RUNS_FOLDER, isRunsFile } from '../src/simulators/runs/run-files.ts';
+import { VARIANTS_FOLDER, isVariantFile } from '../src/simulators/variants/variant-files.ts';
 import { writeWhole } from './folder-here.ts';
 
 const ADDRESS = '/_folder';
@@ -25,9 +27,16 @@ const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).
 const isOwnPage = ({ headers }: IncomingMessage): boolean =>
   /^localhost(:\d+)?$/.test(headers.host ?? '') && headers['sec-fetch-site'] === 'same-origin';
 
+/** The parts of the folder, each with what tells the files of the game in it by their names. */
+const PARTS: ReadonlyMap<string, (name: string) => boolean> = new Map([
+  ['', isRecordingFile],
+  [RUNS_FOLDER, isRunsFile],
+  [VARIANTS_FOLDER, isVariantFile],
+]);
+
 /** Whether a name in a part of the folder is that of a file of the game. */
 const isOwnFile = (part: string, name: string): boolean =>
-  /^[\w.-]+$/.test(name) && (part === RUNS_FOLDER ? isRunsFile(name) : isRecordingFile(name));
+  /^[\w.-]+$/.test(name) && PARTS.get(part)?.(name) === true;
 
 async function sizesIn(folder: string, part: string): Promise<Record<string, number>> {
   const names = await readdir(join(folder, part)).catch((error: unknown) => {
@@ -61,7 +70,7 @@ async function answerOf(folder: string | null, request: IncomingMessage, path: s
   }
   const [name = '', ...parts] = path.slice(1).split('/').reverse();
   const part = parts.reverse().join('/');
-  if (folder === null || (part !== '' && part !== RUNS_FOLDER)) {
+  if (folder === null || !PARTS.has(part)) {
     return [404, 'There is no such folder.'];
   }
   if (name === '') {

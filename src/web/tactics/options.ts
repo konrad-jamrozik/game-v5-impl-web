@@ -12,11 +12,11 @@ import {
   viewOptionsText,
   type ViewOptions,
 } from '../tactical-combat/view-options.ts';
-import { COMBAT_MODES, type TacticalParametersKind } from '../../engine/index.ts';
+import { COMBAT_MODES } from '../../engine/index.ts';
 import { OPENING_DRILL, drillOf } from './drills.ts';
 import { TEST_SEEDS, TEST_SUITE, isWatchedSeed } from './tactical-ai-tests.ts';
 import type { TestFight } from './test-fights.ts';
-import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
+import { VALUES_CHOICES } from './value-notes.ts';
 
 /** The Global configuration setting that holds the view options. */
 export const TACTICS_VIEW_OPTIONS_SETTING = 'tacticsSimulatorViewOptions';
@@ -58,9 +58,8 @@ export interface TacticsOptions {
   readonly drill: string;
   readonly setupTab: SetupTab;
   readonly tab: TacticsTab;
-  /** TSIM, Values: the select of the GDR whose properties show, and the values that differ from the Game build's. */
-  readonly valuesOf: TacticalParametersKind;
-  readonly values: ValueEdits;
+  /** TSIM, Values: the select of the GDR whose values show, by the name of their group. */
+  readonly valuesOf: string;
   readonly suite: SuiteOptions;
 }
 
@@ -68,8 +67,7 @@ export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
   drill: OPENING_DRILL,
   setupTab: 'drill',
   tab: 'fight',
-  valuesOf: 'ai',
-  values: NO_VALUE_EDITS,
+  valuesOf: 'tactical_ai_parameters',
   suite: {
     id: TEST_SUITE[0]?.id ?? '',
     // The Tactical AI of this Combat mode is the one that passes the suite.
@@ -118,22 +116,11 @@ function tacticsOf(value: unknown): TacticsOptions {
   const held = isRecord(value) ? value : {};
   const opening = OPENING_TACTICS_OPTIONS;
   const { drill } = held;
-  // Values stored while the tab held those of the Tactical AI alone were stored as `aiValues`.
-  const values = isRecord(held['values']) ? held['values'] : { ai: held['aiValues'] };
-  const editsOf = (kind: TacticalParametersKind): Readonly<Record<string, number>> => {
-    const edits = values[kind];
-    return Object.fromEntries(
-      Object.entries(isRecord(edits) ? edits : {}).filter(
-        (entry): entry is [string, number] => typeof entry[1] === 'number',
-      ),
-    );
-  };
   return {
     drill: typeof drill === 'string' && drillOf(drill).id === drill ? drill : opening.drill,
     setupTab: SETUP_TABS.find((item) => item.tab === held['setupTab'])?.tab ?? opening.setupTab,
     tab: TACTICS_TABS.find((item) => item.tab === held['tab'])?.tab ?? opening.tab,
-    valuesOf: VALUES_CHOICES.find((item) => item.kind === held['valuesOf'])?.kind ?? opening.valuesOf,
-    values: { ai: editsOf('ai'), detection: editsOf('detection'), strain: editsOf('strain') },
+    valuesOf: VALUES_CHOICES.find((item) => item.group === held['valuesOf'])?.group ?? opening.valuesOf,
     suite: suiteOf(held['suite']),
   };
 }

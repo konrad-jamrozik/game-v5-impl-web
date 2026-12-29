@@ -6,6 +6,7 @@
 import { combatMapsOfText, type SettingReport } from '../engine/index.ts';
 import { checkedCharts } from './chart-range.ts';
 import { groupDigits } from './format.ts';
+import { triedOf } from './variants/tried-variant.ts';
 
 type Words = (value: unknown) => string;
 
@@ -77,6 +78,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
   autopilotSimulatorSetup: {
     name: 'Autopilot simulator setup',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
+  },
+  triedVariant: {
+    name: 'Variant that is tried',
+    words: (value) => triedOf(value).chosen?.name ?? 'the game as it is',
   },
   customCombatMaps: { name: 'Custom Combat maps', words: (value) => customMapCount(value) },
   screenLimit: { name: 'Screen limit', words: onOff },

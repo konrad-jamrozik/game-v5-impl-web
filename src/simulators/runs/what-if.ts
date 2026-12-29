@@ -5,7 +5,7 @@
  */
 import type { CombatOutcome } from '../../engine/index.ts';
 import { recordingId } from '../recordings/recording.ts';
-import { withSeed, type CombatEnd, type CombatKind } from './run.ts';
+import { withSeed, type CombatEnd, type CombatKind, type DecidedBy } from './run.ts';
 
 /** The most Combats that a What-if has, of both kinds together. */
 export const MOST_COMBATS = 50;
@@ -27,7 +27,7 @@ export interface AskedCombat {
   readonly turn: number;
   /** The name of its Mission site. */
   readonly name: string;
-  readonly kind: CombatKind;
+  readonly kind: DecidedBy;
   readonly end: CombatEnd;
 }
 

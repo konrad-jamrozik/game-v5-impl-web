@@ -16,6 +16,7 @@ import { shareOfCombats, shareOfRun } from './measuring.ts';
 import { NOTHING_PLAYED, headOfRun, withNews, type RunOver } from '../../simulators/runs/playing.ts';
 import {
   WHOLE_RUNS,
+  decidedBy,
   goesOnAfter,
   launchId,
   otherwiseIn,
@@ -214,7 +215,7 @@ async function endLaunch(): Promise<void> {
     return;
   }
   const elapsed = performance.now() - own.begunAt;
-  const tactical = own.head.combats === 'tactical';
+  const tactical = decidedBy(own.head) === 'tactical';
   const threads = tactical ? combatPool().takeBusiest() : (players?.workers.length ?? 1);
   const { kept } = players ?? { kept: false };
   closePlayers();
@@ -342,8 +343,9 @@ export function launchRuns(plans: readonly RunPlan[]): void {
     runs,
     begunAt: performance.now(),
   };
-  // Runs of both kinds may be played again together: each kind asks for its own number of Workers.
-  const quick = runs.filter(({ setup }) => setup.combats === 'quick').length;
+  // Runs of both kinds may be played again together: each kind asks for its own number of Workers, and those that dice
+  // decide go on by themselves as those with Quick combats do.
+  const quick = runs.filter(({ setup }) => decidedBy(setup) !== 'tactical').length;
   const count = Math.max(
     Math.min(quick, threadsOffered()),
     Math.min(runs.length - quick, WORKERS_BESIDE_COMBATS),

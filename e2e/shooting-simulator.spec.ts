@@ -168,24 +168,24 @@ test('SSIM, Charts: the Charts tab measures every Weapon, and its legend hides o
   await expect(legend).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('SSIM, Values: an edit its GDR permits changes the Firing cone at once, and one it would not permit changes nothing', async ({
+test('SSIM, Values: a value that the game can have changes the Firing cone at once, and any other changes nothing', async ({
   page,
 }) => {
   await page.goto('/?shooting-simulator');
   const opening = await id(page, 'ssim-spread').textContent();
   await id(page, 'ssim-tab-values').click();
-  const startSpread = id(page, 'ssim-value-h-rifle-startSpread');
+  const startSpread = id(page, 'value-weapon_handlings.rifle_handling.start_spread');
   await startSpread.fill('8');
   await startSpread.press('Enter');
   await expect(id(page, 'ssim-spread')).not.toHaveText(opening ?? '');
   const edited = await id(page, 'ssim-spread').textContent();
   // best_spread must be at most start_spread, so 20 is refused, and the field shows why.
-  const bestSpread = id(page, 'ssim-value-h-rifle-bestSpread');
+  const bestSpread = id(page, 'value-weapon_handlings.rifle_handling.best_spread');
   await bestSpread.fill('20');
   await bestSpread.press('Enter');
-  await expect(id(page, 'ssim-values-refusal')).toContainText('best_spread');
+  await expect(id(page, 'values-refusal')).toContainText('best_spread');
   await expect(id(page, 'ssim-spread')).toHaveText(edited ?? '');
-  await id(page, 'ssim-reset-all').click();
+  await id(page, 'values-reset-all').click();
   await expect(id(page, 'ssim-spread')).toHaveText(opening ?? '');
 });
 

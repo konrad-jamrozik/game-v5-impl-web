@@ -2,7 +2,8 @@
  * ASIM: plays an Autopilot run, i.e. a Campaign from its start to its Campaign ending, with an engine of its own that
  * keeps nothing. The Web Workers of the Autopilot simulator and the threads of `npm run autopilot:run` both play with it,
  * so that the same seed gives the same run in both. The engine fights the Quick combats itself; the Tactical combats are
- * fought by whoever has the run played, e.g. by other Web Workers. Nothing here reads a browser.
+ * fought by whoever has the run played, e.g. by other Web Workers. Where the Variant of the run has dice decide its
+ * Missions, nobody fights. Nothing here reads a browser.
  */
 import { autopilotAisWith, type BasicAiThresholds } from '../../ai/index.ts';
 import {
@@ -11,14 +12,18 @@ import {
   type CombatOutcome,
   type Engine,
   type Result,
+  type RulesVariant,
   type TacticalCombatResult,
 } from '../../engine/index.ts';
-import { tuningOf, type Variant } from '../variants/variant.ts';
+import { diceOf, rulesVariantOf, tuningOf, type MissionsByDice, type Variant } from '../variants/variant.ts';
+import { resultByDice } from './dice.ts';
 import { foughtQuickly, quickPacked, type CombatFought } from './fighting.ts';
 import { TurnReader } from './turn-measures.ts';
 import {
+  decidedBy,
   endOfReport,
   runId,
+  setupOf,
   type LaunchHead,
   type RunBody,
   type RunCombat,
@@ -32,7 +37,7 @@ import {
   type SettledSite,
   type TurnMeasures,
 } from './run.ts';
-import { statsDataOfGameBuild, statsOf, type RunStats, type StatsData } from './run-stats.ts';
+import { readStatsData, statsOf, type RunStats, type StatsData } from './run-stats.ts';
 import { chartEntryOf } from './turn-entry.ts';
 
 /** What was seen of a Combat, by its number in the run. */
@@ -114,25 +119,49 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
-let statsData: Promise<StatsData> | null = null;
-/** What the stats read of the Game build, which takes a moment and is read once. */
-const dataOfGameBuild = (): Promise<StatsData> => (statsData ??= statsDataOfGameBuild());
+/** What the stats read of the game, and of the Variants played last, which takes a moment for each: by all it holds. */
+const statsData = new Map<string, Promise<StatsData>>();
+/** For so many Variants beside the game it is kept. */
+const VARIANTS_KEPT = 4;
+
+function dataOf(variant: RulesVariant | undefined): Promise<StatsData> {
+  const key = JSON.stringify(variant ?? null);
+  const data = statsData.get(key) ?? readStatsData(variant);
+  statsData.delete(key);
+  statsData.set(key, data);
+  for (const [oldest] of [...statsData].slice(0, -VARIANTS_KEPT - 1)) {
+    statsData.delete(oldest);
+  }
+  return data;
+}
 
 /** Reads the game data, which takes a second, so that a run begins at once after it. */
-export async function readyToPlay(): Promise<void> {
-  await dataOfGameBuild();
+export async function readyToPlay(variant?: Variant): Promise<void> {
+  await dataOf(rulesVariantOf(variant));
 }
 
-/** What a run is played with and measured by: the values of the game, with those that its Variant changes. */
+/** What a run is played with and measured by: the values of the game, with what its Variant changes. */
 interface Played {
+  readonly rules: RulesVariant | undefined;
   readonly data: StatsData;
   readonly thresholds: BasicAiThresholds;
+  /** What decides its Missions in place of Combats; undefined where these do. */
+  readonly dice: MissionsByDice | undefined;
 }
 
-const playedIn = async (variant: Variant | undefined): Promise<Played> => ({
-  data: await dataOfGameBuild(),
-  thresholds: tuningOf(variant),
-});
+async function playedIn(variant: Variant | undefined): Promise<Played> {
+  const rules = rulesVariantOf(variant);
+  return { rules, data: await dataOf(rules), thresholds: tuningOf(variant), dice: diceOf(variant) };
+}
+
+/** What the dice of a run make of the Combat that its engine asks for. */
+function thrown(setupSeed: string, dice: MissionsByDice, { rules, game }: StatsData): TacticalCombatResult {
+  const held = setupOf(setupSeed);
+  if (held === null) {
+    throw new Error('The Tactical setup seed of a Mission is damaged.');
+  }
+  return resultByDice(held, dice, { rules, armors: game.armors });
+}
 
 /** What is kept of the values with which a run was played. */
 const gameOf = ({ data: { upgrades, panicLimit, game }, thresholds }: Played): RunGame => ({
@@ -185,7 +214,7 @@ class Reader {
 
   constructor(engine: Engine, setup: RunSetup, whole: boolean, game: Played, clock: Clock) {
     this.engine = engine;
-    this.quick = setup.combats === 'quick';
+    this.quick = decidedBy(setup) === 'quick';
     this.whole = whole;
     this.game = game;
     this.clock = clock;
@@ -303,7 +332,6 @@ async function played(
   { whole, fight, hear, rest }: RunHost,
   stopping: Stopping,
 ): Promise<RunOver> {
-  const game = await playedIn(setup.variant);
   const clock = new Clock();
   let reader: Reader | null = null;
   let ids = 0;
@@ -323,6 +351,8 @@ async function played(
   let state: RunState;
   let failure: string | null;
   try {
+    const game = await playedIn(setup.variant);
+    const { dice, rules } = game;
     engine = await createEngine(
       {
         storage: new MemoryStorage(),
@@ -335,6 +365,9 @@ async function played(
         },
         // One after the other, so that a run is one thread's work, as it is where it is played alone.
         fightTacticalCombats: async (setupSeeds) => {
+          if (dice !== undefined) {
+            return setupSeeds.map((setupSeed) => thrown(setupSeed, dice, game.data));
+          }
           // The run stands still until they are fought, so what it has not told yet is told before.
           tell(true);
           return clock.pause(async () => {
@@ -348,7 +381,7 @@ async function played(
           });
         },
       },
-      { autopilotAis: autopilotAisWith(game.thresholds) },
+      { autopilotAis: autopilotAisWith(game.thresholds), ...(rules === undefined ? {} : { variant: rules }) },
     );
     const { globalConfiguration, campaign, autopilot } = engine.session;
     value(await globalConfiguration.set('autosaveLimit', 0));
@@ -358,7 +391,7 @@ async function played(
       await autopilot.engage(
         setup.ai,
         { kind: 'turnAdvancements', count: setup.turns ?? NO_LIMIT },
-        { quickCombats: setup.combats === 'quick' },
+        { quickCombats: decidedBy(setup) === 'quick' },
       ),
     );
     stopping.disengage = () => {

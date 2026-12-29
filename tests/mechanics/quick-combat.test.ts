@@ -16,6 +16,7 @@ import {
   quickCombatRatingsOf,
   quickCombatReportOf,
   quickCombatTotalsOf,
+  quickSetupOf,
 } from '../../src/engine/mechanics/quick-combat/quick-combat-report.ts';
 import {
   foughtQuickly,
@@ -216,7 +217,8 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
     for (const setup of missions.slice(0, 12)) {
       const report = accepted(quickCombatReportOf(build, sites, setup));
       expect(report.result).toEqual(accepted(foughtQuickly(build, setup)).result);
-      expect(accepted(quickCombatReportOf(build, sites, report.setupSeed))).toEqual(report);
+      const again = accepted(quickSetupOf(report.setupSeed));
+      expect(accepted(quickCombatReportOf(build, sites, again))).toEqual(report);
       expect(report.combatants.map(({ side, name }) => [side, name])).toEqual([
         ...setup.agents.map(({ name }) => ['agents', name]),
         ...setup.enemies.map(({ name }) => ['enemies', name]),
@@ -254,7 +256,10 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
   });
 
   it('fights nothing from a setup or a number that is none', () => {
-    const reportOf = (value: unknown) => reasonOf(quickCombatReportOf(build, sites, value));
+    const reportOf = (value: unknown) => {
+      const setup = quickSetupOf(value);
+      return reasonOf(isRejection(setup) ? setup : quickCombatReportOf(build, sites, setup));
+    };
     expect(reportOf({ ...even, map: 'nowhere' })).toBe('no_quick_combat_ground');
     expect(reportOf({ ...even, agents: [] })).toBe('empty_side');
     expect(reportOf({ ...even, seed: '' })).toBe('malformed_setup');

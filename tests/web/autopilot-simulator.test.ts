@@ -1,12 +1,10 @@
 /**
  * Tests of ASIM, Autopilot Simulator, on the modules that decide it without a page: what a Launch tells of its own speed,
- * with which values its runs are played, what its Summary counts, from when on a Replay goes otherwise, what is kept of a
- * Combat and what is told of it once it goes otherwise, what a What-if fights and what it says of its Combats, and by which
- * names all of it is found again. That Campaigns are played, kept, and opened by their address is checked in
- * `e2e/autopilot-simulator.spec.ts`.
+ * what its Summary counts, from when on a Replay goes otherwise, what is kept of a Combat and what is told of it once it
+ * goes otherwise, what a What-if fights and what it says of its Combats, and by which names all of it is found again. That
+ * Campaigns are played, kept, and opened by their address is checked in `e2e/autopilot-simulator.spec.ts`.
  */
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
-import { AUTOPILOT_AIS, BASIC_AI_THRESHOLDS } from '../../src/ai/index.ts';
 import {
   encodeTacticalSetupSeed,
   fightQuickCombat,
@@ -23,7 +21,7 @@ import {
   quickSeen,
   tacticalSeen,
 } from '../../src/simulators/runs/fighting.ts';
-import { NOTHING_PLAYED, playRun, withNews } from '../../src/simulators/runs/playing.ts';
+import { NOTHING_PLAYED } from '../../src/simulators/runs/playing.ts';
 import { fileNameOf, fileTextOf, heldIn, keptInFile } from '../../src/simulators/runs/run-files.ts';
 import {
   endOfResult,
@@ -42,7 +40,6 @@ import {
 import { seenFileName, seenFileOf, seenInFile, seenToDrop } from '../../src/simulators/runs/seen-file.ts';
 import { digestOf, lossShareOf } from '../../src/simulators/runs/summary.ts';
 import { summaryTables } from '../../src/web/autopilot-runs/summary-lines.ts';
-import { tuningOf, variantIn } from '../../src/simulators/variants/variant.ts';
 import { verdictsOf } from '../../src/web/autopilot-runs/what-if-lines.ts';
 import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/simulators/runs/what-if.ts';
 import { firstSetup, foughtOf, simulatorContentOf } from '../../src/web/quick-combat/simulator.ts';
@@ -84,48 +81,6 @@ describe('ASIM: Speed-up', () => {
     // Of 500 runs, only 50 share the computer at once.
     const many = gainOf({ elapsed: 50 * minute, alone: 500 * minute, threads: 50, atOnce: 50 }, 500)!;
     expect(many.efficiency).toBeCloseTo(0.2, 5);
-  });
-});
-
-describe('VARIANT: the values with which a run is played', () => {
-  const given = (values: unknown): unknown => ({ name: 'bolder-teams', why: 'Whether it wins more', values });
-
-  it('changes what it names alone, and nothing where it names nothing or the value of the game', () => {
-    const { combatMarginPct } = BASIC_AI_THRESHOLDS;
-    expect(tuningOf(undefined)).toEqual(BASIC_AI_THRESHOLDS);
-    expect(tuningOf(variantIn(given({})))).toEqual(BASIC_AI_THRESHOLDS);
-    const same = variantIn(given({ basic_autopilot_ai: { combat_margin: combatMarginPct } }));
-    expect(tuningOf(same)).toEqual(BASIC_AI_THRESHOLDS);
-    const bolder = variantIn(given({ basic_autopilot_ai: { combat_margin: combatMarginPct - 10 } }));
-    expect(tuningOf(bolder)).toEqual({ ...BASIC_AI_THRESHOLDS, combatMarginPct: combatMarginPct - 10 });
-  });
-
-  it('is refused where it names what the game does not have, or a value that this cannot have', () => {
-    expect(() => variantIn(given({ basic_autopilot_ai: { combat_margn: 110 } }))).toThrow('combat_margn');
-    expect(() => variantIn(given({ basic_autopilot_ai: { combat_margin: 110.5 } }))).toThrow('110.5');
-    expect(() => variantIn(given({ basic_autopilot_ai: { enemies_per_agent: 0 } }))).toThrow(
-      'enemies_per_agent',
-    );
-    expect(() => variantIn(given({ basic_autopilot_ay: {} }))).toThrow('basic_autopilot_ay');
-  });
-
-  it('is what the Autopilot AI of the run plays with', async () => {
-    let body = NOTHING_PLAYED;
-    const variant = variantIn(given({ basic_autopilot_ai: { combat_margin: 90 } }));
-    const { over } = playRun(
-      'one-turn',
-      { seed: 'variant', combats: 'quick', ai: AUTOPILOT_AIS[0]!.id, turns: 1, variant },
-      {
-        whole: false,
-        fight: () => Promise.reject(new Error('Its Missions are Quick combats.')),
-        hear: (news) => {
-          body = withNews(body, news);
-        },
-        rest: () => Promise.resolve(),
-      },
-    );
-    expect(await over).toMatchObject({ state: 'stopped', failure: null, turn: 2 });
-    expect(body.game!.combatMarginPct).toBe(90);
   });
 });
 

@@ -21,7 +21,7 @@ import {
   type Steadiness,
 } from '../../simulators/runs/comparing.ts';
 import { RUNS_FOLDER, fileNameOf } from '../../simulators/runs/run-files.ts';
-import { endLine, several, shareText, type Tone } from './run-lines.ts';
+import { endLine, foughtAs, several, shareText, type Tone } from './run-lines.ts';
 import {
   COMBAT_KINDS,
   COMBAT_KIND_NAMES,
@@ -194,22 +194,22 @@ function betweenVerdict(combats: readonly WhatIfCombat[], roundTime: number): Ve
   };
 }
 
-/** Whether the Combat of the run came out as such a Combat usually does. */
-function askedVerdict(asked: AskedCombat, combats: readonly WhatIfCombat[]): Verdict | null {
-  const ends = endsOf(combats, asked.kind);
-  if (ends.length < 5) {
+/** Whether the Combat of the run came out as such a Combat usually does; nothing is said of what dice decided. */
+function askedVerdict({ kind, end }: AskedCombat, combats: readonly WhatIfCombat[]): Verdict | null {
+  const ends = kind === 'dice' ? [] : endsOf(combats, kind);
+  if (kind === 'dice' || ends.length < 5) {
     return null;
   }
   const out = ({ agents }: CombatEnd): number => agents.length - ableOf(agents);
-  const own = out(asked.end);
-  const same = ends.filter(({ outcome }) => outcome === asked.end.outcome).length / ends.length;
-  const fewer = ends.filter((end) => out(end) < own).length / ends.length;
-  const more = ends.filter((end) => out(end) > own).length / ends.length;
+  const own = out(end);
+  const same = ends.filter(({ outcome }) => outcome === end.outcome).length / ends.length;
+  const fewer = ends.filter((each) => out(each) < own).length / ends.length;
+  const more = ends.filter((each) => out(each) > own).length / ends.length;
   const unusual = same < 0.1 || fewer > 0.9 || more > 0.9;
   const alike =
     same === 0
-      ? `None of the ${ends.length} ${COMBAT_KIND_NAMES[asked.kind]}s here had that outcome`
-      : `${same === 1 ? `All of the ${ends.length}` : `${shareText(same)} of the`} ${COMBAT_KIND_NAMES[asked.kind]}s here had it too`;
+      ? `None of the ${ends.length} ${COMBAT_KIND_NAMES[kind]}s here had that outcome`
+      : `${same === 1 ? `All of the ${ends.length}` : `${shareText(same)} of the`} ${COMBAT_KIND_NAMES[kind]}s here had it too`;
   const cost =
     fewer > 0.9
       ? 'It cost more Agents than nine in ten of them.'
@@ -219,7 +219,7 @@ function askedVerdict(asked: AskedCombat, combats: readonly WhatIfCombat[]): Ver
   return {
     id: 'asked',
     title: unusual ? 'The Combat of the run was unusual' : 'The Combat of the run was a usual one',
-    text: `Its outcome was ${asked.end.outcome}, with ${own} of ${asked.end.agents.length} Agents out of the fight. ${alike}. ${cost}`,
+    text: `Its outcome was ${end.outcome}, with ${own} of ${end.agents.length} Agents out of the fight. ${alike}. ${cost}`,
     tone: unusual ? 'warning' : 'good',
   };
 }
@@ -275,7 +275,7 @@ export function referenceText(
     .join(' and ');
   return [
     `What-if ${shortNameOf({ id, combat: null })}, ID ${id}`,
-    `Of Combat ${shortNameOf({ id: asked.run, combat: String(asked.n) })}: ${asked.name} in Turn ${asked.turn}, a ${COMBAT_KIND_NAMES[asked.kind]}, ${asked.end.outcome}`,
+    `Of Combat ${shortNameOf({ id: asked.run, combat: String(asked.n) })}: ${asked.name} in Turn ${asked.turn}${foughtAs(asked.kind)}, ${asked.end.outcome}`,
     `Fought again as ${kinds}`,
     `File: ${RUNS_FOLDER}/${fileNameOf('whatIf', id)}`,
     `Address: ${address(addressOf({ kind: 'whatIf', id, combat: null }))}`,

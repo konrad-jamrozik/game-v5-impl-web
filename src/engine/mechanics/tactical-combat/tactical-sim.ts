@@ -268,6 +268,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
 export function stateOf(sim: Sim): TacticalCombatState {
   return {
     format: sim.from.format,
+    ...(sim.from.variant === undefined ? {} : { variant: sim.from.variant }),
     mode: sim.from.mode,
     turn: sim.from.turn,
     made: sim.from.made,

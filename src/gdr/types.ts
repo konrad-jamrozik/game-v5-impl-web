@@ -1417,8 +1417,30 @@ export interface CatalogCompendiumArticle {
   readonly visibleWhen: Condition | null;
 }
 
+/** VARIANT, Groups of values: a value of a GDR as its YAML file holds it, with a decimal as a plain number. */
+export type GroupValue = null | boolean | number | string | readonly GroupValue[] | GroupValues;
+
+/** The values of a group, or of a property that holds others, by their names. */
+export interface GroupValues {
+  readonly [name: string]: GroupValue;
+}
+
+/** Some groups of values by their names, e.g. `weapons.basic_pistol`, each with those of its values that are named. */
+export type ValueGroups = Readonly<Record<string, GroupValues>>;
+
+/** VARIANT: the part of a Variant that the rules of the game read. It is plain data, so a Combat keeps it. */
+export interface RulesVariant {
+  readonly name: string;
+  /** What is otherwise than in the game; everything else is as there. */
+  readonly values: ValueGroups;
+  /** VARIANT, Cheats, Always hitting: the side whose every shot goes where it is aimed. */
+  readonly alwaysHit?: CombatantSide;
+}
+
 /** The GDRs of one Game build, validated and resolved. */
 export interface GdrCatalog {
+  /** VARIANT: the one whose values are in this catalog; absent in that of the game as it is. */
+  readonly variant?: RulesVariant;
   readonly agentArchetype: AgentArchetypeGdr;
   readonly agentParameters: AgentParametersGdr;
   readonly combatParameters: CombatParametersGdr;

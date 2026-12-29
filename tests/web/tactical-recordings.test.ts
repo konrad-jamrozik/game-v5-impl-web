@@ -261,7 +261,7 @@ describe('TREC: Tactical recordings', () => {
       { agents: { team: 'field_team', rows: changed }, enemies: patrol },
     ]) {
       const setup = tacticalSetupOf(content, map, teams, { seed: 'again', mode: 'turnBased' });
-      const { setup: again } = ok(setUpAgain(tools, textOf(ok(tools.startTacticalCombat(setup)))));
+      const { setup: again } = ok(setUpAgain(textOf(ok(tools.startTacticalCombat(setup)))));
       const back = teamsOfSetup(content, again, {
         agents: { team: 'field_team', rows: field },
         enemies: { team: 'every_enemy_team', rows: [] },
@@ -378,7 +378,7 @@ describe('TREC: Cut-outs', () => {
     'begins with everybody near the moment as they stood, were hurt, and were tired, %s',
     async (mode) => {
       const arena = await openArena();
-      const { tools, content, values } = arena;
+      const { tools, content } = arena;
       const before = ok(tools.advanceTacticalCombat(begun(arena, 'cut out', mode), 1900));
       const [worst] = before.combatants
         .filter(({ condition }) => condition === 'ableToFight')
@@ -387,9 +387,7 @@ describe('TREC: Cut-outs', () => {
       const were = [...taken.agents, ...taken.enemies];
       expect(were).toContain(worst);
       let state = ok(
-        tools.startTacticalCombat(
-          drillSetup(content, drill, map, { seed: '1', mode, plainView: false, values }),
-        ),
+        tools.startTacticalCombat(drillSetup(content, drill, map, { seed: '1', mode, plainView: false })),
       );
       const act = (inputs: ReturnType<typeof drillPlaceInputs>): void => {
         for (const input of inputs) {

@@ -42,10 +42,14 @@ import { chanceToPass } from '../tactical-combat/fire.ts';
 import type { Side } from '../tactical-combat/map.ts';
 import type { TacticalSetupSeed } from '../tactical-combat/setup-seed.ts';
 import { TIME_UNIT, blowDamageOf } from '../tactical-combat/shots.ts';
-import { statsOf, type Stats } from '../tactical-combat/stats.ts';
+import { alwaysHits, statsOf, type Stats } from '../tactical-combat/stats.ts';
 import { suppliedOf, type TacticalContent } from '../tactical-combat/tactical-combat.ts';
 import type { Explosive } from '../tactical-combat/explosives.ts';
-import { explosiveTokensAtBegin, type TacticalCondition } from '../tactical-combat/tactical-state.ts';
+import {
+  explosiveTokensAtBegin,
+  type TacticalCombatSetup,
+  type TacticalCondition,
+} from '../tactical-combat/tactical-state.ts';
 import type { QuickCombatGroundGdr, QuickCombatModelGdr, QuickShooting } from '../../../gdr/index.ts';
 import { reject, type Rejection } from '../../result.ts';
 import type { CombatOutcome } from '../../state/types.ts';
@@ -61,8 +65,12 @@ export interface QuickBuild {
   readonly grounds: ReadonlyMap<string, QuickCombatGroundGdr>;
 }
 
-/** Who fights a Quick combat, on the numbers of which Combat map, and what its random outcomes derive from. */
-export type QuickSetup = Pick<TacticalSetupSeed, 'agents' | 'enemies' | 'map' | 'seed'>;
+/**
+ * Who fights a Quick combat, on the numbers of which Combat map, and what its random outcomes derive from; and with the
+ * values of which Variant, as a TacticalCombatSetup says it.
+ */
+export type QuickSetup = Pick<TacticalSetupSeed, 'agents' | 'enemies' | 'map' | 'seed'> &
+  Pick<TacticalCombatSetup, 'variant'>;
 
 /** How somebody is at a moment of a Quick combat. */
 export interface QuickState {
@@ -327,6 +335,10 @@ export function foughtQuickly(
       content.rating,
     );
   }
+  /** VARIANT, Cheats, Always hitting: whether every shot of somebody hits whom they shoot at, also behind cover. */
+  function neverMisses({ side }: Fighter): boolean {
+    return alwaysHits(content.variant, side);
+  }
   /** Works out the Firing cone of somebody, once they have been wounded. */
   function aim(fighter: Fighter): void {
     if (fighter.weapon !== null) {
@@ -336,7 +348,9 @@ export function foughtQuickly(
         fighter.health,
         fighter.mostHealth,
       );
-      fighter.conePlace = spreadPlace(fighter.weapon.spread * levelFactor(rules, level));
+      fighter.conePlace = spreadPlace(
+        neverMisses(fighter) ? 0 : fighter.weapon.spread * levelFactor(rules, level),
+      );
     }
   }
   /** Works out whether somebody is Able to fight. */
@@ -519,9 +533,10 @@ export function foughtQuickly(
       shooter.conePlace +
       lengthPlaceOf(far * far) +
       PLACES_EACH * log2(1 + (strain.duckingSpread / 100) * Math.min(1, shooter.pressed));
-    const open = openChance(table, place) / 1000;
+    const sure = neverMisses(shooter);
+    const open = sure ? 1 : openChance(table, place) / 1000;
     const covered = target.ducking || isCovered(target);
-    const chance = covered ? open * model.coverShare : open;
+    const chance = covered && !sure ? open * model.coverShare : open;
     const fires = Math.min(shooter.rounds ?? Infinity, Math.max(1, wholeOf(shooter.fires)));
     if (shooter.rounds !== null) {
       shooter.rounds -= fires;

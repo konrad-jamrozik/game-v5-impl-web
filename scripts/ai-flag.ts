@@ -58,6 +58,7 @@ import {
   type Flag,
   type TacticalRecording,
 } from '../src/simulators/recordings/recording.ts';
+import { setupOf } from '../src/simulators/runs/run.ts';
 import { workedOut } from '../src/web/recordings/work-out.ts';
 import { cutOutOf, groundAbout, lookedAt, type CutOut } from '../src/web/tactics/cut-out.ts';
 import { TEST_SEEDS } from '../src/web/tactics/tactical-ai-tests.ts';
@@ -466,7 +467,7 @@ if (name === undefined) {
   } else if (values.link) {
     say(recordingAddress(named.recording, named.time));
   } else {
-    const arena = await openArena();
+    const arena = await openArena(setupOf(named.recording.setup)?.variant);
     const isCut = values['cut-out'];
     const round = 100 * TIME_UNIT;
     const told = await toldMoment(arena, named, {

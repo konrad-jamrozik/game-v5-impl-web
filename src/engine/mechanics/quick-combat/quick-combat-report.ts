@@ -69,9 +69,10 @@ export const QUICK_COMBATS_MOST = 10_000;
 const BEGIN_ALONE = [{ time: 0, input: { kind: 'begin' } }] as const;
 
 /** Who fights, as a Tactical setup seed names them: from its text, or from a value of the same form. */
-function setupOfValue(value: unknown): QuickSetup | Rejection {
+export function quickSetupOf(value: unknown): QuickSetup | Rejection {
   if (typeof value === 'string') {
-    return decodeTacticalSetupSeed(value);
+    const held = decodeTacticalSetupSeed(value);
+    return isRejection(held) ? held : { ...held, variant: held.variant ?? null };
   }
   if (!isRecord(value) || typeof value['map'] !== 'string' || !isPermittedSeed(value['seed'])) {
     return reject(
@@ -84,7 +85,7 @@ function setupOfValue(value: unknown): QuickSetup | Rejection {
   return value as unknown as QuickSetup;
 }
 
-const setupSeedOf = (setup: QuickSetup): string =>
+const setupSeedOf = ({ content: { variant } }: QuickBuild, setup: QuickSetup): string =>
   encodeTacticalSetupSeed({
     gameBuild: GAME_BUILD,
     map: setup.map,
@@ -93,6 +94,7 @@ const setupSeedOf = (setup: QuickSetup): string =>
     seed: setup.seed,
     mode: 'simultaneous',
     plainView: false,
+    ...(variant === undefined ? {} : { variant }),
     values: {},
     inputs: BEGIN_ALONE,
   });
@@ -127,12 +129,8 @@ function onGroundOf(
 export function quickCombatReportOf(
   build: QuickBuild,
   archetypes: readonly MissionSiteArchetypeGdr[],
-  value: unknown,
+  setup: QuickSetup,
 ): QuickCombatReport | Rejection {
-  const setup = setupOfValue(value);
-  if (isRejection(setup)) {
-    return setup;
-  }
   const everybody = everybodyOf(build, setup);
   if (isRejection(everybody)) {
     return everybody;
@@ -157,7 +155,7 @@ export function quickCombatReportOf(
   const atStart = (side: Side): number =>
     record.start.reduce((sum, { rating }, index) => sum + (combatants[index]?.side === side ? rating : 0), 0);
   return {
-    setupSeed: setupSeedOf(setup),
+    setupSeed: setupSeedOf(build, setup),
     map,
     seed: setup.seed,
     result,
@@ -176,7 +174,7 @@ export function quickCombatReportOf(
  */
 export function quickCombatTotalsOf(
   build: QuickBuild,
-  value: unknown,
+  setup: QuickSetup,
   count: unknown,
 ): QuickCombatTotals | Rejection {
   if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1 || count > QUICK_COMBATS_MOST) {
@@ -185,10 +183,6 @@ export function quickCombatTotalsOf(
       `The number of Quick combats is a whole number from 1 to ${QUICK_COMBATS_MOST}.`,
       'invalid_input',
     );
-  }
-  const setup = setupOfValue(value);
-  if (isRejection(setup)) {
-    return setup;
   }
   const outcomes: Record<CombatOutcome, number> = { Won: 0, Retreated: 0, Wiped: 0 };
   const fallen = { agents: { dead: 0, incapacitated: 0 }, enemies: { dead: 0, incapacitated: 0 } };
@@ -216,12 +210,11 @@ export function quickCombatTotalsOf(
 export function quickCombatRatingsOf(
   build: QuickBuild,
   archetypes: readonly MissionSiteArchetypeGdr[],
-  value: unknown,
+  setup: QuickSetup,
 ): Readonly<Record<Side, number>> | Rejection {
-  const setup = setupOfValue(value);
-  const everybody = isRejection(setup) ? setup : everybodyOf(build, setup);
-  if (isRejection(setup) || isRejection(everybody)) {
-    return isRejection(setup) ? setup : (everybody as Rejection);
+  const everybody = everybodyOf(build, setup);
+  if (isRejection(everybody)) {
+    return everybody;
   }
   const ratingOf = (side: Side): number =>
     everybody[side].reduce(

@@ -42,6 +42,7 @@ import {
 import { playedWithFacts, several } from '../autopilot-runs/run-lines.ts';
 import { fileNameOf } from '../../simulators/runs/run-files.ts';
 import {
+  decidedBy,
   goesOnAfter,
   seedOfLaunch,
   seedOfRun,
@@ -71,12 +72,14 @@ import { useRecordings } from '../recordings/recordings.ts';
 import { notify, setSetting, settingValue, useSnapshot } from '../store.ts';
 import { newSeed } from '../tactical-combat/combat-model.ts';
 import { Button, CloseControl, typingIn } from '../ui.tsx';
+import { tryVariant, useTried } from '../variants/tried.ts';
 import { KeptList, LaunchForm, LaunchedBy } from './AutopilotLaunches.tsx';
 import { RunPane } from './AutopilotRun.tsx';
 import { GainTiles, OutcomeKey, RunsTable } from './AutopilotRuns.tsx';
 import { BesideChoice, LaunchSummary } from './AutopilotSummary.tsx';
 import { CombatPane, type Asked } from './AutopilotWhatIf.tsx';
 import { MissionScreen, QuickMissionScreen } from './MissionScreen.tsx';
+import { VariantChoice } from './VariantChoice.tsx';
 
 /** How long the runs that still go on have to be kept once the simulator closes, in milliseconds. */
 const CLOSING = 4_000;
@@ -127,6 +130,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   const setChoices = (next: Choices) => {
     void setSetting(CHOICES_SETTING, JSON.stringify(next));
   };
+  const { chosen: variant } = useTried();
   const kept = useKept();
   const now = useLaunch();
   const opened = useOpenedLaunch();
@@ -283,6 +287,10 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   const copyToForm = (played: PlayedWith, from: string, runs: number) => {
     setSeed(from);
     setChoices(choicesOfPlayed(choices, played, runs));
+    const refusal = tryVariant(played.variant ?? null);
+    if (refusal !== null) {
+      notify('error', refusal);
+    }
   };
   /**
    * Has the browser allow the game to write into the folder again, which only a press may ask for, and with `choosing`
@@ -435,6 +443,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
       />
       <header className="simulator-head">
         <h1>Autopilot simulator</h1>
+        <VariantChoice />
       </header>
       <div className={shown === null ? 'auto-columns' : 'auto-columns auto-columns-combat'}>
         <div className="auto-left">
@@ -450,7 +459,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
             onStop={stopLaunch}
             onLaunch={(from) => {
               void openFolder(false);
-              const played = chosenToPlay(choices, AUTOPILOT_AIS[0]?.id ?? '');
+              const played = chosenToPlay(choices, AUTOPILOT_AIS[0]?.id ?? '', variant);
               begin(
                 Array.from({ length: choices.runs }, (_, place) => ({
                   setup: { seed: seedOfRun(from, place + 1, choices.runs), ...played },
@@ -708,7 +717,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
                       n: combat.n,
                       turn: combat.turn,
                       name: combat.name,
-                      kind: run.setup.combats,
+                      kind: decidedBy(run.setup),
                       end: combat.end,
                     },
                     setupSeed: combat.setupSeed,

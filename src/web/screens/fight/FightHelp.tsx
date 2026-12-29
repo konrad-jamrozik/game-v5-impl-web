@@ -4,7 +4,6 @@ import { HELP_TITLE } from '../../tactical-combat/combat-model.ts';
 import { HELP_MARKS_TITLE, helpGroups } from '../../tactical-combat/help-marks.ts';
 import { switchHelp } from '../../tactical-combat/switch-help.ts';
 import { HelpDialog, type HelpShown } from '../HelpDialog.tsx';
-import type { FightContent } from './use-fight-content.ts';
 import type { FightOnScreen } from './use-fight.ts';
 
 /** What of the Help dialog is open, or null while it is closed, and what opens and closes it. */
@@ -30,19 +29,18 @@ export function useFightHelp(setRun: FightOnScreen['setRun']): HelpHeld {
 export function FightHelp({
   help,
   held,
-  tools,
   parts,
   sectionsOf = switchHelp,
 }: {
   help: HelpHeld;
   held: FightOnScreen;
-  tools: FightContent['tools'];
   parts: ComponentProps<typeof HelpDialog>['parts'];
   sectionsOf?: ComponentProps<typeof HelpDialog>['sectionsOf'];
 }) {
-  /** The values of the Tactical AI it tells of: those of the Tactical combat shown, or of the Game build. */
-  const ofBuild = useMemo(() => tools.getTacticalAiParameters(), [tools]);
-  const ai = held.shownState?.ai ?? (ofBuild.ok ? ofBuild.value : null);
+  const { tools } = held.content;
+  /** The values of the Tactical AI it tells of: those of the Tactical combat shown, or of the next one. */
+  const ofNext = useMemo(() => tools.getTacticalAiParameters(), [tools]);
+  const ai = held.shownState?.ai ?? (ofNext.ok ? ofNext.value : null);
   return (
     <div className="sim2-help">
       <HelpDialog

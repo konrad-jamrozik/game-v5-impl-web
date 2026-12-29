@@ -10,7 +10,8 @@
  * - `--from 20 --to 60`: only what happens between these times, in Time Units; from the start to the end without them.
  * - `--who agents-1,enemies-2`: only these Combatants, by their ids, which stand behind their names.
  * - `--best 5`: how many of the plays that were weighed are shown, the best first.
- * - `--set weigh.way=0.3`: another value than that of the game, as for `npm run ai:test`; may be given several times.
+ * - `--variant shorter-ways`: plays the test with a Variant in place of the game, as `npm run ai:test` does. A Tactical
+ *   recording always has the values with which it was fought.
  *
  * Each play stands with its worth, as a share of one Combatant put out of the fight, and where it was foreseen, with how
  * likely the Combatant is still in the fight at the end of the Forecast.
@@ -33,10 +34,9 @@ import {
 import { jobText } from '../src/web/tactical-combat/commands.ts';
 import { logLines, nameOf, timeUnitsText } from '../src/web/tactical-combat/combat-model.ts';
 import { answered, begunFight, openArena } from '../src/web/tactics/test-fights.ts';
-import { tryIn } from './ai-test-fight.ts';
 import { fightOfRecording } from './recorded-moment.ts';
 import { recordingNamed } from './recordings-folder.ts';
-import { triedValueOf } from './tried-values.ts';
+import { fightVariantNamed } from './variant-file.ts';
 
 const { values } = parseArgs({
   options: {
@@ -49,12 +49,17 @@ const { values } = parseArgs({
     to: { type: 'string', default: '1000000' },
     who: { type: 'string' },
     best: { type: 'string', default: '4' },
-    set: { type: 'string', multiple: true, default: [] },
+    variant: { type: 'string' },
   },
 });
 const mode = COMBAT_MODES.find((each) => each === values.mode) as CombatMode;
 if (mode === undefined || (values.test === undefined && values.recording === undefined)) {
   throw new Error(`Name a test, e.g. --test two_rooms, and a Combat mode of ${COMBAT_MODES.join(', ')}.`);
+}
+if (values.recording !== undefined && values.variant !== undefined) {
+  throw new Error(
+    'A Tactical recording has the values with which it was fought, so name no Variant beside one.',
+  );
 }
 const from = Number(values.from) * TIME_UNIT;
 const to = Number(values.to) * TIME_UNIT;
@@ -62,7 +67,9 @@ const who = values.who?.split(',') ?? null;
 const isShown = (ids: readonly string[]): boolean => who === null || ids.some((id) => who.includes(id));
 const timeText = (time: number): string => (time / TIME_UNIT).toFixed(1).padStart(7);
 
-const arena = tryIn(await openArena(), values.set.map(triedValueOf));
+const arena = await openArena(
+  values.variant === undefined ? undefined : fightVariantNamed(values.variant, values.folder),
+);
 const recorded =
   values.recording === undefined
     ? null

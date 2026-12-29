@@ -2,98 +2,36 @@
  * ASIM, Launch and Keeping: the left column of the Autopilot simulator: what the next runs are launched with, and what is
  * kept: the launches with their runs, and the What-ifs, those of this Session among them.
  */
-import { useState } from 'react';
 import { shortNameOf } from '../../simulators/runs/addresses.ts';
-import {
-  MOST_AT_ONCE,
-  MOST_RUNS,
-  NOTHING_CHANGED,
-  turnLimit,
-  within,
-  type Choices,
-} from '../autopilot-runs/choices.ts';
+import { MOST_AT_ONCE, MOST_RUNS, turnLimit, within, type Choices } from '../autopilot-runs/choices.ts';
 import { askForRunsFolder, useKept, type KeptLaunch } from '../autopilot-runs/kept-runs.ts';
 import type { Launch } from '../autopilot-runs/launching.ts';
 import { playedWithFacts, several, sizeText, speedUpText } from '../autopilot-runs/run-lines.ts';
 import {
   COMBAT_KINDS,
   COMBAT_KIND_NAMES,
+  DECIDED_BY_NAMES,
+  decidedBy,
   gainOf,
   shortRunId,
   type LaunchHead,
 } from '../../simulators/runs/run.ts';
 import { RUNS_FOLDER } from '../../simulators/runs/run-files.ts';
 import type { WhatIfHead } from '../../simulators/runs/what-if.ts';
-import { changesIn, nameOfValues } from '../../simulators/variants/variant.ts';
+import { diceOf } from '../../simulators/variants/variant.ts';
 import type { ShownWhatIf } from '../autopilot-runs/what-ifs.ts';
 import { groupDigits } from '../format.ts';
 import { whenText } from '../recordings/recording-lines.ts';
 import { useRecordings } from '../recordings/recordings.ts';
 import { Button, NumberField } from '../ui.tsx';
-import { VariantDialog } from './VariantDialog.tsx';
+import { useTried } from '../variants/tried.ts';
+import { FolderLine } from './FolderLine.tsx';
 
 const QUICK_COUNTS = [1, 10, 50, 200, MOST_RUNS] as const;
 /** After how many Turns runs are often stopped; null for the Campaign ending. */
 const QUICK_TURNS = [100, 200, null] as const;
 
-/** VARIANT, ASIM, Launch: what of the game is changed for the runs. */
-function ChangedValues({ choices, onChoices }: { choices: Choices; onChoices: (choices: Choices) => void }) {
-  const [open, setOpen] = useState(false);
-  const { changed } = choices;
-  const changes = changesIn(changed.values);
-  const onChange = (next: Choices['changed']) => {
-    onChoices({ ...choices, changed: next });
-  };
-  return (
-    <div className="field">
-      <span title="With which values the runs are played. The game itself keeps its own">Values</span>
-      <div className="auto-field-row">
-        <Button
-          testId="auto-variant"
-          tooltip="Play the runs with other values, e.g. of the Basic Autopilot AI"
-          onClick={() => {
-            setOpen(true);
-          }}
-        >
-          Change
-        </Button>
-        <span
-          className={changes.length === 0 ? 'secondary' : 'tone-accent auto-variant-name'}
-          title={changes.map(({ name, value, was }) => `${name}: ${value} in place of ${was}`).join('\n')}
-          data-testid="auto-variant-name"
-        >
-          {changes.length === 0
-            ? 'as in the game'
-            : changed.name === ''
-              ? nameOfValues(changed.values)
-              : changed.name}
-        </span>
-        {changes.length === 0 ? null : (
-          <Button
-            testId="auto-variant-clear"
-            tooltip="Play the runs with the values of the game again"
-            onClick={() => {
-              onChange(NOTHING_CHANGED);
-            }}
-          >
-            ✕
-          </Button>
-        )}
-      </div>
-      {open ? (
-        <VariantDialog
-          changed={changed}
-          onChange={onChange}
-          onClose={() => {
-            setOpen(false);
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/** ASIM, Launch: how many runs, for how many Turns, with which kind of Combat and which values, from which seed. */
+/** ASIM, Launch: how many runs, for how many Turns, with which kind of Combat, from which seed. */
 export function LaunchForm(props: {
   choices: Choices;
   onChoices: (choices: Choices) => void;
@@ -106,6 +44,7 @@ export function LaunchForm(props: {
   onStop: () => void;
 }) {
   const { choices, onChoices, seed, goesOn } = props;
+  const dice = diceOf(useTried().chosen ?? undefined);
   const typed = seed.trim();
   return (
     <section className="pane auto-launch" aria-label="Launch">
@@ -179,7 +118,8 @@ export function LaunchForm(props: {
               key={combats}
               testId={`auto-combats-${combats}`}
               sound="select"
-              pressed={choices.combats === combats}
+              pressed={dice === undefined && choices.combats === combats}
+              disabledReason={dice === undefined ? null : 'Dice decide the Missions of this Variant'}
               onClick={() => {
                 onChoices({ ...choices, combats });
               }}
@@ -189,7 +129,6 @@ export function LaunchForm(props: {
           ))}
         </div>
       </div>
-      <ChangedValues choices={choices} onChoices={onChoices} />
       <label className="field">
         <span title="The Campaign seed. The same seed gives the same run again. Of several runs, each has this seed with its own number after it, e.g. 4711-3">
           Seed
@@ -263,43 +202,13 @@ const launchFacts = (head: LaunchHead, kept: KeptLaunch | null, replays: boolean
   [
     replays ? 'Replay' : null,
     several(kept?.runs.length ?? head.runs, 'run'),
-    `${COMBAT_KIND_NAMES[head.combats]}s`,
+    DECIDED_BY_NAMES[decidedBy(head)],
     ...playedWithFacts(head).map(({ text }) => text),
     gainText(head),
     kept === null ? null : sizeText(kept.bytes),
   ]
     .filter((fact) => fact !== null)
     .join(' · ');
-
-/** ASIM, Keeping: where the runs are kept, and the button with which a folder is chosen or allowed again. */
-function RunsFolderLine() {
-  const { state, name } = useRecordings().folder;
-  const { failure } = useKept();
-  const help = `Each run and each What-if that is kept is written as a file into the folder ${RUNS_FOLDER} within the one chosen, where npm run autopilot:read finds it`;
-  return (
-    <div className="auto-folder" data-testid="auto-folder" data-state={state}>
-      <span className={state === 'open' ? 'secondary' : 'tone-warning'} title={help}>
-        {state === 'open'
-          ? `Folder: ${name}/${RUNS_FOLDER}`
-          : state === 'notOffered'
-            ? 'Kept in this browser alone'
-            : 'Kept in this browser alone until a folder is open'}
-      </span>
-      {state === 'open' || state === 'notOffered' ? null : (
-        <Button
-          testId="auto-folder-ask"
-          tooltip={help}
-          onClick={() => {
-            void askForRunsFolder(state === 'notChosen');
-          }}
-        >
-          {state === 'notChosen' ? 'Choose folder' : `Open ${name}`}
-        </Button>
-      )}
-      {failure === null ? null : <span className="tone-bad">{failure}</span>}
-    </div>
-  );
-}
 
 const whatIfFacts = ({ setup }: WhatIfHead): string =>
   COMBAT_KINDS.filter((kind) => setup.counts[kind] > 0)
@@ -332,7 +241,13 @@ export function KeptList(props: {
   return (
     <section className="pane auto-kept" aria-label="Kept runs">
       <h2>Kept runs</h2>
-      <RunsFolderLine />
+      <FolderLine
+        part={RUNS_FOLDER}
+        tooltip={`Each run and each What-if that is kept is written as a file into the folder ${RUNS_FOLDER} within the one chosen, where npm run autopilot:read finds it`}
+        failure={kept.failure}
+        testId="auto-folder"
+        onAsk={askForRunsFolder}
+      />
       <div className="auto-kept-list" data-testid="auto-launches">
         {now === null || nowKept ? null : (
           <div className={`auto-kept-row${shownLaunch === now.head.id ? ' auto-kept-shown' : ''}`}>

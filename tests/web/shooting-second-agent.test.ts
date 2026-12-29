@@ -7,8 +7,8 @@ import { shootingGround, type TilePosition } from '../../src/engine/index.ts';
 import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
 import { placedCombat, shotPictureOf, type PlacedCombat } from '../../src/web/shooting/measure.ts';
 import {
-  openingShootingOptions,
-  shootingOptionsOf,
+  openingShootingControls,
+  shootingControlsOf,
   type ShootingControls,
   type ShootingValues,
 } from '../../src/web/shooting/options.ts';
@@ -22,11 +22,12 @@ const TARGET: TilePosition = { x: 10, y: 3 };
 async function screenWith(controls: Partial<ShootingControls>) {
   const tools = (await startEngine()).engine.session.combatSimulator;
   const values: ShootingValues = {
+    variant: null,
     handlings: ok(tools.getWeaponHandlings()),
     parameters: ok(tools.getTacticalCombatParameters()),
   };
   const all: ShootingControls = {
-    ...openingShootingOptions().controls,
+    ...openingShootingControls(),
     shooterTile: SHOOTER,
     targetTile: TARGET,
     secondAgent: true,
@@ -82,7 +83,7 @@ describe('SSIM: Second Agent', () => {
   });
 
   it('opens off and Kneeling where the setting kept before knows nothing of it', () => {
-    const { controls } = shootingOptionsOf(JSON.stringify({ controls: { shootingLevel: 620 } }));
+    const controls = shootingControlsOf(JSON.stringify({ controls: { shootingLevel: 620 } }));
     expect(controls).toMatchObject({
       shootingLevel: 620,
       secondAgent: false,

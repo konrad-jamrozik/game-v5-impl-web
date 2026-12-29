@@ -22,6 +22,7 @@ import {
   OUTCOME_TONES,
   durationText,
   endDetails,
+  foughtAs,
   several,
   shareText,
   workText,
@@ -34,6 +35,7 @@ import {
   withSeed,
   type CombatEnd,
   type CombatKind,
+  type DecidedBy,
 } from '../../simulators/runs/run.ts';
 import {
   countsText,
@@ -159,10 +161,10 @@ type Today =
 /**
  * ASIM, Watching a Combat: has the present Game build fight a Combat that another one fought, to tell whether it goes
  * otherwise now. Where the game is changed as it runs, i.e. by the development server, the name of its Game build says
- * nothing, so every Combat is fought there.
+ * nothing, so every Combat is fought there. One that dice decided was never fought, so there is nothing to compare.
  */
 function useToday({ combat: { run, n, kind, end }, setupSeed, gameBuild }: Asked): Today {
-  const asks = gameBuild !== GAME_BUILD || import.meta.env.DEV;
+  const asks = kind !== 'dice' && (gameBuild !== GAME_BUILD || import.meta.env.DEV);
   const [today, setToday] = useState<Today>({ state: asks ? 'fought' : 'notAsked' });
   useEffect(() => {
     if (!asks) {
@@ -218,7 +220,7 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
   const today = useToday(props.asked);
   const roundTime = useRoundTime();
   const own = useMemo(() => setupOf(setupSeed)?.seed ?? '', [setupSeed]);
-  const [kind, setKind] = useState(combat.kind);
+  const [kind, setKind] = useState<CombatKind>(combat.kind === 'dice' ? 'quick' : combat.kind);
   const [seed, setSeed] = useState(own);
   const typed = seed.trim();
   const again = typed === own && kind === combat.kind;
@@ -235,7 +237,11 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
         seed={seed}
         onSeed={setSeed}
         testId="auto-watch-seed"
-        tooltip="With the seed that it had in the run, and as the kind of Combat that it was, it goes exactly as it did"
+        tooltip={
+          combat.kind === 'dice'
+            ? 'Another seed gives another fight between the same two teams'
+            : 'With the seed that it had in the run, and as the kind of Combat that it was, it goes exactly as it did'
+        }
       >
         <Button
           testId="auto-watch-seed-own"
@@ -251,7 +257,13 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
       <Button
         kind="primary"
         testId="auto-watch"
-        tooltip={again ? 'It goes exactly as it did in the run' : 'It goes otherwise than it did in the run'}
+        tooltip={
+          again
+            ? 'It goes exactly as it did in the run'
+            : combat.kind === 'dice'
+              ? 'The two teams fight each other, which they did not in the run'
+              : 'It goes otherwise than it did in the run'
+        }
         disabledReason={props.watching ? 'It is being fought' : typed === '' ? 'A Combat needs a seed' : null}
         onClick={() => {
           const seeded = typed === own ? setupSeed : withSeed(setupSeed, typed);
@@ -264,13 +276,13 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
       </Button>
       <p className="auto-today" data-testid="auto-today" data-state={today.state}>
         <TodayLine today={today} roundTime={roundTime} />
-        {today.state === 'otherwise' ? (
+        {today.state === 'otherwise' && combat.kind !== 'dice' ? (
           <Button
             testId="auto-watch-today"
             tooltip="The same Combat, fought by the rules of the present Game build"
             disabledReason={props.watching ? 'It is being fought' : null}
             onClick={() => {
-              props.onWatch({ setupSeed, kind: combat.kind, end: today.end, asItWent: false });
+              props.onWatch({ setupSeed, kind, end: today.end, asItWent: false });
             }}
           >
             Watch as it goes today
@@ -503,7 +515,7 @@ const MeasurePlot = memo(function MeasurePlot(
               className="auto-asked"
               d={`M${marker} ${scene.axis - 1}l6 6v${AXIS_BAND - 10}l-6 6l-6 -6v${10 - AXIS_BAND}z`}
             >
-              <title>{`In the run, as a ${COMBAT_KIND_NAMES[asked.kind]}: ${valueText(measure, own)}`}</title>
+              <title>{`In the run${foughtAs(asked.kind)}: ${valueText(measure, own)}`}</title>
             </path>
             {scene.groups.map(({ kind, dots }) => (
               <g key={kind} className={`auto-group-${kind}`}>
@@ -1044,12 +1056,11 @@ function Results(props: {
 }
 
 /** How the Combat ended in the run, in a line. */
-function AskedEnd({ kind, end }: { kind: CombatKind; end: CombatEnd }) {
+function AskedEnd({ kind, end }: { kind: DecidedBy; end: CombatEnd }) {
   const roundTime = useRoundTime();
   return (
     <span>
-      In the run, as a {COMBAT_KIND_NAMES[kind]}:{' '}
-      <span className={`tone-${OUTCOME_TONES[end.outcome]}`}>{end.outcome}</span>{' '}
+      In the run{foughtAs(kind)}: <span className={`tone-${OUTCOME_TONES[end.outcome]}`}>{end.outcome}</span>{' '}
       {endDetails(end, roundsOf(end, roundTime))}
     </span>
   );

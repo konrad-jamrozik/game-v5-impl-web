@@ -717,7 +717,7 @@ test('CSIM, Setup: no Tactical combat is fought on a Combat map that is not vali
   await expect(id(page, 'combat-placement')).toBeVisible();
 });
 
-test('CSIM, Setup: what a row and the Combatant archetypes tab set is kept with the view options, and the Combatant has it in the Tactical combat', async ({
+test('CSIM, Setup: what a row and the Combatant archetypes tab set is still there after a reload, and the Combatant has it in the Tactical combat', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -742,17 +742,14 @@ test('CSIM, Setup: what a row and the Combatant archetypes tab set is kept with 
   await rocket.fill('');
   await expect(rocket).toHaveValue('0');
   await rocket.fill('9');
-  // Combatant archetypes, Edits: a field goes back from a value that is not permitted, and takes one that is.
+  // Combatant archetypes: the level of all of a kind is a value of the Variant that is tried.
   await id(page, 'combat-setup-tab-archetypes').click();
-  const level = id(page, 'archetype-elite-level');
+  const level = id(page, 'value-enemy_archetypes.elite.level');
   const given = await level.inputValue();
-  await level.fill('-1');
-  await level.press('Enter');
-  await expect(level).toHaveValue(given);
   await level.fill('9.5');
   await level.press('Enter');
-  // View options: the screen opens again with both.
-  await expect.poll(() => storedConfiguration(page)).toContain('\\"level\\":950');
+  // The screen opens again with both.
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"level\\":9.5');
   await page.reload();
   await expect(id(page, 'combat-setup-agents-1-archetype')).toHaveValue('elite');
   await expect(rocket).toHaveValue('9');
@@ -761,11 +758,11 @@ test('CSIM, Setup: what a row and the Combatant archetypes tab set is kept with 
   await id(page, 'combat-row-agents-1').click();
   await expect(id(page, 'combat-selected-name')).toHaveText('Elite 1');
   await expect(id(page, 'combat-health-agents-1')).toContainText('95 / 95');
-  // Back to the Game build: Reset all.
+  // Back to the level of the game: Reset all.
   await id(page, 'combat-back-to-setup').click();
   await id(page, 'combat-setup-tab-archetypes').click();
   await expect(level).toHaveValue('9.5');
-  await id(page, 'archetypes-reset-all').click();
+  await id(page, 'values-reset-all').click();
   await expect(level).toHaveValue(given);
 });
 

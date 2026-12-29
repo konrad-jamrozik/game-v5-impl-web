@@ -22,9 +22,9 @@ import {
   type OptionsHeld,
 } from './fight/FightControls.tsx';
 import { FightHelp, useFightHelp } from './fight/FightHelp.tsx';
-import type { FightContent } from './fight/use-fight-content.ts';
 import type { FightView } from './fight/use-fight-view.ts';
 import type { FightOnScreen } from './fight/use-fight.ts';
+import { VariantChoice } from './VariantChoice.tsx';
 import { ViewSwitches } from './ViewSwitches.tsx';
 
 /** Run controls, Restart combat and Restart with new seed: the Tactical combat again as it stood right after Begin. */
@@ -83,7 +83,6 @@ export function endCombat({ setRun, drop }: FightOnScreen): void {
 
 export function SimulatorBar({
   title,
-  content,
   held,
   view,
   options,
@@ -97,7 +96,6 @@ export function SimulatorBar({
   onClose,
 }: OptionsHeld & {
   title: string;
-  content: FightContent;
   held: FightOnScreen;
   view: FightView;
   scene: { readonly current: MapSceneHandle | null };
@@ -125,6 +123,7 @@ export function SimulatorBar({
         {/* Run controls, Time line: under the title. */}
         <RunTime held={held} view={view} />
       </div>
+      <VariantChoice fight={tactical === null ? undefined : (tactical.variant ?? null)} />
       {/* Run controls: shown while the Combat panel shows the fight or its end. */}
       {view.read === null || tactical === null ? null : (
         <div className="sim2-stack sim2-run" data-testid="sim2-run" data-stage={tactical.stage}>
@@ -189,7 +188,7 @@ export function SimulatorBar({
           </label>
           {/* Layout, Help: at the right end of the row of controls, beside the close control. Both stand in the first
               line of the stack, so that the Panel button below ends where the close control does. */}
-          <FightHelp help={help} held={held} tools={content.tools} parts={helpParts} />
+          <FightHelp help={help} held={held} parts={helpParts} />
           <CloseControl
             testId="combat-simulator-close"
             title="Back to the Main menu"

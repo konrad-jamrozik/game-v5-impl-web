@@ -24,22 +24,21 @@ import { stateShown } from '../../tactical-combat/known-view.ts';
 import type { MapPointerEvent } from '../../tactical-combat/map-scene.ts';
 import { playSound } from '../../sound-player.ts';
 import { SOUND } from '../../sounds.ts';
-import type { FightContent } from './use-fight-content.ts';
 import type { FightView } from './use-fight-view.ts';
 import type { FightOnScreen } from './use-fight.ts';
 
 export type FightPointer = ReturnType<typeof useFightPointer>;
 
 export function useFightPointer(on: {
-  readonly tools: FightContent['tools'];
   readonly held: FightOnScreen;
   readonly view: FightView;
   readonly ordersByPointerOn: boolean;
   /** What the pointer does while no Tactical combat shows, e.g. in the Map editor. */
   readonly elsewhere?: (event: MapPointerEvent) => boolean;
 }) {
-  const { tools, view, ordersByPointerOn } = on;
+  const { view, ordersByPointerOn } = on;
   const { fight, shownState } = on.held;
+  const { tools } = on.held.content;
   const { agentsOnly, acting, knowledge, explosiveWith, stanceWith } = view;
   const { selection, selected, dragged, stepType, shotType, strikeMarked } = on.held.orders;
   const { choose, select, selectWith, act, actAll, setDragged, setHover, unmark, waitToUse } = on.held.orders;

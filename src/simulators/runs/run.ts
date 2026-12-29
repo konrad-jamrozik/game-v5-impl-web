@@ -16,7 +16,7 @@ import {
   type TacticalSetupSeed,
 } from '../../engine/index.ts';
 import { recordingId } from '../recordings/recording.ts';
-import type { Variant } from '../variants/variant.ts';
+import { diceOf, type Variant } from '../variants/variant.ts';
 import type { RunStats } from './run-stats.ts';
 import type { BandRank, ChartEntry, ChartOpenEntry, ChartSite } from './turn-entry.ts';
 
@@ -26,6 +26,14 @@ export const COMBAT_KINDS: readonly CombatKind[] = ['tactical', 'quick'];
 export const COMBAT_KIND_NAMES: Readonly<Record<CombatKind, string>> = {
   tactical: 'Tactical combat',
   quick: 'Quick combat',
+};
+
+/** What decides the Missions of a run: Combats of one kind, or dice, by a Cheat of its Variant. */
+export type DecidedBy = CombatKind | 'dice';
+export const DECIDED_BY_NAMES: Readonly<Record<DecidedBy, string>> = {
+  tactical: 'Tactical combats',
+  quick: 'Quick combats',
+  dice: 'Dice',
 };
 
 /* Combats */
@@ -103,7 +111,7 @@ export interface RunCombat {
   readonly ratings: Readonly<Record<'start' | 'end', { readonly agents: number; readonly enemies: number }>>;
   readonly setupSeed: string;
   readonly end: CombatEnd;
-  /** How long it was worked on, in milliseconds; null for a Quick combat, which the engine fights itself. */
+  /** How long it was worked on, in milliseconds; null for a Quick combat, which the engine fights itself, and for dice. */
   readonly ms: number | null;
 }
 
@@ -235,6 +243,9 @@ export interface RunSetup extends PlayedWith {
   /** The Campaign seed, or the Campaign setup seed. */
   readonly seed: string;
 }
+
+export const decidedBy = ({ combats, variant }: Pick<PlayedWith, 'combats' | 'variant'>): DecidedBy =>
+  diceOf(variant) === undefined ? combats : 'dice';
 
 /** The same out of something that holds more, e.g. the head of a run. */
 export const playedWith = ({ combats, ai, turns, variant }: PlayedWith): PlayedWith => ({

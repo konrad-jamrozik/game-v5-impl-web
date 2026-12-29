@@ -30,6 +30,15 @@ export function decimalText(hundredths: number): string {
   return `${sign}${groupDigits(whole)}.${String(magnitude - whole * 100).padStart(2, '0')}`;
 }
 
+/** A Decimal quantity, held in hundredths, as a field holds it and as a GDR authors it, e.g. 540 as "5.4". */
+export const plainText = (hundredths: number): string => String(hundredths / 100);
+
+/** What such a text gives, in hundredths; null where it is no number, or one with more than two decimals. */
+export function hundredthsOfText(text: string): number | null {
+  const [, whole = '', decimals = ''] = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text.trim()) ?? [];
+  return whole === '' ? null : Number(whole) * 100 + Number(decimals.padEnd(2, '0'));
+}
+
 /**
  * GUI, Decimal quantities shown: by default a Decimal quantity, held in hundredths, is shown as a whole number,
  * rounded down so that it never reads as having reached a threshold it has not, e.g. 10190 as 101 and 2940 as 29. A

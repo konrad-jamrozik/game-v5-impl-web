@@ -2,9 +2,13 @@
  * QCOMBAT, Measured from Tactical combats: the worker thread that `quick-fights.ts` hands a part of a sample to. It
  * fights each Mission of its part as a Quick combat, as often as asked for, and tells what became of them.
  */
-import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
+import type { GdrCatalog } from '../src/gdr/index.ts';
+import type { RulesVariant } from '../src/engine/index.ts';
 import type { TacticalSetupSeed } from '../src/engine/mechanics/tactical-combat/setup-seed.ts';
-import { tacticalContentOf } from '../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import {
+  tacticalContentOf,
+  type TacticalContent,
+} from '../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import type { CombatantResult } from '../src/engine/mechanics/tactical-combat/combat-result.ts';
 import { foughtQuickly } from '../src/engine/mechanics/quick-combat/quick-combat.ts';
 import { isRejection } from '../src/engine/result.ts';
@@ -23,14 +27,22 @@ import {
 } from './quick-fights.ts';
 import { fightsIn, type SampledFight } from './sample-fights.ts';
 import { serveJobs } from './side-by-side.ts';
+import { gdrsWith } from './variant-file.ts';
 
-const gdrs = bootstrapGdrCatalog();
-const content = tacticalContentOf(gdrs);
+/** With what this thread fights: a command has all of its fights fought with the same Variant, or with the game. */
+let own: { readonly gdrs: GdrCatalog; readonly content: TacticalContent } | null = null;
+function valuesWith(variant: RulesVariant | undefined): NonNullable<typeof own> {
+  if (own === null) {
+    const gdrs = gdrsWith(variant);
+    own = { gdrs, content: tacticalContentOf(gdrs) };
+  }
+  return own;
+}
 
 /** The fights of the samples, read once, and what each of them is fought from, formed once. */
 const samples = new Map<string, readonly SampledFight[]>();
 const setups = new WeakMap<SampledFight, TacticalSetupSeed>();
-const setupOf = (fight: SampledFight): TacticalSetupSeed => {
+const setupOf = (fight: SampledFight, gdrs: GdrCatalog): TacticalSetupSeed => {
   let setup = setups.get(fight);
   if (setup === undefined) {
     setup = setupOfFight(fight, gdrs);
@@ -43,6 +55,7 @@ const countOf = (side: readonly CombatantResult[], condition: string): number =>
 
 serveJobs(
   ({
+    variant,
     files,
     counts,
     model,
@@ -60,6 +73,7 @@ serveJobs(
       fights = files.flatMap((file, index) => fightsIn(file).slice(0, counts[index]));
       samples.set(key, fights);
     }
+    const { gdrs, content } = valuesWith(variant);
     const build = quickBuildOf({ model, grounds }, content);
     const each: QuickOutcomes[] = [];
     const sums: SitesSums = {};
@@ -68,7 +82,7 @@ serveJobs(
       if (index % parts !== part) {
         return;
       }
-      const setup = setupOf(fight);
+      const setup = setupOf(fight, gdrs);
       const kindOf = kindsOf(fight, gdrs);
       const outcomes = noOutcomes();
       for (let time = 0; time < times; time += 1) {

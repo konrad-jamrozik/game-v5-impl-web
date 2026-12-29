@@ -3,7 +3,7 @@
  * fights a Mission at a Mission site of one MissionSiteArchetype with a made-up team, as a Tactical combat like the game
  * does or as a Quick combat, and tells what became of both sides.
  */
-import { bootstrapGdrCatalog, type GdrCatalog } from '../src/gdr/index.ts';
+import type { GdrCatalog } from '../src/gdr/index.ts';
 import {
   resultOfTacticalCombat,
   type TacticalCombatResult,
@@ -25,6 +25,7 @@ import {
   type MissionFightResult,
 } from './mission-fight-setup.ts';
 import { serveJobs } from './side-by-side.ts';
+import { gdrsWith } from './variant-file.ts';
 
 /** What a fight came to, and its course where it was asked for. */
 interface Fought {
@@ -57,10 +58,8 @@ function watched(job: MissionFightJob, setupSeed: string, gdrs: GdrCatalog): Fou
   return { result: resultOfTacticalCombat(ended), course: watcher.course(ended) };
 }
 
-let gdrs: GdrCatalog | null = null;
-
 serveJobs((job: MissionFightJob): MissionFightResult => {
-  gdrs ??= bootstrapGdrCatalog();
+  const gdrs = gdrsWith(job.variant);
   const setupSeed = setupSeedOfJob(job, gdrs);
   const began = performance.now();
   const { result, course }: Fought =

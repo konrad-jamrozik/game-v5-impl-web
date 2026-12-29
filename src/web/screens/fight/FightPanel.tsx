@@ -13,13 +13,11 @@ import {
 } from '../../tactical-combat/combat-model.ts';
 import { CombatPanel } from '../CombatPanel.tsx';
 import type { OptionsHeld } from './FightControls.tsx';
-import type { FightContent } from './use-fight-content.ts';
 import type { FightPointer } from './use-fight-pointer.ts';
 import type { FightView } from './use-fight-view.ts';
 import type { FightOnScreen } from './use-fight.ts';
 
 export function FightPanel({
-  content: { weaponName },
   held,
   view,
   pointer,
@@ -27,7 +25,6 @@ export function FightPanel({
   setOptions,
   ...own
 }: OptionsHeld & {
-  content: FightContent;
   held: FightOnScreen;
   view: FightView;
   pointer: FightPointer;
@@ -58,7 +55,7 @@ export function FightPanel({
           ? null
           : waitingUseExplosiveLine(tactical, orders.waiting, selected)
       }
-      weaponName={weaponName}
+      weaponName={held.content.weaponName}
       rejection={rejection}
       goToReadout={path === null || path.tiles.length === 0 ? null : goToLine(path.time, path.timeLeft)}
       blastReadout={blast?.readout ?? null}

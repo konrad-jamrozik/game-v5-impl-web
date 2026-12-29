@@ -5,7 +5,7 @@
  * `quick-fights-fight.ts` many times over as a Quick combat.
  */
 import type { GdrCatalog } from '../src/gdr/index.ts';
-import type { CombatMode, Side, TacticalCombatantSetup } from '../src/engine/index.ts';
+import type { CombatMode, RulesVariant, Side, TacticalCombatantSetup } from '../src/engine/index.ts';
 import { GAME_BUILD } from '../src/engine/game-build.ts';
 import { personOfEnemy, type Person } from '../src/engine/mechanics/agents/agents.ts';
 import {
@@ -47,6 +47,8 @@ export interface MissionFightJob {
   readonly enemiesWithoutExplosives: boolean;
   readonly mode: CombatMode;
   readonly seed: string;
+  /** VARIANT: with whose values it is fought; with those of the game when absent. */
+  readonly variant?: RulesVariant;
   /** Whether to fight it as a Quick combat in place of a Tactical combat; not when absent. */
   readonly quick?: boolean;
   /** Whether to tell the course of the fight as well; not when absent. */
@@ -142,6 +144,7 @@ export function setupSeedOfJob(
     seed,
     mode,
     plainView: false,
+    ...(gdrs.variant === undefined ? {} : { variant: gdrs.variant }),
     values: {},
     inputs: [{ time: 0, input: { kind: 'begin' } }],
   });

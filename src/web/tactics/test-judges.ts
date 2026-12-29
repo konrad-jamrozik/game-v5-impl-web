@@ -1,12 +1,13 @@
 /**
  * TSUITE: judges the fights of the Tactical AI test suite apart from the drawing, several at once, each in a Web Worker of
- * its own, and makes a whole Test run. What came of each fight is kept until the page is left, and nowhere else: the same
- * Game build plays the same fight again, so nothing is lost with it.
+ * its own, and makes a whole Test run, with the game as it is or with a Variant. What came of each fight is kept until the
+ * page is left, and nowhere else: the same Game build plays the same fight again, so nothing is lost with it.
  */
-import type { CombatMode } from '../../engine/index.ts';
+import type { CombatMode, RulesVariant } from '../../engine/index.ts';
+import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { SUITE_STEPS, TEST_SEEDS, type SuiteTest } from './tactical-ai-tests.ts';
 import { FIGHTS_AT_ONCE, verdictOf, type TestFight, type TestResult } from './test-fights.ts';
-import type { JudgedAnswer } from './test-worker.ts';
+import type { JudgedAnswer, JudgedAsk } from './test-worker.ts';
 import { workerFailure } from '../worker-failure.ts';
 
 /** A Test run made on the screen: the step of `SUITE_STEPS` it is at, or at which it ended. */
@@ -16,8 +17,10 @@ interface SuiteRun {
   readonly state: 'plays' | 'passed' | 'failed' | 'stopped';
 }
 
-/** What is known of the suite so far. */
+/** What is known of the suite so far, as the fights go with one Variant or with the game as it is. */
 export interface SuiteKnown {
+  /** VARIANT: the one with which the fights are played; null for the game as it is. */
+  readonly variant: RulesVariant | null;
   /** What came of each fight that was judged, by `keyOf`. */
   readonly results: ReadonlyMap<string, TestResult>;
   /** The Test run under way, or the one made last. */
@@ -25,6 +28,13 @@ export interface SuiteKnown {
   /** Why a fight could not be played; null where none was refused. */
   readonly failure: string | null;
 }
+
+const nothingKnown = (variant: RulesVariant | null): SuiteKnown => ({
+  variant,
+  results: new Map(),
+  run: null,
+  failure: null,
+});
 
 const keyOf = ({ mode, id, seed }: TestFight): string => `${mode} ${id} ${seed}`;
 
@@ -48,7 +58,9 @@ const workerCount = (): number =>
 const REST_TIME = 20_000;
 
 export class TestJudges {
-  private known: SuiteKnown = { results: new Map(), run: null, failure: null };
+  private known: SuiteKnown = nothingKnown(null);
+  /** What is known with every other Variant with which fights were judged. */
+  private others: readonly SuiteKnown[] = [];
   private readonly listeners = new Set<() => void>();
   private readonly workers = new Map<Worker, TestFight | null>();
   /** What ends the Workers once they have had nothing to play for `REST_TIME`. */
@@ -67,6 +79,26 @@ export class TestJudges {
 
   readonly now = (): SuiteKnown => this.known;
 
+  /**
+   * VARIANT: judges with a Variant, or with the game as it is, from now on. What was judged with another one stays, and is
+   * known again once that is judged with again.
+   */
+  judgeWith(variant: RulesVariant | null): void {
+    const isWith = (known: SuiteKnown): boolean => isPlayedAlike(known.variant, variant);
+    if (isWith(this.known)) {
+      if (this.known.variant !== variant) {
+        // The same under another name, e.g. since it was kept.
+        this.change({ variant });
+      }
+      return;
+    }
+    // Their Workers play with the one before.
+    this.close();
+    const known = this.others.find(isWith) ?? nothingKnown(variant);
+    this.others = [...this.others.filter((other) => other !== known), this.known];
+    this.change({ ...known, variant });
+  }
+
   /** Judges the fights of a test that are not judged yet, before whatever else waits. */
   judge(test: SuiteTest, mode: CombatMode): void {
     const wanted = fightsOf(test, mode).filter((fight) => resultIn(this.known, fight) === null);
@@ -79,10 +111,15 @@ export class TestJudges {
     this.give();
   }
 
-  /** Keeps what came of a fight that was played elsewhere, i.e. of the one that is watched. */
-  add(result: TestResult): void {
-    this.change({ results: new Map(this.known.results).set(keyOf(result), result) });
-    this.goOn();
+  /**
+   * Keeps what came of a fight that was played elsewhere, i.e. of the one that is watched, where it was fought with that
+   * with which the fights are judged now.
+   */
+  add(result: TestResult, variant: RulesVariant | null): void {
+    if (isPlayedAlike(variant, this.known.variant)) {
+      this.change({ results: new Map(this.known.results).set(keyOf(result), result) });
+      this.goOn();
+    }
   }
 
   /** TAITEST, Test run: plays every step of the suite anew, in order, up to the first that is not passed whole. */
@@ -171,7 +208,7 @@ export class TestJudges {
       }
       const fight = this.waiting.shift() as TestFight;
       this.workers.set(worker, fight);
-      worker.postMessage(fight);
+      worker.postMessage({ fight, variant: this.known.variant } satisfies JudgedAsk);
     }
     if ([...this.workers.values()].every((fight) => fight === null)) {
       this.rest = setTimeout(() => {
@@ -186,7 +223,7 @@ export class TestJudges {
       this.workers.set(worker, null);
       const answer = event.data;
       if (answer.ok) {
-        this.add(answer.result);
+        this.add(answer.result, this.known.variant);
       } else {
         this.fail(answer.message);
       }

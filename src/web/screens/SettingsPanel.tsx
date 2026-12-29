@@ -42,6 +42,7 @@ const SET_ELSEWHERE = new Set([
   'missionScreenViewOptions',
   'shootingSimulatorOptions',
   'autopilotSimulatorSetup',
+  'triedVariant',
   'customCombatMaps',
   'sidePanelHidden',
   'globeDevastationControlsShown',

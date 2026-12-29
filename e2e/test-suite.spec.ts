@@ -19,16 +19,17 @@ test.use({ viewport: DESIGNER_WINDOW });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 
-test('TSUITE, The same fight: the browser plays the fights of the Test run, whatever the Tactics values are', async ({
+test('TSUITE, The same fight: an address opens the fight of the Test run, whatever Variant is tried, and the next one is played with it', async ({
   page,
 }) => {
-  // The Tactics simulator tries another value, which no fight of the suite may have.
+  // The Tactics simulator tries another value, which no fight that an address names may have.
+  const threshold = 'value-tactical_strain_parameters.ducking_threshold';
   await page.goto('/?tactics-simulator');
   await id(page, 'tsim-tab-values').click();
-  await id(page, 'tsim-values-of').selectOption('strain');
-  await id(page, 'tsim-value-field-ducking_threshold').fill('9');
-  await id(page, 'tsim-value-field-ducking_threshold').press('Enter');
-  await expect(id(page, 'tsim-values-count')).toHaveText('1 Tactics value differs from the Game build.');
+  await id(page, 'tsim-values-of').selectOption('tactical_strain_parameters');
+  await id(page, threshold).fill('9');
+  await id(page, threshold).press('Enter');
+  await expect(id(page, 'values-count')).toHaveText('1 value is changed.');
 
   const arena = await openArena();
   const fights: readonly TestFight[] = [
@@ -45,6 +46,7 @@ test('TSUITE, The same fight: the browser plays the fights of the Test run, what
     await expect(id(page, 'suite-watched-outcome')).toHaveText(outcomeText(result), { timeout: 60_000 });
     await expect(id(page, 'suite-watched-held')).toHaveText(heldText(result));
     await expect(id(page, 'suite-slider')).toHaveAttribute('max', String(state.time));
+    await expect(id(page, 'variant-of-fight')).toBeVisible();
     await id(page, 'suite-tab-fight').click();
     const listed = id(page, 'suite-events').getByRole('button');
     await expect(listed).toHaveCount(events.length);
@@ -52,6 +54,18 @@ test('TSUITE, The same fight: the browser plays the fights of the Test run, what
       events.map(({ round, text }) => new RegExp(`Round ${round}\\D.*${text.replace(/[()]/g, '\\$&')}`)),
     );
   }
+
+  const next: TestFight = { id: 'two_rooms', mode: 'turnBased', seed: '8' };
+  const variant = { name: '', values: { tactical_strain_parameters: { ducking_threshold: 9 } } };
+  const { state, record } = playFight(await openArena(variant), next);
+  await id(page, 'suite-next').click();
+  await expect(id(page, 'suite-watched')).toHaveText(fightName(next));
+  await expect(id(page, 'suite-watched-outcome')).toHaveText(outcomeText(resultOf(next, record)), {
+    timeout: 60_000,
+  });
+  await expect(id(page, 'suite-slider')).toHaveAttribute('max', String(state.time));
+  await expect(id(page, 'suite-variant')).toContainText('ducking-threshold-9');
+  await expect(id(page, 'variant-of-fight')).toHaveCount(0);
 });
 
 test('TSUITE: the address opens a fight at a time, an event takes the replay to its moment, and another fight is played', async ({

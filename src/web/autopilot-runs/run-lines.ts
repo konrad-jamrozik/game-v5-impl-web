@@ -6,8 +6,10 @@ import type { CombatOutcome } from '../../engine/index.ts';
 import { endingReasonsText, groupDigits, panicText } from '../format.ts';
 import { ableOf, deadOf, incapacitatedOf } from '../../simulators/runs/comparing.ts';
 import {
+  COMBAT_KIND_NAMES,
   isPlayedToItsLimit,
   type CombatEnd,
+  type DecidedBy,
   type PersonAfter,
   type PlayedWith,
   type RunBody,
@@ -16,7 +18,7 @@ import {
   type RunGame,
   type RunState,
 } from '../../simulators/runs/run.ts';
-import { changesIn } from '../../simulators/variants/variant.ts';
+import { variantLines } from '../../simulators/variants/variant.ts';
 import type { FactionStats, RunStats } from '../../simulators/runs/run-stats.ts';
 
 export type Tone = 'good' | 'warning' | 'bad' | 'accent' | 'muted';
@@ -77,13 +79,20 @@ function outText(side: readonly PersonAfter[]): string {
   return parts.length === 0 ? 'nobody' : parts.join(', ');
 }
 
-/** What it came to beside its Combat outcome, e.g. "in 7 Combat rounds, Agents out: 2 dead, Enemies Able to fight: 0 of 18". */
+/**
+ * What it came to beside its Combat outcome, e.g. "in 7 Combat rounds, Agents out: 2 dead, Enemies Able to fight: 0 of 18".
+ * Only dice decide it in no time at all.
+ */
 export const endDetails = (end: CombatEnd, rounds: number): string =>
-  `in ${several(rounds, 'Combat round')}, Agents out: ${outText(end.agents)}, Enemies Able to fight: ${ableOf(end.enemies)} of ${end.enemies.length}`;
+  `${rounds === 0 ? 'by dice' : `in ${several(rounds, 'Combat round')}`}, Agents out: ${outText(end.agents)}, Enemies Able to fight: ${ableOf(end.enemies)} of ${end.enemies.length}`;
 
 /** How a Combat ended in one line, e.g. "Won in 7 Combat rounds, Agents out: 2 dead, Enemies Able to fight: 0 of 18". */
 export const endLine = (end: CombatEnd, rounds: number): string =>
   `${end.outcome} ${endDetails(end, rounds)}`;
+
+/** As what a Combat of a run was fought, after its name; nothing where dice decided it, which is told with its end. */
+export const foughtAs = (kind: DecidedBy): string =>
+  kind === 'dice' ? '' : `, as a ${COMBAT_KIND_NAMES[kind]}`;
 
 /** GUI, Mission site titles: what a Mission was, without its name, e.g. "Red Dawn · Initiative · Turn 45". */
 export const missionDetails = ({
@@ -153,30 +162,18 @@ export function standingText(standing: Standing): string {
 }
 
 /**
- * With what runs are played beside the kind of their Combats, e.g. "for 100 Turns" and "combat-margin-110"; nothing for
+ * With what runs are played beside what decides their Missions, e.g. "for 100 Turns" and "combat-margin-110"; nothing for
  * the game as it is until the Campaign ending.
  */
 export function playedWithFacts({
   turns,
   variant,
 }: Pick<PlayedWith, 'turns' | 'variant'>): readonly { readonly text: string; readonly help: string }[] {
-  const changes = changesIn(variant?.values ?? {});
   return [
     ...(turns === undefined
       ? []
       : [{ text: `for ${several(turns, 'Turn')}`, help: 'After so many Turns a run is stopped' }]),
-    ...(variant === undefined
-      ? []
-      : [
-          {
-            text: variant.name,
-            help: [
-              ...(variant.why === '' ? [] : [variant.why]),
-              ...changes.map(({ name, value, was }) => `${name}: ${value} in place of ${was}`),
-              ...(changes.length === 0 ? ['Every value is as in the game'] : []),
-            ].join('\n'),
-          },
-        ]),
+    ...(variant === undefined ? [] : [{ text: variant.name, help: variantLines(variant).join('\n') }]),
   ];
 }
 

@@ -3,23 +3,14 @@
  * interface is an adapter over this API and implements no gameplay rule of its own.
  */
 import {
-  rawGdrFiles,
   bootstrapGdrCatalog,
   buildGdrCatalog,
-  combatantArchetypesGdrFile,
-  COMBATANT_SIDES,
-  shootingValuesGdrFiles,
-  TACTICAL_AI_PARAMETER_KEYS,
-  TACTICAL_DETECTION_PARAMETER_KEYS,
-  TACTICAL_STRAIN_PARAMETER_KEYS,
-  tacticalAiParametersGdrFile,
-  tacticalAiParametersOfValue,
-  tacticalDetectionParametersGdrFile,
-  tacticalDetectionParametersOfValue,
-  tacticalStrainParametersGdrFile,
-  tacticalStrainParametersOfValue,
+  type GdrCatalog,
   type RawGdrFile,
+  type RulesVariant,
 } from '../gdr/index.ts';
+import { detach } from '../kernel/index.ts';
+import { answerCombatTool } from './combat-tools.ts';
 import { BUILD_INFO, GAME_BUILD } from './game-build.ts';
 import { createGameRules } from './game-rules.ts';
 import type {
@@ -64,11 +55,7 @@ import type { GlobalConfigurationReport, SettingValue } from './session/global-c
 import type { CampaignState, TurnReport } from './state/types.ts';
 import type { InitiativeOperationLevelsView, RevealedCompendiumView } from './views/views.ts';
 import type { QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
-import {
-  quickCombatReportOf,
-  type QuickCombatReport,
-  type QuickCombatTotals,
-} from './mechanics/quick-combat/quick-combat-report.ts';
+import type { QuickCombatReport, QuickCombatTotals } from './mechanics/quick-combat/quick-combat-report.ts';
 import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/tactical-combat/bodies.ts';
 import {
@@ -98,7 +85,6 @@ import {
   foughtAgain,
   setupOfSetupSeed,
   tacticalSetupSeedOf as setupSeedOf,
-  type SetupSeedBuild,
   type TacticalSetupSeed,
 } from './mechanics/tactical-combat/setup-seed.ts';
 import type { ShotType, WeaponHandling } from './mechanics/tactical-combat/shots.ts';
@@ -111,22 +97,20 @@ import type {
 } from './mechanics/tactical-combat/shooting.ts';
 import type { TacticalStrain } from './mechanics/tactical-combat/strain.ts';
 import type { CombatantExposure } from './mechanics/tactical-combat/tactical-ai/attacks.ts';
-import {
-  tacticalContentOf,
-  type BodyVoxels,
-  type SightLine,
-  type TacticalBlast,
-  type TacticalBlastBreak,
-  type TacticalBody,
-  type TacticalOutlook,
-  type TacticalPath,
-  type TacticalShotOption,
-  type SightTile,
-  type SightTilesOf,
-  type CombatantVoxelsOfFire,
+import type {
+  BodyVoxels,
+  SightLine,
+  TacticalBlast,
+  TacticalBlastBreak,
+  TacticalBody,
+  TacticalOutlook,
+  TacticalPath,
+  TacticalShotOption,
+  SightTile,
+  SightTilesOf,
+  CombatantVoxelsOfFire,
 } from './mechanics/tactical-combat/tactical-combat.ts';
 import type {
-  TacticalBuild,
   TacticalCombatSetup,
   TacticalCombatState,
   TacticalInput,
@@ -137,11 +121,8 @@ import type {
 } from './mechanics/tactical-combat/tactical-state.ts';
 import { attributeStatsOf, type AttributeStats } from './mechanics/tactical-combat/attribute-stats.ts';
 import type { Attributes } from './mechanics/tactical-combat/attributes.ts';
-import {
-  playedSetupSeedOf as playedSeedOf,
-  quickBuildOf,
-  tacticalBuildOf,
-} from './mechanics/missions/mission-fight.ts';
+import { playedSetupSeedOf as playedSeedOf, tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
+import { catalogFor } from './variants.ts';
 
 export type * from './player-api.ts';
 export type { MissionCombat } from './rules.ts';
@@ -206,6 +187,7 @@ export {
 } from './mechanics/tactical-combat/geometry.ts';
 export {
   SHOT_TYPES,
+  SHOT_TYPE_KEYS,
   SHOT_TYPE_NAMES,
   TICK,
   TIME_UNIT,
@@ -233,7 +215,6 @@ export {
   ATTRIBUTE_NAMES,
   LEVEL_DEFAULT,
   LEVEL_MAX,
-  TERROR_MAX,
   allAt,
   levelAfterMissions,
   levelWord,
@@ -317,7 +298,6 @@ export {
   type TacticalCombatantSetup,
   type TacticalCondition,
   type TacticalContact,
-  type TacticalDetectionRules,
   type TacticalFireRecord,
   type TacticalHarmRecord,
   type TacticalInput,
@@ -326,7 +306,6 @@ export {
   type TacticalShotRecord,
   type TacticalOrderRequest,
   type TacticalRules,
-  type TacticalStrainRules,
   type UnnervedKind,
   combatantOfArchetype,
 } from './mechanics/tactical-combat/tactical-state.ts';
@@ -452,6 +431,11 @@ export { MemoryStorage } from './saves/storage.ts';
 export type * from './state/types.ts';
 export { BUILD_INFO, GAME_BUILD };
 export { gameBuildId } from './build-info.ts';
+/** VARIANT, Groups of values: what the game can be tried with in place of its own values. */
+export { groupsNamed, groupsOfTheGame, problemOfVariant } from './variants.ts';
+export type { GroupValue, GroupValues, RulesVariant, ValueGroups } from '../gdr/index.ts';
+/** VARIANT, Cheats, Dice in place of Combats: the random numbers of the engine, which are the same on every machine. */
+export { nextU32, seedRng } from '../kernel/index.ts';
 /** GUI, Digit grouping: shared with every user interface, so that each groups digits as the Compendium texts do. */
 export { deepEqual, deepFreeze, deepFreezeWhole, groupDigitString } from '../kernel/index.ts';
 /**
@@ -927,95 +911,6 @@ export type TacticalTools = Pick<
   | 'getVoxelsOfFire'
 >;
 
-/** TSIM, Values: the GDRs of numbers that a Tactical combat takes as values in place of those of the Game build. */
-export type TacticalParametersKind = 'ai' | 'detection' | 'strain';
-
-/** TSIM, Values: what a screen that edits the values of one of these GDRs needs to know of it. */
-interface TacticalParameters {
-  /** The name of its Type, e.g. "TacticalAiParameters". */
-  readonly type: string;
-  /**
-   * Each property in the order of its table, by its name as a Tactical combat holds it and its authored name, and
-   * whether it is authored as a whole number or held in hundredths.
-   */
-  readonly properties: readonly {
-    readonly property: string;
-    readonly key: string;
-    readonly kind: 'whole' | 'hundredths';
-  }[];
-  /** Why values, as a Tactical combat holds them, are not ones a Game build could hold; null where they are. */
-  readonly problem: (values: object) => string | null;
-  /**
-   * TSIM, Values, Copy as GDR text: the text of the GDR file of the Game build, with its path under `content/`, with
-   * the values given, as a Tactical combat holds them, in place of its own.
-   */
-  readonly gdrText: (values: object) => { readonly path: string; readonly text: string };
-}
-
-const tacticalParametersOf = (
-  type: string,
-  keys: typeof TACTICAL_AI_PARAMETER_KEYS,
-  read: (value: unknown) => object,
-  file: typeof tacticalAiParametersGdrFile,
-): TacticalParameters => ({
-  type,
-  properties: keys.map(([property, key, kind]) => ({ property, key, kind })),
-  problem: (values) => {
-    const held = read(values) as { readonly problem?: string };
-    return held.problem ?? null;
-  },
-  gdrText: (values) => file(values as Readonly<Record<string, unknown>>, rawGdrFiles()),
-});
-
-export const TACTICAL_PARAMETERS: Readonly<Record<TacticalParametersKind, TacticalParameters>> = {
-  ai: tacticalParametersOf(
-    'TacticalAiParameters',
-    TACTICAL_AI_PARAMETER_KEYS,
-    tacticalAiParametersOfValue,
-    tacticalAiParametersGdrFile,
-  ),
-  detection: tacticalParametersOf(
-    'TacticalDetectionParameters',
-    TACTICAL_DETECTION_PARAMETER_KEYS,
-    tacticalDetectionParametersOfValue,
-    tacticalDetectionParametersGdrFile,
-  ),
-  strain: tacticalParametersOf(
-    'TacticalStrainParameters',
-    TACTICAL_STRAIN_PARAMETER_KEYS,
-    tacticalStrainParametersOfValue,
-    tacticalStrainParametersGdrFile,
-  ),
-};
-
-/**
- * SSIM, Values, Copy as GDR text: the text of the Game build's GDR files `weapon_handlings.yaml` and
- * `tactical_combat_parameters.yaml`, each with its path under `content/`, with the Weapon handlings and the
- * TacticalCombatParameters given, as a Tactical combat holds them, in place of their values, each written as its GDR
- * authors it, e.g. a Spread of 540 hundredths of a degree as `5.4`.
- */
-export function shootingValuesGdrText(
-  handlings: readonly WeaponHandling[],
-  parameters: TacticalRules,
-): readonly { readonly path: string; readonly text: string }[] {
-  return shootingValuesGdrFiles(
-    handlings as unknown as readonly Readonly<Record<string, unknown>>[],
-    parameters,
-    rawGdrFiles(),
-  );
-}
-
-/**
- * CSIM, Setup, Copy as GDR text: the texts of the Game build's GDR files `agent_archetypes.yaml` and
- * `enemy_archetypes.yaml`, each with its path under `content/`, with the level and the `terror` of the Combatant
- * archetypes given in place of theirs.
- */
-export function combatantArchetypesGdrTexts(
-  archetypes: readonly Pick<CombatantArchetype, 'id' | 'level' | 'terror'>[],
-): readonly { readonly path: string; readonly text: string }[] {
-  return COMBATANT_SIDES.map((side) => combatantArchetypesGdrFile(side, archetypes, rawGdrFiles()));
-}
-
 /**
  * CSIM, End and replay: the operations of `createTacticalTools`, whose `advanceTacticalCombat` also hands the state
  * after each Tick to `each`, where it is given, as it stands only for the call: the Ticks still to come change its
@@ -1030,39 +925,190 @@ interface WorkerTacticalTools extends TacticalTools {
   ): Result<TacticalCombatState>;
 }
 
+/** `session.combatSimulator`: the operations by which the simulators fight and ask, whoever answers them. */
+export type CombatTools = Engine['session']['combatSimulator'];
+
+/** Whoever answers an operation of `CombatTools` by its name. */
+type Answerer = (tool: string, args: unknown) => Result<unknown>;
+
+const combatToolsBy = (run: Answerer): CombatTools => ({
+  getContent: () => run('getContent', null) as Result<CombatSimulatorContent>,
+  fightQuickCombat: (setup) => run('fightQuickCombat', setup) as Result<QuickCombatReport>,
+  fightQuickCombats: (setup, count) =>
+    run('fightQuickCombats', {
+      setup,
+      count,
+    }) as Result<QuickCombatTotals>,
+  rateSides: (setup) => run('rateSides', setup) as Result<Record<Side, number>>,
+  getCombatMaps: () => run('getCombatMaps', null) as Result<readonly CombatMap[]>,
+  getWeaponHandlings: () => run('getWeaponHandlings', null) as Result<readonly WeaponHandling[]>,
+  startTacticalCombat: (setup) => run('startTacticalCombat', setup) as Result<TacticalCombatState>,
+  applyTacticalInput: (state, input) =>
+    run('applyTacticalInput', {
+      state,
+      input,
+    }) as Result<TacticalCombatState>,
+  advanceTacticalCombat: (state, ticks) =>
+    run('advanceTacticalCombat', {
+      state,
+      ticks,
+    }) as Result<TacticalCombatState>,
+  getExposures: (state) =>
+    run('getExposures', {
+      state,
+    }) as Result<readonly CombatantExposure[]>,
+  getTacticalAiParameters: () => run('getTacticalAiParameters', null) as Result<TacticalAiRules>,
+  getCombatantArchetypes: () => run('getCombatantArchetypes', null) as Result<readonly CombatantArchetype[]>,
+  getTacticalCombatTeams: () =>
+    run('getTacticalCombatTeams', null) as Result<readonly TacticalCombatTeamGdr[]>,
+  getAttributeParameters: () => run('getAttributeParameters', null) as Result<AttributeParametersGdr>,
+  getTacticalDetectionParameters: () =>
+    run('getTacticalDetectionParameters', null) as Result<TacticalDetectionRules>,
+  getTacticalStrainParameters: () => run('getTacticalStrainParameters', null) as Result<TacticalStrainRules>,
+  getTacticalStrain: (state) =>
+    run('getTacticalStrain', {
+      state,
+    }) as Result<readonly TacticalStrain[]>,
+  getTacticalPath: (state, combatant, tile, stepType) =>
+    run('getTacticalPath', {
+      state,
+      combatant,
+      tile,
+      stepType,
+    }) as Result<TacticalPath | null>,
+  getTacticalShots: (state, combatant, tile) =>
+    run('getTacticalShots', {
+      state,
+      combatant,
+      tile,
+    }) as Result<readonly TacticalShotOption[]>,
+  getTacticalOutlook: (state, combatant, tile) =>
+    run('getTacticalOutlook', {
+      state,
+      combatant,
+      tile,
+    }) as Result<TacticalOutlook>,
+  getTacticalStateAt: (state, time) =>
+    run('getTacticalStateAt', {
+      state,
+      time,
+    }) as Result<TacticalCombatState>,
+  getSightTiles: (state, who) =>
+    run('getSightTiles', {
+      state,
+      who,
+    }) as Result<readonly SightTile[]>,
+  getVoxelsOfFire: (state, combatant) =>
+    run('getVoxelsOfFire', {
+      state,
+      combatant,
+    }) as Result<readonly CombatantVoxelsOfFire[]>,
+  getSightLines: (state, combatant) =>
+    run('getSightLines', {
+      state,
+      combatant,
+    }) as Result<readonly SightLine[]>,
+  getTacticalBodies: (state) =>
+    run('getTacticalBodies', {
+      state,
+    }) as Result<readonly TacticalBody[]>,
+  getExplosives: () => run('getExplosives', null) as Result<readonly Explosive[]>,
+  getTacticalCombatParameters: () => run('getTacticalCombatParameters', null) as Result<TacticalRules>,
+  getShotPicture: (state, shooter, target, spreads, aimPoint = null, fromHip = false, trained = spreads) =>
+    run('getShotPicture', {
+      state,
+      shooter,
+      target,
+      spreads,
+      aimPoint,
+      fromHip,
+      trained,
+    }) as Result<ShotPicture>,
+  getAimSpreads: (handling, parameters, shooter, ticks, fromHip = false) =>
+    run('getAimSpreads', {
+      handling,
+      parameters,
+      shooter,
+      ticks,
+      fromHip,
+    }) as Result<AimSpreads>,
+  getVolleys: (handling, parameters, shooter, shotType, span, lowered) =>
+    run('getVolleys', {
+      handling,
+      parameters,
+      shooter,
+      shotType,
+      span,
+      lowered,
+    }) as Result<Volleys>,
+  getHitCounts: (hitChances) => run('getHitCounts', { hitChances }) as Result<HitCounts>,
+  getPieceKinds: () => run('getPieceKinds', null) as Result<readonly PieceKind[]>,
+  getPieceMaterials: () => run('getPieceMaterials', null) as Result<readonly PieceMaterial[]>,
+  getBiomes: () => run('getBiomes', null) as Result<readonly Biome[]>,
+  getPieceVoxels: (kind) => run('getPieceVoxels', { kind }) as Result<PieceVoxels>,
+  getTacticalBlast: (state, combatant, explosive, tile) =>
+    run('getTacticalBlast', {
+      state,
+      combatant,
+      explosive,
+      tile,
+    }) as Result<TacticalBlast>,
+  getBodyVoxels: (facing, stance, lean, figure) =>
+    run('getBodyVoxels', {
+      facing,
+      stance,
+      lean,
+      figure,
+    }) as Result<BodyVoxels>,
+  getPieceBreaking: (combatMap, broken, point, breachRadius) =>
+    run('getPieceBreaking', {
+      combatMap,
+      broken,
+      point,
+      breachRadius,
+    }) as Result<readonly TacticalBlastBreak[]>,
+});
+
+/** What an operation that belongs to no Session returns, by the values of a Variant, or for null by those of the game. */
+function answered<T>(
+  variant: RulesVariant | null | undefined,
+  read: (gdrs: GdrCatalog) => T | Rejection,
+): Result<T> {
+  try {
+    const gdrs = catalogFor(bootstrapGdrCatalog(), variant ?? null);
+    const value = isRejection(gdrs) ? gdrs : read(gdrs);
+    return isRejection(value) ? fail(value.code, value.message, value.reason) : ok(value);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return fail('engine_defect', `Engine defect: ${message}`);
+  }
+}
+
 /**
  * CSIM, Fight: the operations of `session.combatSimulator` by which a Tactical combat goes on, for a Web Worker, which
- * has no Session. They are the same rules over the GDRs of the Game build, so a state goes on to the same state as the
- * Session takes it to.
+ * has no Session. They are the same rules, so a state goes on to the same state as the Session takes it to.
  */
 export function createTacticalTools(): WorkerTacticalTools {
-  const rules = createGameRules(bootstrapGdrCatalog());
-  const run = <T = TacticalCombatState>(tool: string, args: Record<string, unknown>): Result<T> => {
-    try {
-      const value = rules.combatSimulatorTool?.(tool, args);
-      if (value === undefined) {
-        return fail('invalid_input', 'There is no such operation.');
-      }
-      return isRejection(value) ? fail(value.code, value.message, value.reason) : ok(value as T);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return fail('engine_defect', `Engine defect: ${message}`);
-    }
-  };
+  const run: Answerer = (tool, args) => answered(null, (gdrs) => answerCombatTool(gdrs, tool, args));
   return {
-    startTacticalCombat: (setup) => run('startTacticalCombat', setup as unknown as Record<string, unknown>),
-    advanceTacticalCombat: (state, ticks, each) => run('advanceTacticalCombat', { state, ticks, each }),
-    applyTacticalInput: (state, input) => run('applyTacticalInput', { state, input }),
-    getTacticalStateAt: (state, time) => run('getTacticalStateAt', { state, time }),
-    getExposures: (state) => run<readonly CombatantExposure[]>('getExposures', { state }),
-    getSightTiles: (state, who) => run<readonly SightTile[]>('getSightTiles', { state, who }),
-    getVoxelsOfFire: (state, combatant) =>
-      run<readonly CombatantVoxelsOfFire[]>('getVoxelsOfFire', { state, combatant }),
+    ...combatToolsBy(run),
+    advanceTacticalCombat: (state, ticks, each) =>
+      run('advanceTacticalCombat', { state, ticks, each }) as Result<TacticalCombatState>,
   };
 }
 
-/** What the recorder of a fight reads of the Game build, once a fight has been recorded. */
-let recorderBuild: TacticalBuild | null = null;
+/**
+ * VARIANT: every operation of `session.combatSimulator` with the values of a Variant in place of those of the game, or for
+ * null with those of the game; or why the game cannot be played with that Variant. A state and a Tactical setup seed keep
+ * the values that they were fought with, whichever of these operations are asked about them.
+ */
+export const createCombatTools = (variant: RulesVariant | null): Result<CombatTools> =>
+  answered(variant, (gdrs) =>
+    combatToolsBy((tool, args) =>
+      // Whoever calls keeps what they hand in, so what a state is made of is a copy of it.
+      answered(gdrs.variant, () => answerCombatTool(gdrs, tool, detach(args))),
+    ),
+  );
 
 /**
  * TAITEST, Test run: plays a Tactical combat of the Game build from `begun`, its state right after Begin, until it ends
@@ -1074,39 +1120,23 @@ export function recordTacticalFight(
   begun: TacticalCombatState,
   options: { readonly rounds: number; readonly still?: readonly Side[]; readonly until?: number },
 ): Result<RecordedFight> {
-  recorderBuild ??= tacticalContentOf(bootstrapGdrCatalog());
   let refused: Result<never> | null = null;
-  try {
-    return ok(
-      recordFight(
-        recorderBuild,
-        (state, ticks) => {
-          const result = tools.advanceTacticalCombat(state, ticks);
-          if (!result.ok) {
-            refused = result;
-            throw new Error(result.error.message);
-          }
-          return result.value;
-        },
-        begun,
-        options,
-      ),
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return refused ?? fail('engine_defect', `Engine defect: ${message}`);
-  }
-}
-
-/** What an operation on a Tactical setup seed returns, over the Combat maps and the values of the Game build. */
-function ofSetupSeeds<T extends object>(read: (build: SetupSeedBuild) => T | Rejection): Result<T> {
-  try {
-    const value = read(tacticalBuildOf(bootstrapGdrCatalog()));
-    return isRejection(value) ? fail(value.code, value.message, value.reason) : ok(value);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return fail('engine_defect', `Engine defect: ${message}`);
-  }
+  const recorded = answered(begun.variant, (gdrs) =>
+    recordFight(
+      tacticalBuildOf(gdrs).content,
+      (state, ticks) => {
+        const result = tools.advanceTacticalCombat(state, ticks);
+        if (!result.ok) {
+          refused = result;
+          throw new Error(result.error.message);
+        }
+        return result.value;
+      },
+      begun,
+      options,
+    ),
+  );
+  return refused ?? recorded;
 }
 
 /**
@@ -1114,15 +1144,15 @@ function ofSetupSeeds<T extends object>(read: (build: SetupSeedBuild) => T | Rej
  * its fight, or after its end. It is plain JSON, and `encodeTacticalSetupSeed` makes its text.
  */
 export const tacticalSetupSeedOf = (state: TacticalCombatState): Result<TacticalSetupSeed> =>
-  ofSetupSeeds((build) => setupSeedOf(build, state));
+  answered(state.variant, (gdrs) => setupSeedOf(tacticalBuildOf(gdrs), state));
 
 /** TCOMBAT, Tactical setup seed: what a text holds; one that is damaged or of another format fails with a message. */
 export const decodeTacticalSetupSeed = (text: string): Result<TacticalSetupSeed> =>
-  ofSetupSeeds(() => decodedSetupSeed(text));
+  answered(null, () => decodedSetupSeed(text));
 
 /** The setup that `startTacticalCombat` starts the Tactical combat of a Tactical setup seed with, before its inputs. */
 export const setupOfTacticalSetupSeed = (held: TacticalSetupSeed): Result<TacticalCombatSetup> =>
-  ofSetupSeeds((build) => setupOfSetupSeed(build, held));
+  answered(held.variant, (gdrs) => setupOfSetupSeed(tacticalBuildOf(gdrs), held));
 
 /**
  * Fights the Tactical combat of a Tactical setup seed again by the rules of this Game build: the state at the time
@@ -1131,7 +1161,8 @@ export const setupOfTacticalSetupSeed = (held: TacticalSetupSeed): Result<Tactic
 export const fightAgain = (
   held: TacticalSetupSeed,
   { until, trace = false }: { readonly until?: number; readonly trace?: boolean } = {},
-): Result<TacticalCombatState> => ofSetupSeeds((build) => foughtAgain(build, held, until ?? null, trace));
+): Result<TacticalCombatState> =>
+  answered(held.variant, (gdrs) => foughtAgain(tacticalBuildOf(gdrs), held, until ?? null, trace));
 
 /**
  * TCOMBAT, Result of a Tactical combat: fights the Tactical combat of a Tactical setup seed, given as its text, to its
@@ -1139,21 +1170,23 @@ export const fightAgain = (
  * `each`, where given, is handed the state after each Tick, as it stands only for the call, with a Decision trace where
  * `trace` asks for one, which changes nothing of the fight.
  */
-export const fightTacticalCombat = (
+export function fightTacticalCombat(
   setupSeed: string,
   each?: (state: TacticalCombatState) => void,
   { trace = false }: { readonly trace?: boolean } = {},
-): Result<TacticalCombatResult> => ofSetupSeeds((build) => foughtOut(build, setupSeed, each, trace));
+): Result<TacticalCombatResult> {
+  const held = decodeTacticalSetupSeed(setupSeed);
+  return held.ok
+    ? answered(held.value.variant, (gdrs) => foughtOut(tacticalBuildOf(gdrs), held.value, each, trace))
+    : held;
+}
 
 /**
  * QCOMBAT: fights the Quick combat of the two sides of a Tactical setup seed, given as its text, as Autopilot fights that
  * of a Mission, and tells all of it, for a thread that has no Session.
  */
 export const fightQuickCombat = (setupSeed: string): Result<QuickCombatReport> =>
-  ofSetupSeeds(() => {
-    const gdrs = bootstrapGdrCatalog();
-    return quickCombatReportOf(quickBuildOf(gdrs), gdrs.missionSiteArchetypes, setupSeed);
-  });
+  answered(null, (gdrs) => answerCombatTool(gdrs, 'fightQuickCombat', setupSeed) as QuickCombatReport);
 
 /** TCOMBAT, Result of a Tactical combat: that of a state that has ended. */
 export const tacticalCombatResultOf = (state: TacticalCombatState): TacticalCombatResult =>
@@ -1163,13 +1196,8 @@ export const tacticalCombatResultOf = (state: TacticalCombatState): TacticalComb
  * MISSION, Playing a Mission: the Tactical setup seed of the Tactical combat of a Mission with the Tactical inputs that
  * have brought it to `state`, for `player.actions.advanceTurn` and `session.missions.redo`.
  */
-export function playedSetupSeedOf(setupSeed: string, state: TacticalCombatState): Result<string> {
-  const played = ofSetupSeeds((build) => {
-    const text = playedSeedOf(build, setupSeed, state);
-    return isRejection(text) ? text : { text };
-  });
-  return played.ok ? ok(played.value.text) : played;
-}
+export const playedSetupSeedOf = (setupSeed: string, state: TacticalCombatState): Result<string> =>
+  answered(state.variant, (gdrs) => playedSeedOf(tacticalBuildOf(gdrs), setupSeed, state));
 
 /** ATTR, Stats: what the twelve Attributes of a person come to by the values of the Game build; see `attributeStatsOf`. */
 export const statsOfAttributes = (attributes: Attributes): AttributeStats =>
@@ -1210,6 +1238,8 @@ interface EngineOptions {
   readonly autopilotAis?: readonly AutopilotAi[];
   /** Replaces the GDRs of the Game build; for tests of GDR validation and of rules with test GDRs. */
   readonly gdrFiles?: readonly RawGdrFile[];
+  /** VARIANT: the one with whose values every Campaign and every fight of the Session is played. */
+  readonly variant?: RulesVariant;
 }
 
 /**
@@ -1217,7 +1247,11 @@ interface EngineOptions {
  * and no Campaign is created from it.
  */
 export async function createEngine(env: EngineEnvironment, options: EngineOptions = {}): Promise<Engine> {
-  const gdrs = options.gdrFiles === undefined ? bootstrapGdrCatalog() : buildGdrCatalog(options.gdrFiles);
+  const own = options.gdrFiles === undefined ? bootstrapGdrCatalog() : buildGdrCatalog(options.gdrFiles);
+  const gdrs = catalogFor(own, options.variant);
+  if (isRejection(gdrs)) {
+    throw new Error(gdrs.message);
+  }
   const rules = createGameRules(gdrs);
   const holder: { core: EngineCore<CampaignState> | null } = { core: null };
   const runners = (options.autopilotAis ?? []).map((ai) => ({
@@ -1293,185 +1327,7 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
         disengage: (engagementId) => core.disengage(CONTROLLER, engagementId),
         whenDisengaged: (engagementId) => core.whenDisengaged(CONTROLLER, engagementId),
       },
-      combatSimulator: {
-        getContent: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getContent', null) as Result<CombatSimulatorContent>,
-        fightQuickCombat: (setup) =>
-          core.combatSimulatorTool(CONTROLLER, 'fightQuickCombat', setup) as Result<QuickCombatReport>,
-        fightQuickCombats: (setup, count) =>
-          core.combatSimulatorTool(CONTROLLER, 'fightQuickCombats', {
-            setup,
-            count,
-          }) as Result<QuickCombatTotals>,
-        rateSides: (setup) =>
-          core.combatSimulatorTool(CONTROLLER, 'rateSides', setup) as Result<Record<Side, number>>,
-        getCombatMaps: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getCombatMaps', null) as Result<readonly CombatMap[]>,
-        getWeaponHandlings: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getWeaponHandlings', null) as Result<
-            readonly WeaponHandling[]
-          >,
-        startTacticalCombat: (setup) =>
-          core.combatSimulatorTool(CONTROLLER, 'startTacticalCombat', setup) as Result<TacticalCombatState>,
-        applyTacticalInput: (state, input) =>
-          core.combatSimulatorTool(CONTROLLER, 'applyTacticalInput', {
-            state,
-            input,
-          }) as Result<TacticalCombatState>,
-        advanceTacticalCombat: (state, ticks) =>
-          core.combatSimulatorTool(CONTROLLER, 'advanceTacticalCombat', {
-            state,
-            ticks,
-          }) as Result<TacticalCombatState>,
-        getExposures: (state) =>
-          core.combatSimulatorTool(CONTROLLER, 'getExposures', {
-            state,
-          }) as Result<readonly CombatantExposure[]>,
-        getTacticalAiParameters: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalAiParameters', null) as Result<TacticalAiRules>,
-        getCombatantArchetypes: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getCombatantArchetypes', null) as Result<
-            readonly CombatantArchetype[]
-          >,
-        getTacticalCombatTeams: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatTeams', null) as Result<
-            readonly TacticalCombatTeamGdr[]
-          >,
-        getAttributeParameters: () =>
-          core.combatSimulatorTool(
-            CONTROLLER,
-            'getAttributeParameters',
-            null,
-          ) as Result<AttributeParametersGdr>,
-        getTacticalDetectionParameters: () =>
-          core.combatSimulatorTool(
-            CONTROLLER,
-            'getTacticalDetectionParameters',
-            null,
-          ) as Result<TacticalDetectionRules>,
-        getTacticalStrainParameters: () =>
-          core.combatSimulatorTool(
-            CONTROLLER,
-            'getTacticalStrainParameters',
-            null,
-          ) as Result<TacticalStrainRules>,
-        getTacticalStrain: (state) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalStrain', {
-            state,
-          }) as Result<readonly TacticalStrain[]>,
-        getTacticalPath: (state, combatant, tile, stepType) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalPath', {
-            state,
-            combatant,
-            tile,
-            stepType,
-          }) as Result<TacticalPath | null>,
-        getTacticalShots: (state, combatant, tile) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalShots', {
-            state,
-            combatant,
-            tile,
-          }) as Result<readonly TacticalShotOption[]>,
-        getTacticalOutlook: (state, combatant, tile) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalOutlook', {
-            state,
-            combatant,
-            tile,
-          }) as Result<TacticalOutlook>,
-        getTacticalStateAt: (state, time) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalStateAt', {
-            state,
-            time,
-          }) as Result<TacticalCombatState>,
-        getSightTiles: (state, who) =>
-          core.combatSimulatorTool(CONTROLLER, 'getSightTiles', {
-            state,
-            who,
-          }) as Result<readonly SightTile[]>,
-        getVoxelsOfFire: (state, combatant) =>
-          core.combatSimulatorTool(CONTROLLER, 'getVoxelsOfFire', {
-            state,
-            combatant,
-          }) as Result<readonly CombatantVoxelsOfFire[]>,
-        getSightLines: (state, combatant) =>
-          core.combatSimulatorTool(CONTROLLER, 'getSightLines', {
-            state,
-            combatant,
-          }) as Result<readonly SightLine[]>,
-        getTacticalBodies: (state) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalBodies', {
-            state,
-          }) as Result<readonly TacticalBody[]>,
-        getExplosives: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getExplosives', null) as Result<readonly Explosive[]>,
-        getTacticalCombatParameters: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatParameters', null) as Result<TacticalRules>,
-        getShotPicture: (
-          state,
-          shooter,
-          target,
-          spreads,
-          aimPoint = null,
-          fromHip = false,
-          trained = spreads,
-        ) =>
-          core.combatSimulatorTool(CONTROLLER, 'getShotPicture', {
-            state,
-            shooter,
-            target,
-            spreads,
-            aimPoint,
-            fromHip,
-            trained,
-          }) as Result<ShotPicture>,
-        getAimSpreads: (handling, parameters, shooter, ticks, fromHip = false) =>
-          core.combatSimulatorTool(CONTROLLER, 'getAimSpreads', {
-            handling,
-            parameters,
-            shooter,
-            ticks,
-            fromHip,
-          }) as Result<AimSpreads>,
-        getVolleys: (handling, parameters, shooter, shotType, span, lowered) =>
-          core.combatSimulatorTool(CONTROLLER, 'getVolleys', {
-            handling,
-            parameters,
-            shooter,
-            shotType,
-            span,
-            lowered,
-          }) as Result<Volleys>,
-        getHitCounts: (hitChances) =>
-          core.combatSimulatorTool(CONTROLLER, 'getHitCounts', { hitChances }) as Result<HitCounts>,
-        getPieceKinds: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getPieceKinds', null) as Result<readonly PieceKind[]>,
-        getPieceMaterials: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getPieceMaterials', null) as Result<readonly PieceMaterial[]>,
-        getBiomes: () => core.combatSimulatorTool(CONTROLLER, 'getBiomes', null) as Result<readonly Biome[]>,
-        getPieceVoxels: (kind) =>
-          core.combatSimulatorTool(CONTROLLER, 'getPieceVoxels', { kind }) as Result<PieceVoxels>,
-        getTacticalBlast: (state, combatant, explosive, tile) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalBlast', {
-            state,
-            combatant,
-            explosive,
-            tile,
-          }) as Result<TacticalBlast>,
-        getBodyVoxels: (facing, stance, lean, figure) =>
-          core.combatSimulatorTool(CONTROLLER, 'getBodyVoxels', {
-            facing,
-            stance,
-            lean,
-            figure,
-          }) as Result<BodyVoxels>,
-        getPieceBreaking: (combatMap, broken, point, breachRadius) =>
-          core.combatSimulatorTool(CONTROLLER, 'getPieceBreaking', {
-            combatMap,
-            broken,
-            point,
-            breachRadius,
-          }) as Result<readonly TacticalBlastBreak[]>,
-      },
+      combatSimulator: combatToolsBy((tool, args) => core.combatSimulatorTool(CONTROLLER, tool, args)),
     },
     player: playerApi(core, CONTROLLER),
     developer: {

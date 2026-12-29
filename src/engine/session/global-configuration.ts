@@ -226,6 +226,16 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'A JSON object of the controls, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
+  // MENU, The Variant that is tried: the one with which every simulator plays, and those that were changed and not kept,
+  // as a JSON object, or empty text for the game as it is. What a Variant may be is checked where it is read.
+  {
+    setting: 'triedVariant',
+    name: 'Variant that is tried',
+    gameBuildDefault: '',
+    permitted:
+      'A JSON object of the Variants that are not kept and of the one chosen, or empty text for none',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
+  },
   // MAPED, Custom Combat maps: the Combat maps the Game designer made in the Map editor, as a JSON list.
   {
     setting: 'customCombatMaps',
