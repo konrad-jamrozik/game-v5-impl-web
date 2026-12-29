@@ -35,6 +35,23 @@ npm run test:browser   # Playwright tests of the web UI; first run: npx playwrig
 node scripts/measure.ts        # Campaign save size and Advance turn time
 ```
 
+## What is played for the Game designer
+
+Whatever is played for the Game designer is kept in one folder, as TREC describes: in
+`~/OneDrive/personal/projects/ufo_game/tactical_recordings`, or in the one that the environment variable
+`GAME_V5_RECORDINGS` names. The commands below write and read there. `npm run web:dev` and `npm run web:preview` give the
+same folder to the game that is opened at `localhost`, so that nobody has to choose it there; the published page asks for
+it once.
+
+```sh
+npm run autopilot:run -- --why "<what for>"        # whole Campaigns, as the Autopilot simulator plays them, for its list
+npm run autopilot:read                             # the runs and What-ifs of the folder; name one to read it, e.g. k3f9-7/12
+npm run ai:flag                                    # the Tactical recordings of the folder, and their Flags
+```
+
+A command that plays the game many times waits until the one before it is done, and says for which one it waits; see
+`scripts/one-at-a-time.ts`.
+
 ## Benchmarks
 
 Each run of a benchmark of a Tactical combat is saved as a Benchmark record, as PERF describes, outside this repository:

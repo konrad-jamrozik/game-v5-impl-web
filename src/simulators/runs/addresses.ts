@@ -27,6 +27,10 @@ export const nameGiven = ({ id }: Pick<Named, 'id'>): string =>
 export const shortNameOf = ({ id, combat }: Pick<Named, 'id' | 'combat'>): string =>
   combat === null ? shortRunId(id) : `${shortRunId(id)}/${combat}`;
 
+/** The same with the whole identifier, so that no other one ever has it, e.g. "20261228-212400-k3f9-7/12". */
+export const wholeNameOf = ({ id, combat }: Pick<Named, 'id' | 'combat'>): string =>
+  combat === null ? id : `${id}/${combat}`;
+
 const KEYS: Readonly<Record<Named['kind'], string>> = { run: 'run', whatIf: 'what-if' };
 
 /** The end of the address at which the game opens what is named. */

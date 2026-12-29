@@ -23,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { TIME_UNIT, type TacticalCombatState } from '../src/engine/index.ts';
+import { myTurn } from './one-at-a-time.ts';
 import type * as TacticalBenchmark from './tactical-benchmark.ts';
 
 /** What one thread plays. */
@@ -99,6 +100,7 @@ if (isMainThread) {
       thread.once('message', done);
       thread.once('error', fail);
     });
+  await myTurn();
   const forth = await race(folders);
   const back = (await race([...folders].reverse())).reverse();
   const found = folders.map((folder, place) => {

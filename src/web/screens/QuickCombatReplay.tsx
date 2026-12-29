@@ -34,7 +34,6 @@ import {
   PACES,
   SPEEDS_MS,
   advance,
-  buildReplay,
   distanceShown,
   jumpTo,
   newPlayback,
@@ -54,10 +53,10 @@ import {
   type PlaybackSettings,
   type Replay,
 } from '../quick-combat/replay.ts';
+import { shownReplay } from '../quick-combat/shown-replay.ts';
 import { sliderFill } from '../slider.ts';
 import { playReplaySound, playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { theEngine } from '../store.ts';
 import { Button, CloseControl, typingIn } from '../ui.tsx';
 
 /**
@@ -951,25 +950,15 @@ export function QuickCombatOnScreen(props: {
   title?: string;
   /** What the user calls it by, where it has such a name. */
   shortName?: string | undefined;
+  /** What is said of how the present Game build fights it, where that is otherwise. */
+  compared?: string | undefined;
   combatKey?: string | number;
   /** What the tooltip of the close control says. */
   closeTitle: string;
   onClose: () => void;
 }) {
-  const { report } = props;
-  const { combatSimulator } = theEngine().session;
-  const shown = useMemo(() => {
-    const content = combatSimulator.getContent();
-    const explosives = combatSimulator.getExplosives();
-    const maps = combatSimulator.getCombatMaps();
-    return content.ok && explosives.ok
-      ? {
-          replay: buildReplay(report, { ...content.value, explosives: explosives.value }),
-          armorScale: Math.max(1, ...content.value.armors.map(({ armor }) => armor)),
-          map: (maps.ok ? maps.value.find(({ id }) => id === report.map)?.name : undefined) ?? report.map,
-        }
-      : null;
-  }, [combatSimulator, report]);
+  const { report, compared } = props;
+  const shown = useMemo(() => shownReplay(report), [report]);
   const { outcome } = report.result;
   const count = (side: 'agents' | 'enemies') =>
     groupDigits(report.combatants.filter((combatant) => combatant.side === side).length);
@@ -994,6 +983,11 @@ export function QuickCombatOnScreen(props: {
                 after {roundsText(report.record.rounds.length)}
               </span>
             </h2>
+            {compared === undefined ? null : (
+              <p className="replay-compared tone-warning" data-testid="sim-replay-otherwise" title={compared}>
+                {compared}
+              </p>
+            )}
           </div>
           <CopySetupSeedButton seed={report.setupSeed} />
           <CloseControl testId="sim-replay-close" title={props.closeTitle} onClose={props.onClose} />

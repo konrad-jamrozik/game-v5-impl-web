@@ -63,8 +63,12 @@ import {
 import type { GlobalConfigurationReport, SettingValue } from './session/global-configuration.ts';
 import type { CampaignState, TurnReport } from './state/types.ts';
 import type { InitiativeOperationLevelsView, RevealedCompendiumView } from './views/views.ts';
-import { foughtQuickly, type QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
-import type { QuickCombatReport, QuickCombatTotals } from './mechanics/quick-combat/quick-combat-report.ts';
+import type { QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
+import {
+  quickCombatReportOf,
+  type QuickCombatReport,
+  type QuickCombatTotals,
+} from './mechanics/quick-combat/quick-combat-report.ts';
 import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/tactical-combat/bodies.ts';
 import {
@@ -447,7 +451,7 @@ export type { GameStorage, SaveHeader } from './saves/storage.ts';
 export { MemoryStorage } from './saves/storage.ts';
 export type * from './state/types.ts';
 export { BUILD_INFO, GAME_BUILD };
-export { gameBuildId } from './game-build.ts';
+export { gameBuildId } from './build-info.ts';
 /** GUI, Digit grouping: shared with every user interface, so that each groups digits as the Compendium texts do. */
 export { deepEqual, deepFreeze, deepFreezeWhole, groupDigitString } from '../kernel/index.ts';
 /**
@@ -458,7 +462,7 @@ export { compactJson, valueOfCompactJson } from '../kernel/index.ts';
 export { type TutorialAnchor } from '../gdr/index.ts';
 /** COMPV, Article sections: the sections of the Mechanics articles, which their GDRs are checked against. */
 export { LISTED_UNDER_SECTIONS, MECHANICS_SECTIONS } from '../gdr/index.ts';
-export type { BuildInfo } from './game-build.ts';
+export type { BuildInfo } from './build-info.ts';
 
 export interface Engine {
   /** Session API: for the Session controller. */
@@ -1132,22 +1136,23 @@ export const fightAgain = (
 /**
  * TCOMBAT, Result of a Tactical combat: fights the Tactical combat of a Tactical setup seed, given as its text, to its
  * end. A host fights those of Missions with it in threads of its own; see `EngineEnvironment.fightTacticalCombats`.
- * `each`, where given, is handed the state after each Tick, as it stands only for the call.
+ * `each`, where given, is handed the state after each Tick, as it stands only for the call, with a Decision trace where
+ * `trace` asks for one, which changes nothing of the fight.
  */
 export const fightTacticalCombat = (
   setupSeed: string,
   each?: (state: TacticalCombatState) => void,
-): Result<TacticalCombatResult> => ofSetupSeeds((build) => foughtOut(build, setupSeed, each));
+  { trace = false }: { readonly trace?: boolean } = {},
+): Result<TacticalCombatResult> => ofSetupSeeds((build) => foughtOut(build, setupSeed, each, trace));
 
 /**
  * QCOMBAT: fights the Quick combat of the two sides of a Tactical setup seed, given as its text, as Autopilot fights that
- * of a Mission, for a thread that has no Session.
+ * of a Mission, and tells all of it, for a thread that has no Session.
  */
-export const fightQuickCombat = (setupSeed: string): Result<TacticalCombatResult> =>
+export const fightQuickCombat = (setupSeed: string): Result<QuickCombatReport> =>
   ofSetupSeeds(() => {
-    const held = decodedSetupSeed(setupSeed);
-    const fought = isRejection(held) ? held : foughtQuickly(quickBuildOf(bootstrapGdrCatalog()), held);
-    return isRejection(fought) ? fought : fought.result;
+    const gdrs = bootstrapGdrCatalog();
+    return quickCombatReportOf(quickBuildOf(gdrs), gdrs.missionSiteArchetypes, setupSeed);
   });
 
 /** TCOMBAT, Result of a Tactical combat: that of a state that has ended. */

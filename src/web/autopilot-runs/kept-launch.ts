@@ -47,23 +47,31 @@ const headOfRuns = (id: string, { combats, ai, ended, gameBuild }: RunHead, runs
   times: null,
 });
 
-/** Shows a kept launch, and reads its runs. */
+/** Counts how often a launch was opened: another one has the reading of the runs before it end. */
+let openings = 0;
+
+/** Shows a kept launch, and reads its runs, but for those that were read when it was opened before. */
 export async function openLaunch({ id, head, runs }: KeptLaunch): Promise<void> {
   const [first] = runs;
   if (first === undefined) {
     return;
   }
-  const own: Launch = {
+  openings += 1;
+  const opening = openings;
+  const before = new Map(opened?.head.id === id ? opened.runs.map((run) => [run.id, run]) : []);
+  show({
     head: head ?? headOfRuns(id, first, runs.length),
     replays: runs.some(({ replayOf }) => replayOf !== null),
     state: 'over',
-    runs: runs.map((run) => playedRun(run, UNREAD)),
+    runs: runs.map((run) => before.get(run.id) ?? playedRun(run, UNREAD)),
     begunAt: 0,
-  };
-  show(own);
+  });
   for (const run of runs) {
+    if ((before.get(run.id)?.body ?? UNREAD) !== UNREAD) {
+      continue;
+    }
     const kept = await keptRun(run.id);
-    if (opened?.head.id !== id) {
+    if (opening !== openings || opened === null) {
       return;
     }
     const read =

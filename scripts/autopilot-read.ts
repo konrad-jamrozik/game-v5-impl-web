@@ -15,8 +15,8 @@
  * - `--folder <folder>`: the folder that was chosen in the game; `recordings-folder.ts` says where it is looked for
  *   without it.
  * - `--turns`: a run Turn by Turn as well.
- * - `--again`: the code of this checkout fights a Combat once more, says whether that goes the same, and tells what went
- *   on in it.
+ * - `--log`: what went on in a Combat, as it went, and whether the code of this checkout fights it the same, or else from
+ *   when on it goes otherwise. Where the Combat is not kept from beginning to end, it tells how the code here fights it.
  * - `--json`: what is named as the JSON that its file holds, for a script that computes with it.
  *
  * `npm run ai:flag` and `npm run ai:look -- --recording` take the name of a Tactical combat too, e.g. `k3f9-7/12@57.5`
@@ -29,6 +29,7 @@ import {
   decodeTacticalSetupSeed,
   fightAgain,
   tacticalCombatResultOf,
+  type QuickCombatReport,
   type TacticalCombatantSetup,
 } from '../src/engine/index.ts';
 import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
@@ -41,7 +42,9 @@ import {
   spreadOf,
   type Measure,
 } from '../src/simulators/runs/comparing.ts';
-import { RUNS_FOLDER, type KeptHead } from '../src/simulators/runs/run-files.ts';
+import { otherwiseFrom } from '../src/simulators/recordings/seen.ts';
+import { quickOtherwiseFrom, quickSeen, tacticalSeen } from '../src/simulators/runs/fighting.ts';
+import { RUNS_FOLDER, fileNameOf, type KeptHead } from '../src/simulators/runs/run-files.ts';
 import {
   durationText,
   endLine,
@@ -84,16 +87,19 @@ import { logLines } from '../src/web/tactical-combat/combat-model.ts';
 import { decimalText, groupDigits, wholeText } from '../src/web/format.ts';
 import { attackFateText, attackOddsText, attackResultText } from '../src/web/quick-combat/attack-list.ts';
 import { buildReplay } from '../src/web/quick-combat/replay.ts';
-import { whenText } from '../src/web/recordings/recording-lines.ts';
-import { answered, openArena } from '../src/web/tactics/test-fights.ts';
+import { momentText, whenText } from '../src/web/recordings/recording-lines.ts';
+import { statesSeen } from '../src/web/recordings/states-seen.ts';
+import { answered, openArena, type Arena } from '../src/web/tactics/test-fights.ts';
 import {
   filesIn,
   keptNamed,
   mapNameOf,
   readKept,
+  seenKept,
   type FoundKept,
   type KeptCombat,
 } from './autopilot-files.ts';
+import { buildHere } from './build-here.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 
 const { values, positionals } = parseArgs({
@@ -101,7 +107,7 @@ const { values, positionals } = parseArgs({
   options: {
     folder: { type: 'string' },
     turns: { type: 'boolean', default: false },
-    again: { type: 'boolean', default: false },
+    log: { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
   },
 });
@@ -138,6 +144,10 @@ const kindsFought = (kind: CombatKind): string => `${COMBAT_KIND_NAMES[kind]}s`;
 
 const launchLine = ({ id, begun, combats, ai, runs, gameBuild }: LaunchHead): string =>
   `${whenText(begun)} · ${shortRunId(id)} · ${several(runs, 'Autopilot run')} with ${kindsFought(combats)} · ${aiName(ai)} · Game build ${gameBuild}`;
+
+/** Who launched runs by a command, and what for; null for those of the Autopilot simulator. */
+const launchedBy = ({ by, why }: LaunchHead): string | null =>
+  by === undefined ? null : `Launched by ${by}${why === undefined ? '' : `: ${why}`}`;
 
 /** What the runs of a launch gained by going on at once; null where that was not measured. */
 function gainLine({ times, runs }: LaunchHead): string | null {
@@ -207,10 +217,9 @@ const headsOf = <Kind extends KeptHead['kind']>(
   heads.flatMap((each) => (each.kind === kind ? [each.head as KeptHead<Kind>['head']] : []));
 
 function tellRunsOf(launch: LaunchHead, runs: readonly RunHead[]): void {
-  const gain = gainLine(launch);
   say(
     launchLine(launch),
-    ...(gain === null ? [] : [`  ${gain}`]),
+    ...indented([launchedBy(launch), gainLine(launch)].filter((line) => line !== null)),
     ...indented(columns(runs.filter((run) => run.launch === launch.id).map(runRow))),
   );
 }
@@ -275,14 +284,17 @@ function turnLines({ body: { turns } }: Run): string[] {
   );
 }
 
-function tellRun(run: Run): void {
+function tellRun(folder: string, run: Run): void {
   const { head, body } = run;
   const { stats, game, combats } = body;
   const name = shortRunId(head.id);
+  const launch = readKept(folder, { name: fileNameOf('launch', head.launch) });
+  const launched = launch?.kind === 'launch' ? launchedBy(launch.head) : null;
   say(
     `Autopilot run ${name}, ID ${head.id}`,
     standingText(head.state, head.ending, head.turn) + (head.failure === null ? '' : `: ${head.failure}`),
     `Seed ${head.seed} · ${kindsFought(head.combats)} · ${aiName(head.ai)} · Game build ${head.gameBuild} · ended ${whenText(head.ended)}`,
+    ...(launched === null ? [] : [launched]),
     `Campaign setup seed: ${head.campaignSetupSeed}`,
     `The computer worked on it for ${durationText(head.ms.turns + head.ms.combats)}${head.ms.combats === 0 ? '' : `, ${durationText(head.ms.combats)} of that on its Tactical combats`}.`,
     ...(head.replayOf === null
@@ -352,26 +364,84 @@ function personRow(setup: TacticalCombatantSetup | undefined, person: PersonAfte
   ];
 }
 
-/** What goes on in a Combat when the code of this checkout fights it once more, and whether that is what went on then. */
-async function tellAgain({ kind, setupSeed, end }: KeptCombat): Promise<void> {
-  const told = (now: CombatEnd): string =>
-    sameEnd(now, end)
-      ? 'The code here fights it just the same.'
-      : `The code here fights it otherwise: ${endLine(now, roundsOf(now, roundTime))}.`;
-  if (kind === 'tactical') {
-    const { pieces } = await openArena();
-    const state = answered(fightAgain(answered(decodeTacticalSetupSeed(setupSeed))));
-    say('', `${told(endOfResult(tacticalCombatResultOf(state)))} The Tactical log, by the time in TU:`);
-    say(
-      ...logLines(state, pieces).map(
-        ({ time, text }) =>
-          `${(time / TIME_UNIT).toFixed(1).padStart(7)} · ${text.slice(text.indexOf('·') + 2)}`,
-      ),
-    );
+/** How the code here fights a Combat once more: how it ends, or why it cannot. */
+type FoughtHere = { readonly end: CombatEnd } | { readonly refused: string };
+
+/**
+ * What the code here makes of a Combat. `from` is from when on it fights it otherwise than it went, e.g. "from 57 TU on";
+ * null where it does not, or where only the end of the Combat is known.
+ */
+function comparedLine({ end }: KeptCombat, here: FoughtHere, from: string | null): string {
+  const { name, changed } = buildHere();
+  const code = `The code here, ${name}${changed ? ' with changes that are not committed' : ''},`;
+  if ('refused' in here) {
+    return `${code} cannot fight it again: ${here.refused}`;
+  }
+  return from === null && sameEnd(here.end, end)
+    ? `${code} fights it just as it went.`
+    : `${code} fights it otherwise${from === null ? '' : ` ${from}`}: ${endLine(here.end, roundsOf(here.end, roundTime))}.`;
+}
+
+const NOT_KEPT = 'It is not kept from beginning to end, so this is how the code here fights it.';
+
+/** What went on in a Tactical combat. */
+async function tellTacticalLog(folder: string, combat: KeptCombat): Promise<void> {
+  const { tools, pieces } = await openArena();
+  const { end, setupSeed, wholeName } = combat;
+  const held = answered(decodeTacticalSetupSeed(setupSeed));
+  const bytes = seenKept(folder, wholeName);
+  const seen = bytes === null ? null : await tacticalSeen(bytes);
+  const fought = fightAgain(held, { trace: true });
+  const here = fought.ok ? fought.value : null;
+  const time = seen === null || here === null ? null : otherwiseFrom(seen, here);
+  const went = seen === null ? null : (statesSeen(tools, pieces, held, seen, end.time)?.(end.time) ?? null);
+  const shown = went ?? here;
+  say(
+    '',
+    comparedLine(
+      combat,
+      fought.ok
+        ? { end: endOfResult(tacticalCombatResultOf(fought.value)) }
+        : { refused: fought.error.message },
+      time === null ? null : `from ${momentText(time)} on`,
+    ),
+  );
+  if (shown === null) {
     return;
   }
-  const { tools, content } = await openArena();
-  const report = answered(tools.fightQuickCombat(setupSeed));
+  say('', `The Tactical log, by the time in TU.${went === null ? ` ${NOT_KEPT}` : ''}`);
+  say(
+    ...logLines(shown, pieces).map(
+      ({ time: at, text }) =>
+        `${(at / TIME_UNIT).toFixed(1).padStart(7)} · ${text.slice(text.indexOf('·') + 2)}`,
+    ),
+  );
+}
+
+/** What went on in a Quick combat. */
+async function tellQuickLog(folder: string, combat: KeptCombat): Promise<void> {
+  const arena = await openArena();
+  const { setupSeed, wholeName } = combat;
+  const bytes = seenKept(folder, wholeName);
+  const went = bytes === null ? null : await quickSeen(bytes);
+  const fought = arena.tools.fightQuickCombat(setupSeed);
+  const round = went === null || !fought.ok ? null : quickOtherwiseFrom(went, fought.value);
+  const shown = went ?? (fought.ok ? fought.value : null);
+  say(
+    '',
+    comparedLine(
+      combat,
+      fought.ok ? { end: endOfResult(fought.value.result) } : { refused: fought.error.message },
+      round === null ? null : `from Combat round ${round} on`,
+    ),
+  );
+  if (shown !== null) {
+    say('', `Its attacks, by Combat round.${went === null ? ` ${NOT_KEPT}` : ''}`);
+    tellAttacks(arena, shown);
+  }
+}
+
+function tellAttacks({ tools, content }: Arena, report: QuickCombatReport): void {
   const replay = buildReplay(report, {
     ...answered(tools.getContent()),
     explosives: content.explosives,
@@ -380,7 +450,6 @@ async function tellAgain({ kind, setupSeed, end }: KeptCombat): Promise<void> {
     const { side, fullName } = replay.figures[place] ?? { side: 'agents', fullName: '?' };
     return `${side === 'agents' ? 'Agent' : 'Enemy'} ${fullName}`;
   };
-  say('', `${told(endOfResult(report.result))} Its attacks, by Combat round:`);
   replay.rounds.forEach(({ distance, ratings }, place) => {
     say(
       `Combat round ${place + 1}, ${Math.round(distance)} Tiles apart, Combat ratings at its end ${groupDigits(ratings.agents)} v ${groupDigits(ratings.enemies)}`,
@@ -396,8 +465,8 @@ async function tellAgain({ kind, setupSeed, end }: KeptCombat): Promise<void> {
   });
 }
 
-async function tellCombat({ kept }: FoundKept, combat: KeptCombat): Promise<void> {
-  const { shortName, kind, setupSeed, end, ofRun } = combat;
+async function tellCombat(folder: string, { kept }: FoundKept, combat: KeptCombat): Promise<void> {
+  const { shortName, kind, setupSeed, end, ofRun, gameBuild } = combat;
   const setup = setupOf(setupSeed);
   const asked = kept.kind === 'whatIf' ? kept.head.asked : null;
   const map = setup === null ? '' : typeof setup.map === 'string' ? mapNameOf(setup.map) : setup.map.name;
@@ -421,14 +490,14 @@ async function tellCombat({ kept }: FoundKept, combat: KeptCombat): Promise<void
     several(end.enemies.length, 'Enemy', 'Enemies'),
     ...side('enemies'),
     '',
-    `Seed ${setup?.seed ?? '?'} · fought by the Game build ${setup?.gameBuild ?? '?'}`,
+    `Seed ${setup?.seed ?? '?'} · fought by the Game build ${gameBuild}`,
     `Tactical setup seed: ${setupSeed}`,
   );
-  if (values.again) {
-    await tellAgain(combat);
+  if (values.log) {
+    await (kind === 'tactical' ? tellTacticalLog : tellQuickLog)(folder, combat);
     return;
   }
-  say('', `What went on in it: npm run autopilot:read -- ${shortName} --again`);
+  say('', `What went on in it: npm run autopilot:read -- ${shortName} --log`);
   if (kind === 'tactical') {
     say(
       `Who stood where at a time in TU, and why somebody decided so: npm run ai:flag -- ${shortName}@50 --who agents-1`,
@@ -542,11 +611,11 @@ if (name === undefined) {
   if (values.json) {
     say(JSON.stringify(combat ?? { head: kept.head, body: kept.body }, null, 1));
   } else if (combat !== null) {
-    await tellCombat(found, combat);
+    await tellCombat(folder, found, combat);
   } else if (kept.kind === 'launch') {
     tellRunsOf(kept.head, headsOf(headsIn(folder).heads, 'run'));
   } else if (kept.kind === 'run') {
-    tellRun(kept);
+    tellRun(folder, kept);
   } else {
     tellWhatIf(kept);
   }

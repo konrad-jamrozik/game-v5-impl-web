@@ -14,6 +14,7 @@ import {
   namedByAddress,
   namedByText,
   shortNameOf,
+  wholeNameOf,
   type Named,
 } from '../src/simulators/runs/addresses.ts';
 import {
@@ -24,6 +25,7 @@ import {
   type KeptKind,
 } from '../src/simulators/runs/run-files.ts';
 import type { CombatEnd, CombatKind, RunCombat } from '../src/simulators/runs/run.ts';
+import { seenFileName, seenInFile } from '../src/simulators/runs/seen-file.ts';
 import { combatCalled, setupSeedOf } from '../src/simulators/runs/what-if.ts';
 import { recordingOfMission } from '../src/web/missions/watched-fight.ts';
 import type { TacticalRecording } from '../src/simulators/recordings/recording.ts';
@@ -60,9 +62,22 @@ export function readKept(folder: string, { name }: Pick<KeptFile, 'name'>): Kept
   }
 }
 
+/**
+ * What was seen of a Combat from its beginning to its end, compressed, by its whole name, e.g.
+ * "20261228-212400-k3f9-7/12"; null where the folder does not hold it, or no longer.
+ */
+export function seenKept(folder: string, wholeName: string): Uint8Array<ArrayBuffer> | null {
+  const { id, combat } = namedByText(wholeName);
+  const path = join(folder, RUNS_FOLDER, seenFileName(id));
+  return combat === null || !existsSync(path) ? null : seenInFile(new Uint8Array(readFileSync(path)), combat);
+}
+
 /** A Combat of an Autopilot run or of a What-if. */
 export interface KeptCombat {
   readonly shortName: string;
+  readonly wholeName: string;
+  /** The Game build that fought it, which for one of a What-if is not that of its Tactical setup seed. */
+  readonly gameBuild: string;
   readonly kind: CombatKind;
   readonly setupSeed: string;
   readonly end: CombatEnd;
@@ -84,7 +99,12 @@ const namedBy = (text: string): Named | null =>
 export const namesCombat = (text: string): boolean => (namedBy(text)?.combat ?? null) !== null;
 
 function combatIn(kept: Kept, called: string): KeptCombat | null {
-  const { id } = kept.head;
+  const { id, gameBuild } = kept.head;
+  const named = (combat: string) => ({
+    shortName: shortNameOf({ id, combat }),
+    wholeName: wholeNameOf({ id, combat }),
+    gameBuild,
+  });
   switch (kept.kind) {
     case 'launch':
       return null;
@@ -93,7 +113,7 @@ function combatIn(kept: Kept, called: string): KeptCombat | null {
       return ofRun === undefined
         ? null
         : {
-            shortName: shortNameOf({ id, combat: called }),
+            ...named(called),
             kind: kept.head.combats,
             setupSeed: ofRun.setupSeed,
             end: ofRun.end,
@@ -106,7 +126,7 @@ function combatIn(kept: Kept, called: string): KeptCombat | null {
       return fought === undefined || setupSeed === null
         ? null
         : {
-            shortName: shortNameOf({ id, combat: combatCalled(fought) }),
+            ...named(combatCalled(fought)),
             kind: fought.kind,
             setupSeed,
             end: fought.end,
@@ -151,14 +171,21 @@ export const mapNameOf = (map: string): string =>
   bootstrapGdrCatalog().combatMaps.find(({ id }) => id === map)?.name ?? map;
 
 /** A Tactical combat of the Autopilot simulator as a Tactical recording, for the commands that tell of one. */
-export function recordingOfCombat({ shortName, kind, setupSeed, end }: KeptCombat): TacticalRecording {
+export function recordingOfCombat({
+  shortName,
+  wholeName: name,
+  gameBuild,
+  kind,
+  setupSeed,
+  end,
+}: KeptCombat): TacticalRecording {
   if (kind === 'quick') {
     throw new Error(
       `${shortName} is a Quick combat, in which nobody stands anywhere. What went on in it is told by ` +
-        `npm run autopilot:read -- ${shortName} --again.`,
+        `npm run autopilot:read -- ${shortName} --log.`,
     );
   }
-  const recording = recordingOfMission({ setupSeed, ...end }, mapNameOf, new Date());
+  const recording = recordingOfMission({ setupSeed, ...end }, mapNameOf, new Date(), { name, gameBuild });
   if (recording === null) {
     throw new Error(`The Tactical setup seed of ${shortName} is damaged.`);
   }

@@ -70,6 +70,11 @@ export interface TacticalRecording {
   readonly screen: RecordedOn;
   /** What it was fought on: the name of the Combat map, of the Drill, or of the fight of the Tactical AI test suite. */
   readonly ground: string;
+  /**
+   * The Combat of the Autopilot simulator that it is, by its whole name, e.g. "20261228-212400-k3f9-7/12", by which what
+   * was seen of it is found; none for any other Tactical combat.
+   */
+  readonly combat?: string;
   /** The text of its Tactical setup seed, and what that says of it. */
   readonly setup: string;
   readonly gameBuild: string;
@@ -263,6 +268,7 @@ export function recordingOf(value: unknown): TacticalRecording | null {
     begun,
     screen: screen as RecordedOn,
     ground,
+    ...(isText(value['combat']) ? { combat: value['combat'] } : {}),
     setup: setup as string,
     ...toldBySetup(held.value),
     time,
@@ -281,10 +287,11 @@ export function recordingOf(value: unknown): TacticalRecording | null {
  * browser: what the list tells of it, its Flags, and the Tactical setup seed, from which that browser fights it again.
  */
 export function recordingAddress(recording: TacticalRecording, time: number): string {
-  const { format, id, begun, screen, ground, time: end, mark, outcome, flags } = recording;
+  const { format, id, begun, screen, ground, combat, time: end, mark, outcome, flags } = recording;
+  const about = { format, id, begun, screen, ground, time: end, mark, outcome, flags };
   const named = new URLSearchParams({
     fight: recording.setup,
-    about: compactJson({ format, id, begun, screen, ground, time: end, mark, outcome, flags }),
+    about: compactJson(combat === undefined ? about : { ...about, combat }),
     at: String(time / TIME_UNIT),
   });
   return `?${SIMULATOR_QUERIES.combatSimulator}#${named.toString()}`;

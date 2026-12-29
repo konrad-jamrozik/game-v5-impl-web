@@ -1,6 +1,7 @@
 /** CORE, Game build ID, and MENU, Layout: the build label, the Game build ID after the word "build". */
 import { describe, expect, it } from 'vite-plus/test';
-import { buildInfo, GAME_BUILD, gameBuildId, pstDate } from '../../src/engine/game-build.ts';
+import { buildInfo, gameBuildId, pstDate } from '../../src/engine/build-info.ts';
+import { GAME_BUILD } from '../../src/engine/game-build.ts';
 import { buildCommitUrl, buildLabel } from '../../src/web/build-label.ts';
 
 const SHA = '6b30ad3b58de6767719f2e25e68ea49c10a1ab63';

@@ -7,6 +7,7 @@ import { localDay } from '../campaign-name.ts';
 import { timeUnitsText, wholeTimeUnits } from '../tactical-combat/combat-model.ts';
 import type { FightEvent } from '../tactics/suite-lines.ts';
 import type { Findings, NamedKind, TacticalRecording } from '../../simulators/recordings/recording.ts';
+import { namedByText, shortNameOf } from '../../simulators/runs/addresses.ts';
 
 /** TREC, Flags: the key that sets a Flag. */
 export const FLAG_KEY = 'F9';
@@ -18,9 +19,15 @@ export function whenText(begun: string): string {
   return `${localDay(time)} ${two(time.getHours())}:${two(time.getMinutes())}`;
 }
 
-/** What was fought and how, e.g. "Compound · Turn-based". */
-export const foughtText = ({ ground, mode }: Pick<TacticalRecording, 'ground' | 'mode'>): string =>
-  `${ground} · ${COMBAT_MODE_NAMES[mode]}`;
+/** What was fought and how, e.g. "Compound · Turn-based", or "k3f9-7/12 · Compound · Turn-based" of an Autopilot run. */
+export const foughtText = ({
+  combat,
+  ground,
+  mode,
+}: Pick<TacticalRecording, 'combat' | 'ground' | 'mode'>): string =>
+  [...(combat === undefined ? [] : [shortNameOf(namedByText(combat))]), ground, COMBAT_MODE_NAMES[mode]].join(
+    ' · ',
+  );
 
 const countOf = (kinds: readonly NamedKind[]): number => kinds.reduce((sum, { count }) => sum + count, 0);
 

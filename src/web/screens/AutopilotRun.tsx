@@ -545,7 +545,7 @@ export function RunPane(props: {
         </span>
         {otherBuild ? (
           <span
-            title={`The present Game build is ${GAME_BUILD}. Where it plays by other rules, a Replay goes otherwise, and so does each Combat that is watched`}
+            title={`The present Game build is ${GAME_BUILD}. Each Combat still shows as it went. Where the present one plays by other rules, a Replay goes otherwise`}
           >
             Played by the Game build {head.gameBuild}
           </span>

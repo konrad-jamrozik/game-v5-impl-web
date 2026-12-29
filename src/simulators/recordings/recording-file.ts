@@ -4,13 +4,6 @@
  */
 import { recordingOf, type TacticalRecording } from './recording.ts';
 
-const PREFIX = 'tactical-recording-';
-
-export const fileNameOf = (id: string): string => `${PREFIX}${id}.json`;
-
-/** Whether a file is named as that of a Tactical recording. */
-export const isRecordingFile = (name: string): boolean => name.startsWith(PREFIX) && name.endsWith('.json');
-
 /** Bytes as Base64, and back; the engine's own is for short texts. */
 const toBase64 = (bytes: Uint8Array): string => {
   const pieces: string[] = [];

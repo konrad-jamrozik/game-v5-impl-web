@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite-plus';
-import { buildInfo, type BuildInfo } from './src/engine/game-build.ts';
+import { FOLDER_VARIABLE, folderHere } from './scripts/folder-here.ts';
+import { folderServer } from './scripts/serve-folder.ts';
+import { buildInfo, type BuildInfo } from './src/engine/build-info.ts';
 
 /** The service worker's own entry, emitted as `sw.js` beside the page so that its scope is the whole game. */
 const SERVICE_WORKER = 'sw';
@@ -27,6 +29,30 @@ function serviceWorkerFiles(): Plugin {
         throw new Error('The service worker sw.js does not name __GAME_BUILD_FILES__');
       }
       worker.code = worker.code.replaceAll('__GAME_BUILD_FILES__', JSON.stringify(files));
+    },
+  };
+}
+
+/** The ports of the development server and of the preview server, at which the Game designer opens the game. */
+const DEV_PORT = 5175;
+const PREVIEW_PORT = 5176;
+
+/**
+ * TREC, Folder: the local servers give the game the folder of the Game designer. A server at another port, e.g. that of a
+ * script, does so only where the environment variable names a folder, so that nothing else ever writes into theirs.
+ */
+function servedFolder(): Plugin {
+  const at = (port: number) => {
+    const isAsked = port === DEV_PORT || port === PREVIEW_PORT || process.env[FOLDER_VARIABLE] !== undefined;
+    return folderServer(isAsked ? folderHere() : null);
+  };
+  return {
+    name: 'served-folder',
+    configureServer: ({ middlewares, config }) => {
+      middlewares.use(at(config.server.port));
+    },
+    configurePreviewServer: ({ middlewares, config }) => {
+      middlewares.use(at(config.preview.port));
     },
   };
 }
@@ -220,10 +246,10 @@ const generated = [
 export default defineConfig(() => ({
   // Relative asset URLs, so the build works under the GitHub Pages project path /game-v5-impl-web/.
   base: './',
-  plugins: [react(), serviceWorkerFiles()],
+  plugins: [react(), serviceWorkerFiles(), servedFolder()],
   define: { __BUILD_INFO__: JSON.stringify(readBuildInfo()) },
-  server: { port: 5175, strictPort: true },
-  preview: { port: 5176, strictPort: true },
+  server: { port: DEV_PORT, strictPort: true },
+  preview: { port: PREVIEW_PORT, strictPort: true },
   build: {
     outDir: 'dist',
     target: 'es2023',

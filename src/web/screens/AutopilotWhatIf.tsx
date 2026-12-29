@@ -54,7 +54,7 @@ import {
   type WhatIfSetup,
 } from '../../simulators/runs/what-if.ts';
 import type { ShownWhatIf } from '../autopilot-runs/what-ifs.ts';
-import type { ToWatch } from '../autopilot-runs/watching.ts';
+import { fightToday, type GoesOtherwise, type ToWatch } from '../autopilot-runs/watching.ts';
 import { newSeed } from '../tactical-combat/combat-model.ts';
 import { groupDigits } from '../format.ts';
 import { Button, NumberField } from '../ui.tsx';
@@ -68,6 +68,8 @@ import { CopyLink } from './FightTimeline.tsx';
 export interface Asked {
   readonly combat: AskedCombat;
   readonly setupSeed: string;
+  /** The Game build that fought it in the run. */
+  readonly gameBuild: string;
 }
 
 /** A button that copies a text, and says so. */
@@ -143,11 +145,78 @@ function SeedField(props: {
 }
 
 /** What is watched of a Combat; what it is called is known around this pane. */
-type CombatToWatch = Pick<ToWatch, 'setupSeed' | 'kind' | 'end'>;
+interface CombatToWatch extends Pick<ToWatch, 'setupSeed' | 'kind' | 'end'> {
+  /** Whether it shows as it went, whatever the present Game build makes of it. */
+  readonly asItWent: boolean;
+}
+
+/** How the present Game build fights the Combat: otherwise, or as a word says. */
+type Today =
+  | { readonly state: 'notAsked' | 'fought' | 'same' }
+  | { readonly state: 'failed'; readonly why: string }
+  | ({ readonly state: 'otherwise' } & GoesOtherwise);
+
+/**
+ * ASIM, Watching a Combat: has the present Game build fight a Combat that another one fought, to tell whether it goes
+ * otherwise now. Where the game is changed as it runs, i.e. by the development server, the name of its Game build says
+ * nothing, so every Combat is fought there.
+ */
+function useToday({ combat: { run, n, kind, end }, setupSeed, gameBuild }: Asked): Today {
+  const asks = gameBuild !== GAME_BUILD || import.meta.env.DEV;
+  const [today, setToday] = useState<Today>({ state: asks ? 'fought' : 'notAsked' });
+  useEffect(() => {
+    if (!asks) {
+      return undefined;
+    }
+    let closed = false;
+    const tell = (next: Today) => {
+      if (!closed) {
+        setToday(next);
+      }
+    };
+    const { told, stop } = fightToday({ setupSeed, kind, end, kept: { id: run, combat: String(n) } });
+    told.then(
+      (otherwise) => {
+        tell(otherwise === null ? { state: 'same' } : { state: 'otherwise', ...otherwise });
+      },
+      (error: unknown) => {
+        tell({ state: 'failed', why: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => {
+      closed = true;
+      stop();
+    };
+  }, [asks, setupSeed, kind, end, run, n]);
+  return today;
+}
+
+/** What is said of that. */
+function TodayLine({ today, roundTime }: { today: Today; roundTime: number }) {
+  switch (today.state) {
+    case 'notAsked':
+      return null;
+    case 'fought':
+      return <span className="muted">The present Game build fights it now, to compare.</span>;
+    case 'same':
+      return <span className="secondary">The present Game build fights it just as it went.</span>;
+    case 'failed':
+      return <span className="tone-bad">The present Game build cannot fight it: {today.why}</span>;
+    case 'otherwise':
+      return (
+        <span className="tone-warning">
+          The present Game build fights it otherwise{today.from === null ? '' : ` ${today.from}`}:{' '}
+          {today.end.outcome}, {endDetails(today.end, roundsOf(today.end, roundTime))}
+        </span>
+      );
+  }
+}
 
 /** ASIM, Watching a Combat: the Combat once more, as either kind and with any seed. */
 function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: CombatToWatch) => void }) {
   const { combat, setupSeed } = props.asked;
+  const today = useToday(props.asked);
+  const roundTime = useRoundTime();
   const own = useMemo(() => setupOf(setupSeed)?.seed ?? '', [setupSeed]);
   const [kind, setKind] = useState(combat.kind);
   const [seed, setSeed] = useState(own);
@@ -187,12 +256,27 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
         onClick={() => {
           const seeded = typed === own ? setupSeed : withSeed(setupSeed, typed);
           if (seeded !== null) {
-            props.onWatch({ setupSeed: seeded, kind, end: again ? combat.end : null });
+            props.onWatch({ setupSeed: seeded, kind, end: again ? combat.end : null, asItWent: again });
           }
         }}
       >
         {props.watching ? 'Fighting' : again ? 'Watch as it was' : 'Watch'}
       </Button>
+      <p className="auto-today" data-testid="auto-today" data-state={today.state}>
+        <TodayLine today={today} roundTime={roundTime} />
+        {today.state === 'otherwise' ? (
+          <Button
+            testId="auto-watch-today"
+            tooltip="The same Combat, fought by the rules of the present Game build"
+            disabledReason={props.watching ? 'It is being fought' : null}
+            onClick={() => {
+              props.onWatch({ setupSeed, kind: combat.kind, end: today.end, asItWent: false });
+            }}
+          >
+            Watch as it goes today
+          </Button>
+        ) : null}
+      </p>
     </section>
   );
 }
@@ -1032,7 +1116,8 @@ export function CombatPane(props: {
           onWatch={(fought) => {
             const seeded = setupSeedOf(whatIf.head.setup, fought);
             if (seeded !== null) {
-              props.onWatch({ setupSeed: seeded, kind: fought.kind, end: fought.end }, combatCalled(fought));
+              const what = { setupSeed: seeded, kind: fought.kind, end: fought.end, asItWent: true };
+              props.onWatch(what, combatCalled(fought));
             }
           }}
         />

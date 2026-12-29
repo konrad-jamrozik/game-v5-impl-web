@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AUTOPILOT_AIS } from '../../ai/index.ts';
-import { isNamed, nameGiven, shortNameOf, type Named } from '../../simulators/runs/addresses.ts';
+import { isNamed, nameGiven, type Named } from '../../simulators/runs/addresses.ts';
 import { CHOICES_SETTING, choicesOf, type Choices } from '../autopilot-runs/choices.ts';
 import { CombatStopped } from '../autopilot-runs/combat-pool.ts';
 import { closeKeptLaunch, openLaunch, useOpenedLaunch } from '../autopilot-runs/kept-launch.ts';
@@ -35,13 +35,8 @@ import {
 } from '../autopilot-runs/launching.ts';
 import { several } from '../autopilot-runs/run-lines.ts';
 import { fileNameOf } from '../../simulators/runs/run-files.ts';
-import { seedOfRun, shortRunId, type Run, type RunCombat } from '../../simulators/runs/run.ts';
-import {
-  GOES_OTHERWISE,
-  watchedCombat,
-  type ToWatch,
-  type WatchedCombat,
-} from '../autopilot-runs/watching.ts';
+import { seedOfRun, setupOf, shortRunId, type Run, type RunCombat } from '../../simulators/runs/run.ts';
+import { watchedCombat, type ToWatch, type WatchedCombat } from '../autopilot-runs/watching.ts';
 import {
   beginWhatIf,
   closeWhatIfs,
@@ -53,12 +48,13 @@ import {
   type ShownWhatIf,
 } from '../autopilot-runs/what-ifs.ts';
 import type { WhatIf } from '../../simulators/runs/what-if.ts';
+import { GAME_BUILD } from '../../engine/index.ts';
 import { askToConfirm } from '../confirm.ts';
 import { groupDigits } from '../format.ts';
 import { useRecordings } from '../recordings/recordings.ts';
 import { notify, setSetting, settingValue, useSnapshot } from '../store.ts';
 import { Button, CloseControl, typingIn } from '../ui.tsx';
-import { KeptList, LaunchForm } from './AutopilotLaunches.tsx';
+import { KeptList, LaunchForm, LaunchedBy } from './AutopilotLaunches.tsx';
 import { RunPane } from './AutopilotRun.tsx';
 import { GainTiles, OutcomeKey, RunsTable } from './AutopilotRuns.tsx';
 import { CombatPane, type Asked } from './AutopilotWhatIf.tsx';
@@ -130,7 +126,27 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
     void openKept().then(() => {
       setAllRead(true);
     });
+    // What a command has played meanwhile is there as soon as the user comes back to the game.
+    const onFocus = () => {
+      void openKept();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
+  // A launch that a command still plays grows while it is open.
+  useEffect(() => {
+    const grown = kept.launches.find(({ id }) => id === opened?.head.id);
+    const isMore =
+      grown !== undefined &&
+      opened !== null &&
+      (grown.runs.length > opened.runs.length ||
+        (opened.head.times === null && (grown.head?.times ?? null) !== null));
+    if (isMore) {
+      void openLaunch(grown);
+    }
+  }, [kept.launches, opened]);
 
   // What still goes on, and a What-if that is not on disk, are lost with the page, so the browser asks before it goes.
   useEffect(() => {
@@ -169,8 +185,11 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
       return;
     }
     setRead(own === null ? found : null);
+    const { asked: combat, setup } = found.head;
+    const of = kept.launches.flatMap(({ runs }) => runs).find((each) => each.id === combat.run);
+    const gameBuild = of?.gameBuild ?? setupOf(setup.setupSeed)?.gameBuild ?? '';
     setShown({
-      asked: { combat: found.head.asked, setupSeed: found.head.setup.setupSeed },
+      asked: { combat, setupSeed: setup.setupSeed, gameBuild },
       whatIf: id,
       chosen: called,
     });
@@ -282,11 +301,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   const watch = async (what: ToWatch) => {
     setWatching(true);
     try {
-      const { watched: next, otherwise } = await watchedCombat(what);
-      if (otherwise) {
-        notify('info', GOES_OTHERWISE);
-      }
-      setWatched(next);
+      setWatched(await watchedCombat(what));
     } catch (error) {
       if (!(error instanceof CombatStopped)) {
         notify('error', `This Combat cannot be shown: ${failureText(error)}`);
@@ -363,7 +378,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
       kind: of.setup.combats,
       end: combat.end,
       title: { name: combat.name, details: `Turn ${groupDigits(combat.turn)}` },
-      shortName: shortNameOf({ id: keptAs(of), combat: String(combat.n) }),
+      kept: { id: keptAs(of), combat: String(combat.n), gameBuild: of.head?.gameBuild ?? GAME_BUILD },
     });
   }, []);
   const watchRef = useRef(watch);
@@ -469,17 +484,20 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
             onBack={() => {
               setShown(null);
             }}
-            onWatch={(what, called) => {
-              const { combat } = shown.asked;
+            onWatch={({ asItWent, ...what }, called) => {
+              const { combat, gameBuild } = shown.asked;
               const named =
                 called === null
-                  ? { id: combat.run, combat: String(combat.n) }
-                  : { id: shown.whatIf ?? '', combat: called };
+                  ? { id: combat.run, combat: String(combat.n), gameBuild }
+                  : {
+                      id: shown.whatIf ?? '',
+                      combat: called,
+                      gameBuild: whatIfShown?.head.gameBuild ?? GAME_BUILD,
+                    };
               void watch({
                 ...what,
                 title: { name: combat.name, details: `Turn ${groupDigits(combat.turn)}` },
-                // One that is fought only to be watched has no name, since none would find it again.
-                shortName: what.end === null ? null : shortNameOf(named),
+                kept: asItWent ? named : null,
               });
             }}
             onBegin={(setup) => {
@@ -523,6 +541,12 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
                   {launch.replays ? 'Replay' : 'Launch'}{' '}
                   <span className="auto-id">{shortRunId(launch.head.id)}</span>
                 </h2>
+                <LaunchedBy head={launch.head} />
+                {launch.head.why === undefined ? null : (
+                  <span className="auto-why" title={launch.head.why} data-testid="auto-launch-why">
+                    {launch.head.why}
+                  </span>
+                )}
                 <OutcomeKey />
                 <span className="auto-run-buttons">
                   {opened === null || launch.runs.length < 2 ? null : (
@@ -578,6 +602,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
                       end: combat.end,
                     },
                     setupSeed: combat.setupSeed,
+                    gameBuild: run.head?.gameBuild ?? GAME_BUILD,
                   },
                   whatIf:
                     whatIfs.find(({ head: { asked } }) => asked.run === keptAs(run) && asked.n === combat.n)

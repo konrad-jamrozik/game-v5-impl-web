@@ -5200,6 +5200,16 @@ label:has(> input[type='checkbox']:disabled) {
   flex: none;
 }
 
+/* ASIM, Watching a Combat: what the title row of a Quick combat says of how the present Game build fights it. */
+.replay-compared {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* VIS, Detail views and navigation; MVIEW: a text aside, e.g. "2 Active", is centred on the title's line, i.e. the
    middle of its 14 px figures sits at the middle of the title's 22 px capitals: from the shared baseline it is raised
    by half the difference of their heights, 3 px. A box centred on the 36 px line reads above the capitals, and the
@@ -10925,6 +10935,30 @@ input.ssim-seed {
   word-spacing: normal;
 }
 
+/* ASIM, Launched by a command: who made the launch, and what for. */
+.auto-by {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  color: var(--accent-text);
+  font: 12px var(--font-body);
+}
+
+.auto-kept-row > button:first-child > .auto-why {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.auto-run-head > .auto-why {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .auto-kept-shown {
   background: var(--raised);
   box-shadow: inset 2px 0 0 var(--accent);
@@ -11545,6 +11579,17 @@ input.ssim-seed {
 
 .auto-form > h3 {
   flex-basis: 100%;
+}
+
+.auto-today {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 12px;
+}
+
+.auto-today:empty {
+  display: none;
 }
 
 .auto-form .auto-field-row input {

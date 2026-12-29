@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { GAME_BUILD } from '../../engine/index.ts';
 import { CombatStopped, type CombatAsked } from './combat-pool.ts';
 import type { CombatStanding } from './combat-worker.ts';
+import { heldSeen, holdSeen, letGoOfSeen } from './combats-seen.ts';
 import { keepWhatIf } from './kept-runs.ts';
 import { combatPool } from './launching.ts';
 import { COMBAT_KINDS, endOfResult, type CombatKind } from '../../simulators/runs/run.ts';
@@ -131,7 +132,10 @@ async function fightOne(id: string, setup: WhatIfSetup, kind: CombatKind, n: num
   });
   asked.get(id)?.push(fight);
   try {
-    const { result, ms } = await fight.fought;
+    const { result, ms, seen } = await fight.fought;
+    if (list.some(({ head }) => head.id === id)) {
+      holdSeen(id, called, seen);
+    }
     over((whatIf) =>
       withCombats(whatIf, [...whatIf.body.combats, { kind, n, end: endOfResult(result), ms }]),
     );
@@ -195,7 +199,7 @@ export async function persistWhatIf(id: string): Promise<boolean> {
   if (whatIf === undefined || whatIf.goesOn) {
     return false;
   }
-  const kept = await keepWhatIf({ head: whatIf.head, body: whatIf.body });
+  const kept = await keepWhatIf({ head: whatIf.head, body: whatIf.body }, heldSeen(id));
   if (kept) {
     change(id, (each) => ({ ...each, kept: true }), true);
     hold();
@@ -206,6 +210,7 @@ export async function persistWhatIf(id: string): Promise<boolean> {
 /** Lets go of a What-if of this Session. */
 export function forgetWhatIf(id: string): void {
   stopWhatIf(id);
+  letGoOfSeen(id);
   list = list.filter(({ head }) => head.id !== id);
   show(true);
   hold();
@@ -218,6 +223,9 @@ export const whatIfsUnkept = (): number => list.filter(({ kept }) => !kept).leng
 export function closeWhatIfs(): void {
   for (const id of asked.keys()) {
     stopWhatIf(id);
+  }
+  for (const { head } of list) {
+    letGoOfSeen(head.id);
   }
   list = [];
   show(true);

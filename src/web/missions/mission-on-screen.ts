@@ -6,7 +6,7 @@ import type { QuickCombatReport, TacticalCombatReport, TacticalCombatState } fro
 import { combatMapCalled } from '../combat-maps.ts';
 import type { MissionSiteTitle } from '../mission-gains.ts';
 import { watchedFrom, type OpenedRecording } from '../recordings/opening.ts';
-import { recordingOfMission } from './watched-fight.ts';
+import { recordingOfMission, type CombatOfSimulator } from './watched-fight.ts';
 
 /** MISSION, Playing a Mission: the Player leads their Agents. */
 interface MissionPlayed {
@@ -44,13 +44,20 @@ export const closeTitleOf = ({ closeTitle = 'Back to the Campaign' }: WatchedEls
 export interface QuickMissionWatched extends WatchedElsewhere {
   readonly title: MissionSiteTitle;
   readonly report: QuickCombatReport;
+  /** What is said of how the present Game build fights it, where that is otherwise. */
+  readonly compared?: string;
 }
 
-/** The Tactical combat that a report tells of, to be watched; null where it was never fought, i.e. in the Prologue. */
+/**
+ * The Tactical combat that a report tells of, to be watched; null where it was never fought, i.e. in the Prologue. With
+ * `combat` it is one of the Autopilot simulator, which shows as it was seen there.
+ */
 export function watchedMission(
   report: Pick<TacticalCombatReport, 'setupSeed' | 'time' | 'outcome'>,
   title: MissionSiteTitle,
+  combat: CombatOfSimulator | null = null,
 ): MissionWatched | null {
-  const recording = recordingOfMission(report, (map) => combatMapCalled(map)?.map.name ?? map, new Date());
+  const nameOf = (map: string): string => combatMapCalled(map)?.map.name ?? map;
+  const recording = recordingOfMission(report, nameOf, new Date(), combat);
   return recording === null ? null : { does: 'watch', title, opened: watchedFrom(recording, null) };
 }

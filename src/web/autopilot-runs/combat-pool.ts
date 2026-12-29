@@ -6,10 +6,10 @@
  * Combatants and 140 MB with 150, most of it for garbage that is not collected yet. So the pool holds what its Combats
  * take together below `HEAP`, which leaves room for the page and for the Workers that play the runs.
  */
-import type { TacticalCombatResult } from '../../engine/index.ts';
-import { workerFailure } from '../worker-failure.ts';
-import type { CombatAnswer, CombatRequest, CombatStanding } from './combat-worker.ts';
+import type { CombatFought, CombatRequest } from '../../simulators/runs/fighting.ts';
 import { setupOf } from '../../simulators/runs/run.ts';
+import { workerFailure } from '../worker-failure.ts';
+import type { CombatAnswer, CombatStanding } from './combat-worker.ts';
 
 /** What the Combats that are fought at once may take of the heap together, in MB. */
 const HEAP = 2_700;
@@ -34,12 +34,6 @@ export function threadsOffered(): number {
     readonly deviceMemory?: number;
   };
   return Math.max(1, Math.min(MOST_WORKERS, hardwareConcurrency - 2, Math.floor((deviceMemory ?? 8) * 2)));
-}
-
-interface CombatFought {
-  readonly result: TacticalCombatResult;
-  /** How long a Worker worked on it, in milliseconds. */
-  readonly ms: number;
 }
 
 /** A Combat that was stopped before it had ended. */
@@ -248,7 +242,7 @@ export class CombatPool {
         this.fought.set(worker, this.foughtBy(worker) + 1);
       }
       if (data.kind === 'fought') {
-        job.take({ result: data.result, ms: data.ms });
+        job.take(data.fought);
       } else {
         job.fail(new Error(data.message));
       }

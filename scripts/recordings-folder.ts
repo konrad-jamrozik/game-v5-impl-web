@@ -8,17 +8,18 @@
  * else `tactical_recordings` in the folder of the game in the Game designer's OneDrive, beside the Benchmark records. The
  * game cannot tell where the folder is that was chosen in it, since a browser keeps that to itself.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { TIME_UNIT } from '../src/engine/index.ts';
-import { isRecordingFile, recordingInFile } from '../src/simulators/recordings/recording-file.ts';
+import { recordingInFile } from '../src/simulators/recordings/recording-file.ts';
+import { isRecordingFile } from '../src/simulators/recordings/recording-name.ts';
 import {
   recordingOfAddress,
   type Flag,
   type TacticalRecording,
 } from '../src/simulators/recordings/recording.ts';
-import { keptNamed, namesCombat, recordingOfCombat } from './autopilot-files.ts';
+import { keptNamed, namesCombat, recordingOfCombat, seenKept } from './autopilot-files.ts';
+import { FOLDER_VARIABLE, folderHere } from './folder-here.ts';
 
 /** A Tactical recording that a command reads, with what was seen of it, compressed, where that is there. */
 export interface RecordingRead {
@@ -35,15 +36,11 @@ export interface NamedMoment extends RecordingRead {
 }
 
 export function recordingsFolder(named?: string): string {
-  const folder = resolve(
-    named ??
-      process.env['GAME_V5_RECORDINGS'] ??
-      join(homedir(), 'OneDrive', 'personal', 'projects', 'ufo_game', 'tactical_recordings'),
-  );
-  if (!existsSync(folder)) {
+  const folder = folderHere(named);
+  if (folder === null) {
     throw new Error(
-      `There is no folder ${folder}. Name the one that was chosen in the Simulators dialog of the game with ` +
-        '--folder <folder> or GAME_V5_RECORDINGS.',
+      `There is no folder ${named ?? 'for the Tactical recordings'} here. Name the one that was chosen in the Simulators ` +
+        `dialog of the game with --folder <folder> or ${FOLDER_VARIABLE}.`,
     );
   }
   return folder;
@@ -122,17 +119,11 @@ function ticksOf(time: string): number {
   return ticks;
 }
 
-/**
- * What a name says: a moment of a Tactical recording, or a whole one, which has no time. `2` is the second Flag of the
- * list, `k3f9@57.5` the time 57.5 TU of the Tactical recording whose identifier ends with k3f9, `k3f9` the whole of it,
- * `k3f9-7/12@57.5` that time of a Tactical combat of the Autopilot simulator, and any text with a `#` a link. `folder` is
- * the one of the list, or null where there is none.
- */
-export function momentNamed(
-  name: string,
-  list: readonly RecordingRead[],
-  folder: string | null,
-): NamedMoment | (RecordingRead & { readonly time: null }) {
+/** What a name says: a moment of a Tactical recording, or a whole one, which has no time. */
+type NamedRead = NamedMoment | (RecordingRead & { readonly time: null });
+
+/** What a name says, without what was seen of a Combat of the Autopilot simulator. */
+function readNamed(name: string, list: readonly RecordingRead[], folder: string | null): NamedRead {
   if (namesCombat(name) && folder !== null) {
     const [called = '', at] = name.includes('#') ? [name] : name.split('@');
     const { combat } = keptNamed(folder, called);
@@ -164,4 +155,18 @@ export function momentNamed(
     return { ...read, time: null };
   }
   return momentAt(read, ticksOf(time));
+}
+
+/**
+ * What a name says: `2` is the second Flag of the list, `k3f9@57.5` the time 57.5 TU of the Tactical recording whose
+ * identifier ends with k3f9, `k3f9` the whole of it, `k3f9-7/12@57.5` that time of a Tactical combat of the Autopilot
+ * simulator, and any text with a `#` a link. `folder` is the one of the list, or null where there is none.
+ */
+export function momentNamed(name: string, list: readonly RecordingRead[], folder: string | null): NamedRead {
+  const read = readNamed(name, list, folder);
+  const { combat } = read.recording;
+  // What was seen of a Combat of the Autopilot simulator is kept with its run, or with its What-if.
+  return read.seen !== null || combat === undefined || folder === null
+    ? read
+    : { ...read, seen: seenKept(folder, combat) };
 }

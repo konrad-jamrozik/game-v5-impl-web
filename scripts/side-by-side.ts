@@ -1,7 +1,7 @@
 /**
- * PERF, Profiling a Tactical combat, Benchmark script: plays fights side by side, one worker thread for each up to the
- * number of cores, for a hash check or for counts taken over many fights. Such runs slow each other, so nothing that
- * runs side by side is timed.
+ * PLACE, Playing the game many times, and PERF, Benchmark script: plays fights side by side in worker threads, for a hash
+ * check or for counts taken over many fights. Such runs slow each other, so nothing that runs side by side is timed. They
+ * begin once it is the turn of this command, and leave the Game designer a core and the first place on all others.
  *
  * A script hands its jobs to `sideBySide` with the file of a worker, and that worker serves each job with `serveJobs`,
  * e.g. by playing a fight of `tactical-benchmark.ts` and counting what happened in it. A script that has several lots of
@@ -9,14 +9,18 @@
  * to start. A job and its result must be values that a worker thread can pass, i.e. that the structured clone copies,
  * e.g. plain objects of numbers and strings. The results come back in the order of the jobs, however the workers finish.
  */
-import { availableParallelism } from 'node:os';
+import { availableParallelism, constants, setPriority } from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { myTurn } from './one-at-a-time.ts';
+
+/** The most threads that a command plays with: a core, which has two of them, is left to the Game designer. */
+const MOST_THREADS = Math.max(1, availableParallelism() - 2);
 
 /**
- * How many fights of the Tactical AI tests are played at once. They wait for the same memory: 12 at once took about half as
- * long as 4, and 30 hardly less than 12.
+ * How many Tactical combats are fought at once. They wait for the same memory: 12 at once took about half as long as 4, and
+ * 30 hardly less than 12.
  */
-export const FIGHT_THREADS = 12;
+export const FIGHT_THREADS = Math.min(12, MOST_THREADS);
 
 /** What the main thread sends a worker: one job with its place among the jobs, or the end. */
 type Request = { readonly index: number; readonly job: unknown } | { readonly index: null };
@@ -37,12 +41,24 @@ export interface Threads<R> {
   readonly close: () => Promise<void>;
 }
 
-/** Opens worker threads of `worker`, by default one for each core. A job that fails ends them all. */
-export function openThreads<R>(worker: URL, count = availableParallelism()): Threads<R> {
-  const threads = Array.from({ length: Math.max(1, count) }, () => new Worker(worker));
-  const ends = threads.map((thread) => new Promise<void>((ended) => thread.once('exit', () => ended())));
+/**
+ * Opens worker threads of `worker` once it is the turn of this command, by default as many as it may play with. A job that
+ * fails ends them all.
+ */
+export function openThreads<R>(worker: URL, count = MOST_THREADS): Threads<R> {
+  const opened = myTurn().then(() => {
+    // Whatever the Game designer does on the computer meanwhile goes first.
+    setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
+    const threads = Array.from(
+      { length: Math.max(1, Math.min(count, MOST_THREADS)) },
+      () => new Worker(worker),
+    );
+    const ends = threads.map((thread) => new Promise<void>((ended) => thread.once('exit', () => ended())));
+    return { threads, ends };
+  });
   return {
     run: async (jobs, done) => {
+      const { threads } = await opened;
       const results: (R | undefined)[] = Array.from({ length: jobs.length });
       const finished: boolean[] = jobs.map(() => false);
       let next = 0;
@@ -79,6 +95,7 @@ export function openThreads<R>(worker: URL, count = availableParallelism()): Thr
       return results as R[];
     },
     close: async () => {
+      const { threads, ends } = await opened;
       for (const thread of threads) {
         thread.postMessage({ index: null } satisfies Request);
       }
@@ -88,14 +105,14 @@ export function openThreads<R>(worker: URL, count = availableParallelism()): Thr
 }
 
 /**
- * Runs each job in a worker thread of `worker`, at most `threads` of them at once, by default one for each core up to
- * the number of jobs, as `run` of `openThreads` does, and lets the threads end.
+ * Runs each job in a worker thread of `worker`, at most `threads` of them at once, by default as many as a command may
+ * play with, as `run` of `openThreads` does, and lets the threads end.
  */
 export async function sideBySide<R>(
   worker: URL,
   jobs: readonly unknown[],
   done?: (result: R, index: number) => void,
-  threads = availableParallelism(),
+  threads = MOST_THREADS,
 ): Promise<R[]> {
   if (jobs.length === 0) {
     return [];

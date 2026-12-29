@@ -20,8 +20,7 @@
  *   Tick. A Time Unit is then given the time of each call by the share of its Ticks that fall in it.
  * - `--slowest` is how many of the slowest Time Units of each fight `--profile` keeps whole, by default 3.
  * - `--store` is the folder of the records, as `perf-records.ts` tells, and `--no-record` saves none.
- * - `--parallel` plays the fights side by side, one worker thread for each up to the number of cores, for a hash
- *   check: it prints how each fight ended and the hash of its end state, in the same order and with the same hashes
+ * - `--parallel` plays the fights side by side, for a hash check: it prints how each fight ended and the hash of its end state, in the same order and with the same hashes
  *   as without it, and no time, since such runs slow each other. It saves no record, and takes none of the options
  *   that time.
  *
@@ -41,6 +40,7 @@ import {
   type PassedFight,
   type SlowTimeUnit,
 } from './perf-tactical-pass.ts';
+import { myTurn } from './one-at-a-time.ts';
 import { sideBySide } from './side-by-side.ts';
 import { BENCHMARK, SEEDS, benchmarkJobs, type FightEnd, type FightJob } from './tactical-benchmark.ts';
 
@@ -258,6 +258,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  await myTurn();
   const record = openRecord('tactical');
   const request = (kind: PassKind, of: readonly FightJob[] = jobs): PassRequest => ({
     kind,

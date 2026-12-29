@@ -5,16 +5,11 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { GAME_BUILD } from '../../engine/index.ts';
-import {
-  chosenFolder,
-  folderOf,
-  foldersOffered,
-  mayWrite,
-  removeFrom,
-  writeInto,
-  type Folder,
-} from './folder.ts';
-import { fileNameOf, fileTextOf } from '../../simulators/recordings/recording-file.ts';
+import { askToKeepStorage } from '../lasting-storage.ts';
+import { chosenFolder, folderOf, foldersOffered, type Folder } from './folder.ts';
+import { servedFolder } from './served-folder.ts';
+import { fileTextOf } from '../../simulators/recordings/recording-file.ts';
+import { fileNameOf } from '../../simulators/recordings/recording-name.ts';
 import { RecordingStore, keptOf, newestFirst } from './recording-store.ts';
 import type { RecorderAnswer, RecorderRequest } from './recorder-worker.ts';
 import {
@@ -34,6 +29,8 @@ export interface FolderShown {
    */
   readonly state: 'notOffered' | 'notChosen' | 'open' | 'notAllowed';
   readonly name: string;
+  /** Whether the game found it by itself, so that there is none to choose. */
+  readonly found: boolean;
   /** How many Tactical recordings it does not hold yet as they are. */
   readonly missing: number;
 }
@@ -49,6 +46,7 @@ export interface RecordingsShown {
 const NO_FOLDER: FolderShown = {
   state: foldersOffered() ? 'notChosen' : 'notOffered',
   name: '',
+  found: false,
   missing: 0,
 };
 
@@ -101,6 +99,8 @@ const queued = (at: keyof typeof FAILED_TEXTS, work: () => Promise<void>): Promi
 let folder: Folder | null = null;
 /** The Tactical recordings that the folder holds, by their identifiers, each with the mark of what its file says. */
 let written: Readonly<Record<string, string>> = {};
+/** By which name the browser keeps that: the folder that the game finds by itself need not be the one that was chosen. */
+const writtenSetting = (): string => (folder?.served === true ? 'writtenServed' : 'written');
 /** The Tactical recording of the Tactical combat that is still fought. */
 let underWay: string | null = null;
 
@@ -119,7 +119,8 @@ const missingFiles = (): readonly TacticalRecording[] =>
   );
 
 const showFolder = (state: FolderShown['state']): void => {
-  show({ folder: { state, name: folder?.name ?? '', missing: missingFiles().length } });
+  const { name = '', served: found = false } = folder ?? {};
+  show({ folder: { state, name, found, missing: missingFiles().length } });
 };
 
 /**
@@ -131,7 +132,7 @@ async function writeFolder(asking: boolean): Promise<void> {
     showFolder(foldersOffered() ? 'notChosen' : 'notOffered');
     return;
   }
-  if (!(await mayWrite(folder, asking))) {
+  if (!(await folder.mayWrite(asking))) {
     showFolder('notAllowed');
     return;
   }
@@ -139,13 +140,13 @@ async function writeFolder(asking: boolean): Promise<void> {
   try {
     for (const recording of missingFiles()) {
       const seen = recording.findings === null ? null : await store.seen(recording.id).catch(() => null);
-      await writeInto(folder, fileNameOf(recording.id), fileTextOf(recording, seen));
+      await folder.write(fileNameOf(recording.id), fileTextOf(recording, seen));
       written = { ...written, [recording.id]: fileMarkOf(recording) };
     }
     // The folder holds what the list holds; a file that this browser did not write stays.
     const listed = new Set(shown.list.map(({ id }) => id));
     for (const id of Object.keys(written).filter((each) => !listed.has(each))) {
-      await removeFrom(folder, fileNameOf(id));
+      await folder.remove(fileNameOf(id));
       const { [id]: _removed, ...rest } = written;
       written = rest;
     }
@@ -153,24 +154,24 @@ async function writeFolder(asking: boolean): Promise<void> {
   } finally {
     showFolder('open');
     if (written !== before) {
-      void queued('storage', () => store.keepSetting('written', written));
+      void queued('storage', () => store.keepSetting(writtenSetting(), written));
     }
   }
 }
 
-/** Reads which folder was chosen, and which Tactical recordings it holds, unless that is known already. */
+/** Finds the folder, or reads which was chosen, and which Tactical recordings it holds, unless that is known already. */
 async function knowFolder(): Promise<void> {
   if (folder === null) {
-    folder = folderOf(await store.setting('folder'));
-    const kept = await store.setting('written');
+    folder = (await servedFolder()) ?? folderOf(await store.setting('folder'));
+    const kept = await store.setting(writtenSetting());
     written = typeof kept === 'object' && kept !== null ? (kept as Record<string, string>) : {};
   }
 }
 
-/** The folder that was chosen, for others who write into it, where the browser lets the game do so now; null otherwise. */
+/** The folder, for others who write into it, where the browser lets the game do so now; null otherwise. */
 export async function folderToWrite(): Promise<Folder | null> {
   await queued('storage', knowFolder);
-  return folder !== null && (await mayWrite(folder, false).catch(() => false)) ? folder : null;
+  return folder !== null && (await folder.mayWrite(false).catch(() => false)) ? folder : null;
 }
 
 /** TREC, Folder: has the user choose the folder, or allow the game to write into the one chosen; only a press may ask. */
@@ -183,8 +184,8 @@ export async function askForFolder(another: boolean): Promise<void> {
     folder = chosen;
     await queued('storage', async () => {
       written = {};
-      await store.keepSetting('written', written);
-      await store.keepSetting('folder', chosen);
+      await store.keepSetting(writtenSetting(), written);
+      await store.keepSetting('folder', chosen.handle);
     });
   }
   await queued('folder', () => writeFolder(true));
@@ -213,6 +214,7 @@ function change(
 ): void {
   if (kept !== undefined) {
     unstored.set(kept.id, kept);
+    askToKeepStorage();
   }
   for (const id of gone) {
     unstored.set(id, null);

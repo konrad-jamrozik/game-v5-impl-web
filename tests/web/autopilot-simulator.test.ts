@@ -1,26 +1,43 @@
 /**
  * Tests of ASIM, Autopilot Simulator, on the modules that decide it without a page: what a Launch tells of its own speed,
- * from when on a Replay goes otherwise, what a What-if fights and what it says of its Combats, and by which names all of
- * it is found again. That Campaigns are played, kept, and opened by their address is checked in `e2e/web.spec.ts`.
+ * from when on a Replay goes otherwise, what is kept of a Combat and what is told of it once it goes otherwise, what a
+ * What-if fights and what it says of its Combats, and by which names all of it is found again. That Campaigns are played,
+ * kept, and opened by their address is checked in `e2e/autopilot-simulator.spec.ts`.
  */
 import { beforeAll, describe, expect, it } from 'vite-plus/test';
-import { fightQuickCombat, type CombatOutcome, type Engine } from '../../src/engine/index.ts';
+import {
+  encodeTacticalSetupSeed,
+  fightQuickCombat,
+  type CombatOutcome,
+  type Engine,
+} from '../../src/engine/index.ts';
+import { seenOf } from '../../src/simulators/recordings/seen.ts';
 import { addressOf, namedByAddress, namedByText, shortNameOf } from '../../src/simulators/runs/addresses.ts';
 import { choicesOf, countsWith } from '../../src/web/autopilot-runs/choices.ts';
+import {
+  foughtQuickly,
+  foughtWhole,
+  quickOtherwiseFrom,
+  quickSeen,
+  tacticalSeen,
+} from '../../src/simulators/runs/fighting.ts';
 import { fileNameOf, fileTextOf, heldIn, keptInFile } from '../../src/simulators/runs/run-files.ts';
 import {
   endOfResult,
   gainOf,
   otherwiseIn,
+  setupOf,
   type CombatEnd,
   type CombatKind,
   type PersonAfter,
   type RunCombat,
   type RunTurn,
 } from '../../src/simulators/runs/run.ts';
+import { seenFileName, seenFileOf, seenInFile, seenToDrop } from '../../src/simulators/runs/seen-file.ts';
 import { verdictsOf } from '../../src/web/autopilot-runs/what-if-lines.ts';
 import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/simulators/runs/what-if.ts';
 import { firstSetup, foughtOf, simulatorContentOf } from '../../src/web/quick-combat/simulator.ts';
+import { workedOut } from '../../src/web/recordings/work-out.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 let tools: Engine['session']['combatSimulator'];
@@ -87,12 +104,47 @@ describe('ASIM: Replay', () => {
   });
 });
 
+describe('ASIM: Keeping, and Watching a Combat', () => {
+  it('keeps of a Tactical combat all that a Tactical recording of it holds', async () => {
+    const held = setupOf(setupSeed)!;
+    const [agents, enemies] = [held.agents.slice(0, 2), held.enemies.slice(0, 1)];
+    const few = encodeTacticalSetupSeed({ ...held, agents, enemies });
+    const { seen } = await foughtWhole({ setupSeed: few, kind: 'tactical' });
+    expect(await tacticalSeen(seen)).toEqual(seenOf(ok(workedOut(few, Infinity)).seen));
+  });
+
+  it('keeps a Quick combat as it went, and tells from which Combat round on it is fought otherwise', async () => {
+    const was = (await quickSeen((await foughtWhole({ setupSeed, kind: 'quick' })).seen))!;
+    expect(quickOtherwiseFrom(was, foughtQuickly(setupSeed))).toBeNull();
+    const attacks = was.record.attacks.filter(({ round }) => round !== 2);
+    expect(attacks.length).toBeLessThan(was.record.attacks.length);
+    expect(quickOtherwiseFrom(was, { ...was, record: { ...was.record, attacks } })).toBe(2);
+  });
+
+  it('finds each Combat of a run again, until those of newer runs take all the room', () => {
+    const parts = new Map([
+      ['1', Uint8Array.of(7, 10, 13)],
+      ['12', Uint8Array.of(9)],
+    ]);
+    const file = seenFileOf(parts);
+    expect(['1', '12', '2'].map((called) => seenInFile(file, called))).toEqual([...parts.values(), null]);
+    const sized = (run: string, bytes: number) => ({ name: seenFileName(run), bytes });
+    const [old, newer, newest] = [
+      sized('20261227-091500-zzzz-1', 200_000_000),
+      sized('20261228-091500-k3f9-7', 600_000_000),
+      sized('20261229-091500-a0b1-1', 300_000_000),
+    ];
+    expect(seenToDrop([newest!, newer!])).toEqual([]);
+    expect(seenToDrop([newest!, old!, newer!])).toEqual([old!.name]);
+  });
+});
+
 describe('ASIM: What-if', () => {
   const counts = { tactical: 25, quick: 25 };
 
   it('fights the same two sides each time, each of its Combats on a seed of its own', () => {
     const fight = (n: number): CombatEnd =>
-      endOfResult(ok(fightQuickCombat(setupSeedOf({ setupSeed, seed: 'again', counts }, { n })!)));
+      endOfResult(ok(fightQuickCombat(setupSeedOf({ setupSeed, seed: 'again', counts }, { n })!)).result);
     const ends = [1, 2, 3, 4, 5].map(fight);
     expect(fight(1)).toEqual(ends[0]);
     const [first] = ends;

@@ -132,14 +132,16 @@ export function resultOfTacticalCombat(state: TacticalCombatState): TacticalComb
 
 /**
  * Fights the Tactical combat of a Tactical setup seed, given as its text, to its end, and tells its Result. `each`,
- * where given, is handed the state after each Tick, as it stands only for the call.
+ * where given, is handed the state after each Tick, as it stands only for the call, with a Decision trace where `trace`
+ * asks for one.
  */
 export function foughtOut(
   build: Pick<SetupSeedBuild, 'content' | 'maps'>,
   setupSeed: string,
   each?: (state: TacticalCombatState) => void,
+  trace = false,
 ): TacticalCombatResult | Rejection {
   const held = decodeTacticalSetupSeed(setupSeed);
-  const state = isRejection(held) ? held : foughtAgain(build, held, null, false, each);
+  const state = isRejection(held) ? held : foughtAgain(build, held, null, trace, each);
   return isRejection(state) ? state : resultOfTacticalCombat(state);
 }

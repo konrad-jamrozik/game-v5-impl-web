@@ -4,13 +4,15 @@
  * has. Each run is kept as soon as it has ended; see `kept-runs.ts`.
  */
 import { useSyncExternalStore } from 'react';
-import { GAME_BUILD, type CombatOutcome } from '../../engine/index.ts';
+import { GAME_BUILD } from '../../engine/index.ts';
 import { workerFailure } from '../worker-failure.ts';
 import { MOST_RUNS } from './choices.ts';
 import { CombatPool, CombatStopped, threadsOffered, type CombatAsked } from './combat-pool.ts';
 import type { CombatStanding } from './combat-worker.ts';
-import { keepLaunch, keepRun } from './kept-runs.ts';
+import { heldSeen, holdSeen, letGoOfSeen } from './combats-seen.ts';
+import { keepLaunch, keepRun, makeRoomForSeen } from './kept-runs.ts';
 import { shareOfCombats, shareOfRun } from './measuring.ts';
+import { headOfRun, nothingPlayed, withNews, type RunOver } from '../../simulators/runs/playing.ts';
 import {
   launchId,
   otherwiseIn,
@@ -20,7 +22,6 @@ import {
   type Otherwise,
   type Run,
   type RunBody,
-  type RunCombat,
   type RunGame,
   type RunHead,
   type RunSetup,
@@ -67,8 +68,6 @@ export interface Launch {
   readonly begunAt: number;
 }
 
-const NOTHING: RunBody = { game: null, turns: [], now: null, stats: null, combats: [] };
-
 /** The Combat pool of the page: the runs and the What-ifs share it. */
 let pool: CombatPool | null = null;
 export const combatPool = (): CombatPool => (pool ??= new CombatPool());
@@ -114,14 +113,6 @@ function changeRun(id: string, change: (run: PlayedRun) => PlayedRun): void {
 
 const runWith = (id: string): PlayedRun | null => current?.runs.find((run) => run.id === id) ?? null;
 
-const outcomesOf = (combats: readonly RunCombat[]): Record<CombatOutcome, number> => {
-  const counts: Record<CombatOutcome, number> = { Won: 0, Retreated: 0, Wiped: 0 };
-  for (const { end } of combats) {
-    counts[end.outcome] += 1;
-  }
-  return counts;
-};
-
 /** Has the Combat pool fight a Tactical combat of a run, and tells its Worker how it ended. */
 async function fightFor(
   worker: Worker,
@@ -135,9 +126,13 @@ async function fightFor(
   own?.combats.set(run, asked);
   let fought: Extract<RunRequest, { kind: 'fought' }>['fought'];
   try {
-    const { result, ms } = await asked.fought;
-    fought = { result, ms };
-    changeRun(run, (was) => ({ ...was, underWay: null, ms: { ...was.ms, combats: was.ms.combats + ms } }));
+    const over = await asked.fought;
+    fought = over;
+    changeRun(run, (was) => ({
+      ...was,
+      underWay: null,
+      ms: { ...was.ms, combats: was.ms.combats + over.ms },
+    }));
   } catch (error) {
     fought = { failure: error instanceof Error ? error.message : String(error) };
     // What was done of a Tactical combat that was stopped is work of the run as well.
@@ -149,36 +144,32 @@ async function fightFor(
   }
   own?.combats.delete(run);
   if (players === own) {
-    worker.postMessage({ kind: 'fought', ask, fought } satisfies RunRequest);
+    worker.postMessage(
+      { kind: 'fought', ask, fought } satisfies RunRequest,
+      'failure' in fought ? [] : [fought.seen.buffer],
+    );
   }
 }
 
 /** Takes the end of a run: from now on it has a head, and it is kept. */
-function endRun(id: string, end: Omit<Extract<RunAnswer, { kind: 'over' }>, 'kind' | 'run'>): void {
+function endRun(id: string, end: RunOver): void {
   const run = runWith(id);
   if (current === null || run === null || run.head !== null) {
     return;
   }
   const failure = end.failure ?? (end.state === 'failed' ? run.failure : null);
-  const head: RunHead = {
-    ...run.setup,
-    id,
-    launch: current.head.id,
+  const head = headOfRun({
+    launch: current.head,
     place: run.place,
-    gameBuild: GAME_BUILD,
-    campaignSetupSeed: end.campaignSetupSeed,
-    ended: new Date().toISOString(),
-    state: end.state,
-    failure,
-    turn: end.turn,
-    ending: end.ending,
-    outcomes: outcomesOf(run.body.combats),
-    ms: { turns: end.msOfTurns, combats: run.ms.combats },
+    setup: run.setup,
     replayOf:
       run.replay === null
         ? null
         : { run: run.replay.of.head.id, otherwiseFrom: run.replay.otherwise?.turn ?? null },
-  };
+    over: { ...end, failure },
+    combats: run.body.combats,
+    msOfCombats: run.ms.combats,
+  });
   changeRun(id, (was) => ({ ...was, state: end.state, failure, head, ms: head.ms, underWay: null }));
   // A run that never began has nothing to keep, and a Replay that went as its run did has nothing new.
   if (run.body.now !== null && (run.replay === null || run.replay.otherwise !== null)) {
@@ -186,8 +177,9 @@ function endRun(id: string, end: Omit<Extract<RunAnswer, { kind: 'over' }>, 'kin
       players.kept = true;
       keepLaunch(current.head);
     }
-    keepRun({ head, body: run.body });
+    keepRun({ head, body: run.body }, heldSeen(id));
   }
+  letGoOfSeen(id);
   if (current.runs.every((each) => each.head !== null)) {
     void endLaunch();
   }
@@ -204,6 +196,9 @@ async function endLaunch(): Promise<void> {
   const threads = tactical ? combatPool().takeBusiest() : (players?.workers.length ?? 1);
   const { kept } = players ?? { kept: false };
   closePlayers();
+  if (kept) {
+    makeRoomForSeen();
+  }
   const finish = (alone: number | null) => {
     if (current?.head.id !== own.head.id) {
       return;
@@ -250,14 +245,11 @@ function hear(worker: Worker, answer: Exclude<RunAnswer, { kind: 'ready' }>): vo
   switch (answer.kind) {
     case 'news': {
       const { run, news, msOfTurns } = answer;
+      for (const [n, seen] of news.seen) {
+        holdSeen(run, String(n), seen);
+      }
       changeRun(run, (was) => {
-        const body: RunBody = {
-          game: was.body.game,
-          turns: [...was.body.turns, ...news.turns],
-          combats: [...was.body.combats, ...news.combats],
-          now: news.now,
-          stats: news.stats,
-        };
+        const body = withNews(was.body, news);
         const replay =
           was.replay === null || was.replay.otherwise !== null
             ? was.replay
@@ -273,7 +265,7 @@ function hear(worker: Worker, answer: Exclude<RunAnswer, { kind: 'ready' }>): vo
       void fightFor(worker, answer);
       return;
     case 'over':
-      endRun(answer.run, answer);
+      endRun(answer.run, answer.over);
   }
 }
 
@@ -298,7 +290,7 @@ export function launchRuns(plans: readonly RunPlan[]): void {
     setup,
     state: 'playing',
     failure: null,
-    body: NOTHING,
+    body: nothingPlayed(null),
     underWay: null,
     ms: { turns: 0, combats: 0 },
     replay: was === null ? null : { of: was, otherwise: null },
@@ -439,6 +431,9 @@ export function closeLaunch(): void {
   closePlayers();
   pool?.close();
   pool = null;
+  for (const { id } of current?.runs ?? []) {
+    letGoOfSeen(id);
+  }
   current = null;
   show(true);
 }

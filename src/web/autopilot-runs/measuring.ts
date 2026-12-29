@@ -77,7 +77,7 @@ export function shareOfRun(setup: RunSetup, turns: number, ms: number): Promise<
       if (data.kind === 'ready') {
         worker.postMessage({ kind: 'play', run: 'alone', setup, turns } satisfies RunRequest);
       } else if (data.kind === 'over') {
-        end(data.state !== 'failed' && ms > 0 ? data.msOfTurns / ms : null);
+        end(data.over.state !== 'failed' && ms > 0 ? data.over.msOfTurns / ms : null);
       }
     });
   });

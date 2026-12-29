@@ -147,6 +147,14 @@ const gainText = ({ times, runs }: LaunchHead): string | null => {
   return gain === null || runs === 1 ? null : speedUpText(gain.speedUp);
 };
 
+/** ASIM, Launched by a command: who made a launch, beside its name; nobody is named for one that was made here. */
+export const LaunchedBy = ({ head }: { head: LaunchHead | null }) =>
+  head?.by === undefined ? null : (
+    <span className="auto-by" title="Launched by a command">
+      {head.by}
+    </span>
+  );
+
 /** What a line of the list says of a launch below its name. */
 const launchFacts = (head: LaunchHead, kept: KeptLaunch | null, replays: boolean): string =>
   [
@@ -246,8 +254,15 @@ export function KeptList(props: {
                   props.onLaunch(launch);
                 }}
               >
-                <strong>{shortRunId(launch.id)}</strong>
+                <strong>
+                  {shortRunId(launch.id)} <LaunchedBy head={head} />
+                </strong>
                 <span className="num secondary">{whenText(head?.begun ?? first.ended)}</span>
+                {head?.why === undefined ? null : (
+                  <span className="auto-why" title={head.why}>
+                    {head.why}
+                  </span>
+                )}
                 <span className="muted">
                   {head === null
                     ? `${several(launch.runs.length, 'run')} · ${sizeText(launch.bytes)}`

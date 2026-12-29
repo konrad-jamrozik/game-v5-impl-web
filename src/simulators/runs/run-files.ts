@@ -2,8 +2,11 @@
  * ASIM, Keeping: the files of what the Autopilot simulator keeps: launches, Autopilot runs, and What-ifs. Each is JSON,
  * compressed by gzip, with what a list tells of it in its head and the rest in its body. The browser's storage and the
  * folder hold the same files by the same names, and `npm run autopilot:read` reads them. Nothing here reads a browser.
+ *
+ * The Combats of a run and of a What-if from beginning to end are in a file of their own; see `seen-file.ts`.
  */
 import type { LaunchHead, RunBody, RunHead } from './run.ts';
+import { isSeenFile } from './seen-file.ts';
 import type { WhatIfBody, WhatIfHead } from './what-if.ts';
 
 /** The folder of these files, within the one that was chosen for the Tactical recordings. */
@@ -49,6 +52,16 @@ export function heldIn(name: string): { readonly kind: KeptKind; readonly id: st
     ? null
     : { kind, id: name.slice(PREFIXES[kind].length, -ENDING.length) };
 }
+
+/**
+ * The names of the files that were deleted from the folder, as a JSON list. Another browser that writes into the same
+ * folder still holds them, and would bring them back if it did not learn of it here.
+ */
+export const DELETED_FILE = 'deleted.json';
+
+/** Whether a file of the folder is one of the Autopilot simulator. */
+export const isRunsFile = (name: string): boolean =>
+  heldIn(name) !== null || isSeenFile(name) || name === DELETED_FILE;
 
 export const fileTextOf = ({ kind, head, body }: Kept): string =>
   JSON.stringify({ format: FORMAT, kind, head, body });

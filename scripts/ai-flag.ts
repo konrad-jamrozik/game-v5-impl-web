@@ -69,6 +69,7 @@ import {
   verdictOf,
   type Arena,
 } from '../src/web/tactics/test-fights.ts';
+import { buildHere } from './build-here.ts';
 import {
   TO_BE_SAID,
   draftedTest,
@@ -77,7 +78,7 @@ import {
   type DraftExpectation,
 } from './cut-out-code.ts';
 import { combatantLines, drawnGround, happenedIn } from './moment-text.ts';
-import { buildHere, lastPhaseOf, toldMoment, type ToldMoment } from './recorded-moment.ts';
+import { lastPhaseOf, toldMoment, type ToldMoment } from './recorded-moment.ts';
 import {
   flagsOf,
   momentNamed,

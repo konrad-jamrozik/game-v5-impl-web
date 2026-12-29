@@ -23,7 +23,6 @@
  */
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
 import { SUITE_STEPS, TEST_SEEDS, type SuiteTest } from '../src/web/tactics/tactical-ai-tests.ts';
@@ -98,7 +97,7 @@ function threadsOf(folder: string): Threads<TestResult> {
   if (threads === undefined) {
     threads = openThreads<TestResult>(
       pathToFileURL(resolve(folder, 'scripts/ai-test-fight.ts')),
-      Math.min(availableParallelism(), Number(values.threads)),
+      Number(values.threads),
     );
     opened.set(folder, threads);
   }

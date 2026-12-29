@@ -4,9 +4,9 @@
  * the screen goes on with it, since it also tells the Plans and the Jobs of each moment; where it goes otherwise, the
  * screen says so, and from when on, and still shows what was seen.
  *
- * Of most Tactical recordings, e.g. that of a Combat of an Autopilot run, only the Tactical setup seed and the Tactical
- * inputs are kept, so nothing shows until it is fought again. It is played out a stretch at a time in one Worker, and
- * what is played out can be watched at once, by another Worker, so that the replay never waits for a stretch.
+ * Of some Tactical recordings, e.g. one that a link brings, only the Tactical setup seed and the Tactical inputs are
+ * held, so nothing shows until it is fought again. It is played out a stretch at a time in one Worker, and what is played
+ * out can be watched at once, by another Worker, so that the replay never waits for a stretch.
  */
 import {
   decodeTacticalSetupSeed,
@@ -16,11 +16,13 @@ import {
   type Result,
   type TacticalCombatState,
 } from '../../engine/index.ts';
+import { seenOfCombat } from '../autopilot-runs/combats-seen.ts';
 import { TacticalRunner } from '../tactical-combat/tactical-runner.ts';
 import { playedOut } from './play-out.ts';
 import { inOrder, markOf, type TacticalRecording } from '../../simulators/recordings/recording.ts';
 import { seenOfRecording } from './recordings.ts';
 import { otherwiseFrom, type Seen } from '../../simulators/recordings/seen.ts';
+import { tacticalSeen } from '../../simulators/runs/fighting.ts';
 import { SeenRunner, inputsOfFight, statesSeen } from './states-seen.ts';
 import { isAsRecorded } from './work-out.ts';
 
@@ -74,6 +76,13 @@ export interface WatchingScreen {
   readonly isLeft: () => boolean;
 }
 
+/** What was seen of a Tactical recording: with the run or the What-if whose Combat it is, or else beside it. */
+async function seenKept({ id, combat, findings }: TacticalRecording): Promise<Seen | null> {
+  const bytes = combat === undefined ? null : await seenOfCombat(combat);
+  const seen = bytes === null ? null : await tacticalSeen(bytes);
+  return seen ?? (findings === null ? null : await seenOfRecording(id));
+}
+
 /** Where the present Game build, which took the Tactical combat to `end`, first goes otherwise than it was recorded. */
 async function partedAt(
   recording: TacticalRecording,
@@ -105,7 +114,7 @@ export async function watchRecording(recording: TacticalRecording, screen: Watch
     screen.tell({ ...NOT_WATCHED_YET, refused: held.error.message });
     return;
   }
-  const seen = recording.findings === null ? null : await seenOfRecording(recording.id);
+  const seen = await seenKept(recording);
   if (isLeft()) {
     return;
   }
@@ -219,8 +228,8 @@ export async function watchRecording(recording: TacticalRecording, screen: Watch
 }
 
 /**
- * The state of a Tactical recording at a time: as it was seen where the browser keeps that, else as the present Game build
- * fights it. It is refused where the present Game build cannot start its Tactical combat.
+ * The state of a Tactical recording at a time: as it was seen where that is kept, else as the present Game build fights
+ * it. It is refused where the present Game build cannot start its Tactical combat.
  */
 export async function momentOf(
   { tools, pieces }: Pick<WatchingScreen, 'tools' | 'pieces'>,
@@ -235,7 +244,7 @@ export async function momentOf(
   if (!begun.ok) {
     return begun;
   }
-  const seen = recording.findings === null ? null : await seenOfRecording(recording.id);
+  const seen = await seenKept(recording);
   const states = seen === null ? null : statesSeen(tools, pieces, held.value, seen, recording.time);
   if (states !== null) {
     return { ...begun, value: states(time) };

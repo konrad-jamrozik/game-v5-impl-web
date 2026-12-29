@@ -14,7 +14,6 @@
  */
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES } from '../src/engine/index.ts';
 import { TEST_SUITE } from '../src/web/tactics/tactical-ai-tests.ts';
@@ -49,7 +48,7 @@ const [before, now] = await Promise.all(
   [resolve(values.code), resolve(import.meta.dirname, '..')].map(async (folder) => {
     const threads = openThreads<string>(
       pathToFileURL(resolve(folder, 'scripts/ai-same-fight.ts')),
-      Math.max(1, Math.floor(Math.min(availableParallelism(), FIGHT_THREADS) / 2)),
+      Math.max(1, Math.floor(FIGHT_THREADS / 2)),
     );
     const hashes = await threads.run(fights);
     await threads.close();

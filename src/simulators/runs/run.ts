@@ -102,7 +102,7 @@ export interface RunCombat {
   readonly ratings: Readonly<Record<'start' | 'end', { readonly agents: number; readonly enemies: number }>>;
   readonly setupSeed: string;
   readonly end: CombatEnd;
-  /** How long a Web Worker worked on it, in milliseconds; null for a Quick combat, which the engine fights itself. */
+  /** How long it was worked on, in milliseconds; null for a Quick combat, which the engine fights itself. */
   readonly ms: number | null;
 }
 
@@ -244,6 +244,10 @@ export interface LaunchHead {
   readonly runs: number;
   readonly gameBuild: string;
   readonly times: LaunchTimes | null;
+  /** Who launched them by a command, e.g. "Claude"; absent for those of the Autopilot simulator. */
+  readonly by?: string;
+  /** What for, as whoever launched them by a command said. */
+  readonly why?: string;
 }
 
 /** The identifier of a launch made at `now`, e.g. "20261228-091500-k3f9". */

@@ -35,6 +35,7 @@ import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_pr
 import { resolve } from 'node:path';
 import { chromium, type Browser, type CDPSession, type Page } from '@playwright/test';
 import { callersOf, functionTimesOf, type CpuProfile, type FunctionTime } from './cpu-profile.ts';
+import { myTurn } from './one-at-a-time.ts';
 import {
   machineSpeed,
   openRecord,
@@ -588,6 +589,7 @@ async function measure(browser: Browser, record: OpenRecord | null): Promise<voi
   }
 }
 
+await myTurn();
 const record = openRecord('browser');
 if (!flag('--no-build')) {
   const built = spawnSync(flag('--plain') ? 'npx vp build --minify false' : 'npm run web:build', {

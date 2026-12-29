@@ -159,7 +159,7 @@ function folderText({ state, name, missing }: FolderShown): string {
  */
 export function FolderLine({ missingOnly = false }: { missingOnly?: boolean }) {
   const { folder, failure } = useRecordings();
-  const { state, missing } = folder;
+  const { state, missing, found } = folder;
   const needed = state === 'notChosen' || state === 'notAllowed';
   if (state === 'notOffered' || (missingOnly && !needed && failure === null)) {
     return failure === null ? null : <p className="combat-panel-line tone-warning">{failure}</p>;
@@ -180,7 +180,7 @@ export function FolderLine({ missingOnly = false }: { missingOnly?: boolean }) {
           Write into folder
         </Button>
       ) : null}
-      {missingOnly && state === 'notAllowed' ? null : (
+      {found || (missingOnly && state === 'notAllowed') ? null : (
         <Button
           testId="recordings-folder-choose"
           tooltip={FOLDER_HELP}

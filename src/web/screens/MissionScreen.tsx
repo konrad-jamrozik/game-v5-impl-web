@@ -78,6 +78,7 @@ export function QuickMissionScreen({
         report={mission.report}
         title={mission.title.name}
         shortName={mission.shortName}
+        compared={mission.compared}
         closeTitle={closeTitleOf(mission)}
         onClose={onClose}
       />

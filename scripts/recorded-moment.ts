@@ -3,8 +3,6 @@
  * checkout fights the Tactical combat again; where that goes otherwise than it was recorded, the states are those that
  * were seen, so that a moment is always told as whoever set a Flag saw it.
  */
-import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
 import {
   SIDES,
   TIME_UNIT,
@@ -15,7 +13,6 @@ import {
   type TacticalCombatState,
   type TacticalSetupSeed,
 } from '../src/engine/index.ts';
-import { buildInfo, gameBuildId } from '../src/engine/game-build.ts';
 import { playedOn } from '../src/web/tactical-combat/tactical-runner.ts';
 import type { Findings, TacticalRecording } from '../src/simulators/recordings/recording.ts';
 import {
@@ -29,19 +26,6 @@ import { inputsOfFight, statesSeen } from '../src/web/recordings/states-seen.ts'
 import { workedOut } from '../src/web/recordings/work-out.ts';
 import { answered, type Arena } from '../src/web/tactics/test-fights.ts';
 import type { NamedMoment } from './recordings-folder.ts';
-
-const root = resolve(import.meta.dirname, '..');
-const git = (...args: string[]): string =>
-  execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
-
-/** The Game build that this checkout makes, and whether its code differs from the commit that names it. */
-export function buildHere(): { readonly name: string; readonly changed: boolean } {
-  const dates = git('log', '--format=%cI', 'HEAD').split('\n');
-  return {
-    name: gameBuildId(buildInfo(git('rev-parse', 'HEAD'), dates)),
-    changed: git('status', '--porcelain', '--', 'src', 'content') !== '',
-  };
-}
 
 /** What is told of a moment of a Tactical recording. */
 export interface ToldMoment {

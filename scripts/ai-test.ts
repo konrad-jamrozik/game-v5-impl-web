@@ -13,7 +13,6 @@
  * Beside it, `npm run ai:look` shows why the Combatants of one fight do what they do, `npm run ai:compare` plays several
  * variants on more seeds, and `npm run ai:same` says which fights a change leaves alone.
  */
-import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
 import {
@@ -43,10 +42,7 @@ if (mode === undefined) {
   throw new Error(`There is no Combat mode ${values.mode}; name one of ${COMBAT_MODES.join(', ')}.`);
 }
 const tried = values.set.map(triedValueOf);
-const threads = openThreads<TestResult>(
-  new URL('./ai-test-fight.ts', import.meta.url),
-  Math.min(availableParallelism(), FIGHT_THREADS),
-);
+const threads = openThreads<TestResult>(new URL('./ai-test-fight.ts', import.meta.url), FIGHT_THREADS);
 const seeds = values.seed === undefined ? TEST_SEEDS : [values.seed];
 /** Whether the game shows these fights: it plays them with the values of its Game build alone. */
 const isShown = tried.length === 0 && seeds.every(isWatchedSeed);

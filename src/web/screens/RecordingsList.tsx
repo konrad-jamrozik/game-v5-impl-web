@@ -14,7 +14,7 @@ import {
   type Flag,
   type TacticalRecording,
 } from '../../simulators/recordings/recording.ts';
-import { fileNameOf } from '../../simulators/recordings/recording-file.ts';
+import { fileNameOf } from '../../simulators/recordings/recording-name.ts';
 import {
   endText,
   foughtText,
