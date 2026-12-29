@@ -1,5 +1,5 @@
 /**
- * ASIM, What is kept: what of the Turns of a Campaign its Agency charts read, which is all that is kept of a Turn. The
+ * ASIM, Keeping: what of the Turns of a Campaign its Agency charts read, which is all that is kept of a Turn. The
  * charts themselves are drawn by `src/web/agency-charts.ts`, for a run and for the Current Campaign alike.
  */
 import type { HistoryEntry, MissionSiteView, OpenHistoryEntry, StateSummary } from '../../engine/index.ts';

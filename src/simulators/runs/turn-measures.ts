@@ -1,8 +1,8 @@
 /**
- * ASIM, Summary: what is read of a Campaign after each of its Turns beside its History, so that the summary of a Launch
- * tells how the Autopilot AI played and how ready the Agency was: the strength of the Strike team against its goal, what
- * became of each Mission site, and the Ready rating of each Response Mission site as it appeared. The Autopilot AI plans
- * with `makePlan`, and so does this. Nothing here reads a browser.
+ * ASIM, Summary of a Launch: what is read of a Campaign after each of its Turns beside its History, so that the summary
+ * of a Launch tells how the Autopilot AI played and how ready the Agency was: the strength of the Strike team against
+ * its goal, what became of each Mission site, and the Ready rating of each Response Mission site as it appeared. The
+ * Autopilot AI plans with `makePlan`, and so does this. Nothing here reads a browser.
  */
 import { makePlan, type BasicAiThresholds } from '../../ai/index.ts';
 import type {

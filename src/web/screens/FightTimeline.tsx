@@ -1,8 +1,8 @@
 /**
- * TSUITE, Fight: the whole of the fight that is watched, under the Map view: a slider over its time, its Combat rounds
- * and its Phases, and what each side did, the Agents' side above the slider and the Enemies' side below it, i.e. every
- * shot, everybody who fell, and every Nonsense, so that the moment to look at is found at a glance. TREC, Flags: every
- * Flag stands on it too.
+ * TSUITE, The fight that is watched: the whole of the fight that is watched, under the Map view: a slider over its
+ * time, its Combat rounds and its Phases, and what each side did, the Agents' side above the slider and the Enemies'
+ * side below it, i.e. every shot, everybody who fell, and every Nonsense, so that the moment to look at is found at a
+ * glance. TREC, Flags: every Flag stands on it too.
  */
 import { memo, useState, type CSSProperties } from 'react';
 import { SIDES, TICK, type FightRecord } from '../../engine/index.ts';

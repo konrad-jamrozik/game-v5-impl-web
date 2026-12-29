@@ -264,8 +264,8 @@ const KeptRuns = (props: {
   );
 
 /**
- * TSUITE, Tests: the Combat mode and the Test run; every test, by its Test tier, with its fights by their seeds; and the
- * chosen test.
+ * TSUITE, The tests and their fights: the Combat mode and the Test run; every test, by its Test tier, with its fights
+ * by their seeds; and the chosen test.
  */
 export const TestsTab = memo(function TestsTab(props: {
   /** The fight that is watched, whose test is the chosen one, and what that test shows. */
@@ -422,7 +422,10 @@ export const TestsTab = memo(function TestsTab(props: {
   );
 });
 
-/** TSUITE, Fight: what happened in the fight that is watched; pressing one of these takes its replay there. */
+/**
+ * TSUITE, The fight that is watched: what happened in the fight that is watched; pressing one of these takes its replay
+ * there.
+ */
 export function FightEvents(props: { events: readonly FightEvent[]; onEvent: (event: FightEvent) => void }) {
   return props.events.length === 0 ? null : (
     <div className="suite-events" data-testid="suite-events">
@@ -448,7 +451,10 @@ export function FightEvents(props: { events: readonly FightEvent[]; onEvent: (ev
   );
 }
 
-/** TSUITE, Fight: what came of the fight that is watched, and what happened in it, each of which its replay goes to. */
+/**
+ * TSUITE, The fight that is watched: what came of the fight that is watched, and what happened in it, each of which its
+ * replay goes to.
+ */
 export const FightOutcome = memo(function FightOutcome(props: {
   /** What came of the fight; null while it is still played out. */
   result: TestResult | null;

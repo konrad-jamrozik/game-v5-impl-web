@@ -143,8 +143,8 @@ function sameSetup(a: string, b: string): boolean {
 /* Turns */
 
 /**
- * ASIM, Summary: how the Agency stood once a Turn had ended, in what the History does not hold: how the Autopilot AI
- * plays, and whether it plays as it should.
+ * ASIM, Summary of a Launch: how the Agency stood once a Turn had ended, in what the History does not hold: how the
+ * Autopilot AI plays, and whether it plays as it should.
  */
 export interface TurnMeasures {
   /** How many Player actions the Autopilot AI made in the Turn. */
@@ -176,7 +176,10 @@ export interface RunTurn {
   readonly measures?: TurnMeasures;
 }
 
-/** ASIM, Summary: a Mission site of a run that is over: its Mission was Won or Lost, or nobody came and it Expired. */
+/**
+ * ASIM, Summary of a Launch: a Mission site of a run that is over: its Mission was Won or Lost, or nobody came and it
+ * Expired.
+ */
 export interface SettledSite {
   /** The Turn in which it was created. */
   readonly created: number;

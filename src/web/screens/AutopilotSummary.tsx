@@ -1,7 +1,7 @@
 /**
- * ASIM, Summary: what the runs of a Launch came to, all together, and beside it what those of another one did. What the
- * tables and the charts hold is worked out by `summary-lines.ts`; a run or a Combat that one of them names opens when it is
- * pressed.
+ * ASIM, Summary of a Launch: what the runs of a Launch came to, all together, and beside it what those of another one
+ * did. What the tables and the charts hold is worked out by `summary-lines.ts`; a run or a Combat that one of them
+ * names opens when it is pressed.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Named } from '../../simulators/runs/addresses.ts';
@@ -84,7 +84,7 @@ function useDigests(launch: KeptLaunch | null): Reading | null {
 
 const NOTHING_BESIDE = '';
 
-/** ASIM, Summary: the kept launch beside which the shown one is laid. */
+/** ASIM, Summary of a Launch: the kept launch beside which the shown one is laid. */
 export function BesideChoice(props: {
   /** The launches that it can be laid beside, the newest first. */
   launches: readonly KeptLaunch[];

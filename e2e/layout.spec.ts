@@ -399,7 +399,7 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
   test('the Quick combat simulator', async ({ page }) => {
     await page.goto('/?quick-combat-simulator');
     await expect(id(page, 'quick-combat-simulator')).toBeVisible();
-    // QSIM, New seed: it changes the seed and fights nothing.
+    // QSIM, Seed: New seed changes the seed and fights nothing.
     const seed = await id(page, 'sim-seed').inputValue();
     await id(page, 'sim-new-seed').click();
     await expect(id(page, 'sim-seed')).not.toHaveValue(seed);

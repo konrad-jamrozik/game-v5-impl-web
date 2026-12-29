@@ -606,8 +606,9 @@ export interface TacticsParts {
   readonly tabs: ReactNode;
   readonly tab: ReactNode | null;
   /**
-   * TSUITE, Fight: what came of a fight that is only watched. It stands in place of the Combat outcome and of the slider,
-   * and nothing in the panel steers the fight, also where the fight was stopped before its end.
+   * TSUITE, The fight that is watched: what came of a fight that is only watched. It stands in place of the Combat
+   * outcome and of the slider, and nothing in the panel steers the fight, also where the fight was stopped before its
+   * end.
    */
   readonly watched?: ReactNode;
 }

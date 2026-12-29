@@ -23,7 +23,7 @@ const SIMULATORS: readonly OfferedSimulator[] = [
     simulator: 'combatSimulator',
     name: 'Combat simulator',
     purpose:
-      'Two teams fight a Tactical combat on a Combat map in three dimensions, or a hundred Quick combats at once.',
+      'Two teams fight a Tactical combat on a Combat map in three dimensions, or 200 Quick combats for the Odds of a Mission.',
   },
   {
     simulator: 'shootingSimulator',

@@ -1,7 +1,7 @@
 /**
- * ASIM, Summary: the tables and the charts that tell what the runs of a Launch came to, for the Autopilot simulator and
- * for `npm run autopilot:read` alike. Beside another Launch each value has that of the other next to it, and a mark where
- * chance does not explain the gap between them. Nothing here reads a browser.
+ * ASIM, Summary of a Launch: the tables and the charts that tell what the runs of a Launch came to, for the Autopilot
+ * simulator and for `npm run autopilot:read` alike. Beside another Launch each value has that of the other next to it,
+ * and a mark where chance does not explain the gap between them. Nothing here reads a browser.
  */
 import {
   chanceOfGap,
@@ -298,8 +298,9 @@ const lineColor = (sides: readonly Side[], place: number): string =>
 const QUARTER = '66';
 
 /**
- * ASIM, Summary: a chart of each measure over the Turns: what stands in the middle of the runs, and the range of the
- * middle half of them. A line ends where fewer than a tenth of the runs still go on, or fewer than 3 of them.
+ * ASIM, Summary of a Launch: a chart of each measure over the Turns: what stands in the middle of the runs, and the
+ * range of the middle half of them. A line ends where fewer than a tenth of the runs still go on, or fewer than 3 of
+ * them.
  */
 export function timeCharts(sides: readonly Side[]): readonly AgencyChart[] {
   const runs = sides.map(counted);
@@ -713,9 +714,9 @@ export function leftOutText({ digests }: Side): string | null {
 }
 
 /**
- * ASIM, Summary: what the runs of one Launch, or of two beside each other, came to, in the order of its questions: does it
- * win, where does it stand over time, what goes wrong and why, and is it a defect rather than balance. A table without a
- * row is left out, and so are all of them where no run counts.
+ * ASIM, Summary of a Launch: what the runs of one Launch, or of two beside each other, came to, in the order of its
+ * questions: does it win, where does it stand over time, what goes wrong and why, and is it a defect rather than
+ * balance. A table without a row is left out, and so are all of them where no run counts.
  */
 export function summaryTables(sides: readonly Side[]): readonly SummaryTable[] {
   return sides.every((side) => counted(side).length === 0)

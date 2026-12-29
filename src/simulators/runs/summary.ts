@@ -1,8 +1,8 @@
 /**
- * ASIM, Summary: what the runs of a Launch came to, all together. Each run is first reduced to a digest, so that of
- * another Launch beside which this one is laid no more is held than that. The tables and the charts that show it are made
- * by `src/web/autopilot-runs/summary-lines.ts`, for the screen and for `npm run autopilot:read` alike. Nothing here reads a
- * browser.
+ * ASIM, Summary of a Launch: what the runs of a Launch came to, all together. Each run is first reduced to a digest, so
+ * that of another Launch beside which this one is laid no more is held than that. The tables and the charts that show
+ * it are made by `src/web/autopilot-runs/summary-lines.ts`, for the screen and for `npm run autopilot:read` alike.
+ * Nothing here reads a browser.
  */
 import type { CombatOutcome } from '../../engine/index.ts';
 import { ableOf, deadOf, incapacitatedOf } from './comparing.ts';

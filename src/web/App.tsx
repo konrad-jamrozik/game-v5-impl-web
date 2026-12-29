@@ -31,7 +31,8 @@ export function App() {
   const [simulator, setSimulator] = useState<Simulator | null>(() => simulatorAt(window.location.search));
   // QSIM, Opening the Quick combat simulator: whether the address asks for Quick combats.
   const [opensQuick, setOpensQuick] = useState(() => opensQuickCombats(window.location.search));
-  // TSUITE, Opening: the fight or the Test run that the address names, which the Test suite screen opens with.
+  // TSUITE, Opening the Test suite screen: the fight or the Test run that the address names, which the Test suite
+  // screen opens with.
   const [suiteAsked, setSuiteAsked] = useState(() => suiteAskedBy(window.location.search));
   // TREC: what of a Tactical recording a simulator shows, from the list, from a link, or from another simulator. Each such
   // opening has a number, by which the screen is made anew for it.

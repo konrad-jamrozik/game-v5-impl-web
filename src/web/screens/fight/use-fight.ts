@@ -73,7 +73,10 @@ interface Ask {
   readonly time: number;
 }
 
-/** TSUITE, Fight, and TREC: how long before something happened its replay starts when it is asked for, in Ticks. */
+/**
+ * TSUITE, The fight that is watched, and TREC: how long before something happened its replay starts when it is asked
+ * for, in Ticks.
+ */
 const BEFORE_EVENT = 2 * TIME_UNIT;
 
 /** Runs `work` once the browser has nothing else to do, or soon where it cannot tell; what it returns cancels it. */
@@ -831,7 +834,10 @@ export function useFight(on: FightOn) {
   const endPhase = () => {
     orders.act({ kind: 'endPhase' }, true);
   };
-  /** TSUITE, Fight: takes the replay to shortly before something happened, playing or paused as it was, and selects who did it. */
+  /**
+   * TSUITE, The fight that is watched: takes the replay to shortly before something happened, playing or paused as it
+   * was, and selects who did it.
+   */
   const showEvent = (event: FightEvent) => {
     const wasRunning = running;
     seekByHand(Math.max(0, event.time - BEFORE_EVENT));

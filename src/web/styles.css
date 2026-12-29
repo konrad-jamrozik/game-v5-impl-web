@@ -8706,7 +8706,9 @@ label:has(> input[type='checkbox']:disabled) {
   min-width: 36px;
 }
 
-/* QSIM, Fighting: what the two teams fight with, Fight, and what is known of the fight before it and of a hundred. */
+/*
+ * QSIM, Seed and Odds of the teams: the Combat map, the seed, Fight, the Combat ratings, the odds, and the last fight.
+ */
 .quick-simulator-fight {
   display: flex;
   flex-direction: column;
@@ -10300,12 +10302,12 @@ input.ssim-seed {
   font-family: var(--font-figure);
 }
 
-/* TSUITE, Tests: the button of the Test run is as high as the select beside it. */
+/* TSUITE, The tests and their fights: the button of the Test run is as high as the select beside it. */
 .suite-run .btn {
   height: 28px;
 }
 
-/* TSUITE, Tests: each test beside its fights, by their seeds. */
+/* TSUITE, The tests and their fights: each test beside its fights, by their seeds. */
 .suite-table {
   gap: 6px;
 }
@@ -10414,12 +10416,15 @@ input.ssim-seed {
   font-size: 8px;
 }
 
-/* TSUITE, Tests: brought into view, the heading of the chosen test stands below the tabs, which stay at the top. */
+/*
+ * TSUITE, The tests and their fights: brought into view, the heading of the chosen test stands below the tabs, which
+ * stay at the top.
+ */
 .suite-asks {
   scroll-margin-top: 44px;
 }
 
-/* TSUITE, Tests: the pass condition of the chosen test, a line for each thing it asks for. */
+/* TSUITE, The tests and their fights: the pass condition of the chosen test, a line for each thing it asks for. */
 .suite-condition {
   width: 100%;
   border-collapse: collapse;
@@ -10459,7 +10464,7 @@ input.ssim-seed {
   width: 62px;
 }
 
-/* TSUITE, Fight: what happened in the watched fight, in the order of its time. */
+/* TSUITE, The fight that is watched: what happened in the watched fight, in the order of its time. */
 .suite-events {
   display: grid;
   gap: 1px;
@@ -10474,7 +10479,7 @@ input.ssim-seed {
   font-variant-numeric: tabular-nums;
 }
 
-/* TSUITE, Fight: the whole fight under the Map view. */
+/* TSUITE, The fight that is watched: the whole fight under the Map view. */
 .fight-timeline {
   display: grid;
   gap: 2px;
@@ -11129,7 +11134,7 @@ input.ssim-seed {
   background: var(--outcome-wiped);
 }
 
-/* ASIM, Summary: the runs of a launch one by one, or all together. */
+/* ASIM, Summary of a Launch: the runs of a launch one by one, or all together. */
 .auto-views {
   display: flex;
   flex-wrap: wrap;

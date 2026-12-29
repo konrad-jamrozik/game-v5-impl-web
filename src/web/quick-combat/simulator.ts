@@ -154,7 +154,7 @@ export function withSeed(
   return content.maps.some((each) => each.id === id) ? { map: id, teams, seed } : { ...setup, seed: trimmed };
 }
 
-/** QSIM, New seed: the same setup with another seed: in a Tactical setup seed that the Seed field holds, its own. */
+/** QSIM, Seed: the same setup with another seed: in a Tactical setup seed that the Seed field holds, its own. */
 export function withNewSeed(setup: SimulatorSetup, random: number): SimulatorSetup {
   if (!holdsSetupSeed(setup)) {
     return { ...setup, seed: newSeed(random, setup.seed) };
