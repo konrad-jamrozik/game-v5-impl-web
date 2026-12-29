@@ -44,13 +44,15 @@ export function shownChart<T extends SeriesChartData>(chart: T, lastOnly: boolea
   return chartFrom(chart, lastTurnsFrom(turns, lastOnly));
 }
 
-/** VIS, Charts: a legend lists the series in their order, the bar series first, each a line or a square. */
+/** VIS, Charts: a legend lists the series in their order, the bar series first, each a line or a square; no ends of a range. */
 export function legendOf(
   chart: SeriesChartData,
 ): { readonly name: string; readonly color: string; readonly line: boolean }[] {
   return [
     ...chart.barSeries.map((series) => ({ name: series.name, color: series.color, line: false })),
-    ...chart.lines.map((line) => ({ name: line.name, color: line.color, line: true })),
+    ...chart.lines
+      .filter(({ isEdge }) => isEdge !== true)
+      .map((line) => ({ name: line.name, color: line.color, line: true })),
   ];
 }
 

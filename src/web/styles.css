@@ -11673,6 +11673,24 @@ select.value-refused {
   width: 56px;
 }
 
+/* What is assumed stands as a list, like the values below it. */
+.values-assumed {
+  display: grid;
+  gap: 2px;
+}
+
+.values-assumed .values-option {
+  justify-content: space-between;
+}
+
+.values-tab-campaign .values-charts {
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+}
+
+.values-tab-campaign .chart-fitted .chart-plot {
+  min-height: 170px;
+}
+
 /* As wide as either of the button and the result that takes its place, so that no column moves. */
 .values-fought,
 .values-table .value-made .values-fight {

@@ -135,7 +135,7 @@ export interface ForSale {
 /** Of some Weapons, Armors, or Explosives, those that can be bought by a moment, the cheapest first. */
 export function boughtBy<T extends ForSale>(
   items: Iterable<T>,
-  { levels: [, most] }: Moment,
+  { levels: [, most] }: Pick<Moment, 'levels'>,
   gdrs: GdrCatalog,
 ): readonly T[] {
   const { leads } = initiativeOperationLevels(gdrs);

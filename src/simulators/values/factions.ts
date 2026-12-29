@@ -11,6 +11,7 @@ import {
   archetypeEnemiesCombatRating,
   type FactionActivityLevelGdr,
   type GdrCatalog,
+  type MissionSiteArchetypeGdr,
 } from '../../engine/index.ts';
 import { standardStart } from './economy.ts';
 import { gainOf, turnsOfLead, victoryWay, type InvestigatingTeam } from './leads.ts';
@@ -94,6 +95,54 @@ export function activityFigures(gdrs: GdrCatalog): readonly ActivityFigures[] {
     };
   });
 }
+
+/** What a Faction does in a Turn: that of the last FactionActivityLevel which it has entered by then. */
+const doneIn = (
+  activity: readonly ActivityFigures[],
+  faction: number,
+  turn: number,
+): ActivityFigures | undefined =>
+  activity.findLast(({ from }) => (from[faction] ?? Number.POSITIVE_INFINITY) <= turn);
+
+/** How many operations of all Factions come in a Turn on average, of each Faction operation level, in the order of these. */
+export function operationsByTurn(gdrs: GdrCatalog): (turn: number) => readonly number[] {
+  const activity = activityFigures(gdrs);
+  return (turn) => {
+    const does = gdrs.factionArchetypes.map((_faction, at) => doneIn(activity, at, turn));
+    return gdrs.factionOperationLevels.map((_level, i) =>
+      does.reduce((sum, each) => sum + (each?.operations ?? 0) * (each?.shares[i] ?? 0), 0),
+    );
+  };
+}
+
+/** A kind of Response Mission site, with the place of its Faction operation level among all of them. */
+interface ResponseSite {
+  readonly site: MissionSiteArchetypeGdr;
+  readonly level: number;
+  /** The Combat rating of its Enemies on their ground. */
+  readonly rating: number;
+}
+
+/** The kinds of Response Mission sites, those with the weakest Enemies first. */
+export const responseSites = (gdrs: GdrCatalog): readonly ResponseSite[] =>
+  gdrs.missionSiteArchetypes
+    .filter(({ kind }) => kind === 'response')
+    .map((site) => ({
+      site,
+      level: gdrs.factionOperationLevels.findIndex(({ level }) => level === site.operationLevel),
+      rating: archetypeEnemiesCombatRating(site, gdrs),
+    }))
+    .sort((a, b) => a.rating - b.rating);
+
+/** How many of some operations lead to each of these sites: each is as likely as the others of its level. */
+export const sitesOfOperations = (
+  operations: readonly number[],
+  sites: readonly ResponseSite[],
+): readonly (ResponseSite & { readonly count: number })[] =>
+  sites.flatMap((site) => {
+    const count = (operations[site.level] ?? 0) / sites.filter(({ level }) => level === site.level).length;
+    return count > 0 ? [{ ...site, count }] : [];
+  });
 
 /** An Initiative Mission that a team Wins on its way. */
 interface InitiativeWin {
@@ -190,17 +239,21 @@ export interface FactionForecast {
   readonly wayDone: readonly (number | null)[];
 }
 
-/** The value of some, each with how much it counts, that a share of them does not exceed; null where there are none. */
-function notExceeded(weighted: readonly (readonly [value: number, weight: number])[], share: number) {
-  const all = weighted.reduce((sum, [, weight]) => sum + weight, 0);
-  let sum = 0;
-  for (const [value, weight] of weighted) {
-    sum += weight;
-    if (sum >= share * all - 1e-9) {
-      return value;
+/** The Combat rating that each of `RATING_SHARES` of some Missions does not exceed, the weakest first; null without any. */
+export function ratingsNotExceeded(
+  missions: readonly { readonly rating: number; readonly count: number }[],
+): readonly (number | null)[] {
+  const all = missions.reduce((sum, { count }) => sum + count, 0);
+  return RATING_SHARES.map((share) => {
+    let sum = 0;
+    for (const { rating, count } of missions) {
+      sum += count;
+      if (sum >= (share / 100) * all - 1e-9) {
+        return rating;
+      }
     }
-  }
-  return null;
+    return null;
+  });
 }
 
 /** What is to be expected of the Factions over a Campaign. */
@@ -211,17 +264,7 @@ export function factionForecast(gdrs: GdrCatalog, assumed: FactionAssumptions): 
   const panicLimit = gdrs.endingParameters.defeatAtPanicPct;
   const start = assumed.withStartingFunding ? standardStart(gdrs).startingFunding : 0;
   const wins = initiativeWins(gdrs, assumed);
-  const sites = gdrs.missionSiteArchetypes
-    .filter(({ kind }) => kind === 'response')
-    .map((site) => ({
-      site: site.id,
-      level: levels.findIndex(({ level }) => level === site.operationLevel),
-      rating: archetypeEnemiesCombatRating(site, gdrs),
-    }))
-    .sort((a, b) => a.rating - b.rating);
-  /** What a Faction does in a Turn: the last level that it has entered by then. */
-  const inTurn = (faction: number, turn: number): ActivityFigures | undefined =>
-    activity.findLast(({ from }) => (from[faction] ?? Number.POSITIVE_INFINITY) <= turn);
+  const sites = responseSites(gdrs);
 
   let panicHundredths = 0;
   let funding = start;
@@ -242,7 +285,7 @@ export function factionForecast(gdrs: GdrCatalog, assumed: FactionAssumptions): 
       const coming = levels.map(() => 0);
       let raised = 0;
       gdrs.factionArchetypes.forEach((_faction, at) => {
-        const does = inTurn(at, turn);
+        const does = doneIn(activity, at, turn);
         if (does === undefined || does.operations === 0) {
           return;
         }
@@ -270,11 +313,7 @@ export function factionForecast(gdrs: GdrCatalog, assumed: FactionAssumptions): 
     moneySoFar += money;
     fundingReceived += received;
 
-    // Each Mission site of a level counts for its part of the operations of the level.
-    const possible = sites.flatMap(({ site, level, rating }) => {
-      const count = (operations[level] ?? 0) / sites.filter((other) => other.level === level).length;
-      return count > 0 ? [{ site, rating, count }] : [];
-    });
+    const possible = sitesOfOperations(operations, sites);
     const last = possible.at(-1);
     const strongest = possible.find(({ rating }) => rating === last?.rating) ?? null;
 
@@ -301,17 +340,12 @@ export function factionForecast(gdrs: GdrCatalog, assumed: FactionAssumptions): 
       funding,
       fundingReceived,
       panic: panicHundredths / 100,
-      ratings: RATING_SHARES.map((share) =>
-        notExceeded(
-          possible.map(({ rating, count }) => [rating, count] as const),
-          share / 100,
-        ),
-      ),
+      ratings: ratingsNotExceeded(possible),
       strongest:
         strongest === null
           ? null
           : {
-              site: strongest.site,
+              site: strongest.site.id,
               rating: strongest.rating,
               // Operations that come independently of each other: none of them comes with the chance e to the power of
               // minus as many as are expected.

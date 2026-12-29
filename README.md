@@ -302,6 +302,21 @@ Whatever measures or tunes the balance needs the approval of the Game designer f
 how a question is answered with these commands. `--json` gives what a file of the folder holds, for a script that computes
 with it.
 
+## The Campaign estimator
+
+`npm run balance:estimate` tells how a Campaign goes on average: at some Turns, how many Agents the Agency has, how good
+they are, what they carry, and for how many of the Missions that is enough. It is worked out from the values of the game
+and from what is assumed of the Player, and plays nothing, so it needs no approval. The tab "Campaign" of the Values
+screen shows the same as lines, which move as soon as a value is changed. The Spec repo says
+[how far to trust it](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/design/ui/campaign-estimator.md).
+
+```sh
+npm run balance:estimate                                             # a Player who wins 90% of their Missions
+npm run balance:estimate -- --won 70,80,90 --turns 200               # three Players, for 200 Turns
+npm run balance:estimate -- --assume team=40,margin=100              # with fewer Agents on each Mission, and bolder
+npm run balance:estimate -- --variant lasers-cost-more               # with the values of a Variant, beside the game
+```
+
 ## Fights of Missions
 
 `npm run missions:fight` fights the Tactical combats of Missions many times over with made-up teams, headless and side by
@@ -319,7 +334,7 @@ npm run missions:fight -- --rating 80,120 --quick --seeds 1000                  
 
 How well the Combat rating and the Odds of a Mission foretell who wins is measured by Match-ups. Teams that a Player might
 really send fight the same Combats again and again with a single thing changed, e.g. the Weapon of everybody in the team.
-The Spec repo says [which Match-ups count](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balancing.md#match-ups),
+The Spec repo says [which Match-ups count](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balance-pass.md#match-ups),
 and that nobody has them fought before the Game designer has approved it.
 
 `npm run match-ups:fight` builds the teams, has them fight, and keeps what came of it in the folder as one Match-up run,
@@ -362,7 +377,7 @@ npm run quick:compare -- m-p2w8 --variant less-luck                           # 
 ## Balance targets
 
 `npm run balance:targets` tells how far the game is from being balanced. It lays each
-[Balance target](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balancing.md#balance-targets)
+[Balance target](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balance-pass.md#balance-targets)
 beside what was measured last with the same values, and says whether it is met, missed, or open, because too little was
 played to tell. It reads the folder and plays nothing by itself. With `--play` it first plays the Balance tiers that are
 named, by the commands of the sections above. That needs the approval of the Game designer.

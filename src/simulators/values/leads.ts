@@ -14,15 +14,16 @@ import {
 } from '../../engine/index.ts';
 import { workerAt } from './economy.ts';
 
-/** Some rested Agents who investigate together, each of one level in each of the twelve Attributes, in hundredths. */
+/** Some Agents who investigate together, each of one level in each of the twelve Attributes, in hundredths. */
 export interface InvestigatingTeam {
   readonly agents: number;
   readonly level: number;
 }
 
-/** What a team adds to the progress of an Investigation in a Turn, in hundredths of a progress point. */
-export function gainOf({ agents, level }: InvestigatingTeam, gdrs: GdrCatalog): number {
-  return progressGain(agents, agents * progressOf(workerAt(level, gdrs), gdrs), gdrs.investigationParameters);
+/** What a team adds to the progress of an Investigation in a Turn, in hundredths of a progress point; rested, or tired. */
+export function gainOf({ agents, level }: InvestigatingTeam, gdrs: GdrCatalog, exhaustion = 0): number {
+  const brought = agents * progressOf(workerAt(level, gdrs, exhaustion), gdrs);
+  return progressGain(agents, brought, gdrs.investigationParameters);
 }
 
 /**
@@ -96,7 +97,16 @@ export function victoryWay({ leads, factionArchetypes }: GdrCatalog): VictoryWay
       (lead) =>
         !lead.onCompletion.winCampaign && leads.some((other) => leadCreditedToInvestigation(other, lead.id)),
     ),
-    ofFactions: factionArchetypes.map(({ id }) => leads.filter(({ faction }) => faction === id)),
+    // A Lead that nothing waits for is on no way, e.g. one that only Unlocks an Item.
+    ofFactions: factionArchetypes.map(({ id }) =>
+      leads.filter(
+        ({ id: lead, faction, onCompletion }) =>
+          faction === id &&
+          (onCompletion.createMissionSite !== null ||
+            onCompletion.eliminateFaction ||
+            leads.some((other) => leadCreditedToInvestigation(other, lead))),
+      ),
+    ),
     after: ofNone.filter(({ onCompletion }) => onCompletion.winCampaign),
   };
 }

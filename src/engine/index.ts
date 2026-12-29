@@ -239,6 +239,7 @@ export {
   isFitForWork,
   pointsAt,
   workCapacity,
+  trainingGainProbability,
   workContribution,
 } from './mechanics/agents/agents.ts';
 export { damageBounds } from './mechanics/combat/combat.ts';

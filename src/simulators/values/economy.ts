@@ -18,13 +18,15 @@ import { countUntil } from './agents.ts';
 /** The levels, in hundredths, of better Agents whose work is told beside that of a Recruit. */
 const BETTER_LEVELS = [500, 800] as const;
 
-/** A rested Agent who has one level in each of the twelve Attributes, as the rules read what their work brings. */
+/** An Agent who has one level in each of the twelve Attributes, as the rules read what their work brings. */
 export const workerAt = (
   level: number,
   { attributeParameters }: Pick<GdrCatalog, 'attributeParameters'>,
+  /** In points. */
+  exhaustion = 0,
 ) => ({
   attributePoints: pointsAt(attributeParameters, level),
-  exactExhaustionHundredths: 0,
+  exactExhaustionHundredths: 100 * exhaustion,
 });
 
 /** What the values of the money come to before the Agency buys any Upgrade. */

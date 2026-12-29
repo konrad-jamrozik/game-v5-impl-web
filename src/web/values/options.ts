@@ -4,6 +4,7 @@
  * assumed of the Player. Nothing here reads a browser.
  */
 import type { GdrCatalog } from '../../engine/index.ts';
+import { USUAL_CAMPAIGN, type CampaignAssumptions } from '../../simulators/values/campaign-estimate.ts';
 import type { TestTeam } from '../../simulators/values/combat.ts';
 import type { FactionAssumptions } from '../../simulators/values/factions.ts';
 import type { InvestigatingTeam } from '../../simulators/values/leads.ts';
@@ -20,6 +21,7 @@ export const VALUES_TABS = [
   { tab: 'money', label: 'Money' },
   { tab: 'leads', label: 'Leads' },
   { tab: 'factions', label: 'Factions' },
+  { tab: 'campaign', label: 'Campaign' },
   { tab: 'all', label: 'All values' },
 ] as const;
 export type ValuesTab = (typeof VALUES_TABS)[number]['tab'];
@@ -40,6 +42,9 @@ export interface ValuesOptions {
   readonly factions: FactionAssumptions;
   /** How many Turns the tab of the Factions shows. */
   readonly turns: number;
+  readonly campaign: CampaignAssumptions;
+  /** How many Turns the tab of the Campaign shows. */
+  readonly campaignTurns: number;
   /** The kind of values that the last tab shows. */
   readonly kind: string;
 }
@@ -63,7 +68,26 @@ export const LIMITS = {
   won: { least: 0, most: 100, step: 5 },
   teams: { least: 1, most: 3 },
   turns: { least: 10, most: 1_500, step: 50 },
+  share: { least: 0, most: 100, step: 5 },
+  killed: { least: 0, most: 100 },
+  margin: { least: 0, most: 500, step: 10 },
+  every: { least: 1, most: 1_000 },
 } as const satisfies Readonly<Record<string, NumberLimits>>;
+
+/** The limits of what the Campaign estimator assumes. */
+export const CAMPAIGN_LIMITS: Readonly<Record<keyof CampaignAssumptions, NumberLimits>> = {
+  won: LIMITS.won,
+  margin: LIMITS.margin,
+  team: LIMITS.share,
+  initiativeEvery: LIMITS.every,
+  killedWon: LIMITS.killed,
+  killedLost: LIMITS.killed,
+  contracting: LIMITS.share,
+  training: LIMITS.share,
+  investigators: LIMITS.agents,
+  hiring: LIMITS.share,
+  equipment: LIMITS.share,
+};
 
 /** The nearest whole number that the limits allow; `otherwise` for what is no number. */
 export const numberWithin = (given: unknown, { least, most }: NumberLimits, otherwise: number): number =>
@@ -89,6 +113,8 @@ function opening({ agentArchetype: { weapon, armor } }: Pick<GdrCatalog, 'agentA
     investigators: { agents: 4, level: 300 },
     factions: { won: 70, withStartingFunding: false, teams: 3, team: { agents: 4, level: 300 } },
     turns: 200,
+    campaign: USUAL_CAMPAIGN,
+    campaignTurns: 400,
     kind: '',
   };
 }
@@ -123,6 +149,7 @@ export function valuesOptionsOf(
   const { weapon, armor } = team;
   const carried = recordOf(team['explosives']);
   const factions = recordOf(held['factions']);
+  const campaign = recordOf(held['campaign']);
   return {
     tab: VALUES_TABS.find(({ tab }) => tab === held['tab'])?.tab ?? first.tab,
     team: {
@@ -149,6 +176,11 @@ export function valuesOptionsOf(
       team: teamKept(factions['team'], first.factions.team),
     },
     turns: numberWithin(held['turns'], LIMITS.turns, first.turns),
+    campaign: (Object.keys(CAMPAIGN_LIMITS) as (keyof CampaignAssumptions)[]).reduce<CampaignAssumptions>(
+      (all, key) => ({ ...all, [key]: numberWithin(campaign[key], CAMPAIGN_LIMITS[key], all[key]) }),
+      first.campaign,
+    ),
+    campaignTurns: numberWithin(held['campaignTurns'], LIMITS.turns, first.campaignTurns),
     kind: typeof held['kind'] === 'string' ? held['kind'] : first.kind,
   };
 }

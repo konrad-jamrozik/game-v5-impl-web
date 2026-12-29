@@ -1,9 +1,10 @@
 /**
  * Browser tests of VALUES, the Values screen: that a value is changed where it is read, that what follows from it changes
  * with it, and that it stands beside every tab until it is taken back; that the Test team fights at every kind of Mission
- * site; and that the Match-ups which a command has fought show. How what follows is worked out, and where the Test team
- * fights again, is tested in `tests/web/values-screen.test.ts`, what the Match-ups tell in `tests/web/match-ups.test.ts`,
- * and that a Variant holds for every simulator in `e2e/variants.spec.ts`.
+ * site; that the Campaign estimator follows the values and what is assumed; and that the Match-ups which a command has
+ * fought show. How what follows is worked out, and where the Test team fights again, is tested in
+ * `tests/web/values-screen.test.ts`, the estimate in `tests/web/campaign-estimate.test.ts`, what the Match-ups tell in
+ * `tests/web/match-ups.test.ts`, and that a Variant holds for every simulator in `e2e/variants.spec.ts`.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { said, withFolder } from './commands.ts';
@@ -81,6 +82,31 @@ test('VALUES, The Test team: fights Quick combats at every kind of Mission site,
   await expect(id(page, 'made-mission_site_archetypes.apprehend_member.tactical-wins')).toHaveText(/%/, {
     timeout: 60_000,
   });
+});
+
+test('ESTIM: the Campaign that is estimated follows a changed value, beside that of the game, and what is assumed of the Player', async ({
+  page,
+}) => {
+  await page.goto('/?values');
+  await id(page, 'values-tab-campaign').click();
+  const table = id(page, 'values-campaign-turns-table');
+  const own = await table.innerText();
+  const ofGame = id(page, 'values-campaign-charts').getByText('In the game as it is').first();
+  await expect(ofGame).toBeHidden();
+
+  await enter(page, 'economy_parameters.hire_cost', '500');
+  await expect(table).not.toHaveText(own, { useInnerText: true });
+  await expect(ofGame).toBeVisible();
+  await id(page, 'values-reset-all').click();
+  await expect(table).toHaveText(own, { useInnerText: true });
+
+  // What is assumed is kept, also for the next time that the screen is opened.
+  const won = id(page, 'values-campaign-won');
+  await won.fill('60');
+  await won.press('Enter');
+  await expect(table).not.toHaveText(own, { useInnerText: true });
+  await page.reload();
+  await expect(won).toHaveValue('60');
 });
 
 test('VALUES, How well the winner is foretold: the Match-ups that a command has fought are judged by a changed Combat rating at once, and no longer count once their Combats would go otherwise', async ({

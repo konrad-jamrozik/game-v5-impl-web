@@ -385,7 +385,7 @@ export const wayTable = (): MatchUpTable => ({
 /* The Match-ups */
 
 /** What somebody has, e.g. "Rifle, Ballistic vest, 1 Frag grenade". */
-const kitText = (
+export const kitText = (
   { weapon, armor, explosives, exhaustion = 0 }: Omit<AlikeAgent, 'level' | 'offsets'>,
   gdrs: GdrCatalog,
 ): string =>
