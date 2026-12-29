@@ -1,5 +1,5 @@
 /**
- * BALANCE, Match-ups: builds the Match-ups and has each of their teams fight. First come the Quick combats by which the Odds
+ * BPASS, Match-ups: builds the Match-ups and has each of their teams fight. First come the Quick combats by which the Odds
  * of a Mission are told: they show how many Agents a team needs and which Match-ups are open. Then come the Tactical
  * combats, the first of every team before the second of any, so that a run that is out of time tells of all teams alike. All
  * of it is kept as one Match-up run. The Values screen of the game shows it, and `npm run rating:compare`,

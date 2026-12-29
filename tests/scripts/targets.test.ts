@@ -1,5 +1,5 @@
 /**
- * Tests of BALANCE, Balance targets and Limit cases: when one is met, what counts of many Campaigns, and with how few
+ * Tests of BPASS, Balance targets and Limit cases: when one is met, what counts of many Campaigns, and with how few
  * Missions Won a Campaign can still be won. Made-up results serve, since no Balancing run is played for a test.
  */
 import { describe, expect, it } from 'vite-plus/test';
@@ -12,7 +12,7 @@ import {
   type Verdict,
 } from '../../scripts/targets.ts';
 
-describe('BALANCE: a Balance target', () => {
+describe('BPASS: a Balance target', () => {
   it.each<readonly [Verdict, number, number]>([
     ['met', 190, 200],
     ['missed', 120, 200],
@@ -42,7 +42,7 @@ describe('BALANCE: a Balance target', () => {
   });
 });
 
-it('BALANCE, Limit cases: a Campaign can still be won with a share of the Missions with which 1 of 10 are', () => {
+it('BPASS, Limit cases: a Campaign can still be won with a share of the Missions with which 1 of 10 are', () => {
   const cases = [
     { won: 100, campaigns: 40, victories: 40 },
     { won: 70, campaigns: 40, victories: 4 },

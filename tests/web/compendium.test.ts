@@ -706,7 +706,7 @@ describe('COMPV: Subject data sheets', () => {
     const explosivesOf = (id: string) => rowsOf(revealedSheetOf(newCampaign(), id))['Explosives'];
     const enemies = [...gdrs.enemyArchetypes.values()];
     const [several, none] = [
-      enemies.find((enemy) => Object.keys(enemy.explosives).length > 1)!,
+      enemies.find((enemy) => Object.values(enemy.explosives).some((count) => count > 1))!,
       enemies.find((enemy) => Object.keys(enemy.explosives).length === 0)!,
     ];
     expect(explosivesOf(several.id)).toBe(

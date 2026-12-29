@@ -1,5 +1,5 @@
 /**
- * BALANCE, Limit cases: the clock of the Factions, worked out: from which Turn on a Mission site of each Faction operation
+ * BPASS, Limit cases: the clock of the Factions, worked out: from which Turn on a Mission site of each Faction operation
  * level can be there, and by which Turn one has come in half of all Campaigns. The rules of the game are asked again and
  * again, once with every random outcome that they can have. So nothing is played, and none of them is written here once
  * more.

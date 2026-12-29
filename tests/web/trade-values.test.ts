@@ -12,7 +12,7 @@ describe('EQUIP: Buying Items and Selling Items, as the screens work them out', 
     const { player } = engine;
     const agency = () => ok(player.queries.getCurrentLiveWorldState()).agency;
     const offered = agency().equipment.items.filter((item) => item.unlocked);
-    expect(new Set(offered.map((item) => item.kind))).toEqual(new Set(['weapon', 'explosive', 'ammo']));
+    expect(new Set(offered.map((item) => item.kind))).toEqual(new Set(['weapon', 'ammo']));
     const trade = offered.map((item, at) => ({ id: item.id, count: 7 + 6 * at }));
     const entries = offered.map((item, at): TradeEntry => ({
       price: item.price,

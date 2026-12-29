@@ -384,7 +384,7 @@ const schemas = {
       shot: z.enum(WEAPON_SHOTS),
       price: whole(1).optional(),
       ammo_type: id.optional(),
-      unlocked_by: z.array(id).min(1).optional(),
+      unlocked_by: z.array(id).optional(),
     })
     // COMBAT, Weapon: `ammo_type` is present exactly when `price` is, and `unlocked_by` only with `price`.
     .refine((g) => (g.price === undefined) === (g.ammo_type === undefined))
@@ -408,7 +408,7 @@ const schemas = {
       name,
       base_armor: whole(0),
       price: whole(1).optional(),
-      unlocked_by: z.array(id).min(1).optional(),
+      unlocked_by: z.array(id).optional(),
     })
     .refine((g) => g.unlocked_by === undefined || g.price !== undefined)
     .transform((g) => ({
@@ -1255,7 +1255,7 @@ const schemas = {
       blast: z.enum(BLAST_LOOKS),
       combat_rating: whole(1),
       price: whole(1).optional(),
-      unlocked_by: z.array(id).min(1).optional(),
+      unlocked_by: z.array(id).optional(),
     })
     .refine((g) => g.unlocked_by === undefined || g.price !== undefined)
     .transform((g) => ({

@@ -162,18 +162,20 @@ describe('BASICAI: Equipping', () => {
     const { engine, live } = await newCampaign('explosives');
     const { explosives } = ok(engine.player.queries.getGameData());
     const stunner = explosives.reduce((best, one) => (one.stun > best.stun ? one : best));
-    const harmer = explosives.find(
-      ({ id, damage }) =>
-        damage > 0 && live.agency.equipment.items.some((item) => item.id === id && item.unlocked),
-    );
+    const harmer = explosives.find(({ damage, stun }) => damage > stun);
     if (harmer === undefined) {
-      throw new Error('The Game build has no Explosive that harms and is Unlocked from the start.');
+      throw new Error('The Game build has no Explosive that harms more than it stuns.');
     }
     const [first, second] = [...live.agents].sort(byDeployedFirst) as [AgentView, AgentView];
-    // One that harms and three that stun, for two Agents.
-    const items = live.agency.equipment.items.map((item) =>
-      item.id === stunner.id ? { ...item, owned: 3 } : item.id === harmer.id ? { ...item, owned: 1 } : item,
-    );
+    // One that harms and three that stun, for two Agents, as if the Agency could buy more of both.
+    const owned = new Map([
+      [stunner.id, 3],
+      [harmer.id, 1],
+    ]);
+    const items = live.agency.equipment.items.map((item) => ({
+      ...item,
+      ...(owned.has(item.id) ? { owned: owned.get(item.id) ?? 0, unlocked: true } : {}),
+    }));
     const view: EquipmentView = { ...live.agency.equipment, items };
     expect([...planExplosives([second, first], view, explosives, 2)]).toEqual([
       [first.id, { [stunner.id]: 1, [harmer.id]: 1 }],

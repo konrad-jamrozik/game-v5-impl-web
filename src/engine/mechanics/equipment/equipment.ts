@@ -79,7 +79,10 @@ export function equippedCounts(
   return counts;
 }
 
-/** EQUIP, Unlocked Items: an Item with no `unlocked_by` is Unlocked, else once any Lead it lists is completed. */
+/**
+ * EQUIP, Unlocked Items: an Item with no `unlocked_by` is Unlocked, else once any Lead it lists is completed, so never
+ * where it lists none.
+ */
 export function itemUnlocked(item: EquipmentGdr, world: ConditionWorld): boolean {
   return item.unlockedBy === null || item.unlockedBy.some((lead) => leadCompletedHolds(lead, world));
 }

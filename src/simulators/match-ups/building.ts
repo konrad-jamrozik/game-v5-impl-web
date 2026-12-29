@@ -1,5 +1,5 @@
 /**
- * BALANCE, Which Match-ups count: builds the Match-ups out of what a Player could have. At each Mission site of a moment,
+ * BPASS, Which Match-ups count: builds the Match-ups out of what a Player could have. At each Mission site of a moment,
  * and in each way in which a Player might put a team together, the smallest team is looked for that wins as many of its
  * Quick combats as the way asks for. Then a single thing is changed in it, and each time another one. A Match-up in which
  * no change can decide who wins any more is left out.

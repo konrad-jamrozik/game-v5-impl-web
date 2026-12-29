@@ -1,5 +1,5 @@
 /**
- * BALANCE, Limit cases: what the game allows at all, so that everybody knows it before a value is tuned. It prints three
+ * BPASS, Limit cases: what the game allows at all, so that everybody knows it before a value is tuned. It prints three
  * tables:
  *
  * 1. The clock of the Factions, which is worked out, so that it is a true limit.

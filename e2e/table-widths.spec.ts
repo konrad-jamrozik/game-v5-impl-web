@@ -347,7 +347,7 @@ test('no table cuts the widest values short, and every table fits its view', asy
   await page.goto('/');
   await id(page, 'advanced-options').click();
   await id(page, 'preset-select').selectOption('showcase');
-  await id(page, 'seed-input').fill('table-widths');
+  await id(page, 'seed-input').fill('wide-tables');
   await id(page, 'new-campaign').click();
   await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
   await id(page, 'special-event-continue').click();

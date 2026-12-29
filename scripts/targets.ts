@@ -1,14 +1,14 @@
 /**
- * BALANCE, Balance targets: what the game has to reach, and whether it does by what was measured. Each measured value comes
+ * BPASS, Balance targets: what the game has to reach, and whether it does by what was measured. Each measured value comes
  * with the bounds between which chance lets the true one lie, so that a Balance target is met, or missed, only where chance
- * does not explain it. Only the Game designer sets a Balance target, in BALANCE, AIEXPECT, or QCOMBAT, and it is written
+ * does not explain it. Only the Game designer sets a Balance target, in BPASS, AIEXPECT, or QCOMBAT, and it is written
  * down here after them.
  */
 import { luckOf, luckOfWorst } from '../src/simulators/match-ups/comparing.ts';
 import { quantile } from '../src/simulators/runs/comparing.ts';
 import { lossShareOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 
-/** BALANCE: the Limit cases, which come before the Balance tiers, and the four of these. */
+/** BPASS: the Limit cases, which come before the Balance tiers, and the four of these. */
 export type Tier = 'limits' | '1' | '2' | '3' | '4';
 export const TIERS: Readonly<Record<Tier, string>> = {
   limits: 'Limit cases',

@@ -287,7 +287,7 @@ played. `npm run autopilot:read` tells it in text, by the names and the addresse
 npm run autopilot:run -- --why "<what for>" --runs 12 --seed one            # 12 Campaigns with Quick combats
 npm run autopilot:run -- --why "<what for>" --combats tactical --turns 100  # one with Tactical combats, for 100 Turns
 npm run autopilot:run -- --why "<what for>" --variant bolder-teams          # with a Variant in place of the game
-npm run balance:limits                              # what the game allows at all: its Limit cases, as BALANCE lists them
+npm run balance:limits                              # what the game allows at all: its Limit cases, as BPASS lists them
 npm run autopilot:read                              # what the folder holds
 npm run autopilot:read -- k3f9                      # a launch: its runs all together, and one by one
 npm run autopilot:read -- k3f9 m2x1                 # two launches beside each other

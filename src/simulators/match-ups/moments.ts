@@ -1,5 +1,5 @@
 /**
- * BALANCE, Which Match-ups count: what a Player could have by an early, a middle, and a late Turn, and in which ways a team
+ * BPASS, Which Match-ups count: what a Player could have by an early, a middle, and a late Turn, and in which ways a team
  * can use it. All of this is assumed, and only the Game designer can say whether a Player would really have it and do so.
  * The Values screen shows it to them, and here is where it is changed. What could be bought by then, and which Mission
  * sites there are, is not assumed but follows from the operation levels. Nothing here reads a browser.
@@ -50,7 +50,7 @@ export const MOMENTS: readonly Moment[] = [
       missions: 5,
       weapon: 'combat_pistol',
       armor: 'padded_jacket',
-      explosives: { frag_grenade: 1, stun_grenade: 1 },
+      explosives: {},
     },
   },
   {
@@ -65,7 +65,7 @@ export const MOMENTS: readonly Moment[] = [
       missions: 15,
       weapon: 'rifle',
       armor: 'battle_suit',
-      explosives: { frag_grenade: 1, stun_grenade: 1 },
+      explosives: { frag_grenade: 2 },
     },
   },
   {
@@ -79,13 +79,13 @@ export const MOMENTS: readonly Moment[] = [
       missions: 12,
       weapon: 'laser_rifle',
       armor: 'tactical_armor',
-      explosives: { frag_grenade: 1, stun_grenade: 1 },
+      explosives: { frag_grenade: 1 },
     },
     best: {
       missions: 30,
       weapon: 'laser_rifle',
       armor: 'augmented_battle_suit',
-      explosives: { rocket: 1, frag_grenade: 1, stun_grenade: 1 },
+      explosives: { frag_grenade: 2 },
     },
   },
 ];

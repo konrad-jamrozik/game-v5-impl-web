@@ -147,7 +147,14 @@ describe('GDRS: the GDRs', () => {
     // Follow each Faction's chain from its first Lead: a Lead that creates a Mission site discovers the next Lead by a
     // Won Mission there, through `mission_won` naming it or `mission_won_with_enemy` naming one of its Enemies, and
     // one that creates none discovers the next one by its completion, up to the Terminate Lead. A Lead that an earlier
-    // Mission site of the chain already discovered is not discovered again.
+    // Mission site of the chain already discovered is not discovered again. One that leads to nothing further lies beside
+    // the chain, e.g. the interrogation of a Soldier, which only unlocks an Item.
+    const leadsOn = ({ id, onCompletion }: (typeof catalog.leads)[number]) =>
+      onCompletion.createMissionSite !== null ||
+      onCompletion.eliminateFaction ||
+      catalog.leads.some(
+        ({ discoveredWhen }) => discoveredWhen?.kind === 'lead_completed' && discoveredWhen.lead === id,
+      );
     const enemiesAt = (site: string) =>
       catalog.missionSiteArchetypes.find((item) => item.id === site)!.enemies.map(([enemy]) => enemy);
     const next = (lead: string, site: string | null, passed: readonly string[] = []) =>
@@ -171,7 +178,7 @@ describe('GDRS: the GDRs', () => {
       let lead = starts[0]!;
       const path: string[] = [lead.id];
       while (!lead.onCompletion.eliminateFaction) {
-        const following = next(lead.id, lead.onCompletion.createMissionSite, path);
+        const following = next(lead.id, lead.onCompletion.createMissionSite, path).filter(leadsOn);
         expect(following, `after ${lead.id}`).toHaveLength(1);
         lead = following[0]!;
         // A chain that came back to a Lead it passed would never reach its Terminate Lead.

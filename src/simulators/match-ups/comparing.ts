@@ -59,7 +59,7 @@ export const luckOfWorst = (count: number): number => deviationsFor(0.025 / coun
 
 /** The Combat ratings of a team, as shares of that of the Enemies, by which the Combats are sorted. */
 const SHARES = [0, 0.5, 0.8, 1, 1.2, 1.5, 2, Infinity] as const;
-/** BALANCE, Balance targets: for teams from half to twice the Combat rating of the Enemies it has to be right. */
+/** BPASS, Balance targets: for teams from half to twice the Combat rating of the Enemies it has to be right. */
 const JUDGED = { from: 0.5, to: 2 } as const;
 
 /** From which share of the Combat rating of the Enemies on, and up to which, that of a team is. */

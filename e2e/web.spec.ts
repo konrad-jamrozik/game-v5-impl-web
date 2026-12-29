@@ -10,7 +10,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { createCli } from '../src/cli/cli.ts';
 import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
-import { campaignWithMission, showcaseCampaign } from './campaigns.ts';
+import { campaignWithMission, putInStorage, showcaseCampaign } from './campaigns.ts';
 import { autoResolveMission } from './missions-dialog.ts';
 import { openView, showStatusBar } from './open-view.ts';
 import { storedConfiguration } from './stored-configuration.ts';
@@ -693,12 +693,7 @@ test('AVIEW, Explosives picker: it stays open while each press gives one or take
   page,
 }) => {
   await newCampaign(page, 'explosives-picker');
-  await id(page, 'nav-storage').click();
-  const buy = id(page, 'trade-frag_grenade').getByRole('button', { name: 'Buy one more Frag grenade' });
-  for (let bought = 0; bought < 3; bought += 1) {
-    await buy.click();
-  }
-  await id(page, 'trade').click();
+  await putInStorage(page, { frag_grenade: 3 });
   await openAgents(page);
   await id(page, 'open-equip').click();
   await id(page, 'explosives-agent-1').click();
@@ -829,7 +824,7 @@ test('MVIEW, Deploy table: it picks the team and offers an Item that an Agent it
 test('MVIEW, Deploy table: the Team limit of the Mission site and the Transport cap bound the team', async ({
   page,
 }) => {
-  await showcaseCampaign(page, 'team-limit');
+  await showcaseCampaign(page, 'too-many-agents');
   // The developer tools add more Agents than any Combat map has room for, and a Turn later they are Deployable.
   await id(page, 'open-settings').click();
   await id(page, 'open-developer').click();

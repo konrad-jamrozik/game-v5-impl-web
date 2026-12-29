@@ -7,10 +7,10 @@ import type { CombatOutcome } from '../../engine/index.ts';
 import type { AlikeAgents } from '../teams.ts';
 import type { Variant } from '../variants/variant.ts';
 
-/** BALANCE, Which Match-ups count: about when in a Campaign the team could be there; see `moments.ts`. */
+/** BPASS, Which Match-ups count: about when in a Campaign the team could be there; see `moments.ts`. */
 export type MomentId = 'early' | 'middle' | 'late';
 
-/** BALANCE, Which Match-ups count: in which way the team uses what a Player could have by then; see `moments.ts`. */
+/** BPASS, Which Match-ups count: in which way the team uses what a Player could have by then; see `moments.ts`. */
 export type WayId = 'many' | 'few' | 'more';
 
 /** The kinds of things that can be changed in a Match-up. */

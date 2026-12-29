@@ -1,5 +1,5 @@
 /**
- * Tests of BALANCE, Match-ups, and of VALUES, How well the winner is foretold: which Match-ups are built, what their
+ * Tests of BPASS, Match-ups, and of VALUES, How well the winner is foretold: which Match-ups are built, what their
  * Tactical combats tell of the Combat ratings and of the prices, and which of them no longer count once a value is changed.
  * Made-up Combats end as each test needs it, and only the Agreement test (REUSE) fights one. That the screen shows what the
  * command has fought is tested in `e2e/values-screen.spec.ts`.
@@ -50,7 +50,7 @@ const madeUp: FightForOdds = (setups) =>
 
 const siteOf = (id: string) => GAME.missionSiteArchetypes.find((site) => site.id === id)!;
 
-describe('BALANCE: Which Match-ups count', () => {
+describe('BPASS: Which Match-ups count', () => {
   /** What an Agent is without what the things of a kind change. */
   const CHANGES: Readonly<Record<ChangedKind, string>> = {
     weapons: 'weapon',

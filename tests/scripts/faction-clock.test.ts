@@ -1,5 +1,5 @@
 /**
- * BALANCE, Limit cases: the clock of the Factions, on a Faction whose clock can be worked out by hand. It is worked out
+ * BPASS, Limit cases: the clock of the Factions, on a Faction whose clock can be worked out by hand. It is worked out
  * with the rules of the game themselves, so only how their random outcomes are gone through is tested here.
  */
 import { expect, it } from 'vite-plus/test';
@@ -17,7 +17,7 @@ const activityLevel = (
   { type: 'FactionActivityLevel', id, name: id, ...values },
 ];
 
-it('BALANCE, Limit cases: tells the first Turn of each operation level, and by when half of all Campaigns have one', () => {
+it('BPASS, Limit cases: tells the first Turn of each operation level, and by when half of all Campaigns have one', () => {
   const clock = factionClock({
     factionActivityLevels: new Map([
       activityLevel('asleep', {

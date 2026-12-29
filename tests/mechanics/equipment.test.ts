@@ -170,7 +170,11 @@ describe('EQUIP: Storage and equipping', () => {
 describe('EQUIP: Buying and selling', () => {
   it('buys only Unlocked Items, and an interrogation of the rank unlocks them', () => {
     let state = newCampaign({ money: 1000 });
-    expectRejected(state, 'buyItems', { items: [{ id: 'rifle', count: 1 }] }, 'not_unlocked');
+    const grenade = gdrs.explosives.find((explosive) => explosive.id === 'frag_grenade')!;
+    for (const id of ['rifle', grenade.id]) {
+      expectRejected(state, 'buyItems', { items: [{ id, count: 1 }] }, 'not_unlocked');
+    }
+    state = completeLead(state, grenade.unlockedBy![0]!);
     state = act(state, 'buyItems', {
       items: [
         { id: 'combat_pistol', count: 2 },
@@ -179,7 +183,6 @@ describe('EQUIP: Buying and selling', () => {
       ],
     });
     // The price of an AmmoType is that of ammo_pack_rounds rounds, and what is bought of one costs whole money.
-    const grenade = gdrs.explosives.find((explosive) => explosive.id === 'frag_grenade')!;
     const cost =
       2 * gdrs.weapons.get('combat_pistol')!.price! +
       3 * grenade.price! +
@@ -372,16 +375,22 @@ describe('EQUIP: Rounds for a Mission', () => {
 describe('EQUIP: Mission equipment losses and Spoils of war', () => {
   const issued = gdrs.agentArchetype.weapon;
   /** Two Agents Deployed to one Mission site, with the issued Weapon each, and a1 with a ballistic vest as well. */
-  function deployed() {
+  function deployed(archetype = 'apprehend_member') {
     const stocked = stock(newCampaign({ money: 5000 }), { ballistic_vest: 1 });
     const [a1, a2] = agentIds(stocked) as [string, string];
     const equipped = act(stocked, 'equipAgent', { agent: a1, equipment: 'ballistic_vest' });
-    const { state: withSite, site } = addMissionSite(equipped, 'apprehend_member');
+    const { state: withSite, site } = addMissionSite(equipped, archetype);
     return { state: act(withSite, 'deployAgents', { missionSite: site, agents: [a1, a2] }), site, a1, a2 };
   }
+  /** The Enemies of a Mission site who have a Frag grenade, one each. */
+  const withGrenade = (state: CampaignState, site: string) =>
+    state.world.current.missionSites[site]!.state.enemies.filter((id) => {
+      const { archetype } = state.world.current.enemies[id]!;
+      return gdrs.enemyArchetypes.get(archetype)!.explosives['frag_grenade'] === 1;
+    });
   /** The same with two Frag grenades and a Stun grenade for each, and one more Frag grenade in Storage. */
-  function armed() {
-    const before = deployed();
+  function armed(archetype?: string) {
+    const before = deployed(archetype);
     const state = tweak(before.state, (world) => {
       for (const id of [before.a1, before.a2]) {
         world.agents[id]!.state.explosives = { frag_grenade: 2, stun_grenade: 1 };
@@ -394,7 +403,7 @@ describe('EQUIP: Mission equipment losses and Spoils of war', () => {
   const equipmentOf = (state: CampaignState) => state.world.history.turnReport!.missions[0]!.equipment;
 
   it('a Won Mission brings back the Items of its Killed, and each Weapon of its Enemies that is an Item with its spoils ammo outcome', () => {
-    const { state: before, site, a1 } = deployed();
+    const { state: before, site, a1 } = deployed('raid_outpost');
     const enemies = before.world.current.missionSites[site]!.state.enemies;
     // The first Enemy has the Fallback Weapon, which has no price and so is no Item, and every other one a rifle.
     const state = tweak(before, (world) => {
@@ -404,8 +413,10 @@ describe('EQUIP: Mission equipment losses and Spoils of war', () => {
     });
     const rounds = Object.fromEntries(enemies.map((id) => [`equipment.spoilsAmmo.${id}`, [2]]));
     const won = advance(state, { ...winning(site, { [a1]: { condition: 'dead' } }), ...rounds });
-    // An operative among them has a Stun grenade.
-    const spoils = { rifle: enemies.length - 1, rifle_ammo: 2 * (enemies.length - 1), stun_grenade: 1 };
+    const grenades = withGrenade(state, site).length;
+    expect(grenades).toBeGreaterThan(0);
+    const rifles = enemies.length - 1;
+    const spoils = { rifle: rifles, rifle_ammo: 2 * rifles, frag_grenade: grenades };
     const returned = { [issued]: 1, ballistic_vest: 1 };
     expect(equipmentOf(won)).toEqual({ used: {}, spoils, returned, lost: {} });
     for (const [id, count] of Object.entries({ ...spoils, ...returned })) {
@@ -469,20 +480,19 @@ describe('EQUIP: Mission equipment losses and Spoils of war', () => {
   });
 
   it('the Explosives that the Enemies of a Won Mission have left are Spoils of war, from which the team is served as well', () => {
-    const { state, site, a1, a2 } = armed();
-    // The operative among the Enemies has a Stun grenade, which they throw or not.
-    const { enemies } = state.world.current.missionSites[site]!.state;
-    const operative = enemies.find((id) => state.world.current.enemies[id]!.archetype === 'operative')!;
-    for (const thrown of [0, 1]) {
-      const used = { stun_grenade: 1 };
-      const fates = { [a1]: { used }, ...(thrown === 1 ? { [operative]: { used } } : {}) };
+    const { state: before, site, a1, a2 } = armed('raid_outpost');
+    const state = tweak(before, (world) => {
+      world.agency.state.storage['frag_grenade'] = 0;
+    });
+    // Of the Enemies who have a Frag grenade, everybody throws it, or all but one.
+    for (const left of [0, 1]) {
+      const throwers = withGrenade(state, site).slice(left);
+      const fates = Object.fromEntries([a1, ...throwers].map((id) => [id, { used: { frag_grenade: 1 } }]));
       const won = advance(state, winning(site, fates));
-      expect(equipmentOf(won).spoils['stun_grenade'] ?? 0).toBe(1 - thrown);
-      expect(agent(won, a1).state.explosives).toEqual(
-        thrown === 1 ? { frag_grenade: 2 } : { frag_grenade: 2, stun_grenade: 1 },
-      );
+      expect(equipmentOf(won).spoils['frag_grenade'] ?? 0).toBe(left);
+      expect(agent(won, a1).state.explosives).toEqual({ frag_grenade: 1 + left, stun_grenade: 1 });
       expect(agent(won, a2).state.explosives).toEqual({ frag_grenade: 2, stun_grenade: 1 });
-      expect(storage(won)['stun_grenade'] ?? 0).toBe(0);
+      expect(storage(won)['frag_grenade'] ?? 0).toBe(0);
     }
   });
 });

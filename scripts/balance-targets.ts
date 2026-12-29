@@ -1,5 +1,5 @@
 /**
- * BALANCE, Balance targets: lays each Balance target beside what was measured last with the same values: in the Limit
+ * BPASS, Balance targets: lays each Balance target beside what was measured last with the same values: in the Limit
  * cases, in the Tactical combats of the newest Match-up run that still count, and in the newest launches with as many
  * Campaigns as each Balance tier needs. So one table tells how far the game is from being balanced, and at which Balance
  * tier the work begins.

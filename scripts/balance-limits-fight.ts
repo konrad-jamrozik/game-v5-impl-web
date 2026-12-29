@@ -1,5 +1,5 @@
 /**
- * BALANCE, Limit cases: the worker thread to which `balance-limits.ts` hands each Tactical combat that it has fought
+ * BPASS, Limit cases: the worker thread to which `balance-limits.ts` hands each Tactical combat that it has fought
  * again, as it was in its Campaign or with one side that always hits.
  */
 import './name-build.ts';
