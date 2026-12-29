@@ -105,6 +105,12 @@ export function unlockedEquipment(world: ConditionWorld, gdrs: GdrCatalog): Set<
 export const magazineOf = (weapon: string, gdrs: Pick<GdrCatalog, 'weaponHandlings'>): number =>
   gdrs.weaponHandlings.find((handling) => handling.weapon === weapon)?.magazine ?? 0;
 
+/** EQUIP, Rounds for a Mission: how many rounds of a Weapon an Agent takes along at most. */
+export const mostRoundsOf = (
+  weapon: string,
+  gdrs: Pick<GdrCatalog, 'equipment' | 'weaponHandlings'>,
+): number => gdrs.equipment.magazinesCarried * magazineOf(weapon, gdrs);
+
 /**
  * EQUIP, Ammo short: for each AmmoType, its rounds, the Agents it counts, i.e. the Serving Agents whose Weapons use it
  * but at most the Transport cap, those with the largest Magazines first, the rounds that they need, and whether it is
@@ -154,7 +160,7 @@ export function roundsTakenAlong(
         return [];
       }
       const users = deployed.filter((other) => ammoTypeOf(other) === ammoType).length;
-      const most = gdrs.equipment.magazinesCarried * magazineOf(agent.state.weapon, gdrs);
+      const most = mostRoundsOf(agent.state.weapon, gdrs);
       return [[agent.id, Math.min(most, Math.floor(storageCount(world, ammoType) / users))]];
     }),
   );

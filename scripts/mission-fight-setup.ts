@@ -17,6 +17,7 @@ import type {
   CombatantResult,
   TacticalCombatResult,
 } from '../src/engine/mechanics/tactical-combat/combat-result.ts';
+import { mostRoundsOf } from '../src/engine/mechanics/equipment/equipment.ts';
 import { must } from '../src/kernel/index.ts';
 import type { Losses } from '../src/simulators/match-ups/match-up.ts';
 import { agentsOf, enemiesAt, ratingOfTeam, setupSeedOf, type AlikeAgents } from '../src/simulators/teams.ts';
@@ -34,6 +35,11 @@ export interface MissionFightJob {
   readonly seed: string;
   /** VARIANT: with whose values it is fought; with those of the game when absent. */
   readonly variant?: RulesVariant;
+  /**
+   * EQUIP, Rounds for a Mission: whether the Agents set out with as many rounds as an Agent in a Campaign takes along at
+   * most, and not with more than they can ever shoot, as when it is absent.
+   */
+  readonly withRounds?: boolean;
   /** Whether to fight it as a Quick combat in place of a Tactical combat; not when absent. */
   readonly quick?: boolean;
   /** Whether to tell the course of the fight as well; not when absent. */
@@ -74,15 +80,19 @@ export const ratingsOf = (
 
 /** The Tactical setup seed of such a fight. */
 export function setupSeedOfJob(
-  { site, team, mode, seed, enemiesWithoutExplosives = false }: MissionFightJob,
+  { site, team, mode, seed, enemiesWithoutExplosives = false, withRounds = false }: MissionFightJob,
   gdrs: GdrCatalog,
 ): string {
   const archetype = siteOf(site, gdrs);
   const enemies = enemiesAt(archetype, gdrs);
+  const withTheirRounds = (agent: TacticalCombatantSetup): TacticalCombatantSetup => {
+    const rounds = withRounds ? mostRoundsOf(agent.weapon, gdrs) : 0;
+    return rounds === 0 ? agent : { ...agent, rounds };
+  };
   return setupSeedOf(
     {
       map: archetype.combatMap,
-      agents: agentsOf(team),
+      agents: agentsOf(team).map(withTheirRounds),
       enemies: enemiesWithoutExplosives ? enemies.map((enemy) => ({ ...enemy, explosives: {} })) : enemies,
       seed,
       ...(mode === undefined ? {} : { mode }),

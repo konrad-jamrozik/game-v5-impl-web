@@ -228,6 +228,7 @@ await threads.run(
       team,
       seed: seedOfDraw(begun.head, draw),
       ...(rules === undefined ? {} : { variant: rules }),
+      withRounds: true,
       withFates: true,
     },
     until,
