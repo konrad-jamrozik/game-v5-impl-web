@@ -41,7 +41,7 @@ import {
   type TacticalInputRecord,
 } from '../tactical-combat/tactical-state.ts';
 import { foughtQuickly, type QuickBuild } from '../quick-combat/quick-combat.ts';
-import { onTheirGround, personsCombatRating, type PersonToRate } from './missions.ts';
+import { personsCombatRating, type PersonToRate } from './missions.ts';
 
 /** What the Tactical combats of a Game build are fought with, formed once for each. */
 const builds = new WeakMap<GdrCatalog, SetupSeedBuild>();
@@ -350,13 +350,9 @@ export function tacticalCombatReportOf(
           ]
         : [];
     });
-  const archetype = must(
-    gdrs.missionSiteArchetypes.find(({ id }) => id === fight.site.archetype),
-    `MissionSiteArchetype ${fight.site.archetype}`,
-  );
   const ratingsOf = (agents: readonly PersonToRate[], enemies: readonly PersonToRate[]) => ({
     agents: personsCombatRating(agents, gdrs),
-    enemies: onTheirGround(personsCombatRating(enemies, gdrs), archetype),
+    enemies: personsCombatRating(enemies, gdrs),
   });
   return {
     mission: fight.mission.id,

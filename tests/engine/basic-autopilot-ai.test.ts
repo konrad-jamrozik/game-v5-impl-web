@@ -1,14 +1,14 @@
 /**
- * Tests of BASICAI: the Required rating share; the Equipping plan, which gives a Weapon only while Storage has rounds
- * for it; the Next rung and the Strike team; and one Turn routine of a new Campaign, which keeps the Strike team in
- * base, investigates the Lead that unlocks Contracting first, sends everybody who is free on the first Mission, and
- * sells surplus Items; and that it rates Agents as the game does (REUSE). Every Tuning parameter a test depends on is
- * read from BASIC_AI_THRESHOLDS.
+ * Tests of BASICAI: the Required odds; the Equipping plan, which gives a Weapon only while Storage has rounds for it; the
+ * Next rung and the Strike team; and one Turn routine of a new Campaign, which keeps the Strike team in base, investigates
+ * the Lead that unlocks Contracting first, sends everybody who is free on the first Mission, and sells surplus Items; and
+ * that it works out the odds as the game does (REUSE). Every Tuning parameter a test depends on is read from
+ * BASIC_AI_THRESHOLDS.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { kitOn, memberOf, ratingRulesIn } from '../../src/ai/basic/rating.ts';
+import { kitOn, memberOf } from '../../src/ai/basic/members.ts';
 import { nextRungs } from '../../src/ai/basic/strategy.ts';
-import { meetsRequiredShare, requiredRatingSharePct } from '../../src/ai/basic/tuning.ts';
+import { requiredOddsPct } from '../../src/ai/basic/tuning.ts';
 import { BASIC_AI_THRESHOLDS, createBasicAutopilotAi, makePlan } from '../../src/ai/index.ts';
 import {
   byDeployedFirst,
@@ -17,25 +17,29 @@ import {
   planEquipment,
 } from '../../src/ai/basic/equipping.ts';
 import {
-  RATING_FORMS,
-  exactRatingOf,
+  oddsOfStrength,
+  oddsRulesOf,
+  oddsStrengthOf,
   type AgentView,
   type CurrentLiveWorldStateView,
   type EquipmentView,
+  type GameDataView,
   type PlayerApi,
 } from '../../src/engine/index.ts';
-import { currentLiveWorldStateView, gameDataView } from '../../src/engine/views/views.ts';
+import { strengthForOdds } from '../../src/engine/player-api.ts';
+import { currentLiveWorldStateView, gameDataView, previewDeployment } from '../../src/engine/views/views.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
-import { catalogWith, newCampaign as campaignWith, setLevel, tweak } from '../helpers/game.ts';
+import { addMissionSite, gdrs, newCampaign as campaignWith, setLevel, tweak } from '../helpers/game.ts';
 
-describe('BASICAI: Required rating share', () => {
-  it('rises by the Loss margin step for each Lost Mission at a Mission site of the same MissionSiteArchetype', () => {
-    const sites = [
-      { id: 'site-1', archetype: 'foil_sabotage' },
-      { id: 'site-2', archetype: 'foil_sabotage' },
-      { id: 'site-3', archetype: 'raid_safehouse' },
-      { id: 'site-4', archetype: 'foil_sabotage' },
-    ];
+describe('BASICAI: Required odds', () => {
+  const sites = [
+    { id: 'site-1', archetype: 'foil_sabotage' },
+    { id: 'site-2', archetype: 'foil_sabotage' },
+    { id: 'site-3', archetype: 'raid_safehouse' },
+    { id: 'site-4', archetype: 'foil_sabotage' },
+  ];
+
+  it('rise by the Loss odds step for each Lost Mission at a Mission site of the same MissionSiteArchetype', () => {
     const missions = [
       { missionSite: 'site-1', lifecycle: 'Lost' },
       { missionSite: 'site-2', lifecycle: 'Lost' },
@@ -44,72 +48,72 @@ describe('BASICAI: Required rating share', () => {
       { missionSite: 'site-4', lifecycle: 'Won' },
     ];
     const required = (archetype: string, list = missions) =>
-      requiredRatingSharePct(BASIC_AI_THRESHOLDS, sites, list, archetype);
-    const margin = BASIC_AI_THRESHOLDS.combatMarginPct;
-    const step = BASIC_AI_THRESHOLDS.lossMarginStepPct;
-    expect(required('apprehend_member')).toBe(margin);
-    expect(required('raid_safehouse')).toBe(margin + step);
-    expect(required('foil_sabotage')).toBe(margin + 2 * step);
-    expect(required('foil_sabotage', [])).toBe(margin);
+      requiredOddsPct(BASIC_AI_THRESHOLDS, sites, list, archetype);
+    const { leastOddsPct: least, lossOddsStepPct: step } = BASIC_AI_THRESHOLDS;
+    expect(required('apprehend_member')).toBe(least);
+    expect(required('raid_safehouse')).toBe(least + step);
+    expect(required('foil_sabotage')).toBe(least + 2 * step);
+    expect(required('foil_sabotage', [])).toBe(least);
   });
 
-  it('is met by a Combat rating equal to the required share, and not by one below it', () => {
-    expect(meetsRequiredShare(500, 500, 100)).toBe(true);
-    expect(meetsRequiredShare(499, 500, 100)).toBe(false);
-    expect(meetsRequiredShare(525, 500, 105)).toBe(true);
-    expect(meetsRequiredShare(524, 500, 105)).toBe(false);
+  it('stay odds that a team can have, however many Missions are Lost', () => {
+    const lost = Array.from({ length: 100 }, () => ({ missionSite: 'site-1', lifecycle: 'Lost' }));
+    expect(requiredOddsPct(BASIC_AI_THRESHOLDS, sites, lost, 'foil_sabotage')).toBeLessThan(100);
   });
 });
 
-describe('BASICAI: Combat ratings', () => {
-  it.each(RATING_FORMS)(
-    'are those of the game for whoever is in a team, in a formula of the form %s',
-    (form) => {
-      const catalog = catalogWith((raw) => {
-        Object.assign(raw.get('combat_rating_parameters'), { level_form: form, item_form: form });
+describe('BASICAI: Odds of a team', () => {
+  it('are those that the game tells of the same Agents', () => {
+    const archetype = 'raid_safehouse';
+    const { state, site } = addMissionSite(campaignWith(), archetype);
+    const armed = tweak(state, (world) => {
+      Object.values(world.agents).forEach(({ state: agent }, at) => {
+        setLevel(agent, 5 + at, gdrs);
+        agent.weapon = 'rifle';
+        agent.armor = 'ballistic_vest';
+        agent.explosives = { frag_grenade: at };
+        agent.exactExhaustionHundredths = 100 * (gdrs.oddsModel.exhaustionFreePoints + 5 * at);
       });
-      const { exhaustionFreePoints, exhaustionSpan } = catalog.combatRatingParameters;
-      const state = tweak(campaignWith({ catalog }), (world) => {
-        Object.values(world.agents).forEach(({ state: agent }, at) => {
-          setLevel(agent, 5 + at, catalog);
-          agent.weapon = 'rifle';
-          agent.armor = 'ballistic_vest';
-          agent.explosives = { frag_grenade: at };
-          agent.exactExhaustionHundredths = 100 * (exhaustionFreePoints + Math.floor(exhaustionSpan / 2));
-        });
-      });
-      const rules = ratingRulesIn(gameDataView(catalog));
-      const { agents } = currentLiveWorldStateView(state, catalog);
-      const rated = agents.map((agent) =>
-        Math.round(exactRatingOf(memberOf(agent, agent.exhaustion, kitOn(agent)), rules)),
-      );
-      expect(new Set(rated).size).toBe(agents.length);
-      expect(rated).toEqual(agents.map(({ combatRating }) => combatRating));
-    },
-  );
+      world.agency.state.storage[gdrs.weapons.get('rifle')?.ammoType ?? ''] = 10_000;
+    });
+    const rules = oddsRulesOf(gameDataView(gdrs));
+    const { agents } = currentLiveWorldStateView(armed, gdrs);
+    const odds = agents.map((agent) =>
+      oddsOfStrength(
+        archetype,
+        oddsStrengthOf(memberOf(agent, agent.exhaustion, kitOn(agent)), rules),
+        rules,
+      ),
+    );
+    expect(new Set(odds).size).toBe(agents.length);
+    expect(odds).toEqual(agents.map(({ id }) => previewDeployment(armed, gdrs, site, [id]).odds));
+  });
 });
 
 /** A new Campaign and its Current world state. */
 async function newCampaign(seed: string) {
   const { engine } = await startEngine();
   ok(await engine.session.campaign.create({ seed }));
-  return { engine, live: ok(engine.player.queries.getCurrentLiveWorldState()) };
+  return {
+    engine,
+    live: ok(engine.player.queries.getCurrentLiveWorldState()),
+    data: ok(engine.player.queries.getGameData()),
+  };
 }
 
 const instance = (id: string) => Number(id.slice(id.lastIndexOf('-') + 1));
 
 describe('BASICAI: Equipping', () => {
   it('gives a Weapon only while Storage holds its rounds for every Agent before, and the best first', async () => {
-    const { live } = await newCampaign('equipping');
+    const { live, data } = await newCampaign('equipping');
     const equipment = live.agency.equipment;
     const pistol = live.agents[0]?.weapon;
-    const ratingOf = (id: string | null | undefined): number =>
-      equipment.items.find((item) => item.id === id)?.combatRating ?? 0;
+    const worthOf = (id: string | null | undefined): number => data.oddsModel.weapons[id ?? ''] ?? 0;
     // A better Weapon whose Ammo is not Unlocked yet, e.g. one taken as Spoils of war.
     const looted = equipment.items.find(
       (item) =>
         item.kind === 'weapon' &&
-        ratingOf(item.id) > ratingOf(pistol) &&
+        worthOf(item.id) > worthOf(pistol) &&
         equipment.items.some((ammo) => ammo.id === item.ammoType && !ammo.unlocked),
     );
     if (looted === undefined) {
@@ -129,7 +133,7 @@ describe('BASICAI: Equipping', () => {
       (a, b) => b.averageLevel - a.averageLevel || instance(a.id) - instance(b.id),
     );
     const weapons = (mode: 'storage' | 'buying' | 'unlimited') => {
-      const plan = planEquipment(live.agents, view, mode, new Map());
+      const plan = planEquipment(live.agents, view, mode, new Map(), data.oddsModel);
       return ordered.slice(0, 4).map((agent) => plan.kit.get(agent.id)?.weapon);
     };
     expect(weapons('storage')).toEqual([looted.id, looted.id, pistol, pistol]);
@@ -188,27 +192,46 @@ describe('BASICAI: Equipping', () => {
 });
 
 describe('BASICAI: Next rung and Strike team', () => {
+  /** The game data of a game whose Mission sites need so many times the strength of a team. */
+  const withNeeds = (
+    data: GameDataView,
+    timesOf: (site: GameDataView['missionSiteArchetypes'][number]) => number,
+  ) => ({
+    ...data,
+    oddsModel: {
+      ...data.oddsModel,
+      missionSites: Object.fromEntries(
+        data.missionSiteArchetypes.map((site) => {
+          const { even, slope } = data.oddsModel.missionSites[site.id]!;
+          return [site.id, { even: even * timesOf(site), slope }];
+        }),
+      ),
+    },
+  });
+
   it('sets each Faction the weakest Initiative MissionSiteArchetype stronger than every one Won against it', async () => {
-    const { engine, live } = await newCampaign('rungs');
-    const data = ok(engine.player.queries.getGameData());
+    const { live, data } = await newCampaign('rungs');
+    const rules = oddsRulesOf(data);
+    const needOf = (id: string) => strengthForOdds(id, BASIC_AI_THRESHOLDS.leastOddsPct / 100, rules);
     const ladder = data.missionSiteArchetypes
       .filter((item) => item.kind === 'initiative')
-      .sort((a, b) => a.enemiesCombatRating - b.enemiesCombatRating);
+      .sort((a, b) => needOf(a.id) - needOf(b.id));
     const [first, second] = live.factions;
     if (first === undefined || second === undefined || ladder.length < 2) {
       throw new Error('The Game build needs two Factions and two Initiative MissionSiteArchetypes.');
     }
-    const rungs = nextRungs(live, data, new Map([[first.id, new Set([ladder[0]?.id ?? ''])]]));
+    const won = new Map([[first.id, new Set([ladder[0]?.id ?? ''])]]);
+    const rungs = nextRungs(live, data, won, BASIC_AI_THRESHOLDS);
     expect(rungs.get(first.id)?.archetype).toBe(ladder[1]?.id);
     expect(rungs.get(second.id)?.archetype).toBe(ladder[0]?.id);
   });
 
   it('keeps the Strike team within the Transport cap, leaving room for Contracting and one Investigation team', async () => {
-    const { engine, live } = await newCampaign('strike');
+    const { engine, live, data } = await newCampaign('strike');
     const plan = makePlan(
       live,
       ok(engine.player.queries.getCurrentRetiredWorldState()),
-      ok(engine.player.queries.getGameData()),
+      data,
       BASIC_AI_THRESHOLDS,
     );
     expect(plan.strike.length).toBeGreaterThan(0);
@@ -223,34 +246,27 @@ describe('BASICAI: Next rung and Strike team', () => {
   });
 
   it('asks for the Agents of the more numerous Enemies of the Threat even when a stronger Next rung sets the goal', async () => {
-    const { engine, live } = await newCampaign('strike-count');
-    const data = ok(engine.player.queries.getGameData());
+    const { engine, live, data } = await newCampaign('strike-count');
     // Every Initiative MissionSiteArchetype far stronger than any Response one, so that the weakest Next rung sets the
-    // Strike goal's Combat rating.
-    const strongest = Math.max(...data.missionSiteArchetypes.map((item) => item.enemiesCombatRating));
-    const rungsStronger = {
-      ...data,
-      missionSiteArchetypes: data.missionSiteArchetypes.map((item) =>
-        item.kind === 'initiative'
-          ? { ...item, enemiesCombatRating: item.enemiesCombatRating + strongest }
-          : item,
-      ),
-    };
+    // strength of the Strike goal.
+    const rungsStronger = withNeeds(data, ({ kind }) => (kind === 'initiative' ? 100 : 1));
     const plan = makePlan(
       live,
       ok(engine.player.queries.getCurrentRetiredWorldState()),
       rungsStronger,
       BASIC_AI_THRESHOLDS,
     );
-    const weakest = [...plan.rungs.values()].sort((a, b) => a.combatRating - b.combatRating)[0];
+    const weakest = [...plan.rungs.values()].sort((a, b) => a.strength - b.strength)[0];
     if (plan.threat === null || weakest === undefined || plan.goal === null) {
       throw new Error('A new Campaign needs a Threat and a Next rung.');
     }
     if (plan.threat.enemies <= weakest.enemies) {
       throw new Error('The Game build needs a Threat with more Enemies than the first Next rung.');
     }
-    expect(plan.goal.combatRating).toBe(
-      Math.ceil((weakest.combatRating * BASIC_AI_THRESHOLDS.combatMarginPct) / 100),
+    expect(plan.goal.strength).toBe(weakest.strength);
+    expect(oddsOfStrength(weakest.archetype, plan.goal.strength, oddsRulesOf(rungsStronger))).toBeCloseTo(
+      BASIC_AI_THRESHOLDS.leastOddsPct / 100,
+      10,
     );
     expect(plan.goal.enemies).toBe(plan.threat.enemies);
   });
@@ -282,10 +298,10 @@ async function routine(engine: Engine): Promise<CurrentLiveWorldStateView> {
 describe('BASICAI: one Turn routine', () => {
   // CTEST, Limits: each test plays a few Turns of one Campaign.
   it('keeps the Strike team in base and investigates the Lead that unlocks Contracting first', async () => {
-    const { engine, live: start } = await newCampaign('routine');
+    const { engine, live: start, data } = await newCampaign('routine');
     const retired = ok(engine.player.queries.getCurrentRetiredWorldState());
     const unlocking = retired.leads.find((lead) => lead.unlocksContracting && lead.canBeInvestigatedNow);
-    const plan = makePlan(start, retired, ok(engine.player.queries.getGameData()), BASIC_AI_THRESHOLDS);
+    const plan = makePlan(start, retired, data, BASIC_AI_THRESHOLDS);
     const live = await routine(engine);
     expect(live.investigations[0]?.lead).toBe(unlocking?.id);
     for (const agent of live.agents.filter((item) => plan.strikeIds.has(item.id))) {
@@ -294,7 +310,7 @@ describe('BASICAI: one Turn routine', () => {
   });
 
   it('sends everybody who is free along with a Winning team, as many as may go there', async () => {
-    const { engine } = await newCampaign('filling');
+    const { engine, data } = await newCampaign('filling');
     const now = () => ok(engine.player.queries.getCurrentLiveWorldState());
     const active = () => now().missionSites.find((item) => item.lifecycle === 'Active');
     for (let turn = 1; turn < 20 && active() === undefined; turn += 1) {
@@ -305,11 +321,12 @@ describe('BASICAI: one Turn routine', () => {
       throw new Error('No Mission site appeared.');
     }
     const free = now().agents.filter((agent) => agent.deployable && agent.fitForWork);
-    const ratings = free.map((agent) => agent.combatRating ?? 0).sort((a, b) => b - a);
-    const fewer = ratings.slice(0, -1).reduce((sum, rating) => sum + rating, 0);
+    const rules = oddsRulesOf(data);
+    const strengths = free.map((agent) => oddsStrengthOf(agent, rules)).sort((a, b) => b - a);
+    const fewer = strengths.slice(0, -1).reduce((sum, strength) => sum + strength, 0);
     // The test shows something only when a Winning team of fewer Agents could be formed as well.
-    expect(meetsRequiredShare(fewer, site.enemiesCombatRating, BASIC_AI_THRESHOLDS.combatMarginPct)).toBe(
-      true,
+    expect(100 * oddsOfStrength(site.archetype, fewer, rules)).toBeGreaterThan(
+      BASIC_AI_THRESHOLDS.leastOddsPct,
     );
     const places = Math.min(site.teamLimit, now().agency.transportCap);
     const after = await routine(engine);

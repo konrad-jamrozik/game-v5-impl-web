@@ -536,6 +536,8 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
         reference('Explosive', id, gameData.explosives.find((item) => item.id === id)?.name ?? id),
       ]),
     );
+  /** ODDS, OddsModel: how many times as strong something makes an Agent. */
+  const times = (factor: number): SheetPart[] => [{ text: '× ' }, figure(String(factor))];
   const rows: [string, readonly SheetPart[]][] = [];
 
   switch (article.subjectType) {
@@ -611,6 +613,10 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
             ]),
           ]);
         }
+        const inOdds = gameData.oddsModel.weapons[subject];
+        if (inOdds !== undefined) {
+          rows.push(['In the odds', times(inOdds)]);
+        }
         if (weapon.handling !== null) {
           rows.push(['Weight', [figure(weightText(weapon.handling.weightHundredths)), { text: ' kg' }]]);
         }
@@ -665,6 +671,16 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
         }
         rows.push(['Weight', [figure(weightText(explosive.weightHundredths)), { text: ' kg' }]]);
         rows.push(['Combat rating', [figure(explosive.combatRating)]]);
+        const inOdds = gameData.oddsModel.explosives[subject];
+        if (inOdds !== undefined) {
+          rows.push([
+            'In the odds',
+            joined([
+              [...times(inOdds.first), { text: ' for the first' }],
+              [...times(inOdds.further), { text: ' for each further one' }],
+            ]),
+          ]);
+        }
         if (explosive.price !== null) {
           rows.push(['Price', [figure(explosive.price), { text: ' money' }]]);
         }
@@ -788,7 +804,6 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           [figure(site.expiresInTurns), { text: site.expiresInTurns === 1 ? ' turn' : ' turns' }],
         ]);
         rows.push(['Team limit', [figure(site.teamLimit), { text: ' Agents' }]]);
-        rows.push(['Ground factor', [figure(factorText(site.groundFactorHundredths))]]);
         // COMPV, Subject order: by the Combat rating of an Enemy of each EnemyArchetype as created, ties in the
         // EnemyArchetype order, i.e. the order Game data reports them in.
         const enemyPlace = (id: string) => {
@@ -844,7 +859,17 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
             ),
           ]);
         }
-        // Last, since only whoever works out a Quick combat by hand needs them.
+        // Last, since only whoever works out the odds or a Quick combat by hand needs them.
+        const inOdds = gameData.oddsModel.missionSites[subject];
+        if (inOdds !== undefined) {
+          rows.push([
+            'In the odds',
+            joined([
+              [{ text: 'even at an Odds strength of ' }, figure(String(inOdds.even))],
+              [{ text: 'd ' }, figure(String(inOdds.slope))],
+            ]),
+          ]);
+        }
         if (site.quickCombat !== null) {
           const { people, distance, cover, room, first, retreatRounds } = site.quickCombat;
           const ofSides = (agents: string, enemies: string): SheetPart[] =>

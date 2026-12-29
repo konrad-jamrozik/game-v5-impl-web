@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ODDS_COMBATS,
+  RATE_COMBATS,
   SIDES,
   type CombatOutcome,
   type QuickCombatReport,
@@ -14,13 +14,14 @@ import {
 } from '../../engine/index.ts';
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { groupDigits } from '../format.ts';
-import { useOdds, type OddsKnown } from '../odds/odds-fights.ts';
-import { ODDS_TOOLTIP, OddsTold } from '../odds/OddsTold.tsx';
+import { OddsTold } from '../odds/OddsTold.tsx';
+import { QUICK_RATE_TOOLTIP, QuickWinRate } from '../quick-rate/QuickWinRate.tsx';
+import { useQuickRate, type RateKnown } from '../quick-rate/rate-fights.ts';
 import {
   foughtOf,
   heldBySeed,
   holdsSetupSeed,
-  oddsSetupOf,
+  rateSetupOf,
   optionsOfSetup,
   setupOfOptions,
   simulatorContentOf,
@@ -42,6 +43,7 @@ import { CombatKindSwitch } from './CombatKindSwitch.tsx';
 import { TeamSide } from './CombatSetup.tsx';
 import { useViewOptions } from './fight/use-view-options.ts';
 import { QuickCombatOnScreen } from './QuickCombatReplay.tsx';
+import { NO_ODDS } from './SidesCompared.tsx';
 import { VariantChoice } from './VariantChoice.tsx';
 
 const OUTCOMES: readonly { readonly outcome: CombatOutcome; readonly tone: string }[] = [
@@ -53,20 +55,24 @@ const OUTCOMES: readonly { readonly outcome: CombatOutcome; readonly tone: strin
 const SIDE_WORDS: Readonly<Record<Side, string>> = { agents: 'Agents', enemies: 'Enemies' };
 
 /**
- * QSIM, Odds of the teams: the odds, how the Quick combats ended by which they are told, and what those cost each side on
- * average.
+ * QSIM, Odds of the teams: the odds, the Quick win rate, how the Quick combats ended that it counts, and what those cost each
+ * side on average.
  */
-function Odds({ known }: { known: OddsKnown }) {
+function Odds({ odds, known }: { odds: number | null; known: RateKnown }) {
   const { totals } = known;
   const mean = (of: (totals: QuickCombatTotals) => number): string =>
     totals === null ? '–' : (of(totals) / totals.fought).toFixed(2);
   return (
     <>
       <div className="quick-odds-told">
-        <span className="label" title={ODDS_TOOLTIP}>
-          Odds of a Mission
+        <span className="label">Odds of a Mission</span>
+        <OddsTold odds={odds} unknown={NO_ODDS} />
+      </div>
+      <div className="quick-odds-told">
+        <span className="label" title={QUICK_RATE_TOOLTIP}>
+          Quick win rate
         </span>
-        <OddsTold known={known} />
+        <QuickWinRate known={known} />
       </div>
       <table className="quick-odds" data-testid="sim-odds">
         <tbody>
@@ -74,7 +80,7 @@ function Odds({ known }: { known: OddsKnown }) {
             <tr key={outcome}>
               <th scope="row">{outcome}</th>
               <td className={`figure ${tone}`}>
-                {totals === null ? '–' : groupDigits(totals.outcomes[outcome])} of {groupDigits(ODDS_COMBATS)}
+                {totals === null ? '–' : groupDigits(totals.outcomes[outcome])} of {groupDigits(RATE_COMBATS)}
               </td>
             </tr>
           ))}
@@ -177,8 +183,9 @@ function Simulator({
   const inForce = useMemo(() => foughtOf(content, setup), [content, setup]);
   const rated = useMemo(() => tools.rateSides(inForce), [tools, inForce]);
   const ratings = rated.ok ? rated.value : null;
-  const odds = useOdds(
-    useMemo(() => oddsSetupOf(inForce), [inForce]),
+  const odds = useMemo(() => tools.getOdds(inForce), [tools, inForce]);
+  const rate = useQuickRate(
+    useMemo(() => rateSetupOf(inForce), [inForce]),
     rules,
   );
   const heldAsItIs = holdsSetupSeed(setup) ? heldBySeed(setup.seed) : null;
@@ -333,7 +340,7 @@ function Simulator({
               </tr>
             </tbody>
           </table>
-          <Odds known={odds} />
+          <Odds odds={odds.ok ? odds.value : null} known={rate} />
         </section>
       </div>
     </main>

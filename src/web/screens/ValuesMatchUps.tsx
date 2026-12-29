@@ -1,6 +1,6 @@
 /**
  * VALUES, How well the winner is foretold: the tab with all that the Tactical combats of a Match-up run tell of the Combat
- * ratings and of the Odds of a Mission, with the Match-ups themselves and what their teams have, so that the Game designer
+ * ratings and of the Quick win rate, with the Match-ups themselves and what their teams have, so that the Game designer
  * can judge whether a player might really send such teams. The most of it also stands beside the formula of the Combat
  * rating.
  */

@@ -1,12 +1,12 @@
-/** BASICAI, Tuning parameters and the Required rating share they set. */
+/** BASICAI, Tuning parameters and the Required odds they set. */
 
 /**
  * BASICAI, Tuning parameters: `TUNING_PARAMETERS` says what each of them sets. Percent values are whole percentages, e.g.
  * 110 for 110%.
  */
 export interface BasicAiThresholds {
-  readonly combatMarginPct: number;
-  readonly lossMarginStepPct: number;
+  readonly leastOddsPct: number;
+  readonly lossOddsStepPct: number;
   readonly enemiesPerAgent: number;
   readonly recoveryLookaheadTurns: number;
   readonly threatWindowTurns: number;
@@ -46,18 +46,21 @@ const parameter = (
   { step = 1, least = 0 }: Partial<Pick<TuningParameter, 'step' | 'least'>> = {},
 ): TuningParameter => ({ key, name, about, sets, step, least });
 
+/** BASICAI, Glossary, Required odds: they are never higher, because no team is ever sure to win. */
+const MOST_ODDS_PCT = 95;
+
 export const TUNING_PARAMETERS: readonly TuningParameter[] = [
   parameter(
-    'combatMarginPct',
-    'Combat margin',
+    'leastOddsPct',
+    'Least odds',
     'Missions',
-    'The Required rating share, in percent, before any Mission at a Mission site of the same MissionSiteArchetype is Lost, and what the Strike goal adds to the strength of the Enemies. A higher one deploys stronger teams, and later',
+    'The Required odds, in percent, before any Mission at a Mission site of the same MissionSiteArchetype is Lost, and the odds that the Strike goal is to give. Higher ones deploy stronger teams, and later',
   ),
   parameter(
-    'lossMarginStepPct',
-    'Loss margin step',
+    'lossOddsStepPct',
+    'Loss odds step',
     'Missions',
-    'How many percentage points each Lost Mission at a Mission site of the same MissionSiteArchetype adds to the Required rating share',
+    `How many percentage points each Lost Mission at a Mission site of the same MissionSiteArchetype adds to the Required odds, which are never above ${MOST_ODDS_PCT}%`,
   ),
   parameter(
     'enemiesPerAgent',
@@ -162,8 +165,8 @@ export const TUNING_PARAMETERS: readonly TuningParameter[] = [
 
 /** BASICAI, Game designer values. */
 export const BASIC_AI_THRESHOLDS: BasicAiThresholds = {
-  combatMarginPct: 120,
-  lossMarginStepPct: 5,
+  leastOddsPct: 70,
+  lossOddsStepPct: 3,
   enemiesPerAgent: 2,
   recoveryLookaheadTurns: 2,
   threatWindowTurns: 20,
@@ -183,12 +186,12 @@ export const BASIC_AI_THRESHOLDS: BasicAiThresholds = {
 };
 
 /**
- * BASICAI, Glossary, Required rating share: the Combat margin plus the Loss margin step for each Lost Mission at a
- * Mission site of the MissionSiteArchetype, as a Percent value. Every Lost Mission counts, whoever deployed its team,
- * because the Player-visible Missions do not say who did.
+ * BASICAI, Glossary, Required odds: the Least odds plus the Loss odds step for each Lost Mission at a Mission site of the
+ * MissionSiteArchetype, in percent. Every Lost Mission counts, whoever deployed its team, because the Player-visible
+ * Missions do not say who did.
  */
-export function requiredRatingSharePct(
-  thresholds: Pick<BasicAiThresholds, 'combatMarginPct' | 'lossMarginStepPct'>,
+export function requiredOddsPct(
+  thresholds: Pick<BasicAiThresholds, 'leastOddsPct' | 'lossOddsStepPct'>,
   missionSites: readonly { readonly id: string; readonly archetype: string }[],
   missions: readonly { readonly missionSite: string; readonly lifecycle: string }[],
   archetype: string,
@@ -197,12 +200,10 @@ export function requiredRatingSharePct(
   const lost = missions.filter(
     (mission) => mission.lifecycle === 'Lost' && archetypeOf.get(mission.missionSite) === archetype,
   ).length;
-  return thresholds.combatMarginPct + thresholds.lossMarginStepPct * lost;
-}
-
-/** BASICAI, Glossary, Winning team: its Combat rating is at least the share of the Enemies'. */
-export function meetsRequiredShare(teamRating: number, enemiesRating: number, requiredPct: number): boolean {
-  return teamRating * 100 >= enemiesRating * requiredPct;
+  return Math.min(
+    Math.max(MOST_ODDS_PCT, thresholds.leastOddsPct),
+    thresholds.leastOddsPct + thresholds.lossOddsStepPct * lost,
+  );
 }
 
 /** BASICAI, Glossary, Winning team: the least number of Agents for `enemyCount` Enemies. */

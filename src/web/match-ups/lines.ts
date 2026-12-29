@@ -107,14 +107,14 @@ const HEADS = {
   fought: { name: 'Fought', help: 'Tactical combats' },
   won: { name: 'Won', help: 'How many of them were Won, and how far chance alone may move that' },
   rating: { name: 'By the Combat rating', help: 'How many should have been Won by the Combat ratings' },
-  odds: { name: 'By the odds', help: 'How many should have been Won by the Odds of a Mission' },
+  quick: { name: 'By Quick combats', help: 'How many should have been Won by the Quick win rate' },
 } as const;
 
 const wonCell = ({ won, luck }: Pick<Foretold, 'won' | 'luck'>): Cell => ({
   text: `${percent(won)} ±${points(luck)}`,
 });
 const foretoldCells = ({ won, luck, by }: Foretold): readonly Cell[] =>
-  [by.rating, by.odds].map((share) => ({
+  [by.rating, by.quick].map((share) => ({
     text: percent(share),
     isOff: share !== null && Math.abs(share - won) > luck,
   }));
@@ -127,7 +127,7 @@ function foretoldTable(
   return {
     id,
     title,
-    heads: [{ name: '' }, HEADS.fought, HEADS.won, HEADS.rating, HEADS.odds],
+    heads: [{ name: '' }, HEADS.fought, HEADS.won, HEADS.rating, HEADS.quick],
     rows: rows.map(({ name, row }) => [
       { text: name },
       { text: groupDigits(row.fought) },
@@ -210,7 +210,7 @@ export function thingTable({ kind, by, things }: ThingsCompared, gdrs: GdrCatalo
       HEADS.won,
       { name: `With: ${measure}`, help: `How many were Won in the same Match-ups with: ${measure}` },
       HEADS.rating,
-      HEADS.odds,
+      HEADS.quick,
       {
         name: 'Its Combat rating',
         help:
@@ -270,7 +270,7 @@ export function comparisonFacts(
   { named, largest, pairs }: Comparison,
   gdrs: GdrCatalog,
 ): readonly MatchUpFact[] {
-  const { rating, odds } = largest;
+  const { rating, quick } = largest;
   const winsLess = pairs.filter(({ winsLess: less }) => less);
   const ratedNoHigher = pairs.filter(({ isRatedNoHigher }) => isRatedNoHigher);
   const those = (some: readonly PairCompared[]): { readonly note?: string } =>
@@ -279,7 +279,7 @@ export function comparisonFacts(
     {
       key: 'named',
       question: 'Winners foretold',
-      answer: `${percent(named.rating)} by the Combat rating, ${percent(named.odds)} by the odds`,
+      answer: `${percent(named.rating)} by the Combat rating, ${percent(named.quick)} by the Quick win rate`,
       note: 'Of how many Tactical combats each of them foretold the side that won',
     },
     ...(rating === null
@@ -292,14 +292,14 @@ export function comparisonFacts(
             note: 'At which share the Combat rating of the team is of that of the Enemies',
           },
         ]),
-    ...(odds === null
+    ...(quick === null
       ? []
       : [
           {
-            key: 'gap-odds',
-            question: 'Odds off the most',
-            answer: `Match-up ${odds.of.n}: ${gapText(odds, 'odds')} ±${points(odds.luck)}`,
-            note: matchUpText(odds.of, gdrs),
+            key: 'gap-quick',
+            question: 'Quick win rate off the most',
+            answer: `Match-up ${quick.of.n}: ${gapText(quick, 'quick')} ±${points(quick.luck)}`,
+            note: matchUpText(quick.of, gdrs),
           },
         ]),
     ...(pairs.length === 0
@@ -414,7 +414,7 @@ export const matchUpsTable = (
     HEADS.fought,
     HEADS.won,
     HEADS.rating,
-    HEADS.odds,
+    HEADS.quick,
   ],
   rows: matchUps.map((matchUp) => {
     const fought = teams.filter((team) => team.matchUp === matchUp && team.fought > 0);
@@ -425,7 +425,7 @@ export const matchUpsTable = (
       { text: wayOf(matchUp.way).name },
       { text: String(sizeOf(matchUp.usual)) },
       { text: String(matchUp.teams.length) },
-      { text: oddsRange(matchUp) },
+      { text: quickRange(matchUp) },
       ...(foretold === null
         ? [{ text: '0' }, { text: '–' }, { text: '–' }, { text: '–' }]
         : [{ text: groupDigits(foretold.fought) }, wonCell(foretold), ...foretoldCells(foretold)]),
@@ -460,7 +460,7 @@ export const teamTable = (teams: readonly TeamCompared[], gdrs: GdrCatalog): Mat
     { name: '' },
     { name: 'Combat rating', help: 'As a share of that of the Enemies' },
     HEADS.rating,
-    HEADS.odds,
+    HEADS.quick,
     { name: 'Won', help: 'So many of its Tactical combats' },
   ],
   rows: teams.map((team) => {
@@ -469,7 +469,7 @@ export const teamTable = (teams: readonly TeamCompared[], gdrs: GdrCatalog): Mat
       { text: changesText(team, gdrs) },
       { text: percent(share) },
       { text: percent(by.rating) },
-      { text: percent(by.odds) },
+      { text: percent(by.quick) },
       { text: fought === 0 ? '–' : `${won} of ${fought}` },
     ];
   }),
@@ -490,24 +490,24 @@ export const leftOutLines = ({ leftOut }: Pick<MatchUpRun, 'leftOut'>): readonly
   });
 
 /** The least and the most of a hundred Quick combats that the teams of a Match-up win. */
-export function oddsRange({ teams }: Pick<MatchUp, 'teams'>): string {
-  const shares = teams.map(({ odds: { fought, won } }) => won / fought);
+export function quickRange({ teams }: Pick<MatchUp, 'teams'>): string {
+  const shares = teams.map(({ quick: { fought, won } }) => won / fought);
   return `${points(Math.min(...shares))} to ${percent(Math.max(...shares))}`;
 }
 
 export const agentsText = ({ usual }: Pick<MatchUp, 'usual'>): string => several(sizeOf(usual), 'Agent');
 
 /** What of a run no longer counts with the values that are tried. */
-export const goneLines = ({ combats, odds }: Gone): readonly string[] => [
+export const goneLines = ({ combats, quick }: Gone): readonly string[] => [
   ...(combats === 0
     ? []
     : [
         `${several(combats, 'Tactical combat')} no longer ${combats === 1 ? 'counts' : 'count'}, since a value is otherwise by which they were fought.`,
       ]),
-  ...(odds === 0
+  ...(quick === 0
     ? []
     : [
-        `The odds of ${several(odds, 'team')} no longer count, since a value is otherwise by which their Quick combats were fought.`,
+        `The Quick win rate of ${several(quick, 'team')} no longer counts, since a value is otherwise by which their Quick combats were fought.`,
       ]),
 ];
 

@@ -7,14 +7,14 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  ODDS_COMBATS,
+  RATE_COMBATS,
   createCombatTools,
   gdrsOfVariant,
   type RulesVariant,
   type TacticalCombatantSetup,
   type ValueGroups,
 } from '../../src/engine/index.ts';
-import { foughtForOdds } from '../../src/simulators/odds.ts';
+import { foughtForRate } from '../../src/simulators/quick-rate.ts';
 import { agentAnswers } from '../../src/simulators/values/agents.ts';
 import { agentsOf, enemiesAt, ratingOfTeam } from '../../src/simulators/teams.ts';
 import { siteFigures, type TestTeam } from '../../src/simulators/values/combat.ts';
@@ -313,17 +313,17 @@ describe('VALUES: The Test team', () => {
     }
   });
 
-  it('fights the Quick combats of the Odds of a Mission, so as many of them tell the same', () => {
+  it('fights the Quick combats of the Quick win rate, so as many of them tell the same', () => {
     const tools = ok(createCombatTools(null));
     for (const { agents, map, enemies, member } of fightsWith({}).slice(0, 2)) {
-      const needed = { combats: ODDS_COMBATS, needed: 1 };
+      const needed = { combats: RATE_COMBATS, needed: 1 };
       const { won, dead } = foughtBy(tools, { site: map, map, enemies, member }, needed, agents, true);
-      const odds = foughtForOdds(
+      const rate = foughtForRate(
         tools,
         { agents: agentsOf([{ ...member, agents }]), enemies, map },
-        { first: 1, count: ODDS_COMBATS },
+        { first: 1, count: RATE_COMBATS },
       );
-      expect([won, dead]).toEqual([odds.outcomes.Won, odds.fallen.agents.dead]);
+      expect([won, dead]).toEqual([rate.outcomes.Won, rate.fallen.agents.dead]);
     }
   });
 

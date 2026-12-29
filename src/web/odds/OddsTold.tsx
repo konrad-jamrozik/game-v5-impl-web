@@ -1,40 +1,52 @@
 /**
- * QCOMBAT, How they are told: the Odds of a Mission as a label, a number, and a bar. The end of the bar is blurred from the
- * least to the most that the real odds may be, because the number is an estimate; the tooltip says it in figures.
+ * ODDS, How the odds are told: the odds of a team as a label, a number, and a bar. The number is rounded, and the bar is
+ * not, so that it moves with every change of the team. Its end is blurred by as much as the odds are usually off.
  */
 import type { CSSProperties } from 'react';
-import { ODDS_COMBATS } from '../../engine/index.ts';
-import { groupDigits } from '../format.ts';
-import type { OddsKnown } from './odds-fights.ts';
 import { toldOdds } from './told.ts';
 
-/** What the tooltip of their label says. */
-export const ODDS_TOOLTIP = `How likely this team is to win here: how many it wins of ${groupDigits(ODDS_COMBATS)} Quick combats`;
+/** ODDS, How exact the odds are: by so many points. */
+const USUALLY_OFF = 5;
 
-export function OddsTold({ known: { totals, settled, failure } }: { known: OddsKnown }) {
-  if (totals === null) {
+const ODDS_TOOLTIP = `An estimate from our war games. The true chance is usually within ${USUALLY_OFF} points of it.`;
+
+/** A bar that is full up to `least` percent and fades until `most` percent. */
+export function OddsBar({ tone, least, most }: { tone: string; least: number; most: number }) {
+  return (
+    <span
+      className={`odds-bar ${tone}`}
+      aria-hidden="true"
+      style={{ '--least': `${Math.max(0, least)}%`, '--most': `${Math.min(100, most)}%` } as CSSProperties}
+    />
+  );
+}
+
+export function OddsTold({
+  odds,
+  testId = 'odds',
+  unknown,
+}: {
+  /** From 0 to 1; null where there are none. */
+  odds: number | null;
+  testId?: string;
+  /** Why there are none, for the tooltip. */
+  unknown?: string;
+}) {
+  if (odds === null) {
     return (
-      <span className="odds" data-testid="odds" title={failure ?? undefined}>
-        <span className="odds-text">–</span>
+      <span className="odds" data-testid={testId} title={unknown}>
+        <span className="odds-text muted">–</span>
+        <OddsBar tone="" least={0} most={0} />
       </span>
     );
   }
-  const { percent, label, tone, least, most } = toldOdds(totals);
+  const { label, number, tone } = toldOdds(odds);
   return (
-    <span
-      className={`odds${settled ? '' : ' odds-old'}`}
-      data-testid="odds"
-      data-settled={settled}
-      title={`Roughly ${least} to ${most}%, estimated from ${groupDigits(totals.fought)} Quick combats`}
-    >
+    <span className="odds" data-testid={testId} title={ODDS_TOOLTIP}>
       <span className="odds-text">
-        <span className={tone}>{label}</span>, about <span className="figure">{percent}%</span>
+        <span className={tone}>{label}</span>, {number}
       </span>
-      <span
-        className={`odds-bar ${tone}`}
-        aria-hidden="true"
-        style={{ '--least': `${least}%`, '--most': `${most}%` } as CSSProperties}
-      />
+      <OddsBar tone={tone} least={100 * odds - USUALLY_OFF} most={100 * odds + USUALLY_OFF} />
     </span>
   );
 }

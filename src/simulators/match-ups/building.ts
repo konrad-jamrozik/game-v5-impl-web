@@ -9,17 +9,17 @@
  */
 import {
   ATTRIBUTES,
-  ODDS_COMBATS,
+  RATE_COMBATS,
   deepEqual,
   levelAfterMissions,
   type GdrCatalog,
   type MissionSiteArchetypeGdr,
 } from '../../engine/index.ts';
-import type { OddsSetup } from '../odds.ts';
+import type { RateSetup } from '../quick-rate.ts';
 import { agentsOf, enemiesAt, sizeOf, type AlikeAgent, type AlikeAgents } from '../teams.ts';
 import type { Change, ChangedKind, LeftOut, MatchUp, MatchUpTeam, QuickWins } from './match-up.ts';
 import { MOMENTS, WAYS, boughtBy, sitesBy, type Kit, type Moment, type Way } from './moments.ts';
-import { sizesFound, type FightForOdds, type SizeSearch } from './team-sizes.ts';
+import { sizesFound, type FightForRate, type SizeSearch } from './team-sizes.ts';
 
 /** How many Agents of a team are a third of it. */
 export const thirdOf = (size: number): number => Math.max(1, Math.round(size / 3));
@@ -174,7 +174,7 @@ const setupOf = (
   site: MissionSiteArchetypeGdr,
   team: readonly AlikeAgents[],
   gdrs: GdrCatalog,
-): OddsSetup => ({
+): RateSetup => ({
   map: site.combatMap,
   agents: agentsOf(team),
   enemies: enemiesAt(site, gdrs),
@@ -184,18 +184,18 @@ const setupOf = (
 async function sizesOf(
   places: readonly Place[],
   gdrs: GdrCatalog,
-  fight: FightForOdds,
+  fight: FightForRate,
 ): Promise<readonly (number | null)[]> {
   const searches = places.map((place): SizeSearch => ({
     sought: {
       most: mostAgents(place, gdrs),
-      combats: ODDS_COMBATS,
-      needed: (place.way.wins * ODDS_COMBATS) / 100,
+      combats: RATE_COMBATS,
+      needed: (place.way.wins * RATE_COMBATS) / 100,
       // It is only where the search begins, so a Combat rating is not needed for it.
       even: place.site.enemies.reduce((sum, [, count]) => sum + count, 0),
     },
     // Fewer Agents than the least are no such team, so they count as one that has lost.
-    tried: [{ agents: place.way.least - 1, fought: ODDS_COMBATS, won: 0, passes: false }],
+    tried: [{ agents: place.way.least - 1, fought: RATE_COMBATS, won: 0, passes: false }],
     setupOf: (agents) => setupOf(place.site, usualTeam(place, agents, gdrs), gdrs),
   }));
   const needs = await sizesFound(searches, fight);
@@ -237,15 +237,15 @@ function teamsOf(
   return teams;
 }
 
-const isSettled = (teams: readonly Pick<MatchUpTeam, 'odds'>[]): boolean =>
-  teams.every(({ odds: { fought, won } }) => won <= SETTLED * fought) ||
-  teams.every(({ odds: { fought, won } }) => fought - won <= SETTLED * fought);
+const isSettled = (teams: readonly Pick<MatchUpTeam, 'quick'>[]): boolean =>
+  teams.every(({ quick: { fought, won } }) => won <= SETTLED * fought) ||
+  teams.every(({ quick: { fought, won } }) => fought - won <= SETTLED * fought);
 
 /** The Match-ups in which things of some kinds are changed, at all Mission sites or at some of them. */
 export async function builtMatchUps(
   gdrs: GdrCatalog,
   { kinds, sites }: { readonly kinds: readonly ChangedKind[]; readonly sites?: readonly string[] },
-  fight: FightForOdds,
+  fight: FightForRate,
 ): Promise<{ readonly matchUps: readonly MatchUp[]; readonly leftOut: readonly LeftOut[] }> {
   const places = placesOf(gdrs).filter(({ site }) => sites?.includes(site.id) ?? true);
   const sizes = await sizesOf(places, gdrs, fight);
@@ -279,7 +279,7 @@ export async function builtMatchUps(
   for (const { of, usual, why, teams: planned } of thoughtOf) {
     const teams = planned.map((team, at): MatchUpTeam => ({
       ...team,
-      odds: wins[first + at] as QuickWins,
+      quick: wins[first + at] as QuickWins,
       combats: [],
     }));
     first += planned.length;

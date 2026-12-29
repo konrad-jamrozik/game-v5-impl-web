@@ -29,8 +29,8 @@ import { rounded, roundedText, shareText } from '../values/answer-lines.ts';
 import { LIMITS, type ValuesOptions } from '../values/options.ts';
 import { quickFights, type QuickKnown } from '../values/quick-fights.ts';
 import { tacticalFights, type TacticalStanding } from '../odds/tactical-fights.ts';
-import { wonPercent, wonTone } from '../odds/told.ts';
 import { useTried } from '../variants/tried.ts';
+import { wonPercent, wonTone } from '../won-share.ts';
 import { ValueTable, type MadeColumn, type ValueColumn, type ValueRow } from './ValueFields.tsx';
 import { GroupValues, OptionLevel, OptionNumber, ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
 
@@ -363,7 +363,7 @@ function orderOfSites(): readonly string[] {
 
 const KIND_HEADS = { initiative: 'Initiative Mission sites', response: 'Response Mission sites' } as const;
 
-/** How many are Won, told as the Odds of a Mission are, since 200 Quick combats here are those very odds. */
+/** How many are Won. */
 function Won({ won, fought, children }: { won: number; fought: number; children?: ReactNode }) {
   const percent = wonPercent(won, fought);
   return (
@@ -434,7 +434,7 @@ function siteColumns({
     {
       key: 'rating',
       head: 'Combat rating',
-      note: 'Of the Enemies on their ground',
+      note: 'Of all the Enemies together',
       of: ({ figures }) => groupDigits(figures.rating),
     },
     {
@@ -665,7 +665,6 @@ function MissionSites({ editing, gdrs, options, onOptions }: ValuesTabProps) {
             zeroIsNone: true,
           })),
           { name: 'team_limit' },
-          { name: 'ground_factor' },
         ]}
         made={siteColumns({ gdrs, options, known: quick.sites, tactical: tactical.standings })}
       />

@@ -17,6 +17,7 @@ import {
   advance,
   agentIds,
   catalogWith,
+  completeOddsModel,
   expectDefective,
   finishingInvestigation,
   gdrs,
@@ -627,6 +628,7 @@ describe('FACTION: examples', () => {
       for (const gdr of raw.files.flatMap((file) => file.gdrs)) {
         delete gdr['unlocked_by'];
       }
+      completeOddsModel(raw.files);
       raw.pruneArticles();
     });
     expect(none.factionArchetypes).toHaveLength(0);

@@ -1,14 +1,26 @@
 /**
- * VALUES, How well the winner is foretold: whether the code of this checkout fights the Tactical combats of a Match-up run as
- * the Game build did that fought them. Where the rules or the values of the game have changed since, a few of them are fought
- * again to find out, so the run is judged and not the balance.
+ * VALUES, How well the winner is foretold, and ODDS, When it has to learn anew: whether the code of this checkout fights the
+ * Tactical combats of a Match-up run, or of an Odds sample, as the Game build did that fought them. Where the rules or the
+ * values of the game have changed since, a few of them are fought again to find out, so what is kept is judged and not the
+ * balance.
  */
-import { fightTacticalCombat } from '../src/engine/index.ts';
+import { deepEqual, fightTacticalCombat } from '../src/engine/index.ts';
 import { matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
 import type { MatchUpRun } from '../src/simulators/match-ups/match-up.ts';
 import { combatsToFightAgain, endedAlike } from '../src/simulators/match-ups/still-counts.ts';
+import { oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
+import type { OddsSample } from '../src/simulators/odds-sample/odds-sample.ts';
 import { answered } from '../src/simulators/tactics/test-fights.ts';
 import { changedSince } from './build-here.ts';
+import type { MatchUpDone, TacticalJob } from './match-ups-fight.ts';
+import { fightsToFightAgain, missionFightOf } from './odds-fights.ts';
+import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
+
+const sayAgain = (name: string, gameBuild: string): void => {
+  console.log(
+    `${name} is of the Game build ${gameBuild}. A few of its Tactical combats are fought again, for up to a minute, to see whether they still end alike.\n`,
+  );
+};
 
 export function isFoughtAlike(run: MatchUpRun): boolean {
   const { id, gameBuild } = run.head;
@@ -19,8 +31,36 @@ export function isFoughtAlike(run: MatchUpRun): boolean {
   if (again === null) {
     return false;
   }
-  console.log(
-    `${matchUpRunName(id)} is of the Game build ${gameBuild}. A few of its Tactical combats are fought again, for up to a minute, to see whether they still end alike.\n`,
-  );
+  sayAgain(matchUpRunName(id), gameBuild);
   return again.every(({ setupSeed, was }) => endedAlike(answered(fightTacticalCombat(setupSeed)), was));
+}
+
+export async function isSampleFoughtAlike(sample: OddsSample): Promise<boolean> {
+  const { id, gameBuild } = sample.head;
+  if (changedSince(gameBuild)?.length === 0) {
+    return true;
+  }
+  sayAgain(oddsSampleName(id), gameBuild);
+  const again = fightsToFightAgain(sample);
+  const threads = openThreads<MatchUpDone>(new URL('./match-ups-fight.ts', import.meta.url), FIGHT_THREADS);
+  try {
+    const ended = await threads.run(
+      again.map((fight): TacticalJob => ({ fight: missionFightOf(sample.head, fight), until: Infinity })),
+    );
+    return ended.every((now, at) => {
+      const was = again[at]?.combat;
+      return (
+        now !== null &&
+        'outcome' in now &&
+        now.outcome === was?.outcome &&
+        now.time === was.time &&
+        deepEqual([now.agents, now.enemies], [was.agents, was.enemies])
+      );
+    });
+  } catch {
+    // This Game build has a Mission site or an Item of the sample no longer.
+    return false;
+  } finally {
+    await threads.close();
+  }
 }

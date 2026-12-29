@@ -1570,16 +1570,16 @@ th.check.sortable {
   height: 14px;
 }
 
-/* MVIEW, Deploy table: the Combat rating of the team above its size and the Transport places, each line sharing its cell
-   with an unseen copy of its widest values, so that the box keeps its width and the controls after it stay still (VIS,
-   Alignment, Controls stay still). */
+/* MVIEW, Deploy table: the odds of the team above its Combat rating, its size, and the Transport places, each line sharing
+   its cell with an unseen copy of its widest values, so that the box keeps its width and the controls after it stay still
+   (VIS, Alignment, Controls stay still). */
 .deploy-team-figures {
   display: grid;
+  margin-left: 6px;
   grid-template-columns: max-content;
-  grid-template-rows: 19px 17px;
-  align-items: center;
+  grid-template-rows: 20px 16px;
   font-size: 13px;
-  line-height: 17px;
+  line-height: 16px;
 }
 
 .deploy-team-figures > :nth-child(odd) {
@@ -1596,7 +1596,7 @@ th.check.sortable {
 
 .deploy-places {
   display: flex;
-  gap: 16px;
+  gap: 14px;
 }
 
 /* MVIEW, Deployment: the deployment part stands under the Consequences of the selected Mission site, set apart by a line,
@@ -1637,7 +1637,7 @@ th.check.sortable {
 .deploy-body {
   display: flex;
   align-items: flex-start;
-  gap: 32px;
+  gap: 24px;
 }
 
 .deploy-buttons {
@@ -1647,7 +1647,7 @@ th.check.sortable {
   margin-top: 12px;
 }
 
-/* MVIEW, Deployment: the three best teams, each a label with its count over its Combat rating. */
+/* MVIEW, Deployment: the three best teams, each a label with its count over its odds and its Combat rating. */
 .best-teams {
   display: flex;
   flex-direction: column;
@@ -3985,21 +3985,42 @@ summary {
   margin-bottom: 8px;
 }
 
-/* MVIEW, Deployment: the share of the Enemies' Combat rating follows the Combat rating on its line, and the two
-   together are the box the Tutorial bubble of missions_view.deploy_combat_rating stands beside. */
-.deploy-combat-rating {
-  display: inline-flex;
+/* MVIEW, Odds and Combat ratings: the odds of a team and what stands beside them, with the bar under all of it. */
+.odds-line {
+  position: relative;
+  display: flex;
   align-items: baseline;
   gap: 8px;
+  padding-bottom: 4px;
 }
 
-/* The end of that box, so that the Tutorial bubble covers nothing of the share in the low title row. */
+.odds-line .odds-bar {
+  position: absolute;
+  inset: auto 0 0;
+  width: auto;
+  height: 3px;
+}
+
+/* Its end, so that the Tutorial bubble of missions_view.deploy_odds covers nothing of the odds in the low title row. */
 .bubble-room {
   width: 1px;
   height: 1px;
 }
 
-.combat-rating-row {
+.best-team > .odds-line,
+.current-team > .odds-line {
+  min-width: 272px;
+  padding-bottom: 6px;
+  font-size: 13px;
+}
+
+.best-team > .odds-line > :last-child,
+.current-team > .odds-line > :last-child {
+  margin-left: auto;
+}
+
+.current-team {
+  width: fit-content;
   margin-top: 6px;
 }
 
@@ -8736,7 +8757,7 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 13px;
 }
 
-/* QSIM, Odds of the teams: the odds stand out over what else the same Quick combats tell. */
+/* QSIM, Odds of the teams: the odds stand out over what the Quick combats tell. */
 .quick-odds-told {
   display: grid;
   gap: 6px;
@@ -8759,7 +8780,7 @@ label:has(> input[type='checkbox']:disabled) {
   width: auto;
 }
 
-/* QCOMBAT, How they are told: the label, the number, and a bar that fades from the least to the most the odds may be. */
+/* ODDS, How the odds are told: the label, the number, and a bar that fades from the least to the most the odds may be. */
 .odds {
   display: inline-flex;
   align-items: center;
@@ -8778,7 +8799,7 @@ label:has(> input[type='checkbox']:disabled) {
   background: linear-gradient(to right, currentcolor var(--least), transparent var(--most)), var(--divider);
 }
 
-/* The odds of the teams as they were a moment ago, until those of the teams as they are now are known. */
+/* The Quick win rate of the teams as they were a moment ago, until that of the teams as they are now is known. */
 .odds-old {
   opacity: 0.55;
 }

@@ -170,7 +170,7 @@ const gameOf = ({ data: { upgrades, panicLimit, game }, thresholds }: Played): R
   agentParameters: game.agentParameters,
   ammoTypes: game.ammoTypes.map(({ id }) => id),
   panicLimit,
-  combatMarginPct: thresholds.combatMarginPct,
+  leastOddsPct: thresholds.leastOddsPct,
   enemiesPerAgent: thresholds.enemiesPerAgent,
 });
 
@@ -219,7 +219,7 @@ class Reader {
     this.game = game;
     this.clock = clock;
     this.initialAgents = value(engine.player.queries.getCurrentLiveWorldState()).agents.length;
-    this.turnReader = new TurnReader(engine.player, game.data.game, game.thresholds);
+    this.turnReader = new TurnReader(game.data.game, game.thresholds);
   }
 
   /** Takes what the Turn that has just ended brought; `fought` has its Tactical combats by their setup seeds. */
@@ -256,6 +256,7 @@ class Reader {
         faction: site === undefined ? '' : (factions.get(site.targetFaction) ?? site.targetFaction),
         result: mission.result,
         ratings: { start: combat.ratingsStart, end: combat.ratingsEnd },
+        odds: value(this.engine.session.combatSimulator.getOdds(setupSeed)),
         setupSeed,
         end: endOfReport(combat),
         ms: own?.ms ?? null,

@@ -40,6 +40,7 @@ const NOT_READ: ReadonlySet<string> = new Set([
   'mission_archetypes',
   'mission_site_archetypes',
   'name_lists',
+  'odds_model',
   'ranks',
   'recovery_parameters',
   'scheduled_mission_sites',

@@ -3,14 +3,17 @@
  * i.e. the Threat, the Next rungs, the Strike goal and the Strike team, and the Leads worth investigating.
  */
 import {
-  exactRatingOf,
+  oddsOfStrength,
+  oddsRulesOf,
+  oddsStrengthOf,
+  strengthForOdds,
   type AgentView,
   type CurrentLiveWorldStateView,
   type CurrentRetiredWorldStateView,
   type GameDataView,
   type LeadView,
+  type OddsRules,
   type RatedPerson,
-  type RatingRules,
 } from '../../engine/player-api.ts';
 import {
   armorOf,
@@ -21,17 +24,13 @@ import {
   type EquipmentPlan,
   type ExplosivesPlan,
 } from './equipping.ts';
-import { kitOn, memberOf, ratingRulesIn } from './rating.ts';
-import {
-  agentsNeeded,
-  meetsRequiredShare,
-  requiredRatingSharePct,
-  type BasicAiThresholds,
-} from './tuning.ts';
+import { kitOn, memberOf } from './members.ts';
+import { agentsNeeded, requiredOddsPct, type BasicAiThresholds } from './tuning.ts';
 
-/** The Combat rating of some Enemies, how many they are, and how many Agents may go against them. */
+/** What a team needs against some Enemies, how many they are, and how many Agents may go against them. */
 interface Opposition {
-  readonly combatRating: number;
+  /** ODDS, Odds strength: how much of it gives a team the Least odds there. */
+  readonly strength: number;
   readonly enemies: number;
   /** MISSION, Glossary, Team limit. */
   readonly teamLimit: number;
@@ -48,8 +47,7 @@ function threat(
   live: CurrentLiveWorldStateView,
   retired: CurrentRetiredWorldStateView,
   data: GameDataView,
-  windowTurns: number,
-  levelsAhead: number,
+  t: BasicAiThresholds,
 ): Opposition | null {
   const responses = data.missionSiteArchetypes.filter((item) => item.kind === 'response');
   const levels = [
@@ -59,7 +57,7 @@ function threat(
     return null;
   }
   const seen = [...retired.missionSites, ...live.missionSites]
-    .filter((site) => site.kind === 'Response' && site.turnCreated >= live.turn - windowTurns)
+    .filter((site) => site.kind === 'Response' && site.turnCreated >= live.turn - t.threatWindowTurns)
     .flatMap((site) => (site.operationLevel === null ? [] : [site.operationLevel.level]));
   const from =
     seen.length === 0
@@ -68,15 +66,21 @@ function threat(
           0,
           levels.findLastIndex((level) => level <= Math.max(...seen)),
         );
-  const level = levels[Math.min(levels.length - 1, from + levelsAhead)];
-  const strongest = responses
-    .filter((item) => item.operationLevel === level)
-    .sort((a, b) => b.enemiesCombatRating - a.enemiesCombatRating || a.id.localeCompare(b.id))[0];
-  return strongest === undefined ? null : opposition(strongest);
+  const level = levels[Math.min(levels.length - 1, from + t.threatLevelsAhead)];
+  return (
+    responses
+      .filter((item) => item.operationLevel === level)
+      .map((item) => opposition(item, data, t))
+      .sort((a, b) => b.strength - a.strength || a.archetype.localeCompare(b.archetype))[0] ?? null
+  );
 }
 
-const opposition = (archetype: GameDataView['missionSiteArchetypes'][number]): Opposition => ({
-  combatRating: archetype.enemiesCombatRating,
+const opposition = (
+  archetype: GameDataView['missionSiteArchetypes'][number],
+  data: GameDataView,
+  { leastOddsPct }: Pick<BasicAiThresholds, 'leastOddsPct'>,
+): Opposition => ({
+  strength: strengthForOdds(archetype.id, leastOddsPct / 100, oddsRulesOf(data)),
   enemies: archetype.enemies.reduce((sum, entry) => sum + entry.count, 0),
   teamLimit: archetype.teamLimit,
   archetype: archetype.id,
@@ -101,48 +105,43 @@ function wonAgainst(retired: CurrentRetiredWorldStateView): Map<string, Set<stri
 }
 
 /**
- * BASICAI, Glossary, Next rung of each Faction that is not Eliminated: the MissionSiteArchetype of kind `initiative`
- * with the weakest Combat rating of its Enemies that is stronger than every one at which a Mission against that
- * Faction is Won. A Faction that has Won every rung has none.
+ * BASICAI, Glossary, Next rung of each Faction that is not Eliminated: the weakest MissionSiteArchetype of kind
+ * `initiative` that is stronger than every one at which a Mission against that Faction is Won, i.e. the one that needs the
+ * least strength of a team among those that need more. A Faction that has Won every rung has none.
  */
 export function nextRungs(
   live: CurrentLiveWorldStateView,
   data: GameDataView,
   won: ReadonlyMap<string, ReadonlySet<string>>,
+  t: Pick<BasicAiThresholds, 'leastOddsPct'>,
 ): Map<string, Opposition> {
-  const ratingOfArchetype = new Map(
-    data.missionSiteArchetypes.map((item) => [item.id, item.enemiesCombatRating]),
-  );
   const ladder = data.missionSiteArchetypes
     .filter((item) => item.kind === 'initiative')
-    .sort((a, b) => a.enemiesCombatRating - b.enemiesCombatRating);
+    .map((item) => opposition(item, data, t))
+    .sort((a, b) => a.strength - b.strength);
   const rungs = new Map<string, Opposition>();
   for (const faction of live.factions) {
     if (faction.eliminated) {
       continue;
     }
-    const top = Math.max(
-      -1,
-      ...[...(won.get(faction.id) ?? [])].map((id) => ratingOfArchetype.get(id) ?? -1),
-    );
-    const next = ladder.find((item) => item.enemiesCombatRating > top);
+    const next = ladder[ladder.findLastIndex(({ archetype }) => won.get(faction.id)?.has(archetype)) + 1];
     if (next !== undefined) {
-      rungs.set(faction.id, opposition(next));
+      rungs.set(faction.id, next);
     }
   }
   return rungs;
 }
 
-/** An Eligible Agent, rested and in the kit of the Equipping plan, and their Rested rating. */
+/** An Eligible Agent, rested and in the kit of the Equipping plan, and their Rested strength. */
 export interface Eligible {
   readonly agent: AgentView;
   readonly member: RatedPerson;
-  readonly rating: number;
+  readonly strength: number;
 }
 
-/** The Combat rating of a team: the sum of those of its members. */
-export const teamRating = (members: readonly { readonly rating: number }[]): number =>
-  members.reduce((sum, { rating }) => sum + rating, 0);
+/** ODDS, Odds strength: that of a team is the sum of those of its members. */
+export const teamStrength = (members: readonly { readonly strength: number }[]): number =>
+  members.reduce((sum, { strength }) => sum + strength, 0);
 
 /** What the Basic Autopilot AI derives from one World state. */
 export interface Plan {
@@ -153,16 +152,12 @@ export interface Plan {
   readonly storage: EquipmentPlan;
   readonly buying: EquipmentPlan;
   readonly unlimited: EquipmentPlan;
-  readonly rating: RatingRules;
+  readonly odds: OddsRules;
   readonly threat: Opposition | null;
   readonly rungs: ReadonlyMap<string, Opposition>;
   readonly won: ReadonlyMap<string, ReadonlySet<string>>;
-  /** The Strike goal, as a Combat rating, the Enemies it is set by, and how many Agents may go against them. */
-  readonly goal: {
-    readonly combatRating: number;
-    readonly enemies: number;
-    readonly teamLimit: number;
-  } | null;
+  /** The Strike goal, as an Odds strength, the Enemies it is set by, and how many Agents may go against them. */
+  readonly goal: Omit<Opposition, 'archetype'> | null;
   /** Eligible Agents in Agent order. */
   readonly eligible: readonly Eligible[];
   readonly strike: readonly AgentView[];
@@ -172,7 +167,7 @@ export interface Plan {
    */
   readonly strikeWanted: number;
   readonly strikeIds: ReadonlySet<string>;
-  readonly strikeRating: number;
+  readonly strikeStrength: number;
   /** BASICAI, Glossary, Strength gap. */
   readonly gap: boolean;
 }
@@ -209,28 +204,27 @@ export function makePlan(
   // BASICAI, Equipping: the gear goes to the Deployed Agents first, then to the others, each in Agent order.
   const kitOrder = byDeployedFirst;
   const explosives = planExplosives(order, equipment, data.explosives, t.explosivesEach, kitOrder);
-  const storage = planEquipment(order, equipment, 'storage', explosives, kitOrder);
-  const rating = ratingRulesIn(data);
-  const found = threat(live, retired, data, t.threatWindowTurns, t.threatLevelsAhead);
+  const kits = (mode: Parameters<typeof planEquipment>[2]): EquipmentPlan =>
+    planEquipment(order, equipment, mode, explosives, data.oddsModel, kitOrder);
+  const storage = kits('storage');
+  const odds = oddsRulesOf(data);
+  const found = threat(live, retired, data, t);
   const won = wonAgainst(retired);
-  const rungs = nextRungs(live, data, won);
-  const weakest = [...rungs.values()].sort((a, b) => a.combatRating - b.combatRating)[0];
+  const rungs = nextRungs(live, data, won, t);
+  const weakest = [...rungs.values()].sort((a, b) => a.strength - b.strength)[0];
   const setter = [found, weakest]
     .filter((item): item is Opposition => item !== null && item !== undefined)
-    .sort((a, b) => b.combatRating - a.combatRating)[0];
+    .sort((a, b) => b.strength - a.strength)[0];
   // BASICAI, Glossary, Strike team size: the Agents needed for the more numerous Enemies of the Threat and of the
-  // weakest Next rung, whichever of the two sets the Strike goal's Combat rating, and the larger of their Team limits.
+  // weakest Next rung, whichever of the two sets the Strike goal, and the larger of their Team limits.
   const enemies = Math.max(found?.enemies ?? 0, weakest?.enemies ?? 0);
   const teamLimit = Math.max(found?.teamLimit ?? 0, weakest?.teamLimit ?? 0);
-  const goal =
-    setter === undefined
-      ? null
-      : { combatRating: Math.ceil((setter.combatRating * t.combatMarginPct) / 100), enemies, teamLimit };
+  const goal = setter === undefined ? null : { strength: setter.strength, enemies, teamLimit };
   const eligible = order
     .filter((agent) => agent.assignment?.kind !== 'Investigation')
     .map((agent): Eligible => {
       const member = plannedMember(agent, storage, explosives, live);
-      return { agent, member, rating: exactRatingOf(member, rating) };
+      return { agent, member, strength: oddsStrengthOf(member, odds) };
     });
   // BASICAI, Glossary, Strike team: the first Eligible Agents, as few as reach the Strike goal, at most as many as may
   // go together, by the Transport cap and the Team limit; the Strike team size is that many, or as many as may go when
@@ -242,8 +236,8 @@ export function makePlan(
   let wanted = places;
   let sum = 0;
   for (const [index, item] of eligible.slice(0, most).entries()) {
-    sum += item.rating;
-    if (goal !== null && index + 1 >= needed && sum >= goal.combatRating) {
+    sum += item.strength;
+    if (goal !== null && index + 1 >= needed && sum >= goal.strength) {
       wanted = index + 1;
       break;
     }
@@ -251,14 +245,14 @@ export function makePlan(
   const room = Math.max(0, live.agency.servingAgents - live.agency.contractingCap - t.researchTeamSize);
   const size = Math.min(wanted, most, room);
   const strike = eligible.slice(0, size).map((item) => item.agent);
-  const strikeRating = teamRating(eligible.slice(0, size));
+  const strikeStrength = teamStrength(eligible.slice(0, size));
   return {
     order,
     explosives,
     storage,
-    buying: planEquipment(order, equipment, 'buying', explosives, kitOrder),
-    unlimited: planEquipment(order, equipment, 'unlimited', explosives, kitOrder),
-    rating,
+    buying: kits('buying'),
+    unlimited: kits('unlimited'),
+    odds,
     threat: found,
     rungs,
     won,
@@ -267,14 +261,14 @@ export function makePlan(
     strike,
     strikeWanted: wanted,
     strikeIds: new Set(strike.map((agent) => agent.id)),
-    strikeRating,
-    gap: goal !== null && (strikeRating < goal.combatRating || size < needed),
+    strikeStrength,
+    gap: goal !== null && (strikeStrength < goal.strength || size < needed),
   };
 }
 
 /**
- * BASICAI, Choosing Leads: whether the Strike team, as its Rested rating stands with everyone who may go, by the
- * Transport cap and the Team limit, would be a Winning team for the Enemies of a MissionSiteArchetype.
+ * BASICAI, Choosing Leads: whether the Strike team, rested and with everyone who may go, by the Transport cap and the
+ * Team limit, would be a Winning team for the Enemies of a MissionSiteArchetype.
  */
 function strikeCanWin(
   plan: Plan,
@@ -293,13 +287,13 @@ function strikeCanWin(
   if (team.length < agentsNeeded(enemies, t.enemiesPerAgent)) {
     return false;
   }
-  const required = requiredRatingSharePct(
+  const required = requiredOddsPct(
     t,
     [...retired.missionSites, ...live.missionSites],
     retired.missions,
     archetypeId,
   );
-  return meetsRequiredShare(teamRating(team), archetype.enemiesCombatRating, required);
+  return 100 * oddsOfStrength(archetypeId, teamStrength(team), plan.odds) >= required;
 }
 
 /**

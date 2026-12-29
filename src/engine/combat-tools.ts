@@ -6,6 +6,7 @@
 import type { GdrCatalog } from '../gdr/index.ts';
 import { quickBuildOf, tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
 import {
+  oddsOfSetup,
   quickCombatRatingsOf,
   quickCombatReportOf,
   quickCombatTotalsOf,
@@ -115,8 +116,16 @@ function tacticalTool(gdrs: GdrCatalog, tool: string, given: Given): unknown {
   return answer(given);
 }
 
-/** The operations on a Quick combat: one, many of the same two sides, and the Combat ratings before any is fought. */
-const QUICK_COMBAT_TOOLS: readonly string[] = ['fightQuickCombat', 'fightQuickCombats', 'rateSides'];
+/**
+ * The operations on a Quick combat: one, many of the same two sides, and the Combat ratings and the odds before any is
+ * fought.
+ */
+const QUICK_COMBAT_TOOLS: readonly string[] = [
+  'fightQuickCombat',
+  'fightQuickCombats',
+  'rateSides',
+  'getOdds',
+];
 
 /** Answers a call of one of the operations over the GDRs of whoever is called, or of the Variant that the call names. */
 export function answerCombatTool(own: GdrCatalog, tool: string, args: unknown): unknown {
@@ -131,8 +140,10 @@ export function answerCombatTool(own: GdrCatalog, tool: string, args: unknown): 
     return tool === 'fightQuickCombats'
       ? quickCombatTotalsOf(build, setup, given['count'], given['first'])
       : tool === 'rateSides'
-        ? quickCombatRatingsOf(build, gdrs.missionSiteArchetypes, setup)
-        : quickCombatReportOf(build, gdrs.missionSiteArchetypes, setup);
+        ? quickCombatRatingsOf(build, setup)
+        : tool === 'getOdds'
+          ? oddsOfSetup(build, gdrs, setup)
+          : quickCombatReportOf(build, setup);
   }
   const { state } = given;
   const gdrs = catalogFor(

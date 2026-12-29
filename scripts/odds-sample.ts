@@ -25,7 +25,6 @@ import { teamsDrawn } from '../src/simulators/odds-sample/drawing.ts';
 import { ODDS_SAMPLES, oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
 import {
   STAGES,
-  seedOfDraw,
   type OddsSample,
   type SampleFight,
   type TimeSpent,
@@ -39,8 +38,9 @@ import { groupDigits } from '../src/web/format.ts';
 import { countOption } from './count-option.ts';
 import { headNow } from './head-now.ts';
 import { keepRun, keptRunNamed } from './kept-files.ts';
-import type { MatchUpDone, OddsJob, TacticalJob } from './match-ups-fight.ts';
+import type { MatchUpDone, RateJob, TacticalJob } from './match-ups-fight.ts';
 import type { MissionFightResult } from './mission-fight-setup.ts';
+import { missionFightOf } from './odds-fights.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
@@ -119,7 +119,7 @@ if (fights.length < wanted) {
       Array.from({ length: rounds * sites }, (_, at) => last + 1 + at),
       async (setups) =>
         (await threads.run(
-          setups.map((setup): OddsJob => ({ setup, variant: rules ?? null })),
+          setups.map((setup): RateJob => ({ setup, variant: rules ?? null })),
         )) as readonly QuickWins[],
     );
     for (const { teams, ...of } of drawn) {
@@ -222,15 +222,8 @@ say(
     `${several(minutes, 'minute')}, written into ${join(folder, ODDS_SAMPLES.folder)}`,
 );
 await threads.run(
-  jobs.map(({ fight: { site, team, draw } }): TacticalJob => ({
-    fight: {
-      site,
-      team,
-      seed: seedOfDraw(begun.head, draw),
-      ...(rules === undefined ? {} : { variant: rules }),
-      withRounds: true,
-      withFates: true,
-    },
+  jobs.map(({ fight }): TacticalJob => ({
+    fight: { ...missionFightOf(begun.head, fight), withFates: true },
     until,
   })),
   take,

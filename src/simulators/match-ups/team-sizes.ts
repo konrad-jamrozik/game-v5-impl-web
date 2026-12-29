@@ -3,25 +3,25 @@
  * Quick combats as asked. All of them are looked for at once, so that several threads share the Quick combats. Nothing here
  * reads a browser.
  */
-import type { OddsSetup } from '../odds.ts';
+import type { RateSetup } from '../quick-rate.ts';
 import { nextStep, type TeamSought, type TeamTried } from '../values/team-search.ts';
 import type { QuickWins } from './match-up.ts';
 
-/** Fights the Quick combats by which the Odds of a Mission are told, for each of several setups. */
-export type FightForOdds = (setups: readonly OddsSetup[]) => Promise<readonly QuickWins[]>;
+/** Fights the Quick combats that the Quick win rate counts, for each of several setups. */
+export type FightForRate = (setups: readonly RateSetup[]) => Promise<readonly QuickWins[]>;
 
 export interface SizeSearch {
   readonly sought: TeamSought;
   /** What is known already, to which whatever is tried is added. */
   readonly tried: TeamTried[];
   /** The Combat of the team of so many Agents. */
-  readonly setupOf: (agents: number) => OddsSetup;
+  readonly setupOf: (agents: number) => RateSetup;
 }
 
 /** For each search the fewest Agents who win as often as asked; null where as many as can be sent do not. */
 export async function sizesFound(
   searches: readonly SizeSearch[],
-  fight: FightForOdds,
+  fight: FightForRate,
 ): Promise<readonly (number | null)[]> {
   for (;;) {
     const asked = searches.flatMap((search) => {

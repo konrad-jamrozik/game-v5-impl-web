@@ -219,6 +219,9 @@ export const missionCounts = ({ won, lost, expired }: RunStats['missions']['Resp
 ];
 
 const mean = (value: number): string => (Math.floor(value * 10) / 10).toFixed(1);
+/** An Odds strength; a run that an earlier Game build kept has none. */
+const strengthText = (strength: number | null | undefined): string =>
+  strength === null || strength === undefined ? '–' : mean(strength);
 
 /**
  * ASIM, An Autopilot run while it goes on: how the Campaign of a run stands, in four groups: its Agency, the work of
@@ -333,27 +336,32 @@ export function statGroupsOf(
         line('Average level', 'The mean Average level of the Serving Agents', mean(stats.averageLevel)),
         line(
           'Strike team',
-          'The Rested rating of the Strike team against the Strike goal, and its Agents of as many as the Strike goal asks for',
+          'For how many Standard Agents the Strike team counts when it is rested, against the Strike goal, and its Agents of as many as the Strike goal asks for',
           ...(strike === null
             ? [muted('no Strike goal')]
             : [
-                { text: groupDigits(strike.rating), tone: strike.gap ? ('bad' as const) : ('good' as const) },
+                {
+                  text: strengthText(strike.strength),
+                  tone: strike.gap ? ('bad' as const) : ('good' as const),
+                },
                 muted(
-                  ` / ${groupDigits(strike.goal)} (${groupDigits(strike.size)} / ${groupDigits(strike.wanted)})`,
+                  ` / ${strengthText(strike.goalStrength)} (${groupDigits(strike.size)} / ${groupDigits(strike.wanted)})`,
                 ),
               ]),
         ),
         line(
           'Threat',
-          'The Combat rating that the Basic Autopilot AI expects of the Factions next',
-          ...(strike === null || strike.threat === null ? [muted('–')] : [groupDigits(strike.threat)]),
+          'For how many Standard Agents a team has to count against what the Basic Autopilot AI expects of the Factions next',
+          ...(strike === null || strike.threatStrength === null
+            ? [muted('–')]
+            : [strengthText(strike.threatStrength)]),
         ),
         line(
           'Next rung',
-          'The weakest Next rung: the weakest kind of Initiative Mission site still to be Won against a Faction, and the Combat rating of its Enemies',
+          'The weakest Next rung: the weakest kind of Initiative Mission site still to be Won against a Faction, and for how many Standard Agents a team has to count there',
           ...(strike === null || strike.rung === null
             ? [muted('–')]
-            : [strike.rung.name, muted(` ${groupDigits(strike.rung.rating)}`)]),
+            : [strike.rung.name, muted(` ${strengthText(strike.rung.strength)}`)]),
         ),
         {
           ...line(
@@ -412,7 +420,7 @@ export const eliminatedOf = ({ factions }: RunStats): number =>
   factions.filter(({ eliminated }) => eliminated).length;
 
 /** What `factionCardsOf` tells of each Faction, in this order. */
-export const CHECK_NAMES = ['Rating', 'Agents', 'Transport', 'Site'] as const;
+export const CHECK_NAMES = ['Odds', 'Agents', 'Transport', 'Site'] as const;
 
 /** One thing that a Winning team needs, and whether the Agency has it. */
 interface Check extends StatLine {
@@ -467,7 +475,8 @@ export function factionCardsOf(stats: RunStats, game: RunGame | null): readonly 
     }
     const needed = Math.max(1, Math.ceil(next.enemies / game.enemiesPerAgent - 1e-9));
     const free = stats.transportCap - (stats.assignments['Deployed'] ?? 0);
-    const share = next.enemiesRating === 0 ? null : stats.ratingReady / next.enemiesRating;
+    const { odds } = next;
+    const { leastOddsPct } = game;
     const check = (
       label: (typeof CHECK_NAMES)[number],
       tooltip: string,
@@ -484,11 +493,11 @@ export function factionCardsOf(stats: RunStats, game: RunGame | null): readonly 
       level: next.level,
       checks: [
         check(
-          'Rating',
-          `The Combat rating of the Deployable Agents as a share of that of the ${several(next.enemies, 'Enemy', 'Enemies')}; the Combat margin is ${game.combatMarginPct}%`,
-          stats.ratingReady * 100 >= next.enemiesRating * game.combatMarginPct,
-          share === null ? '–' : shareText(share),
-          muted(` of ${groupDigits(next.enemiesRating)}`),
+          'Odds',
+          `The odds of the strongest Deployable Agents for whom there is room, against ${several(next.enemies, 'Enemy', 'Enemies')}, and the Least odds`,
+          odds !== undefined && leastOddsPct !== undefined && 100 * odds >= leastOddsPct,
+          odds === undefined ? '–' : shareText(odds),
+          muted(leastOddsPct === undefined ? '' : ` / ${leastOddsPct}%`),
         ),
         check(
           'Agents',

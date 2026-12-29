@@ -1,8 +1,8 @@
 /**
  * BPASS, Balance targets: what the game has to reach, and whether it does by what was measured. Each measured value comes
  * with the bounds between which chance lets the true one lie, so that a Balance target is met, or missed, only where chance
- * does not explain it. Only the Game designer sets a Balance target, in BPASS, AIEXPECT, or QCOMBAT, and it is written
- * down here after them.
+ * does not explain it. Only the Game designer sets a Balance target, in BPASS, AIEXPECT, or ODDS, and it is written down
+ * here after them.
  */
 import { luckOf, luckOfWorst } from '../src/simulators/match-ups/comparing.ts';
 import { quantile } from '../src/simulators/runs/comparing.ts';
@@ -32,7 +32,7 @@ export const TARGETS = {
   ratedNoHigher: { most: 0 },
   /** Of a hundred Combats. */
   ratingOff: { most: 10 },
-  /** QCOMBAT, How exact they are. */
+  /** ODDS, How exact the odds are. */
   oddsOff: { most: 5 },
   /** In percent. */
   panic: { most: 20 },

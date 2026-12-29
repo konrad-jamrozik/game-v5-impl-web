@@ -109,6 +109,8 @@ export interface RunCombat {
   readonly result: 'Won' | 'Lost';
   /** The Combat rating of each side at its start and at its end. */
   readonly ratings: Readonly<Record<'start' | 'end', { readonly agents: number; readonly enemies: number }>>;
+  /** ODDS, Odds of a Mission: with which it began, from 0 to 1; absent in a run that an earlier Game build kept. */
+  readonly odds?: number | null;
   readonly setupSeed: string;
   readonly end: CombatEnd;
   /** How long it was worked on, in milliseconds; null for a Quick combat, which the engine fights itself, and for dice. */
@@ -151,9 +153,11 @@ export interface TurnMeasures {
   readonly actions: number;
   /** The Projected progress gain of every Active Investigation together, in hundredths of a progress point. */
   readonly researchHundredths: number;
-  /** BASICAI: the Rested rating of the Strike team, the Strike goal, 0 for none, and whether the Strength gap is open. */
-  readonly strikeRating: number;
+  /** BASICAI: the Rested strength of the Strike team, the Strike goal, 0 for none, and whether the Strength gap is open. */
+  readonly strikeStrength?: number;
   readonly strikeGoal: number;
+  /** In a run that an earlier Game build kept, in place of `strikeStrength`: both are Combat ratings there. */
+  readonly strikeRating?: number;
   readonly strengthGap: boolean;
   /** The damage of the Weapons of the Strike team and the points of its Armors, on average. */
   readonly strikeDamage: number;
@@ -197,14 +201,14 @@ export interface SettledSite {
   readonly deployed: number | null;
   /** By how much it changed Panic, in hundredths; below 0 where it took some away. */
   readonly panicHundredths: number;
-  /** ASIM, Ready rating of a Response Mission site; null for any other. */
+  /** ASIM, Ready odds of a Response Mission site; null for any other. */
   readonly ready: Readiness | null;
 }
 
-/** ASIM, Ready rating: how ready the Agency was when a Response Mission site appeared. */
+/** ASIM, Ready odds: how ready the Agency was when a Response Mission site appeared. */
 export interface Readiness {
-  /** The Combat rating of the strongest Deployable Agents for whom there was room. */
-  readonly rating: number;
+  /** Those of the strongest Deployable Agents for whom there was room; absent in a run that an earlier Game build kept. */
+  readonly odds?: number;
   /** The Deployable Agents, and how many of them a Winning team needs for its Enemies. */
   readonly agents: number;
   readonly needed: number;
@@ -227,8 +231,11 @@ export interface RunGame {
   readonly ammoTypes?: readonly string[];
   /** In percent. */
   readonly panicLimit: number;
-  /** BASICAI, Tuning parameters: by which the stats tell whether a team is a Winning team. */
-  readonly combatMarginPct: number;
+  /**
+   * BASICAI, Tuning parameters: by which the stats tell whether a team is a Winning team. The first is absent in a run that
+   * an earlier Game build kept.
+   */
+  readonly leastOddsPct?: number;
   readonly enemiesPerAgent: number;
 }
 

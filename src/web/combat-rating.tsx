@@ -1,10 +1,8 @@
-/** MVIEW, Combat ratings: how the Missions View and the Deploy table show a Combat rating. */
-import type { ReactNode } from 'react';
-import { combatShare } from './combat-share.ts';
+/** MVIEW, Odds and Combat ratings: how the Missions View and the Deploy table show a Combat rating. */
 import { groupDigits } from './format.ts';
 
 /**
- * MVIEW, Combat ratings: the one style the Combat ratings share, so that each stands out from the figures around it:
+ * MVIEW, Odds and Combat ratings: the one style of a Combat rating that stands by itself, apart from the figures around it:
  * the Label "Combat rating" followed by the value in the Figure style and Accent text; a Concluded Mission site's at
  * Combat start and at Combat end, e.g. "240 → 0". `title` is its tooltip.
  */
@@ -19,25 +17,15 @@ export function CombatRating(props: { value: number | string; testId: string; ti
   );
 }
 
-/** The Combat rating of a team, followed by the share it is of the Enemies' one. */
-export function TeamCombatRating(props: {
-  value: number;
-  enemies: number;
-  testId: string;
-  shareTestId?: string;
-  children?: ReactNode;
-}) {
-  const share = combatShare(props.value, props.enemies);
+/** The Combat rating of a team where its odds stand out: short and plain, with that of the Enemies in its tooltip. */
+export function TeamCombatRating(props: { value: number; enemies: number; testId: string }) {
   return (
-    <span className="deploy-combat-rating">
-      <CombatRating value={props.value} testId={props.testId} />
-      {share === null ? null : (
-        <span className={`figure combat-share ${share.tone}`} data-testid={props.shareTestId}>
-          · {groupDigits(share.percent)}%
-        </span>
-      )}
-      {props.children === undefined ? null : <span className="bubble-room" aria-hidden="true" />}
-      {props.children}
+    <span
+      className="secondary"
+      title={`The team's Combat rating. The Enemies have ${groupDigits(props.enemies)}`}
+      data-testid={props.testId}
+    >
+      CR <span className="figure">{groupDigits(props.value)}</span>
     </span>
   );
 }

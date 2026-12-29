@@ -65,10 +65,10 @@ try another value for the sake of the balance needs the approval of the Game des
 
 ```yaml
 variant: bolder-teams # the file has the same name
-why: Whether a lower Combat margin wins more Campaigns
+why: Whether lower Least odds win more Campaigns
 values: # only what is changed, by the names that it has in the files of content/
   basic_autopilot_ai: # the Tuning parameters of the Basic Autopilot AI
-    combat_margin: 110
+    least_odds: 60
   weapons.basic_pistol: # content/combat/weapons.yaml, the GDR whose id is basic_pistol
     price: 8
   tactical_combat_parameters: # a file that holds a single GDR
@@ -330,19 +330,41 @@ npm run missions:fight -- --rating 80,120                                       
 npm run missions:fight -- --rating 80,120 --quick --seeds 1000                                 # by Quick combats, in seconds
 ```
 
+## Odds samples
+
+The Odds of a Mission come from the Odds model, whose numbers are learned from Tactical combats, as the Spec repo's
+[Odds of a Mission](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/design/mechanics/odds-of-a-mission.md)
+tells. `npm run odds:fight` draws teams that a Player might have, each for one kind of Mission site, has each of them fight
+a single Tactical combat, and keeps the fights in the folder as one Odds sample, under a name such as `o-k3f9`. Every fifth
+round of the Mission sites is kept to test by: `npm run odds:fit` learns the numbers from the others and writes them to the
+content of the Spec repo, and `npm run odds:compare` tells by those to test by how far the odds and the Combat rating are off.
+All three read the newest Odds sample unless one is named. Nobody has one fought before the Game designer has approved it.
+
+The odds are right only for the rules and values with which the fights were fought. So after a change of these,
+`npm run odds:compare` and `npm run balance:targets` fight a few of the fights again. If one of them ends otherwise, they say
+that the Odds model has to learn anew, from another Odds sample.
+
+```sh
+npm run odds:fight -- --why "The odds with the new rifle" --fights 2860     # that many teams, 2 hours at most
+npm run odds:fight -- --go-on o-k3f9 --fights 2860                          # goes on with it, up to that many
+npm run odds:fit -- o-k3f9 --out ../game-v5/content/odds-of-a-mission       # learns the numbers, and writes the content
+npm run odds:compare                                                        # how far the odds and the Combat rating are off
+npm run odds:compare -- o-k3f9 --variant plain-formula                      # the same fights, by another Combat rating
+```
+
 ## Match-ups
 
-How well the Combat rating and the Odds of a Mission foretell who wins is measured by Match-ups. Teams that a Player might
-really send fight the same Combats again and again with a single thing changed, e.g. the Weapon of everybody in the team.
+What a single thing is worth in a Tactical combat, e.g. a Weapon, is measured by Match-ups. Teams that a Player might really
+send fight the same Combats again and again with that thing alone changed, e.g. the Weapon of everybody in the team.
 The Spec repo says [which Match-ups count](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balance-pass.md#match-ups),
 and that nobody has them fought before the Game designer has approved it.
 
 `npm run match-ups:fight` builds the teams, has them fight, and keeps what came of it in the folder as one Match-up run,
 under a name such as `m-k3f9`. The other commands read a run by its name, or the newest one without a name.
-`npm run rating:compare` tells how often the teams should have won by each of the two numbers, and beside it how often they
-won, just as the tab "Match-ups" of the Values screen does. That tab also shows the Match-ups themselves, and what each team
-is taken to have. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
-error. The values themselves are content, e.g. `combat_rating` of a Weapon and `ground_factor` of a MissionSiteArchetype.
+`npm run rating:compare` tells how often the teams should have won by the Combat rating and by the Quick win rate, i.e. the
+share of the same Combats that is Won as Quick combats, and beside it how often they won, just as the tab "Match-ups" of the
+Values screen does. That tab also shows the Match-ups themselves, and what each team is taken to have. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
+error. The values themselves are content, e.g. `combat_rating` of a Weapon.
 Fight anew after a change of a Weapon, an Explosive, a Combat map, or the rules of the Tactical combat, and judge new values
 by a run that was not used to find them. `--take-over` spares all fights which such a change does not concern.
 
@@ -386,7 +408,7 @@ named, by the commands of the sections above. That needs the approval of the Gam
 npm run balance:targets                                                       # what was measured last
 npm run balance:targets -- --variant lasers-cost-more                         # the same with the values of a Variant
 npm run balance:targets -- --play limits,3,4 --minutes 40                     # first the Limit cases and all Campaigns
-npm run balance:targets -- --play 1                                           # first the Match-ups, for up to 2 hours
+npm run balance:targets -- --play 1,2                                         # first the Match-ups and an Odds sample
 ```
 
 ## The terminal CLI

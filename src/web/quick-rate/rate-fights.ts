@@ -1,17 +1,17 @@
 /**
- * QCOMBAT, Odds of a Mission: has the Quick combats fought by which the odds of two teams are told, in some Web Workers at
+ * QCOMBAT, Quick win rate: has the Quick combats fought that the Quick win rate of two teams counts, in some Web Workers at
  * once, whenever the teams change. Only the newest teams count. What came of some teams is kept until the page is left, so
  * that a change which is taken back shows at once.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { ODDS_COMBATS, type QuickCombatTotals, type RulesVariant } from '../../engine/index.ts';
-import { partsOf, together, type OddsSetup, type QuickPart } from '../../simulators/odds.ts';
+import { RATE_COMBATS, type QuickCombatTotals, type RulesVariant } from '../../engine/index.ts';
+import { partsOf, together, type RateSetup, type QuickPart } from '../../simulators/quick-rate.ts';
 import { WorkerCrew } from '../worker-crew.ts';
 import type { WorkerAnswer } from '../worker-tools.ts';
-import type { OddsAsk } from './odds-worker.ts';
+import type { RateAsk } from './rate-worker.ts';
 
-/** What is known of the odds of two teams. */
-export interface OddsKnown {
+/** What is known of the Quick win rate of two teams. */
+export interface RateKnown {
   /** How the Quick combats ended; null where they cannot be fought, and until the first are over. */
   readonly totals: QuickCombatTotals | null;
   /** Whether `totals` are of the teams as they are now, and not as they were just before. */
@@ -20,10 +20,10 @@ export interface OddsKnown {
   readonly failure: string | null;
 }
 
-/** The two teams of which the odds are asked, and how far their Quick combats are. */
+/** The two teams of which it is asked, and how far their Quick combats are. */
 interface Asked {
   readonly key: string;
-  readonly setup: OddsSetup;
+  readonly setup: RateSetup;
   readonly variant: RulesVariant | null;
   readonly open: QuickPart[];
   readonly fought: QuickCombatTotals[];
@@ -33,21 +33,21 @@ interface Asked {
 const MOST_WORKERS = 4;
 /** So few Quick combats are given to a Worker at once that it soon turns to newer teams. */
 const AT_ONCE = 10;
-/** Of so many teams the odds are kept. */
+/** Of so many teams it is kept. */
 const MOST_KEPT = 200;
 
-const NOTHING: OddsKnown = { totals: null, settled: false, failure: null };
-const NOBODY: OddsKnown = { totals: null, settled: true, failure: null };
+const NOTHING: RateKnown = { totals: null, settled: false, failure: null };
+const NOBODY: RateKnown = { totals: null, settled: true, failure: null };
 
-class OddsFights {
+class RateFights {
   private asked: Asked | null = null;
   private readonly kept = new Map<string, QuickCombatTotals>();
-  private readonly crew = new WorkerCrew<OddsAsk, QuickCombatTotals>(
-    () => new Worker(new URL('./odds-worker.ts', import.meta.url), { type: 'module' }),
+  private readonly crew = new WorkerCrew<RateAsk, QuickCombatTotals>(
+    () => new Worker(new URL('./rate-worker.ts', import.meta.url), { type: 'module' }),
     MOST_WORKERS,
   );
   private readonly listeners = new Set<() => void>();
-  private known: OddsKnown = NOTHING;
+  private known: RateKnown = NOTHING;
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -56,10 +56,10 @@ class OddsFights {
     };
   };
 
-  readonly now = (): OddsKnown => this.known;
+  readonly now = (): RateKnown => this.known;
 
-  /** From now on the odds are those of these teams, or of nobody, with a Variant or the game as it is. */
-  want(setup: OddsSetup | null, variant: RulesVariant | null): void {
+  /** From now on it is about these teams, or nobody, with a Variant or the game as it is. */
+  want(setup: RateSetup | null, variant: RulesVariant | null): void {
     const key = JSON.stringify([setup, variant]);
     if (this.asked?.key === key) {
       return;
@@ -69,7 +69,7 @@ class OddsFights {
       this.show(NOBODY);
       return;
     }
-    this.asked = { key, setup, variant, open: [...partsOf(ODDS_COMBATS, AT_ONCE)], fought: [] };
+    this.asked = { key, setup, variant, open: [...partsOf(RATE_COMBATS, AT_ONCE)], fought: [] };
     const totals = this.kept.get(key);
     if (totals !== undefined) {
       this.asked.open.length = 0;
@@ -106,7 +106,7 @@ class OddsFights {
       if (answer.ok) {
         asked.fought.push(answer.value);
         const totals = together(asked.fought);
-        if (totals.fought === ODDS_COMBATS) {
+        if (totals.fought === RATE_COMBATS) {
           this.keep(asked.key, totals);
           this.show({ totals, settled: true, failure: null });
         }
@@ -125,7 +125,7 @@ class OddsFights {
     }
   }
 
-  private show(known: OddsKnown): void {
+  private show(known: RateKnown): void {
     this.known = known;
     for (const listener of this.listeners) {
       listener();
@@ -133,21 +133,21 @@ class OddsFights {
   }
 }
 
-const oddsFights = new OddsFights();
+const rateFights = new RateFights();
 
 /**
- * The odds of two teams, which follow every change of them; of nobody for null. `setup` must stay the same object while the
- * teams do.
+ * The Quick win rate of two teams, which follows every change of them; of nobody for null. `setup` must stay the same object
+ * while the teams do.
  */
-export function useOdds(setup: OddsSetup | null, variant: RulesVariant | null): OddsKnown {
+export function useQuickRate(setup: RateSetup | null, variant: RulesVariant | null): RateKnown {
   useEffect(() => {
-    oddsFights.want(setup, variant);
+    rateFights.want(setup, variant);
   }, [setup, variant]);
   useEffect(
     () => () => {
-      oddsFights.close();
+      rateFights.close();
     },
     [],
   );
-  return useSyncExternalStore(oddsFights.subscribe, oddsFights.now);
+  return useSyncExternalStore(rateFights.subscribe, rateFights.now);
 }

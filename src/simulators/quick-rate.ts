@@ -1,9 +1,9 @@
 /**
- * QCOMBAT, Odds of a Mission: the Quick combats by which they are told, which have the same luck for whoever asks. Any part
- * of them can be fought by itself, so that several threads share them. Nothing here reads a browser.
+ * QCOMBAT, Quick win rate: the Quick combats that it counts, which have the same luck for whoever asks. Any part of them can
+ * be fought by itself, so that several threads share them. Nothing here reads a browser.
  */
 import {
-  ODDS_SEED,
+  RATE_SEED,
   SIDES,
   type CombatTools,
   type QuickCombatTotals,
@@ -11,7 +11,7 @@ import {
 } from '../engine/index.ts';
 
 /** Who meets whom on which Combat map. Their luck is the same whatever they are, so it says nothing of a seed. */
-export type OddsSetup = Omit<QuickSetup, 'seed'>;
+export type RateSetup = Omit<QuickSetup, 'seed'>;
 
 /** Some of the Quick combats, one after the other: how many, and the number of the first, counted from 1. */
 export interface QuickPart {
@@ -27,12 +27,12 @@ export const partsOf = (count: number, most: number): readonly QuickPart[] =>
   }));
 
 /** How a part of them ended. It fails with what is wrong where they cannot be fought. */
-export function foughtForOdds(
+export function foughtForRate(
   tools: Pick<CombatTools, 'fightQuickCombats'>,
-  setup: OddsSetup,
+  setup: RateSetup,
   { first, count }: QuickPart,
 ): QuickCombatTotals {
-  const fought = tools.fightQuickCombats({ ...setup, seed: ODDS_SEED }, count, first);
+  const fought = tools.fightQuickCombats({ ...setup, seed: RATE_SEED }, count, first);
   if (!fought.ok) {
     throw new Error(fought.error.message);
   }

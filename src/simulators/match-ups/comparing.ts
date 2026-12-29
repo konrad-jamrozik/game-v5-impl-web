@@ -27,7 +27,7 @@ import {
 import { MOMENTS, WAYS } from './moments.ts';
 
 /** The numbers that foretell who wins. */
-const FORECASTS = ['rating', 'odds'] as const;
+const FORECASTS = ['rating', 'quick'] as const;
 export type Forecast = (typeof FORECASTS)[number];
 
 /** By which power of the share that one Combat rating is of the other the odds to win grow. */
@@ -59,7 +59,7 @@ export const luckOfWorst = (count: number): number => deviationsFor(0.025 / coun
 
 /** The Combat ratings of a team, as shares of that of the Enemies, by which the Combats are sorted. */
 const SHARES = [0, 0.5, 0.8, 1, 1.2, 1.5, 2, Infinity] as const;
-/** BPASS, Balance targets: for teams from half to twice the Combat rating of the Enemies it has to be right. */
+/** For teams from half to twice the Combat rating of the Enemies it is told how far that is off. */
 const JUDGED = { from: 0.5, to: 2 } as const;
 
 /** From which share of the Combat rating of the Enemies on, and up to which, that of a team is. */
@@ -75,13 +75,11 @@ export const sharesBetween = (bounds: readonly number[]): readonly SharesBetween
 export const isBetween = ({ from, to }: SharesBetween, share: number): boolean => share >= from && share < to;
 
 const isJudged = ({ from, to }: SharesBetween): boolean => from >= JUDGED.from && to <= JUDGED.to;
-/** How many of the lines of `byShare` are among those for which the Combat rating has to be right. */
-export const JUDGED_SHARES = sharesBetween(SHARES).filter(isJudged).length;
 
 /** Whether the Tactical combats of a team still tell of the game with the given values, and its Quick combats. */
 export interface StillCounts {
   readonly combats: boolean;
-  readonly odds: boolean;
+  readonly quick: boolean;
 }
 
 /** Some Tactical combats that have something in common, and what was foretold of them. All of these are shares. */
@@ -155,10 +153,10 @@ export interface Comparison {
   readonly bySite: readonly ForetoldOf<{ readonly name: string; readonly level: number | null }>[];
   /** How many of the Tactical combats were Won by the side that each number foretold. */
   readonly named: Readonly<Record<Forecast, number | null>>;
-  /** For which of the shares that are judged the Combat rating is off the most, and in which Match-up the odds are. */
+  /** For which of the shares that are judged the Combat rating is off the most, and in which Match-up the Quick win rate. */
   readonly largest: {
     readonly rating: Gap<SharesBetween> | null;
-    readonly odds: Gap<MatchUp> | null;
+    readonly quick: Gap<MatchUp> | null;
   };
   readonly things: readonly ThingsCompared[];
   /** Of each kind that has a price, every two things with different prices, where both were fought. */
@@ -187,7 +185,7 @@ export interface TeamCompared {
 export function teamsCompared(
   { matchUps }: Pick<MatchUpRun, 'matchUps'>,
   gdrs: GdrCatalog,
-  counts: (matchUp: MatchUp, team: MatchUpTeam) => StillCounts = () => ({ combats: true, odds: true }),
+  counts: (matchUp: MatchUp, team: MatchUpTeam) => StillCounts = () => ({ combats: true, quick: true }),
 ): readonly TeamCompared[] {
   const enemies = new Map(
     gdrs.missionSiteArchetypes.map((site) => [site.id, archetypeEnemiesCombatRating(site, gdrs)]),
@@ -205,7 +203,10 @@ export function teamsCompared(
             team,
             still,
             share,
-            by: { rating: chanceByShare(share), odds: still.odds ? team.odds.won / team.odds.fought : null },
+            by: {
+              rating: chanceByShare(share),
+              quick: still.quick ? team.quick.won / team.quick.fought : null,
+            },
             fought: combats.length,
             won: combats.filter(({ outcome }) => outcome === 'Won').length,
           };
@@ -217,13 +218,13 @@ export function teamsCompared(
 export interface Gone {
   /** How many Tactical combats. */
   readonly combats: number;
-  /** Of how many of the other teams the Quick combats do not, by which the odds are told. */
-  readonly odds: number;
+  /** Of how many of the other teams the Quick win rate does not. */
+  readonly quick: number;
 }
 
 export const goneOf = (teams: readonly TeamCompared[]): Gone => ({
   combats: sum(teams, ({ still, team }) => (still.combats ? 0 : team.combats.length)),
-  odds: teams.filter(({ still }) => still.combats && !still.odds).length,
+  quick: teams.filter(({ still }) => still.combats && !still.quick).length,
 });
 
 /** How far chance alone may move the share of so many Combats that are Won, also where all of them were, or none. */
@@ -243,7 +244,7 @@ export function foretoldOf(teams: readonly TeamCompared[]): Foretold {
     fought,
     won: won / fought,
     luck: luckOf(won, fought),
-    by: { rating: by('rating'), odds: by('odds') },
+    by: { rating: by('rating'), quick: by('quick') },
   };
 }
 
@@ -505,16 +506,16 @@ export function comparisonOf(all: readonly TeamCompared[], gdrs: GdrCatalog): Co
       sites.sort((a, b) => (a.level ?? 0) - (b.level ?? 0)),
       ({ matchUp }, { id }) => matchUp.site === id,
     ),
-    named: { rating: namedBy(teams, 'rating'), odds: namedBy(teams, 'odds') },
+    named: { rating: namedBy(teams, 'rating'), quick: namedBy(teams, 'quick') },
     largest: {
       rating: largestGap(judged, 'rating'),
-      odds: largestGap(
+      quick: largestGap(
         grouped(
           teams,
           [...new Set(teams.map(({ matchUp }) => matchUp))],
           ({ matchUp }, of) => matchUp === of,
         ),
-        'odds',
+        'quick',
       ),
     },
     things: kinds

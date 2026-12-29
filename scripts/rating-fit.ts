@@ -7,9 +7,10 @@
  * - `[name]...`: the Match-up runs, e.g. `m-k3f9`, by default the one that was begun last. Those that change one kind of
  *   thing tell what that kind is worth, e.g. those that change Attributes what the levels are worth.
  * - `--free ground,weapon`: which values are measured, by group: `level` for the `level_growth` of each Attribute,
- *   `weapon` and `explosive` for the `combat_rating` of each, `ground` for the `ground_factor` of each
- *   MissionSiteArchetype, and `exhaustion`; all of them without the option. The others stay as the Game build has them,
- *   e.g. to measure the grounds once more after the levels were rounded.
+ *   `weapon` and `explosive` for the `combat_rating` of each, `exhaustion`, and `ground` for what the ground of each
+ *   Mission site is worth to its Enemies; all of them without the option. The others stay as the Game build has them,
+ *   e.g. to measure the Weapons once more after the levels were rounded. The grounds are no value of the game, because the
+ *   Combat rating does not tell where a side fights. But without them the other values would be measured wrong.
  * - `--reference rifle`: the Weapon whose `combat_rating` stays, because fights only tell what a Weapon is worth beside
  *   another one.
  * - `--variant <name or file>`: judges the values of a Variant in place of those of the game, e.g. for a run that was
@@ -122,7 +123,6 @@ interface Value {
 }
 const factorText = (power: number): string => (2 ** power).toFixed(3);
 const plainText = (value: number): string => value.toFixed(1);
-const powerOf = (hundredths: number): number => Math.log2(hundredths / 100);
 const { baseRating, levelForm, itemForm } = now.parameters;
 /** How many times as high a part makes a Combat rating that a Combat rating holds in this way, as `heldAs` says. */
 const timesOf = (form: RatingForm, held: number): number => (form === 'multiply' ? 2 ** held : 1 + held);
@@ -161,10 +161,10 @@ const VALUES: readonly Value[] = [
       put: (trial, value) => trial.ofItem.set(id, value),
       text: (value) => (baseRating * timesOf(itemForm, value)).toFixed(1),
     })),
-  ...sites.map(({ id, groundFactor }): Value => ({
+  ...sites.map(({ id }): Value => ({
     group: 'ground',
     name: id,
-    now: powerOf(groundFactor),
+    now: 0,
     spread: 0.6,
     put: (trial, value) => trial.ofGround.set(id, value),
     text: factorText,
@@ -189,7 +189,7 @@ const trialOf = (measured: readonly Value[], at: Vector): Trial => {
     parameters: { ...now.parameters },
     ofLevel: { ...now.ofLevel },
     ofItem: new Map([...gdrs.weapons.values(), ...gdrs.explosives].map(({ id }) => [id, heldOfItem(id)])),
-    ofGround: new Map(sites.map(({ id, groundFactor }) => [id, powerOf(groundFactor)])),
+    ofGround: new Map(sites.map(({ id }) => [id, 0])),
   };
   measured.forEach((value, place) => value.put(trial, at[place] as number));
   return trial;

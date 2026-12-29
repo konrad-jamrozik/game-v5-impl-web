@@ -45,7 +45,6 @@ function archetype(id: string, kind: 'initiative' | 'response'): MissionSiteArch
     expiresInTurns: 3,
     combatMap: 'motel',
     teamLimit: 12,
-    groundFactor: 100,
     enemies: [],
     onWin: { money: 0, funding: 0, panicReductionHundredths: 0, eliminateTargetFaction: false },
     operationLevel: kind === 'response' ? 1 : null,

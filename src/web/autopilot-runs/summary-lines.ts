@@ -481,8 +481,8 @@ function readyTable(sides: readonly Side[]): SummaryTable {
       ...columnsOfEach(sides, [
         { name: 'Number', help: 'How many there were in all runs together' },
         {
-          name: 'Ready rating',
-          help: 'The Combat rating of the strongest Deployable Agents for whom there was room, as a percentage of that of the Enemies',
+          name: 'Ready odds',
+          help: 'The odds of the strongest Deployable Agents for whom there was room',
         },
         { name: 'Agents', help: 'The Deployable Agents' },
         { name: 'Needed', help: 'How many Agents a Winning team has against its Enemies' },
@@ -493,11 +493,11 @@ function readyTable(sides: readonly Side[]): SummaryTable {
       ...appeared.flatMap((own) => {
         const sites = own.filter((site) => rowOf(site) === row);
         const spread = (
-          of: (ready: NonNullable<SettledSite['ready']>, site: SettledSite) => number,
+          of: (ready: NonNullable<SettledSite['ready']>) => number | undefined,
           unit = '',
         ): SummaryCell => {
           const text = spreadText(
-            sites.flatMap((site) => (site.ready === null ? [] : [of(site.ready, site)])),
+            sites.flatMap(({ ready }) => (ready === null ? [] : (of(ready) ?? []))),
             0,
             unit,
           );
@@ -505,7 +505,7 @@ function readyTable(sides: readonly Side[]): SummaryTable {
         };
         return [
           { text: groupDigits(sites.length) },
-          spread(({ rating }, site) => (100 * rating) / Math.max(1, site.rating), '%'),
+          spread(({ odds }) => (odds === undefined ? undefined : 100 * odds), '%'),
           spread(({ agents }) => agents),
           spread(({ needed }) => needed),
         ];
@@ -514,8 +514,14 @@ function readyTable(sides: readonly Side[]): SummaryTable {
   };
 }
 
-/** Into which parts the Missions are sorted by how the Combat rating of the Agents compares with that of the Enemies. */
-const RATIOS: readonly { readonly name: string; readonly from: number; readonly below: number }[] = [
+/** Into which parts the Missions are sorted by something that was foretold of them, in percent. */
+interface ForetoldPart {
+  readonly name: string;
+  readonly from: number;
+  readonly below: number;
+}
+/** By how the Combat rating of the Agents compares with that of the Enemies. */
+const RATIOS: readonly ForetoldPart[] = [
   { name: 'below 100%', from: 0, below: 100 },
   { name: '100% to 150%', from: 100, below: 150 },
   { name: '150% to 200%', from: 150, below: 200 },
@@ -524,19 +530,34 @@ const RATIOS: readonly { readonly name: string; readonly from: number; readonly 
   { name: '400% and more', from: 400, below: Infinity },
 ];
 
-const isBetween = ({ ratio }: DigestCombat, { from, below }: (typeof RATIOS)[number]): boolean =>
-  ratio >= from && (ratio < below || below === Infinity);
+/** By their odds. */
+const ODDS: readonly ForetoldPart[] = [
+  { name: 'below 50%', from: 0, below: 50 },
+  { name: '50% to 70%', from: 50, below: 70 },
+  { name: '70% to 80%', from: 70, below: 80 },
+  { name: '80% to 90%', from: 80, below: 90 },
+  { name: '90% to 95%', from: 90, below: 95 },
+  { name: '95% and more', from: 95, below: Infinity },
+];
 
-function ratiosTable(sides: readonly Side[]): SummaryTable {
+/** All Missions by what was foretold of them, `of`, and what came of them. */
+function foretoldTable(
+  sides: readonly Side[],
+  { id, title, help }: Pick<SummaryTable, 'id' | 'title' | 'help'>,
+  head: string,
+  parts: readonly ForetoldPart[],
+  of: (combat: DigestCombat) => number | null,
+): SummaryTable {
   return {
-    id: 'ratios',
-    title: 'Missions by the ratio of the Combat ratings',
-    help: 'All Missions of all runs, by the Combat rating of the Agents as a percentage of that of the Enemies at the start of the Combat',
+    id,
+    title,
+    help,
     columns: [
-      wordColumn('Agents against Enemies'),
+      wordColumn(head),
       ...columnsOfEach(sides, [
         { name: 'Missions' },
-        { name: 'Lost', help: 'The share of these Missions that were Lost' },
+        { name: 'On average', help: 'What was foretold of these Missions, on average' },
+        { name: 'Won', help: 'The share of these Missions that were Won' },
         { name: 'Dead', help: 'The share of the Agents who were dead at the end of the Combat' },
         {
           name: 'Incapacitated',
@@ -544,21 +565,26 @@ function ratiosTable(sides: readonly Side[]): SummaryTable {
         },
       ]),
     ],
-    rows: RATIOS.map((part) => [
-      word(part.name),
+    rows: parts.map(({ name, from, below }) => [
+      word(name),
       ...sides.flatMap((side) => {
         const combats = counted(side)
           .flatMap((run) => run.combats)
-          .filter((combat) => isBetween(combat, part));
+          .filter((combat) => {
+            const foretold = of(combat);
+            return foretold !== null && foretold >= from && (foretold < below || below === Infinity);
+          });
         const sum = (of: (combat: DigestCombat) => number): number =>
           combats.reduce((total, combat) => total + of(combat), 0);
         const agents = sum((combat) => combat.agents);
         const share = (some: number, all: number): SummaryCell =>
           all === 0 ? NONE : { text: shareText(some / all) };
+        const mean = sum((combat) => of(combat) ?? 0) / combats.length;
         return [
           { text: groupDigits(combats.length) },
+          Number.isFinite(mean) ? { text: `${numberText(mean)}%` } : NONE,
           share(
-            sum(({ result }) => (result === 'Lost' ? 1 : 0)),
+            sum(({ result }) => (result === 'Won' ? 1 : 0)),
             combats.length,
           ),
           share(
@@ -575,19 +601,45 @@ function ratiosTable(sides: readonly Side[]): SummaryTable {
   };
 }
 
+const oddsTable = (sides: readonly Side[]): SummaryTable =>
+  foretoldTable(
+    sides,
+    {
+      id: 'odds',
+      title: 'Missions by their odds',
+      help: 'All Missions of all runs, by the odds with which the Agents set out',
+    },
+    'Odds of the Mission',
+    ODDS,
+    ({ odds }) => odds,
+  );
+
+const ratiosTable = (sides: readonly Side[]): SummaryTable =>
+  foretoldTable(
+    sides,
+    {
+      id: 'ratios',
+      title: 'Missions by the ratio of the Combat ratings',
+      help: 'All Missions of all runs, by the Combat rating of the Agents as a percentage of that of the Enemies at the start of the Combat',
+    },
+    'Agents against Enemies',
+    RATIOS,
+    ({ ratio }) => ratio,
+  );
+
 /** How many Lost Missions of a Launch are told one by one. */
 const MOST_LOST = 12;
 
 function lostTable(sides: readonly Side[]): SummaryTable {
   return {
     id: 'lost',
-    title: 'Lost with the Combat margin',
-    help: `The Missions that were Lost although the Combat rating of the Agents reached the Combat margin, the strongest first, at most ${MOST_LOST} of a Launch`,
+    title: 'Lost against the odds',
+    help: `The Missions that were Lost although their odds reached the Least odds of the Basic Autopilot AI, the best odds first, at most ${MOST_LOST} of a Launch`,
     columns: [
       wordColumn('Combat'),
       { name: 'Turn' },
       wordColumn('Mission site'),
-      { name: 'Rating', help: 'The Combat rating of the Agents as a percentage of that of the Enemies' },
+      { name: 'Odds', help: 'The odds with which the Agents set out' },
       { name: 'Sides', help: 'Agents against Enemies' },
       wordColumn('Outcome'),
       { name: 'Dead', help: 'Agents dead at the end' },
@@ -596,18 +648,18 @@ function lostTable(sides: readonly Side[]): SummaryTable {
     ],
     rows: sides.flatMap((side) =>
       counted(side)
-        .flatMap(({ id, combats, combatMarginPct }) =>
-          combats
-            .filter(({ result, ratio }) => result === 'Lost' && ratio >= combatMarginPct)
-            .map((combat) => ({ id, combat })),
+        .flatMap(({ id, combats, leastOddsPct }) =>
+          combats.flatMap(({ odds, ...combat }) =>
+            combat.result === 'Lost' && odds !== null && odds >= leastOddsPct ? [{ id, combat, odds }] : [],
+          ),
         )
-        .sort((a, b) => b.combat.ratio - a.combat.ratio)
+        .sort((a, b) => b.odds - a.odds)
         .slice(0, MOST_LOST)
-        .map(({ id, combat }): readonly SummaryCell[] => [
+        .map(({ id, combat, odds }): readonly SummaryCell[] => [
           { text: shortNameOf({ id, combat: String(combat.n) }), names: runNamed(id, combat.n) },
           { text: groupDigits(combat.turn) },
           word(combat.name),
-          { text: `${numberText(combat.ratio)}%` },
+          { text: `${numberText(odds)}%` },
           { text: `${combat.agents} v ${combat.enemies}` },
           { text: combat.outcome, tone: OUTCOME_TONES[combat.outcome] },
           { text: String(combat.dead) },
@@ -727,6 +779,7 @@ export function summaryTables(sides: readonly Side[]): readonly SummaryTable[] {
         missionsTable(sides),
         panicTable(sides),
         readyTable(sides),
+        oddsTable(sides),
         ratiosTable(sides),
         lostTable(sides),
         amountsTable(sides),

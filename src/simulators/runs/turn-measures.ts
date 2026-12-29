@@ -1,7 +1,7 @@
 /**
  * ASIM, Summary of a Launch: what is read of a Campaign after each of its Turns beside its History, so that the summary
  * of a Launch tells how the Autopilot AI played and how ready the Agency was: the strength of the Strike team against
- * its goal, what became of each Mission site, and the Ready rating of each Response Mission site as it appeared. The
+ * its goal, what became of each Mission site, and the Ready odds of each Response Mission site as it appeared. The
  * Autopilot AI plans with `makePlan`, and so does this. Nothing here reads a browser.
  */
 import { makePlan, type BasicAiThresholds } from '../../ai/index.ts';
@@ -11,30 +11,27 @@ import type {
   CurrentRetiredWorldStateView,
   GameDataView,
   MissionSiteView,
-  PlayerApi,
 } from '../../engine/index.ts';
 import type { Readiness, SettledSite, TurnMeasures } from './run.ts';
-import { ratingOf } from './run-stats.ts';
+import { readyOdds } from './run-stats.ts';
 
 const meanOf = (agents: readonly AgentView[], of: (agent: AgentView) => number): number =>
   agents.length === 0 ? 0 : agents.reduce((sum, agent) => sum + of(agent), 0) / agents.length;
 
 const tenths = (value: number): number => Math.round(value * 10) / 10;
 
-const strongestFirst = (a: AgentView, b: AgentView): number => (b.combatRating ?? 0) - (a.combatRating ?? 0);
+const hundredths = (value: number): number => Math.round(value * 100) / 100;
 
 /** Reads one Campaign, Turn by Turn. */
 export class TurnReader {
-  private readonly player: PlayerApi;
   private readonly data: GameDataView;
   private readonly thresholds: BasicAiThresholds;
-  /** The Ready rating of each Response Mission site that has appeared, by its identifier. */
+  /** The Ready odds of each Response Mission site that has appeared, by its identifier. */
   private readonly ready = new Map<string, Readiness>();
   /** The Mission sites that were told as settled. */
   private readonly told = new Set<string>();
 
-  constructor(player: PlayerApi, data: GameDataView, thresholds: BasicAiThresholds) {
-    this.player = player;
+  constructor(data: GameDataView, thresholds: BasicAiThresholds) {
     this.data = data;
     this.thresholds = thresholds;
   }
@@ -50,7 +47,7 @@ export class TurnReader {
         this.ready.set(site.id, this.readinessFor(site, live));
       }
     }
-    const { strike, strikeRating, goal, gap } = makePlan(live, retired, this.data, this.thresholds);
+    const { strike, strikeStrength, goal, gap } = makePlan(live, retired, this.data, this.thresholds);
     const { items, fallbackWeapon, fallbackArmor } = agency.equipment;
     const isStored = items.some(({ kind, available }) => kind === 'weapon' && available > 0);
     return {
@@ -58,8 +55,8 @@ export class TurnReader {
         (sum, { projectedProgressGain }) => sum + (projectedProgressGain ?? 0),
         0,
       ),
-      strikeRating: Math.round(strikeRating),
-      strikeGoal: goal?.combatRating ?? 0,
+      strikeStrength: hundredths(strikeStrength),
+      strikeGoal: hundredths(goal?.strength ?? 0),
       strengthGap: gap,
       strikeDamage: tenths(meanOf(strike, ({ weaponDamage }) => weaponDamage)),
       strikeArmor: tenths(meanOf(strike, ({ armorPoints }) => armorPoints)),
@@ -71,13 +68,10 @@ export class TurnReader {
     };
   }
 
-  /** ASIM, Ready rating: the strongest Deployable Agents for whom the Transport cap and the Team limit leave room. */
-  private readinessFor(site: MissionSiteView, { agents, agency }: CurrentLiveWorldStateView): Readiness {
-    const deployable = agents.filter((agent) => agent.deployable);
-    const room = Math.max(0, Math.min(agency.transportCap - agency.deployedAgents, site.teamLimit));
+  private readinessFor(site: MissionSiteView, live: CurrentLiveWorldStateView): Readiness {
     return {
-      rating: ratingOf(this.player, [...deployable].sort(strongestFirst).slice(0, room)),
-      agents: deployable.length,
+      odds: readyOdds(live, this.data, site),
+      agents: live.agents.filter(({ deployable }) => deployable).length,
       needed: Math.max(1, Math.ceil(site.enemies.length / this.thresholds.enemiesPerAgent)),
     };
   }

@@ -1,20 +1,22 @@
 /**
  * QCOMBAT: Quick combats that belong to no Campaign: one of them with all that a replay of it shows, how many of many
- * end in each Combat outcome, and the Combat rating of each side before any is fought. None of them keeps anything.
+ * end in each Combat outcome, and what is foretold of them before any is fought: the Combat rating of each side, and the
+ * odds of the Agents. None of them keeps anything.
  */
 import { isPermittedSeed } from '../../../kernel/index.ts';
-import type { MissionSiteArchetypeGdr } from '../../../gdr/index.ts';
+import type { GdrCatalog } from '../../../gdr/index.ts';
 import { GAME_BUILD } from '../../game-build.ts';
 import { isRejection, reject, type Rejection } from '../../result.ts';
 import type { CombatOutcome } from '../../state/types.ts';
-import { ratingOfPerson } from '../combat/combat-rating.ts';
+import { ratingOfPerson, type RatedPerson } from '../combat/combat-rating.ts';
 import { averageLevel, type Attributes } from '../tactical-combat/attributes.ts';
 import type { CombatantResult, TacticalCombatResult } from '../tactical-combat/combat-result.ts';
 import type { Side } from '../tactical-combat/map.ts';
 import { decodeTacticalSetupSeed, encodeTacticalSetupSeed } from '../tactical-combat/setup-seed.ts';
 import { suppliedOf } from '../tactical-combat/tactical-combat.ts';
 import { isRecord } from '../tactical-combat/tactical-state.ts';
-import { onTheirGround } from '../missions/missions.ts';
+import { oddsOfTeam, oddsRulesOf } from '../missions/mission-odds.ts';
+import { archetypeEnemiesCombatRating } from '../missions/missions.ts';
 import {
   foughtQuickly,
   mapOfQuickSetup,
@@ -47,8 +49,8 @@ export interface QuickCombatReport {
   /** The Agents and then the Enemies, each side in the order in which it was supplied, as `record` counts them. */
   readonly combatants: readonly QuickCombatant[];
   /**
-   * COMBAT, Combat rating, and MISSION, Ground factor: that of each side at Combat start, and after each Combat round,
-   * the Enemies' on the ground of the Combat map, as `quickCombatRatingsOf` gives them before the Quick combat.
+   * COMBAT, Combat rating: that of each side at Combat start, as `quickCombatRatingsOf` gives them before the Quick combat,
+   * and after each Combat round.
    */
   readonly ratings: readonly Readonly<Record<Side, number>>[];
   readonly record: QuickRecord;
@@ -65,11 +67,11 @@ export interface QuickCombatTotals {
 /** The most Quick combats that are fought in one call. */
 export const QUICK_COMBATS_MOST = 10_000;
 
-/** QCOMBAT, Odds of a Mission: of how many Quick combats the wins are counted. */
-export const ODDS_COMBATS = 200;
+/** QCOMBAT, Quick win rate: of how many Quick combats the wins are counted. */
+export const RATE_COMBATS = 200;
 
-/** QCOMBAT, Odds of a Mission: the seed from which they get theirs, whoever fights where, so that the luck stays the same. */
-export const ODDS_SEED = 'odds';
+/** QCOMBAT, Quick win rate: the seed from which they get theirs, whoever fights where, so that the luck stays the same. */
+export const RATE_SEED = 'odds';
 
 /** A Quick combat is fought in no time that passes for whoever leads the Agents: it takes Begin alone. */
 const BEGIN_ALONE = [{ time: 0, input: { kind: 'begin' } }] as const;
@@ -121,22 +123,8 @@ function everybodyOf({ content }: QuickBuild, setup: QuickSetup) {
   return isRejection(agents) ? agents : isRejection(enemies) ? enemies : { agents, enemies };
 }
 
-/** MISSION, Ground factor: the ratings of two sides with that of the Enemies on the ground of a Mission's Combat map. */
-function onGroundOf(
-  archetypes: readonly MissionSiteArchetypeGdr[],
-  map: string,
-  { agents, enemies }: Readonly<Record<Side, number>>,
-): Readonly<Record<Side, number>> {
-  const site = archetypes.find(({ combatMap }) => combatMap === map);
-  return { agents, enemies: site === undefined ? enemies : onTheirGround(enemies, site) };
-}
-
 /** Fights one Quick combat, and tells all that a replay of it shows. */
-export function quickCombatReportOf(
-  build: QuickBuild,
-  archetypes: readonly MissionSiteArchetypeGdr[],
-  setup: QuickSetup,
-): QuickCombatReport | Rejection {
+export function quickCombatReportOf(build: QuickBuild, setup: QuickSetup): QuickCombatReport | Rejection {
   const everybody = everybodyOf(build, setup);
   if (isRejection(everybody)) {
     return everybody;
@@ -146,7 +134,6 @@ export function quickCombatReportOf(
     return fought;
   }
   const { result, record } = fought;
-  const map = mapOfQuickSetup(setup);
   const combatants = (['agents', 'enemies'] as const).flatMap((side) =>
     everybody[side].map((person) => ({
       side,
@@ -162,14 +149,14 @@ export function quickCombatReportOf(
     record.start.reduce((sum, { rating }, index) => sum + (combatants[index]?.side === side ? rating : 0), 0);
   return {
     setupSeed: setupSeedOf(build, setup),
-    map,
+    map: mapOfQuickSetup(setup),
     seed: setup.seed,
     result,
     combatants,
     ratings: [
       { agents: atStart('agents'), enemies: atStart('enemies') },
       ...record.rounds.map(({ ratings }) => ratings),
-    ].map((ratings) => onGroundOf(archetypes, map, ratings)),
+    ],
     record,
   };
 }
@@ -214,38 +201,66 @@ export function quickCombatTotalsOf(
   return { fought: count, outcomes, fallen };
 }
 
-/**
- * COMBAT, Combat rating, and MISSION, Ground factor: the Combat rating of each side before a Quick combat, that of the
- * Enemies on their ground where the Combat map is that of a Mission site.
- */
+/** Somebody of a side that is set up, as the Combat rating and the odds read them. */
+const ratedOf = ({
+  attributes,
+  weapon,
+  explosives,
+  healthHundredths,
+  effectiveArmor,
+  exhaustionHundredths,
+}: Exclude<ReturnType<typeof everybodyOf>, Rejection>[Side][number]): RatedPerson => ({
+  attributes,
+  weapon,
+  explosives,
+  healthHundredths,
+  armorPoints: effectiveArmor,
+  exactExhaustionHundredths: exhaustionHundredths,
+});
+
+/** COMBAT, Combat rating: that of some people of a side. */
+const ratingOf = (people: readonly Parameters<typeof ratedOf>[0][], { content }: QuickBuild): number =>
+  people.reduce((sum, person) => sum + ratingOfPerson(ratedOf(person), content.rating), 0);
+
+/** COMBAT, Combat rating: that of each side before a Quick combat. */
 export function quickCombatRatingsOf(
   build: QuickBuild,
-  archetypes: readonly MissionSiteArchetypeGdr[],
   setup: QuickSetup,
 ): Readonly<Record<Side, number>> | Rejection {
   const everybody = everybodyOf(build, setup);
   if (isRejection(everybody)) {
     return everybody;
   }
-  const ratingOf = (side: Side): number =>
-    everybody[side].reduce(
-      (sum, { attributes, weapon, explosives, healthHundredths, effectiveArmor, exhaustionHundredths }) =>
-        sum +
-        ratingOfPerson(
-          {
-            attributes,
-            weapon,
-            explosives,
-            healthHundredths,
-            armorPoints: effectiveArmor,
-            exactExhaustionHundredths: exhaustionHundredths,
-          },
-          build.content.rating,
-        ),
-      0,
-    );
-  return onGroundOf(archetypes, mapOfQuickSetup(setup), {
-    agents: ratingOf('agents'),
-    enemies: ratingOf('enemies'),
-  });
+  return { agents: ratingOf(everybody.agents, build), enemies: ratingOf(everybody.enemies, build) };
+}
+
+/**
+ * ODDS, Odds of a Mission: those of the Agents of a setup at the Mission site on whose Combat map they fight; null where it
+ * is that of no Mission site, or where other Enemies wait there, i.e. not as many or not as strong.
+ */
+export function oddsOfSetup(
+  build: QuickBuild,
+  gdrs: GdrCatalog,
+  setup: QuickSetup,
+): number | null | Rejection {
+  const everybody = everybodyOf(build, setup);
+  if (isRejection(everybody)) {
+    return everybody;
+  }
+  const { agents, enemies } = everybody;
+  const map = mapOfQuickSetup(setup);
+  const site = gdrs.missionSiteArchetypes.find(({ combatMap }) => combatMap === map);
+  const { fallbackWeapon } = gdrs.combatParameters;
+  return site === undefined ||
+    enemies.length !== site.enemies.reduce((sum, [, count]) => sum + count, 0) ||
+    ratingOf(enemies, build) !== archetypeEnemiesCombatRating(site, gdrs)
+    ? null
+    : oddsOfTeam(
+        site.id,
+        agents.map((agent) => ({
+          ...ratedOf(agent),
+          weapon: agent.rounds === 0 ? fallbackWeapon : agent.weapon,
+        })),
+        oddsRulesOf(gdrs),
+      );
 }

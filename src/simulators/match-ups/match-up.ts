@@ -71,8 +71,8 @@ export interface MatchUpTeam {
   /** What was changed. The same team may stand for several changes, e.g. where a third gets what all of them have. */
   readonly shows: readonly Change[];
   readonly team: readonly AlikeAgents[];
-  /** Of the Quick combats by which the Odds of a Mission are told. */
-  readonly odds: QuickWins;
+  /** QCOMBAT, Quick win rate: of how many Quick combats it is, and how many of them were Won. */
+  readonly quick: QuickWins;
   /** Its Tactical combats by their numbers: the first of each team of the run has the same luck, and so on. */
   readonly combats: readonly MatchUpCombat[];
 }

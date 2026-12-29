@@ -28,21 +28,29 @@ import {
 
 const NOTHING_CHANGED: Changes = { values: {} };
 
+/** Something that was fought, with the Variant with which it was. */
+interface FoughtWith {
+  readonly head: Pick<MatchUpRun['head'], 'variant'>;
+}
+
 /** The GDRs with the Variant that a run was fought with; null where this Game build has none of it any more. */
-function gdrsOfRun({ head }: Pick<MatchUpRun, 'head'>): GdrCatalog | null {
+function gdrsOfRun({ head }: FoughtWith): GdrCatalog | null {
   const gdrs = gdrsOfVariant(rulesVariantOf(head.variant) ?? null);
   return gdrs.ok ? gdrs.value : null;
 }
 
-/** Tells of each team of a run whether its Combats still count for the values that are tried, given with their GDRs. */
+/**
+ * Tells of each team of a run whether its Combats still count for the values that are tried, given with their GDRs. It does
+ * the same for the teams of an Odds sample.
+ */
 export function countingWith(
-  run: Pick<MatchUpRun, 'head'>,
+  run: FoughtWith,
   tried: Changes | null,
   gdrs: GdrCatalog,
-): (matchUp: MatchUp, team: MatchUpTeam) => StillCounts {
+): (matchUp: Pick<MatchUp, 'site'>, team: Pick<MatchUpTeam, 'team'>) => StillCounts {
   const before = gdrsOfRun(run);
   if (before === null) {
-    return () => ({ combats: false, odds: false });
+    return () => ({ combats: false, quick: false });
   }
   const read = (kind: 'quick' | 'tactical') =>
     [run.head.variant ?? NOTHING_CHANGED, tried ?? NOTHING_CHANGED].map((changes) =>
@@ -69,7 +77,7 @@ export function countingWith(
       return was === now;
     };
     const isThere = at !== undefined && at.isSame;
-    return { combats: isThere && readsSame(tactical), odds: isThere && readsSame(quick) };
+    return { combats: isThere && readsSame(tactical), quick: isThere && readsSame(quick) };
   };
 }
 

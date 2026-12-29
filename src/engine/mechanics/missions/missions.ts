@@ -60,15 +60,6 @@ export const agentsCombatRating = (
   );
 
 /**
- * MISSION, Ground factor: the Combat rating of Enemies of a Mission site of the MissionSiteArchetype, on their ground,
- * from the one they have anywhere.
- */
-export const onTheirGround = (
-  rating: number,
-  { groundFactor }: Pick<MissionSiteArchetypeGdr, 'groundFactor'>,
-): number => Math.round((rating * groundFactor) / 100);
-
-/**
  * MISSION, Glossary, Capable for deployment: the Agent would be Able to fight as soon as their Tactical combat starts,
  * by the rule of the Tactical combat itself (REUSE, Rules read by other rules).
  */
@@ -189,7 +180,7 @@ export function createMissionSite(input: {
         targetFaction: input.targetFaction,
         turnCreated: input.turn,
         // MISSION, Mission site creation: the Combat rating of its Enemies taken as one side, as created.
-        creationCombatRating: siteEnemiesCombatRating(enemies, input.archetype, input.gdrs),
+        creationCombatRating: siteEnemiesCombatRating(enemies, input.gdrs),
       },
       state: {
         lifecycle: 'Active',
@@ -233,21 +224,14 @@ export const enemyCombatRating = (enemy: Pick<Enemy, 'archetype' | 'state'>, gdr
 export const createdEnemyCombatRating = (archetype: EnemyArchetypeGdr, gdrs: EnemyRatingGdrs): number =>
   enemyCombatRating(createEnemy('rated', 'rated', archetype), gdrs);
 
-/**
- * REUSE, Combat ratings of Enemies: the Combat rating of the Enemies of a Mission site of the MissionSiteArchetype
- * taken as one side, on their ground.
- */
+/** REUSE, Combat ratings of Enemies: the Combat rating of the Enemies of a Mission site taken as one side. */
 export const siteEnemiesCombatRating = (
   enemies: readonly Pick<Enemy, 'archetype' | 'state'>[],
-  archetype: Pick<MissionSiteArchetypeGdr, 'groundFactor'>,
   gdrs: EnemyRatingGdrs,
 ): number =>
-  onTheirGround(
-    personsCombatRating(
-      enemies.map((enemy) => personOfEnemy(enemy, gdrs)),
-      gdrs,
-    ),
-    archetype,
+  personsCombatRating(
+    enemies.map((enemy) => personOfEnemy(enemy, gdrs)),
+    gdrs,
   );
 
 /**
@@ -260,7 +244,6 @@ export function archetypeEnemiesCombatRating(
 ): number {
   return siteEnemiesCombatRating(
     createArchetypeEnemies(archetype, 'rated', () => 'rated', gdrs),
-    archetype,
     gdrs,
   );
 }

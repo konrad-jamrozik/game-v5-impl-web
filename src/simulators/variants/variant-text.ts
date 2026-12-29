@@ -2,10 +2,10 @@
  * VARIANT, Variant file: a Variant as YAML, which anybody can write by hand, and which the game writes just the same:
  *
  *     variant: bolder-teams
- *     why: Whether a lower Combat margin wins more Campaigns
+ *     why: Whether lower Least odds win more Campaigns
  *     values:
  *       basic_autopilot_ai:
- *         combat_margin: 110
+ *         least_odds: 60
  *
  * The README tells of all that such a file may hold. The game reads it only where it needs one, since the code that reads
  * YAML is large; see `kept-variants.ts`.

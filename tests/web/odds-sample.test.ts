@@ -3,9 +3,9 @@
  * fights a Tactical combat.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { ODDS_COMBATS, gdrsOfVariant } from '../../src/engine/index.ts';
+import { RATE_COMBATS, gdrsOfVariant } from '../../src/engine/index.ts';
 import { chanceByShare } from '../../src/simulators/match-ups/comparing.ts';
-import type { FightForOdds } from '../../src/simulators/match-ups/team-sizes.ts';
+import type { FightForRate } from '../../src/simulators/match-ups/team-sizes.ts';
 import { teamsDrawn } from '../../src/simulators/odds-sample/drawing.ts';
 import { STAGES } from '../../src/simulators/odds-sample/odds-sample.ts';
 import { stageOf } from '../../src/simulators/odds-sample/team-kinds.ts';
@@ -16,11 +16,11 @@ const GAME = ok(gdrsOfVariant(null));
 const SITES = GAME.missionSiteArchetypes;
 
 /** Quick combats that nobody fights: an Enemy is as good as an Agent, whatever anybody has. */
-const madeUp: FightForOdds = (setups) =>
+const madeUp: FightForRate = (setups) =>
   Promise.resolve(
     setups.map(({ agents, enemies }) => ({
-      fought: ODDS_COMBATS,
-      won: Math.round(ODDS_COMBATS * chanceByShare(agents.length / enemies.length)),
+      fought: RATE_COMBATS,
+      won: Math.round(RATE_COMBATS * chanceByShare(agents.length / enemies.length)),
     })),
   );
 

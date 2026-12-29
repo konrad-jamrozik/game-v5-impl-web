@@ -96,8 +96,8 @@ export function useMatchUps(chosen: string, gdrs: GdrCatalog): MatchUpsShown {
     }
     const counts = countingWith(run, tried, gdrs);
     const teams = teamsCompared(run, gdrs, (matchUp, team) => {
-      const { combats, odds } = counts(matchUp, team);
-      return { combats: combats && isAlike !== false, odds };
+      const { combats, quick } = counts(matchUp, team);
+      return { combats: combats && isAlike !== false, quick };
     });
     const gone =
       isAlike === false

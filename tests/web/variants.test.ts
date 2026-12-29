@@ -79,7 +79,7 @@ describe('VARIANT: Variant file', () => {
       values: {
         'weapons.basic_pistol': { price: 8 },
         'mission_site_archetypes.raid_safehouse': { enemies: { handler: null }, on_win: [{ money: 750 }] },
-        basic_autopilot_ai: { combat_margin: 110 },
+        basic_autopilot_ai: { least_odds: 80 },
       },
       cheats: { always_hit: 'agents', missions_by_dice: { won: 70, enemies_left: 40, losses: LOSSES } },
     };
@@ -103,7 +103,7 @@ describe('VARIANT: Variant file', () => {
     ['a Tuning parameter that is mistyped', { values: { basic_autopilot_ai: { combat_margn: 110 } } }],
     [
       'a Tuning parameter that is no multiple of its step',
-      { values: { basic_autopilot_ai: { combat_margin: 110.5 } } },
+      { values: { basic_autopilot_ai: { least_odds: 80.5 } } },
     ],
     ['a Tuning parameter below its least', { values: { basic_autopilot_ai: { enemies_per_agent: 0 } } }],
     ['a Cheat that there is not', { cheats: { always_win: 'agents' } }],
@@ -129,24 +129,21 @@ describe('VARIANT: Variant file', () => {
 
   it('is refused by the game with what the game does not have', () => {
     const problemWith = (values: Variant['values']) => refusalOf(variantIn({ name: 'x', values }));
-    expect(problemWith({ basic_autopilot_ay: { combat_margin: 110 } })).toContain('basic_autopilot_ay');
+    expect(problemWith({ basic_autopilot_ay: { least_odds: 80 } })).toContain('basic_autopilot_ay');
     expect(problemWith({ 'weapons.rifle': { prize: 1 } })).toContain('prize');
-    expect(
-      problemWith({ basic_autopilot_ai: { combat_margin: 110 }, 'weapons.rifle': { price: 1 } }),
-    ).toBeNull();
+    expect(problemWith({ basic_autopilot_ai: { least_odds: 80 }, 'weapons.rifle': { price: 1 } })).toBeNull();
   });
 });
 
 describe('VARIANT: What a Variant changes', () => {
   it('changes only the Tuning parameters that it names', () => {
-    const { combatMarginPct } = BASIC_AI_THRESHOLDS;
-    const tuningWith = (margin: number) =>
-      tuningOf({ values: { basic_autopilot_ai: { combat_margin: margin } } });
+    const { leastOddsPct } = BASIC_AI_THRESHOLDS;
+    const tuningWith = (odds: number) => tuningOf({ values: { basic_autopilot_ai: { least_odds: odds } } });
     expect(tuningOf(undefined)).toEqual(BASIC_AI_THRESHOLDS);
-    expect(tuningWith(combatMarginPct)).toEqual(BASIC_AI_THRESHOLDS);
-    expect(tuningWith(combatMarginPct - 10)).toEqual({
+    expect(tuningWith(leastOddsPct)).toEqual(BASIC_AI_THRESHOLDS);
+    expect(tuningWith(leastOddsPct - 10)).toEqual({
       ...BASIC_AI_THRESHOLDS,
-      combatMarginPct: combatMarginPct - 10,
+      leastOddsPct: leastOddsPct - 10,
     });
   });
 
@@ -155,7 +152,7 @@ describe('VARIANT: What a Variant changes', () => {
     const variant = variantIn({
       name: 'rich-and-bold',
       values: {
-        basic_autopilot_ai: { combat_margin: 90 },
+        basic_autopilot_ai: { least_odds: 55 },
         'campaign_configurations.standard': { starting_money: 1234 },
       },
     });
@@ -172,7 +169,7 @@ describe('VARIANT: What a Variant changes', () => {
       },
     );
     expect(await over).toMatchObject({ state: 'stopped', failure: null, turn: 2 });
-    expect(body.game!.combatMarginPct).toBe(90);
+    expect(body.game!.leastOddsPct).toBe(55);
     expect(body.turns[0]!.moneyAtStart).toBe(1234);
   });
 });

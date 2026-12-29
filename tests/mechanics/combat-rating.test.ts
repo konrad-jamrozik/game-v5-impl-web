@@ -1,4 +1,4 @@
-/** Tests of COMBAT, Combat rating, and of MISSION, Ground factor. */
+/** Tests of COMBAT, Combat rating. */
 import { describe, expect, it } from 'vite-plus/test';
 import {
   exactRatingOf,
@@ -10,7 +10,6 @@ import {
   type RatingRulesGdrs,
 } from '../../src/engine/mechanics/combat/combat-rating.ts';
 import { allAt } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
-import { archetypeEnemiesCombatRating } from '../../src/engine/mechanics/missions/missions.ts';
 import { ATTRIBUTES, bootstrapGdrCatalog, type Attribute, type RatingForm } from '../../src/gdr/index.ts';
 
 const gdrs = bootstrapGdrCatalog();
@@ -129,16 +128,5 @@ describe('COMBAT: Combat rating', () => {
     expect(ratingOfPerson(hurt, RULES)).toBe(71);
     expect(ratingOfSide([PERSON, better, hurt], RULES)).toBe(100 + 150 + 71);
     expect(ratingOfSide([], RULES)).toBe(0);
-  });
-});
-
-describe('MISSION: Ground factor', () => {
-  it('multiplies the Combat rating of the Enemies of a Mission site', () => {
-    const [archetype] = gdrs.missionSiteArchetypes;
-    if (archetype === undefined) {
-      throw new Error('The Game build has no MissionSiteArchetype.');
-    }
-    const on = (groundFactor: number) => archetypeEnemiesCombatRating({ ...archetype, groundFactor }, gdrs);
-    expect(on(250)).toBe(Math.round(2.5 * on(100)));
   });
 });

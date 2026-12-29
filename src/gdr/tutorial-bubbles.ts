@@ -26,7 +26,7 @@ export const TUTORIAL_ANCHORS = [
   'agents_view.assign_to',
   'agents_view.equip',
   'agents_view.exhaustion_column',
-  'missions_view.deploy_combat_rating',
+  'missions_view.deploy_odds',
 ] as const;
 
 export type TutorialAnchor = (typeof TUTORIAL_ANCHORS)[number];

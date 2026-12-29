@@ -44,14 +44,14 @@ import { takingOver } from '../src/simulators/match-ups/still-counts.ts';
 import { rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
-import { agentsText, leftOutLines, matchUpText, oddsRange, runCounts } from '../src/web/match-ups/lines.ts';
+import { agentsText, leftOutLines, matchUpText, quickRange, runCounts } from '../src/web/match-ups/lines.ts';
 import { countOption } from './count-option.ts';
 import type { FightCourse } from './fight-course.ts';
 import { isFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
 import { keepRun, keptRunNamed } from './kept-files.ts';
 import { courseKey, keepCourses } from './match-up-files.ts';
-import type { MatchUpDone, OddsJob, TacticalJob } from './match-ups-fight.ts';
+import type { MatchUpDone, RateJob, TacticalJob } from './match-ups-fight.ts';
 import type { MissionFightResult } from './mission-fight-setup.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
@@ -139,7 +139,7 @@ async function built(): Promise<MatchUpRun> {
     { kinds, ...(sites === undefined ? {} : { sites }) },
     async (setups) =>
       (await threads.run(
-        setups.map((setup): OddsJob => ({ setup, variant: rules ?? null })),
+        setups.map((setup): RateJob => ({ setup, variant: rules ?? null })),
       )) as readonly QuickWins[],
   );
   const run: MatchUpRun = {
@@ -164,7 +164,7 @@ async function built(): Promise<MatchUpRun> {
             matchUpText(matchUp, gdrs),
             agentsText(matchUp),
             String(matchUp.teams.length),
-            oddsRange(matchUp),
+            quickRange(matchUp),
           ]),
         ],
         [2, 3],

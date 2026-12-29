@@ -54,6 +54,7 @@ import type {
   TacticalStrainParametersGdr,
   WeaponHandlingGdr,
   QuickCombatGroundGdr,
+  OddsModelGdr,
   QuickCombatModelGdr,
   CombatParametersGdr,
   CompendiumArticleGdr,
@@ -67,6 +68,7 @@ import type {
   ScheduledMissionSiteGdr,
   SpecialEventGdr,
   TutorialBubbleGdr,
+  WeaponGdr,
 } from './types.ts';
 
 export interface RawGdrFile {
@@ -174,6 +176,8 @@ const measure = z
   .transform((value) => (typeof value === 'number' ? value : Number(value.$decimal)));
 /** QCOMBAT: a measured amount between two bounds, read as a floating-point number. */
 const amount = (least: number, most = Infinity) => measure.refine((value) => value >= least && value <= most);
+/** ODDS, OddsModel: nothing makes an Agent worth nothing at all, so that every number of them has a logarithm. */
+const LEAST_FACTOR = 0.01;
 /** The same amount of each side. */
 const ofSides = (value: ReturnType<typeof amount>) => mapping({ agents: value, enemies: value });
 /**
@@ -603,6 +607,36 @@ const schemas = {
       first: g.first,
       retreatRounds: g.retreat_rounds,
     })),
+  // ODDS, OddsModel: measured amounts, as those of a Quick combat.
+  OddsModel: z
+    .strictObject({
+      id,
+      type: z.literal('OddsModel'),
+      learned_from: z.string().regex(/^o-[a-z\d]+$/, 'must be the name of an Odds sample'),
+      base_level: whole(0),
+      base_health: whole(1),
+      level: amount(1),
+      health: amount(1),
+      exhaustion: amount(LEAST_FACTOR, 1),
+      exhaustion_free_points: whole(0),
+      weapons: entries(amount(LEAST_FACTOR)),
+      explosives: entries(mapping({ first: amount(1), further: amount(1) })),
+      mission_sites: entries(mapping({ even: amount(LEAST_FACTOR), slope: amount(LEAST_FACTOR) })),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      learnedFrom: g.learned_from,
+      baseLevel: g.base_level,
+      baseHealth: g.base_health,
+      level: g.level,
+      health: g.health,
+      exhaustion: g.exhaustion,
+      exhaustionFreePoints: g.exhaustion_free_points,
+      weapons: Object.fromEntries(g.weapons),
+      explosives: Object.fromEntries(g.explosives),
+      missionSites: Object.fromEntries(g.mission_sites),
+    })),
   RecoveryParameters: z
     .strictObject({
       id,
@@ -863,7 +897,6 @@ const schemas = {
       expires_in_turns: whole(1),
       combat_map: id,
       team_limit: whole(1),
-      ground_factor: hundredths(1),
       enemies: entries(whole(1)),
       on_win: effectList.optional(),
       can_exist_when: condition.optional(),
@@ -909,7 +942,6 @@ const schemas = {
         expiresInTurns: g.expires_in_turns,
         combatMap: g.combat_map,
         teamLimit: g.team_limit,
-        groundFactor: g.ground_factor,
         enemies: g.enemies,
         onWin: {
           money: onWin.data.money ?? 0,
@@ -3023,6 +3055,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
   const agentParameters = single<GdrCatalog['agentParameters']>('AgentParameters');
   const combatParameters = single<GdrCatalog['combatParameters']>('CombatParameters');
   const combatRatingParameters = single<GdrCatalog['combatRatingParameters']>('CombatRatingParameters');
+  const oddsModel = single<GdrCatalog['oddsModel']>('OddsModel');
   const quickCombatModel = single<GdrCatalog['quickCombatModel']>('QuickCombatModel');
   const quickCombatGrounds = all<QuickCombatGroundGdr>('QuickCombatGround');
   const tacticalCombatParameters = single<GdrCatalog['tacticalCombatParameters']>('TacticalCombatParameters');
@@ -3163,6 +3196,11 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     }),
   );
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
+  if (oddsModel) {
+    problems.push(
+      ...oddsModelProblems(oddsModel, { weapons: [...weapons.values()], explosives, missionSiteArchetypes }),
+    );
+  }
   if (quickCombatModel) {
     problems.push(
       ...quickCombatProblems(quickCombatModel, quickCombatGrounds, {
@@ -3421,6 +3459,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     !agentParameters ||
     !combatParameters ||
     !combatRatingParameters ||
+    !oddsModel ||
     !quickCombatModel ||
     !tacticalCombatParameters ||
     !tacticalAiParameters ||
@@ -3445,6 +3484,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     agentParameters,
     combatParameters,
     combatRatingParameters,
+    oddsModel,
     quickCombatModel,
     quickCombatGrounds: new Map(quickCombatGrounds.map((ground) => [ground.combatMap, ground])),
     recoveryParameters,
@@ -3527,6 +3567,32 @@ function quickCombatProblems(
     }
   }
   return problems;
+}
+
+/**
+ * ODDS, OddsModel: it has a number for every Weapon and every Explosive that an Agent can have in a Campaign, for every
+ * MissionSiteArchetype, and for nothing else that the Game build does not have.
+ */
+function oddsModelProblems(
+  model: OddsModelGdr,
+  read: {
+    readonly weapons: readonly WeaponGdr[];
+    readonly explosives: readonly ExplosiveGdr[];
+    readonly missionSiteArchetypes: readonly MissionSiteArchetypeGdr[];
+  },
+): string[] {
+  // EQUIP, Unlocked Items: a list of Leads that names none is of something that nobody can ever buy.
+  const canBeHad = ({ unlockedBy }: Pick<WeaponGdr, 'unlockedBy'>): boolean => unlockedBy?.length !== 0;
+  return [
+    ['weapons', model.weapons, read.weapons, read.weapons.filter(canBeHad)] as const,
+    ['explosives', model.explosives, read.explosives, read.explosives.filter(canBeHad)] as const,
+    ['mission_sites', model.missionSites, read.missionSiteArchetypes, read.missionSiteArchetypes] as const,
+  ].flatMap(([property, numbers, there, needed]) => [
+    ...needed.filter(({ id }) => !(id in numbers)).map(({ id }) => `OddsModel: ${property} must name ${id}`),
+    ...Object.keys(numbers)
+      .filter((id) => !there.some((each) => each.id === id))
+      .map((id) => `OddsModel: ${property} names ${id}, which the Game build does not have`),
+  ]);
 }
 
 /** AGENT, NameList: the longest an Agent name may be, in Unicode code points. */

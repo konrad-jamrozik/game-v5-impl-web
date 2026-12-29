@@ -7,6 +7,7 @@ import type {
   AgentView,
   ConsequenceView,
   CurrentLiveWorldStateView,
+  DeploymentPreview,
   HistoryEntry,
   MissionSiteView,
 } from '../../engine/index.ts';
@@ -29,6 +30,7 @@ import {
   toneClass,
   type HistoryMission,
 } from '../mission-outcome.ts';
+import { OddsTold } from '../odds/OddsTold.tsx';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
 import { theEngine, type Snapshot } from '../store.ts';
 import { compareValues } from '../table-sort.ts';
@@ -280,7 +282,6 @@ function SiteDetails(props: {
   /** MVIEW, Deployment: the deployment part, under the Consequences. */
   children?: ReactNode;
 }) {
-  const { player } = theEngine();
   const { site, snapshot, state, entries, factionName } = props;
   const target = factionName(site.targetFaction);
   const origin =
@@ -288,6 +289,7 @@ function SiteDetails(props: {
       ? `Lead: ${snapshot.retired?.leads.find((lead) => lead.id === site.lead)?.name ?? site.lead ?? '-'}`
       : `Faction operation: ${site.operationLevel?.name ?? '-'}`;
   const mission = state.missions.find((item) => item.id === site.mission);
+  const sent = site.lifecycle === 'Deployed' && mission !== undefined ? mission : null;
   // MVIEW, Selected Mission site: the Turn its Mission was deployed, which a Concluded Mission keeps among the Retired.
   const deployedIn = (mission ?? snapshot.retired?.missions.find((item) => item.id === site.mission))
     ?.turnDeployed;
@@ -363,19 +365,12 @@ function SiteDetails(props: {
         </div>
         {site.lifecycle === 'Concluded' && record !== null ? null : (
           <div className="site-there">
-            {/* MVIEW, Combat ratings: the Enemies' Combat rating sits on the line of the Enemies heading and ends at the
-                right edge of the Enemies lines. */}
+            {/* MVIEW, Odds and Combat ratings: the Enemies' Combat rating sits on the line of the Enemies heading and ends
+                at the right edge of the Enemies lines. */}
             <div className="enemies-block" data-testid="site-enemies">
               <div className="sit-group-head pane-sub">
                 <span className="label">Enemies</span>
-                <CombatRating
-                  value={site.enemiesCombatRating}
-                  testId="enemies-combat-rating"
-                  title={groundText(
-                    snapshot.gameData?.missionSiteArchetypes.find(({ id }) => id === site.archetype)
-                      ?.groundFactorHundredths ?? 100,
-                  )}
-                />
+                <CombatRating value={site.enemiesCombatRating} testId="enemies-combat-rating" />
               </div>
               <EnemyLines
                 site={site}
@@ -400,22 +395,19 @@ function SiteDetails(props: {
           />
         </>
       ) : null}
-      {site.lifecycle === 'Deployed' && mission !== undefined ? (
+      {sent === null ? null : (
         <>
           <div className="label pane-sub">Mission</div>
           <dl className="pairs">
             <dt>Team sent</dt>
-            <dd>{teamSentText(mission.teamSent, agentNames(state.agents, snapshot.retired?.agents))}</dd>
+            <dd>{teamSentText(sent.teamSent, agentNames(state.agents, snapshot.retired?.agents))}</dd>
           </dl>
-          {/* MVIEW, Selected Mission site: the Combat rating of a Deployed Mission's Current team. */}
-          <div className="combat-rating-row">
-            <CombatRating
-              value={teamCombatRating(player, mission.currentTeam)}
-              testId="current-team-combat-rating"
-            />
+          {/* MVIEW, Selected Mission site: the odds and the Combat rating of a Deployed Mission's Current team. */}
+          <div className="current-team" data-testid="current-team">
+            <TeamOdds site={site} agents={sent.currentTeam} testId="current-team" />
           </div>
         </>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -582,19 +574,24 @@ function Combatants(props: {
   );
 }
 
-/** MISSION, Glossary, Ground factor: what the tooltip of the Enemies' Combat rating says of it, or nothing at 1. */
-const groundText = (factorHundredths: number): string | undefined =>
-  factorHundredths === 100
-    ? undefined
-    : `${decimalText(factorHundredths)} times as high as elsewhere, because the Enemies wait on this ground`;
-
-/** The Combat rating of Agents taken as one side, as the engine computes it. */
-function teamCombatRating(player: ReturnType<typeof theEngine>['player'], agents: readonly string[]): number {
-  if (agents.length === 0) {
-    return 0;
-  }
-  const preview = player.queries.previewDeployment(null, agents);
-  return preview.ok ? preview.value.teamCombatRating : 0;
+/** MVIEW, Odds and Combat ratings: the odds of a team at a Mission site, its Combat rating beside them, and their bar. */
+function TeamOdds(props: { site: MissionSiteView; agents: readonly string[]; testId: string }) {
+  const { site, agents, testId } = props;
+  const preview = theEngine().player.queries.previewDeployment(site.id, agents);
+  const { teamCombatRating, odds }: Pick<DeploymentPreview, 'teamCombatRating' | 'odds'> = preview.ok
+    ? preview.value
+    : { teamCombatRating: 0, odds: null };
+  return (
+    <span className="odds-line">
+      <span className="secondary">Odds</span>
+      <OddsTold odds={odds} testId={`${testId}-odds`} />
+      <TeamCombatRating
+        value={teamCombatRating}
+        enemies={site.enemiesCombatRating}
+        testId={`${testId}-combat-rating`}
+      />
+    </span>
+  );
 }
 
 /**
@@ -639,7 +636,6 @@ function Deployment(props: {
   onShow: (target: ReportTarget) => void;
   onDeploy: () => void;
 }) {
-  const { player } = theEngine();
   const { site, snapshot, state } = props;
   const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
   const candidates = state.agents.filter((agent) => agent.deployable);
@@ -653,17 +649,7 @@ function Deployment(props: {
       from: candidates.filter((agent) => agent.exhaustion <= workStartMax),
     },
     { key: 'any', label: 'Any exhaustion', from: candidates },
-  ].map((line) => {
-    const team = bestTeam(line.from, Math.min(free, site.teamLimit));
-    return {
-      ...line,
-      team,
-      rating: teamCombatRating(
-        player,
-        team.map((agent) => agent.id),
-      ),
-    };
-  });
+  ].map((line) => ({ ...line, team: bestTeam(line.from, Math.min(free, site.teamLimit)) }));
   return (
     <div className="deployment-part" data-testid="deployment">
       <div className="sit-group-head">
@@ -689,10 +675,10 @@ function Deployment(props: {
               {line.team.length === 0 ? (
                 <span className="muted">no Agents</span>
               ) : (
-                <TeamCombatRating
-                  value={line.rating}
-                  enemies={site.enemiesCombatRating}
-                  testId={`best-team-${line.key}-rating`}
+                <TeamOdds
+                  site={site}
+                  agents={line.team.map((agent) => agent.id)}
+                  testId={`best-team-${line.key}`}
                 />
               )}
             </div>

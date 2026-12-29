@@ -1,17 +1,18 @@
 /**
  * BPASS, Balance targets: lays each Balance target beside what was measured last with the same values: in the Limit
- * cases, in the Tactical combats of the newest Match-up run that still count, and in the newest launches with as many
- * Campaigns as each Balance tier needs. So one table tells how far the game is from being balanced, and at which Balance
- * tier the work begins.
+ * cases, in the Tactical combats of the newest Match-up run that still count and in those of the newest Odds sample, and in
+ * the newest launches with as many Campaigns as each Balance tier needs. So one table tells how far the game is from being
+ * balanced, and at which Balance tier the work begins. It also says when the Odds model has to learn anew, since the fights
+ * from which it learned would go otherwise now.
  *
  * Usage: npm run balance:targets -- [options]
  *
  * - `--play limits,3,4`: plays these before it tells of them, the quickest first:
  *   - `limits`: the Limit cases, as `npm run balance:limits` plays them.
- *   - `1`: Match-ups in which the Weapons, the Armors, the Explosives, and the number of the Agents change. They serve tier
- *     2 as well.
- *   - `2`: Match-ups in which only the number of the Agents changes. For both, what still counts of the Match-up run that
+ *   - `1`: Match-ups in which the Weapons, the Armors, and the Explosives change. What still counts of the Match-up run that
  *     was begun last is taken over, unless `--seed` names another seed than it has.
+ *   - `2`: an Odds sample of 300 teams. It tells how far the Combat rating and the odds are off, and `npm run odds:fit` finds
+ *     the numbers of the Odds model in a larger one.
  *   - `3`: 12 Campaigns with Tactical combats, 100 Turns of each.
  *   - `4`: an Expectations run, i.e. 200 Campaigns with Quick combats, each of at most 400 Turns.
  * - `--variant <name or file>`: with a Variant in place of the game; `variant-file.ts` says how one is named.
@@ -20,9 +21,10 @@
  * - `--fights 4`: how many Tactical combats each team of the Match-ups fights.
  * - `--by <name>` and `--folder <folder>`: as for `npm run autopilot:run`.
  *
- * Without `--play` it plays nothing, so it needs no approval, but for a few Tactical combats of a Match-up run since which
- * the rules or the values of the game have changed: they are fought again to find out whether they still end alike. With
- * `--play` it is a Balancing run, which nobody starts before the Game designer has approved the Balancing request for it.
+ * Without `--play` it plays nothing, so it needs no approval, but for a few Tactical combats of a Match-up run or an Odds
+ * sample since which the rules or the values of the game have changed: they are fought again to find out whether they still end
+ * alike. With `--play` it is a Balancing run, which nobody starts before the Game designer has approved the Balancing request
+ * for it.
  */
 import './name-build.ts';
 import { spawn } from 'node:child_process';
@@ -31,7 +33,6 @@ import { parseArgs } from 'node:util';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { deepEqual } from '../src/engine/index.ts';
 import {
-  JUDGED_SHARES,
   comparisonOf,
   goneOf,
   pairsRated,
@@ -42,6 +43,8 @@ import {
 import { MATCH_UPS, matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
 import type { ChangedKind, MatchUpRun, MatchUpTeam } from '../src/simulators/match-ups/match-up.ts';
 import { countingWith } from '../src/simulators/match-ups/still-counts.ts';
+import { ODDS_SAMPLES, oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
+import type { OddsSample, SampleFight } from '../src/simulators/odds-sample/odds-sample.ts';
 import {
   isPlayedToItsLimit,
   shortRunId,
@@ -53,14 +56,16 @@ import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import { diceOf, rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { several } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
-import { goneLines, pairLines, sharesText } from '../src/web/match-ups/lines.ts';
+import { goneLines, pairLines } from '../src/web/match-ups/lines.ts';
 import { filesIn, readHead, runFilesOf, runsOfLaunch } from './autopilot-files.ts';
 import { changedSince } from './build-here.ts';
 import { countOption } from './count-option.ts';
-import { isFoughtAlike } from './fought-alike.ts';
+import { isFoughtAlike, isSampleFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
 import { FIRST_TURNS, earnedIn, valuesOfCase } from './limit-cases.ts';
 import { keptIds, keptIn } from './kept-files.ts';
+import { fightsThatCount, oddsFightsOf, partToTestBy, type OddsFight } from './odds-fights.ts';
+import { foretoldOf, largestGap, oddsByModel } from './odds-gaps.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 import {
@@ -68,7 +73,6 @@ import {
   TARGETS,
   TIERS,
   exactly,
-  farthestOff,
   isVictory,
   leastWonOf,
   middleAfter,
@@ -185,6 +189,13 @@ const changedAfter = (gameBuild: string): readonly string[] | null =>
 
 /* Playing */
 
+/** The kinds of Items that have prices. */
+const ITEMS = [
+  { kind: 'weapons', name: 'Weapons' },
+  { kind: 'armors', name: 'Armors' },
+  { kind: 'explosives', name: 'Explosives' },
+] as const;
+
 /** Has another command play, and gives with what it ended. */
 const ended = (command: string, options: readonly string[]): Promise<number | null> =>
   new Promise((resolve, reject) => {
@@ -200,12 +211,13 @@ const campaigns = (tier: ByCampaigns): readonly string[] => {
   const { runs, turns, combats } = CAMPAIGNS[tier];
   return [...why(tier), '--runs', String(runs), '--turns', String(turns), '--combats', combats];
 };
-function matchUps(tier: Tier, change: readonly ChangedKind[]): readonly string[] {
+/** The kinds of Items that have prices are changed, and what still counts of the run that was begun last is taken over. */
+function matchUps(): readonly string[] {
   const [last] = keptIds(folder, MATCH_UPS);
   const seed = last === undefined ? undefined : keptIn(folder, MATCH_UPS, last)?.head.seed;
   return [
-    ...why(tier),
-    ...['--change', change.join(','), '--fights', String(fights)],
+    ...why('1'),
+    ...['--change', ITEMS.map(({ kind }) => kind).join(','), '--fights', String(fights)],
     ...(last === undefined || seed === undefined || (values.seed ?? seed) !== seed
       ? []
       : ['--take-over', matchUpRunName(last)]),
@@ -220,6 +232,9 @@ function limits(): readonly string[] {
     : ['--counted-in', shortRunId(launch.id)];
 }
 
+/** So many teams of an Odds sample fight for tier 2: enough to see what is broken. */
+const SAMPLE_FIGHTS = 300;
+
 /** What plays each tier, the quickest first. */
 const PLAYED: readonly {
   readonly tier: Tier;
@@ -229,12 +244,8 @@ const PLAYED: readonly {
   { tier: '4', command: 'autopilot-run', options: () => campaigns('4') },
   { tier: '3', command: 'autopilot-run', options: () => campaigns('3') },
   { tier: 'limits', command: 'balance-limits', options: limits },
-  {
-    tier: '1',
-    command: 'match-ups',
-    options: () => matchUps('1', ['weapons', 'armors', 'explosives', 'numbers']),
-  },
-  { tier: '2', command: 'match-ups', options: () => matchUps('2', ['numbers']) },
+  { tier: '1', command: 'match-ups', options: matchUps },
+  { tier: '2', command: 'odds-sample', options: () => [...why('2'), '--fights', String(SAMPLE_FIGHTS)] },
 ];
 
 if (wanted.size > 0) {
@@ -242,7 +253,7 @@ if (wanted.size > 0) {
   await myTurn();
   const until = Date.now() + minutes * 60_000;
   for (const { tier, command, options } of PLAYED) {
-    if (!wanted.has(tier) || (tier === '2' && wanted.has('1'))) {
+    if (!wanted.has(tier)) {
       continue;
     }
     const left = Math.floor((until - Date.now()) / 60_000);
@@ -422,13 +433,6 @@ function matchUpsWith(kind: ChangedKind): Told | null {
   return best;
 }
 
-/** The kinds of Items that have prices. */
-const ITEMS = [
-  { kind: 'weapons', name: 'Weapons' },
-  { kind: 'armors', name: 'Armors' },
-  { kind: 'explosives', name: 'Explosives' },
-] as const;
-
 const wrong: string[] = [];
 
 const itemLines = (): readonly Line[] => {
@@ -483,30 +487,66 @@ const itemLines = (): readonly Line[] => {
   ];
 };
 
-function forecastLines(): readonly Line[] {
-  const found = matchUpsWith('numbers');
-  const { judged = [], largest } = found?.comparison ?? {};
-  const odds = largest?.odds == null ? null : exactly(100 * largest.odds.beyondLuck);
-  const rating = farthestOff(
-    judged.map(({ by, won, luck }) => ({ gap: 100 * ((by.rating ?? 0) - won), luck: 100 * luck })),
-  );
-  const at = (where: string | undefined): { readonly by?: string } =>
-    found === null ? {} : { by: where === undefined ? found.name : `${found.name}, ${where}` };
+/* The Odds samples */
+
+const counted = new Map<OddsSample, readonly SampleFight[]>();
+/** The fights of a sample that still tell of the game with the values that are asked about: none, where the rules changed. */
+async function countedOf(sample: OddsSample): Promise<readonly SampleFight[]> {
+  const known =
+    counted.get(sample) ??
+    ((await isSampleFoughtAlike(sample)) ? fightsThatCount(sample, tried ?? null, gdrs) : []);
+  counted.set(sample, known);
+  return known;
+}
+
+/** ODDS, When it has to learn anew: notes it where fights from which the Odds model learned would go otherwise now. */
+async function noteWhatWasLearned(samples: readonly OddsSample[]): Promise<void> {
+  const { learnedFrom } = gdrs.oddsModel;
+  const own = samples.find(({ head }) => oddsSampleName(head.id) === learnedFrom);
+  if (own === undefined) {
+    notes.add(
+      `The Odds model learned from ${learnedFrom}, which the folder does not hold. So nobody can tell whether its fights would go otherwise now.`,
+    );
+    return;
+  }
+  const gone = own.fights.length - (await countedOf(own)).length;
+  if (gone > 0) {
+    notes.add(
+      `The Odds model has to learn anew: ${groupDigits(gone)} of the ${groupDigits(own.fights.length)} Tactical combats of ${learnedFrom} would go otherwise now. ` +
+        'So another Odds sample has to be fought, and npm run odds:fit has to find the numbers in it.',
+    );
+  }
+}
+
+async function forecastLines(): Promise<readonly Line[]> {
+  const samples = keptIds(folder, ODDS_SAMPLES).flatMap((id) => keptIn(folder, ODDS_SAMPLES, id) ?? []);
+  await noteWhatWasLearned(samples);
+  let tests: readonly OddsFight[] = [];
+  let by = {};
+  for (const sample of samples) {
+    tests = oddsFightsOf({ fights: await countedOf(sample) }, gdrs, partToTestBy(sample, gdrs));
+    if (tests.length > 0) {
+      by = {
+        by: `${oddsSampleName(sample.head.id)}, ${several(tests.length, 'Tactical combat')} to test by`,
+      };
+      break;
+    }
+  }
+  const foretold = foretoldOf(tests, oddsByModel(tests, gdrs.oddsModel), gdrs);
   return [
     {
       tier: '2',
       what: 'Combat rating off the most, in wins of 100 Combats',
       target: TARGETS.ratingOff,
-      // It has to be right for each of the shares, so one without any Combat leaves it open.
-      measured: rating === null || judged.length === JUDGED_SHARES ? rating : { ...rating, to: Infinity },
-      ...at(largest?.rating == null ? undefined : `teams with ${sharesText(largest.rating.of)}`),
+      measured: largestGap(foretold, 'rating'),
+      ...by,
     },
     {
       tier: '2',
-      what: 'Odds of a Mission off the most, beyond chance',
+      what: 'Odds of a Mission off the most, in wins of 100 Combats',
       target: TARGETS.oddsOff,
-      measured: odds === null || found?.isFull() === true ? odds : { ...odds, to: Infinity },
-      ...at(largest?.odds == null || odds?.value === 0 ? undefined : `Match-up ${largest.odds.of.n}`),
+      measured: largestGap(foretold, 'odds'),
+      ...by,
     },
   ];
 }
@@ -618,7 +658,7 @@ function rangeText({ from, to }: Measured, unit = ''): string {
       : ` (${numberText(from, unit)} to ${numberText(to, unit)})`;
 }
 
-const lines = [limitLine(), ...itemLines(), ...forecastLines(), ...campaignLines()];
+const lines = [limitLine(), ...itemLines(), ...(await forecastLines()), ...campaignLines()];
 say(
   `The Balance targets with ${tried === undefined ? 'the values of the game' : `the Variant ${tried.name}`}, and what was measured last`,
   ...indented(
@@ -709,5 +749,5 @@ say(
     : [
         `Not all measured: ${unknown.map((tier) => TIERS[tier]).join(', ')}. Once the Game designer has approved it, --play ${unknown.join(',')} plays them.`,
       ]),
-  'More of a launch: npm run autopilot:read -- <name>. More of a Match-up run: npm run rating:compare -- <name>',
+  'More of a launch: npm run autopilot:read -- <name>. More of a Match-up run: npm run rating:compare -- <name>. More of an Odds sample: npm run odds:compare -- <name>',
 );

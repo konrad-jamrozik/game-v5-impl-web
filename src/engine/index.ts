@@ -244,6 +244,7 @@ export {
 } from './mechanics/agents/agents.ts';
 export { damageBounds } from './mechanics/combat/combat.ts';
 export { exactRatingOf, ratingOfArmor, ratingRulesOf } from './mechanics/combat/combat-rating.ts';
+export type { RatingRules } from './mechanics/combat/combat-rating.ts';
 export {
   agencyCaps,
   contractingCap,
@@ -266,6 +267,13 @@ export {
   missionExhaustion,
   personsCombatRating,
 } from './mechanics/missions/missions.ts';
+export {
+  oddsOfStrength,
+  oddsOfTeam,
+  oddsRulesFrom,
+  oddsRulesOf,
+  oddsStrengthOf,
+} from './mechanics/missions/mission-odds.ts';
 export { recoverAgent, recoveryTurnsRemaining } from './mechanics/recovery/recovery.ts';
 export type { TacticalStrain } from './mechanics/tactical-combat/strain.ts';
 // PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
@@ -445,8 +453,8 @@ export type {
   QuickState,
 } from './mechanics/quick-combat/quick-combat.ts';
 export {
-  ODDS_COMBATS,
-  ODDS_SEED,
+  RATE_COMBATS,
+  RATE_SEED,
   type QuickCombatReport,
   type QuickCombatTotals,
 } from './mechanics/quick-combat/quick-combat-report.ts';
@@ -593,8 +601,13 @@ export interface Engine {
        * with the seed `<seed>#<i>`, and returns how they ended.
        */
       fightQuickCombats(setup: string | QuickSetup, count: number, first?: number): Result<QuickCombatTotals>;
-      /** COMBAT, Combat rating: that of each side before the fight, the Enemies' on the ground of the Combat map. */
+      /** COMBAT, Combat rating: that of each side before the fight. */
       rateSides(setup: string | QuickSetup): Result<Readonly<Record<Side, number>>>;
+      /**
+       * ODDS, Odds of a Mission: those of the Agents, from 0 to 1, at the Mission site on whose Combat map they fight;
+       * null on a Combat map of no Mission site.
+       */
+      getOdds(setup: string | QuickSetup): Result<number | null>;
       /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
       getCombatMaps(): Result<readonly CombatMap[]>;
       /**
@@ -980,6 +993,7 @@ const combatToolsBy = (run: Answerer): CombatTools => ({
       first,
     }) as Result<QuickCombatTotals>,
   rateSides: (setup) => run('rateSides', setup) as Result<Record<Side, number>>,
+  getOdds: (setup) => run('getOdds', setup) as Result<number | null>,
   getCombatMaps: () => run('getCombatMaps', null) as Result<readonly CombatMap[]>,
   getWeaponHandlings: () => run('getWeaponHandlings', null) as Result<readonly WeaponHandling[]>,
   startTacticalCombat: (setup) => run('startTacticalCombat', setup) as Result<TacticalCombatState>,

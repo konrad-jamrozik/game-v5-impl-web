@@ -903,7 +903,6 @@ describe('COMPV: Subject data sheets', () => {
     expect(rows['Expires in']).toBe(expiresText(site.expiresInTurns));
     // MISSION: the most Agents that a Mission there can have.
     expect(rows['Team limit']).toBe(`${site.teamLimit} Agents`);
-    expect(rows['Ground factor']).toBe(String(site.groundFactor / 100));
     // QCOMBAT, QuickCombatGround: the numbers that the formulas of the article Quick combat read of its Combat map.
     const ground = gdrs.quickCombatGrounds.get(site.combatMap)!;
     const percent = (share: number) => `${Math.round(1000 * share) / 10}%`;

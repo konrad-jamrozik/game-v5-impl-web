@@ -1,17 +1,17 @@
 /**
  * VALUES, Match-up run: the worker thread to which `match-ups.ts` hands the Combats of each team: the Quick combats by which
- * the Odds of a Mission are told, or one Tactical combat.
+ * the Quick win rate counts, or one Tactical combat.
  */
-import { ODDS_COMBATS, createCombatTools, type CombatTools, type RulesVariant } from '../src/engine/index.ts';
+import { RATE_COMBATS, createCombatTools, type CombatTools, type RulesVariant } from '../src/engine/index.ts';
 import type { QuickWins } from '../src/simulators/match-ups/match-up.ts';
-import { foughtForOdds, type OddsSetup } from '../src/simulators/odds.ts';
+import { foughtForRate, type RateSetup } from '../src/simulators/quick-rate.ts';
 import { foughtMission } from './fight-mission.ts';
 import type { MissionFightJob, MissionFightResult } from './mission-fight-setup.ts';
 import { serveJobs } from './side-by-side.ts';
 
 /** The Quick combats of one team. */
-export interface OddsJob {
-  readonly setup: OddsSetup;
+export interface RateJob {
+  readonly setup: RateSetup;
   readonly variant: RulesVariant | null;
 }
 
@@ -37,13 +37,13 @@ function toolsWith(variant: RulesVariant | null): CombatTools {
   return tools;
 }
 
-serveJobs((job: OddsJob | TacticalJob): MatchUpDone => {
+serveJobs((job: RateJob | TacticalJob): MatchUpDone => {
   if ('fight' in job) {
     return Date.now() >= job.until ? null : foughtMission(job.fight);
   }
-  const { fought, outcomes } = foughtForOdds(toolsWith(job.variant), job.setup, {
+  const { fought, outcomes } = foughtForRate(toolsWith(job.variant), job.setup, {
     first: 1,
-    count: ODDS_COMBATS,
+    count: RATE_COMBATS,
   });
   return { fought, won: outcomes.Won };
 });

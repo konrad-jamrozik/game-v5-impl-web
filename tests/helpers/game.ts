@@ -231,6 +231,7 @@ export const LEGACY_FILES: readonly RawGdrFile[] = (() => {
       }
     }
   }
+  completeOddsModel(remaining);
   return remaining;
 })();
 
@@ -321,7 +322,6 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
   basic_pistol: { base_weapon_damage: 8 },
   combat_pistol: { base_weapon_damage: 10, combat_rating: 100 },
   frag_grenade: { combat_rating: 120 },
-  apprehend_member: { ground_factor: { $decimal: '1.5' } },
   rifle: { base_weapon_damage: 14 },
   laser_pistol: { base_weapon_damage: 22 },
   standard_uniform: { base_armor: 0 },
@@ -828,6 +828,34 @@ export function unlinkMissingArticles(files: readonly { gdrs: RawGdr[] }[]): voi
   }
 }
 
+/** A mapping in raw GDR form, as `scripts/build-gdr.ts` writes it. */
+function rawMapping(values: Readonly<Record<string, unknown>>) {
+  return { $entries: Object.entries(values) };
+}
+
+/**
+ * ODDS, OddsModel: for a test Game build that lets an Agent have what nobody can in the game, or leaves Mission sites out.
+ * It has a number for each of them and for nothing else, and whatever no Tactical combat has told of gets an invented one.
+ */
+export function completeOddsModel(files: readonly { readonly gdrs: readonly RawGdr[] }[]): void {
+  const all = files.flatMap((file) => file.gdrs);
+  const model = must(
+    all.find((gdr) => gdr['type'] === 'OddsModel'),
+    'The OddsModel',
+  );
+  const complete = (property: string, type: string, invented: unknown): void => {
+    const held = new Map<string, unknown>(model[property].$entries);
+    model[property] = {
+      $entries: all
+        .filter((gdr) => gdr['type'] === type)
+        .map((gdr) => [gdr['id'], held.get(gdr['id']) ?? invented]),
+    };
+  };
+  complete('weapons', 'Weapon', 1);
+  complete('explosives', 'Explosive', rawMapping({ first: 1, further: 1 }));
+  complete('mission_sites', 'MissionSiteArchetype', rawMapping({ even: 10, slope: 4 }));
+}
+
 /**
  * A changeable copy of the GDR files of the test Game build with Red Dawn only, for tests that use test GDRs or check
  * GDR validation.
@@ -861,6 +889,9 @@ export function rawGdrs(): {
         file.gdrs.push(gdr);
       } else {
         files.push({ path, gdrs: [gdr] });
+      }
+      if (gdr['type'] === 'MissionSiteArchetype') {
+        completeOddsModel(files);
       }
     },
     pruneArticles(all = false) {

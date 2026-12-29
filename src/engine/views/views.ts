@@ -72,6 +72,7 @@ import {
   siteEnemiesCombatRating,
   type ConsequenceAmounts,
 } from '../mechanics/missions/missions.ts';
+import { missionOdds } from '../mechanics/missions/mission-odds.ts';
 import { healthRecoveryRateHundredths, recoveryTurnsRemaining } from '../mechanics/recovery/recovery.ts';
 import {
   ammoNeeds,
@@ -510,7 +511,7 @@ function missionSiteView(
     turnsUntilExpiration: site.state.turnsUntilExpiration,
     enemies: enemies.map((enemy) => enemyView(enemy, gdrs)),
     // REUSE, Combat ratings of Enemies.
-    enemiesCombatRating: siteEnemiesCombatRating(enemies, archetype, gdrs),
+    enemiesCombatRating: siteEnemiesCombatRating(enemies, gdrs),
     rewards: consequenceView(consequencesOf('Won', archetype, level)),
     penalties: consequenceView(consequencesOf('Lost', archetype, level)),
     mission:
@@ -1097,7 +1098,9 @@ export function estimateTeamProgressGain(
   );
 }
 
-/** The Combat ratings and the rounds a deployment would start with, and whether `deployAgents` would be accepted. */
+/**
+ * The Combat ratings, the odds, and the rounds a deployment would start with, and whether `deployAgents` would be accepted.
+ */
 export function previewDeployment(
   state: CampaignState,
   gdrs: GdrCatalog,
@@ -1124,10 +1127,14 @@ export function previewDeployment(
         ? null
         : siteEnemiesCombatRating(
             site.state.enemies.map((id) => must(world.enemies[id], `Enemy ${id}`)),
-            must(
-              gdrs.missionSiteArchetypes.find(({ id }) => id === site.archetype),
-              `MissionSiteArchetype ${site.archetype}`,
-            ),
+            gdrs,
+          ),
+    odds:
+      site === undefined || team.length === 0
+        ? null
+        : missionOdds(
+            site.archetype,
+            team.map(({ id, state: agent }) => ({ agent, rounds: rounds.get(id) ?? null })),
             gdrs,
           ),
     rounds: Object.fromEntries([...rounds].filter(([id]) => ids.includes(id))),
@@ -1454,6 +1461,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         exhaustionFreePoints: gdrs.combatRatingParameters.exhaustionFreePoints,
         exhaustionSpan: gdrs.combatRatingParameters.exhaustionSpan,
       },
+      oddsModel: gdrs.oddsModel,
       collapseExhaustion: gdrs.tacticalStrainParameters.collapseExhaustion,
       recoveryParameters: numbers(gdrs.recoveryParameters),
       investigationParameters: {
@@ -1521,7 +1529,6 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         expiresInTurns: archetype.expiresInTurns,
         combatMap: archetype.combatMap,
         teamLimit: archetype.teamLimit,
-        groundFactorHundredths: archetype.groundFactor,
         quickCombat: quickGroundView(archetype.combatMap, gdrs),
         enemies: archetype.enemies.map(([enemyArchetype, count]) => ({ enemyArchetype, count })),
         enemiesCombatRating: archetypeEnemiesCombatRating(archetype, gdrs),

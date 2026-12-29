@@ -12,7 +12,7 @@ import {
   type RulesVariant,
   type Side,
 } from '../../engine/index.ts';
-import type { OddsSetup } from '../../simulators/odds.ts';
+import type { RateSetup } from '../../simulators/quick-rate.ts';
 import {
   combatantsOfTeams,
   keptTeams,
@@ -179,7 +179,7 @@ export function foughtOf(content: SimulatorContent, setup: SimulatorSetup): stri
 }
 
 /** QSIM, Odds of the teams: who fights, whatever the seed; null where a Tactical setup seed is damaged. */
-export function oddsSetupOf(fought: string | QuickSetup): OddsSetup | null {
+export function rateSetupOf(fought: string | QuickSetup): RateSetup | null {
   const held = typeof fought === 'string' ? decodeTacticalSetupSeed(fought) : null;
   if (held !== null && !held.ok) {
     return null;

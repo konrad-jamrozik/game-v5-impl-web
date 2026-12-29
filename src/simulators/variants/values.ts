@@ -27,7 +27,7 @@ interface ValueChange extends ValuePlace {
   readonly was: GroupValue | undefined;
 }
 
-/** The name of a Tuning parameter in its group, e.g. `combat_margin`. */
+/** The name of a Tuning parameter in its group, e.g. `least_odds`. */
 const nameInGroup = ({ name }: TuningParameter): string => name.toLowerCase().replaceAll(' ', '_');
 
 /** The Tuning parameters by their names in their group. */

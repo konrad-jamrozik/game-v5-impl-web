@@ -1,9 +1,9 @@
 /**
  * BASICAI, Equipping: which Weapon, which Armor, and which Explosives each Serving Agent is to have on them. The best
  * gear goes to the strongest Agents. An Agent gets a Weapon only while Storage has `ammo_short_magazines_per_agent`
- * Magazines of its rounds for it on top of those of the Agents before it, because a Combat rating reads the Weapon,
- * never the Ammo; and nobody gets an Armor that brings their Load above their Carrying capacity, because a Combat
- * rating does not read that either.
+ * Magazines of its rounds for it on top of those of the Agents before it, because the odds of a team that is only
+ * planned read the Weapon, never the Ammo; and nobody gets an Armor that brings their Load above their Carrying capacity,
+ * because the odds do not read that at all.
  */
 import type { AgentView, EquipmentItemView, EquipmentView, GameDataView } from '../../engine/player-api.ts';
 
@@ -42,9 +42,14 @@ export const byDeployedFirst = (a: AgentView, b: AgentView): number =>
 /** How many of which Explosives each Agent is to carry, by Agent ID. */
 export type ExplosivesPlan = ReadonlyMap<string, Readonly<Record<string, number>>>;
 
-/** BASICAI, Equipping: the best Weapon first, i.e. the highest `combat_rating` first, then the highest `base_weapon_damage`. */
-export const byBestWeapon = (a: EquipmentItemView, b: EquipmentItemView): number =>
-  (b.combatRating ?? 0) - (a.combatRating ?? 0) || (b.stat ?? 0) - (a.stat ?? 0);
+/** ODDS, OddsModel: how much stronger each Weapon makes an Agent, by its identifier. */
+type WeaponWorth = Pick<GameDataView['oddsModel'], 'weapons'>;
+
+/** BASICAI, Equipping: the best Weapon first, i.e. the one that raises the odds most, then the highest `base_weapon_damage`. */
+export const byBestWeapon =
+  ({ weapons }: WeaponWorth) =>
+  (a: EquipmentItemView, b: EquipmentItemView): number =>
+    (weapons[b.id] ?? 0) - (weapons[a.id] ?? 0) || (b.stat ?? 0) - (a.stat ?? 0);
 
 /** What an Item weighs, or the Fallback Weapon or Fallback Armor, in hundredths of a kilogram. */
 function weightOf(equipment: EquipmentView, id: string): number {
@@ -78,6 +83,7 @@ export function planEquipment(
   equipment: EquipmentView,
   mode: AmmoMode,
   carried: ExplosivesPlan,
+  worth: WeaponWorth,
   compare: (a: AgentView, b: AgentView) => number = byAgentOrder,
 ): EquipmentPlan {
   const ordered = [...agents].sort(compare);
@@ -93,7 +99,7 @@ export function planEquipment(
       .filter((item) => item.kind === kind && item.owned > 0)
       .map((item, index) => ({ item, index, left: item.owned }))
       .sort((a, b) => best(a.item, b.item) || a.index - b.index);
-  const weapons = pool('weapon', byBestWeapon);
+  const weapons = pool('weapon', byBestWeapon(worth));
   const armors = pool('armor', (a, b) => (b.stat ?? 0) - (a.stat ?? 0));
   const kit = new Map<string, Kit>();
   const wearers = new Map<string, number>();

@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vite-plus/test';
 import { foughtMission } from '../../scripts/fight-mission.ts';
 import { setupSeedOfJob } from '../../scripts/mission-fight-setup.ts';
 import {
-  ODDS_COMBATS,
+  RATE_COMBATS,
   fightTacticalCombat,
   gdrsOfVariant,
   type GdrCatalog,
   type ValueGroups,
 } from '../../src/engine/index.ts';
 import { builtMatchUps, measureOf } from '../../src/simulators/match-ups/building.ts';
-import type { FightForOdds } from '../../src/simulators/match-ups/team-sizes.ts';
+import type { FightForRate } from '../../src/simulators/match-ups/team-sizes.ts';
 import { chanceByShare, comparisonOf, teamsCompared } from '../../src/simulators/match-ups/comparing.ts';
 import { keptFileText, keptInText } from '../../src/simulators/kept-files.ts';
 import { MATCH_UPS } from '../../src/simulators/match-ups/match-up-files.ts';
@@ -41,11 +41,11 @@ const GAME = ok(gdrsOfVariant(null));
 const withValues = (values: ValueGroups): GdrCatalog => ok(gdrsOfVariant({ name: 'x', values }));
 
 /** Quick combats that nobody fights: three Enemies are as good as an Agent, whatever anybody has. */
-const madeUp: FightForOdds = (setups) =>
+const madeUp: FightForRate = (setups) =>
   Promise.resolve(
     setups.map(({ agents, enemies }) => ({
-      fought: ODDS_COMBATS,
-      won: Math.round(ODDS_COMBATS * chanceByShare((3 * agents.length) / enemies.length)),
+      fought: RATE_COMBATS,
+      won: Math.round(RATE_COMBATS * chanceByShare((3 * agents.length) / enemies.length)),
     })),
   );
 
@@ -126,8 +126,8 @@ describe('BPASS: Which Match-ups count', () => {
   });
 
   it.each([0, 1])('leave out those that always end the same way: %s of 1 Won', async (share) => {
-    const same: FightForOdds = (setups) =>
-      Promise.resolve(setups.map(() => ({ fought: ODDS_COMBATS, won: share * ODDS_COMBATS })));
+    const same: FightForRate = (setups) =>
+      Promise.resolve(setups.map(() => ({ fought: RATE_COMBATS, won: share * RATE_COMBATS })));
     const { matchUps, leftOut } = await builtMatchUps(GAME, { kinds: ['weapons'] }, same);
     expect(matchUps).toEqual([]);
     expect(leftOut).not.toEqual([]);
@@ -260,12 +260,12 @@ describe('VALUES: How well the winner is foretold', () => {
         nobody,
       ],
       [
-        'only the odds for what a Quick combat reckons with',
+        'only the Quick combats for what they reckon with',
         { quick_combat_model: { blows: 7 } },
         nobody,
         everybody,
       ],
-    ])('no longer counts what would go otherwise: %s', async (_what, values, tactical, odds) => {
+    ])('no longer counts what would go otherwise: %s', async (_what, values, tactical, quick) => {
       const run = await runDecidedBy(GAME, { combats: 1 });
       const counts = countingWith(run, { values }, withValues(values));
       const teams = run.matchUps.flatMap((matchUp) => matchUp.teams.map((team) => ({ matchUp, team })));
@@ -274,7 +274,7 @@ describe('VALUES: How well the winner is foretold', () => {
       for (const { matchUp, team } of teams) {
         expect(counts(matchUp, team)).toEqual({
           combats: !tactical(matchUp.site, team.team),
-          odds: !odds(matchUp.site, team.team),
+          quick: !quick(matchUp.site, team.team),
         });
       }
     });

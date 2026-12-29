@@ -1,7 +1,12 @@
 /** VIS, Agent condition; AVIEW, Assignment filters and Agent table. */
 import { describe, expect, it } from 'vite-plus/test';
 import { currentLiveWorldStateView } from '../../src/engine/views/views.ts';
-import { blockedBy, isSelectable, type Selectability } from '../../src/web/agent-selection.ts';
+import {
+  blockedBy,
+  hiddenByChecks,
+  isSelectable,
+  type Selectability,
+} from '../../src/web/agent-selection.ts';
 import { exhaustionTone, healthColor } from '../../src/web/condition-scale.ts';
 import {
   agentIds,
@@ -94,5 +99,29 @@ describe('AVIEW: Assignment filters and Blocked by', () => {
       expect(isSelectable(view(id), none)).toBe(true);
       expect(blocked(id, none)).toBe('');
     }
+  });
+});
+
+describe('AVIEW, Row filters: the Hide checkboxes', () => {
+  const resting = { assignment: { kind: 'Standby' }, exhaustion: 30 } as const;
+  const recovering = { assignment: { kind: 'Recovery' }, exhaustion: 0 } as const;
+  const tired = { assignment: { kind: 'Training' }, exhaustion: 31 } as const;
+
+  it('hides nothing while both are unchecked', () => {
+    const none = { hideRecovering: false, hideExhausted: false };
+    expect([resting, recovering, tired].some((agent) => hiddenByChecks(agent, none, 30))).toBe(false);
+  });
+
+  it('Hide recovering hides every Agent whose Assignment is Recovery', () => {
+    const checks = { hideRecovering: true, hideExhausted: false };
+    expect(hiddenByChecks(recovering, checks, 30)).toBe(true);
+    expect(hiddenByChecks(tired, checks, 30)).toBe(false);
+  });
+
+  it('Hide exhausted hides only an exhaustion above exhaustion_work_start_max', () => {
+    const checks = { hideRecovering: false, hideExhausted: true };
+    expect(hiddenByChecks(resting, checks, 30)).toBe(false);
+    expect(hiddenByChecks(tired, checks, 30)).toBe(true);
+    expect(hiddenByChecks(recovering, checks, 30)).toBe(false);
   });
 });

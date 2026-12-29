@@ -277,8 +277,8 @@ describe('MISSION: Tactical combat report', () => {
     // COMBAT, Combat rating: each level of Shooting accuracy below 5 divides by 1.25, so a1 with two Frag grenades of
     // factor 1.2 rates 100 × 0.64 × √((30 + 20) / 50) × 1.44 = 92 and a2 100 × 0.64 × √(30 / 50) = 50. In the end a1 has
     // 18 Health, no armor, and one Frag grenade: 100 × 0.64 × √(18 / 50) × 1.2 = 46. Three initiates of level 2 rate
-    // 100 × 0.512 × √(20 / 50) = 32 each, times the Ground factor 1.5.
-    const ratings = { ratingsStart: { agents: 142, enemies: 144 }, ratingsEnd: { agents: 46, enemies: 0 } };
+    // 100 × 0.512 × √(20 / 50) = 32 each.
+    const ratings = { ratingsStart: { agents: 142, enemies: 96 }, ratingsEnd: { agents: 46, enemies: 0 } };
     expect(after.world.history.turnReport!.tacticalCombats).toEqual([
       {
         mission,

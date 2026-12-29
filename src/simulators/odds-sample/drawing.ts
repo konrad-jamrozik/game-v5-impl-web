@@ -8,15 +8,15 @@
  * browser.
  */
 import {
-  ODDS_COMBATS,
+  RATE_COMBATS,
   nextU32,
   seedRng,
   type GdrCatalog,
   type MissionSiteArchetypeGdr,
 } from '../../engine/index.ts';
 import type { QuickWins } from '../match-ups/match-up.ts';
-import { sizesFound, type FightForOdds, type SizeSearch } from '../match-ups/team-sizes.ts';
-import type { OddsSetup } from '../odds.ts';
+import { sizesFound, type FightForRate, type SizeSearch } from '../match-ups/team-sizes.ts';
+import type { RateSetup } from '../quick-rate.ts';
 import { agentsOf, enemiesAt, type AlikeAgent, type AlikeAgents } from '../teams.ts';
 import { levelOfSite } from '../values/combat.ts';
 import { TEAM_KINDS, type SampleFight, type StageId, type TeamKindId } from './odds-sample.ts';
@@ -193,7 +193,7 @@ const setupOf = (
   { site }: Pick<Plan, 'site'>,
   team: readonly AlikeAgents[],
   gdrs: GdrCatalog,
-): OddsSetup => ({
+): RateSetup => ({
   map: site.combatMap,
   agents: agentsOf(team),
   enemies: enemiesAt(site, gdrs),
@@ -206,8 +206,8 @@ const weaponSoughtWith = ({ weapons }: Pick<Plan, 'weapons'>): string | undefine
 const searchOf = (plan: Plan, gdrs: GdrCatalog): SizeSearch => ({
   sought: {
     most: plan.most,
-    combats: ODDS_COMBATS,
-    needed: plan.wanted * ODDS_COMBATS,
+    combats: RATE_COMBATS,
+    needed: plan.wanted * RATE_COMBATS,
     // It is only where the search begins, so a Combat rating is not needed for it.
     even: plan.site.enemies.reduce((sum, [, count]) => sum + count, 0),
   },
@@ -219,8 +219,8 @@ const searchOf = (plan: Plan, gdrs: GdrCatalog): SizeSearch => ({
 function sizeOf({ most }: Plan, { tried }: SizeSearch, need: number | null): number | null {
   const agents = need ?? most;
   const { won = 0 } = tried.find((team) => team.agents === agents) ?? {};
-  const isHopeless = need === null && won < WANTED.least * ODDS_COMBATS;
-  const isSettled = agents === 1 && won > WANTED.most * ODDS_COMBATS;
+  const isHopeless = need === null && won < WANTED.least * RATE_COMBATS;
+  const isSettled = agents === 1 && won > WANTED.most * RATE_COMBATS;
   return isHopeless || isSettled ? null : agents;
 }
 
@@ -237,7 +237,7 @@ export async function teamsDrawn(
   gdrs: GdrCatalog,
   seed: string,
   draws: readonly number[],
-  fight: FightForOdds,
+  fight: FightForRate,
 ): Promise<readonly Drawn[]> {
   const found = new Map<
     number,

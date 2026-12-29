@@ -776,8 +776,9 @@ test('MVIEW, Deploy table: it picks the team and offers an Item that an Agent it
   // VIS, Alignment, Controls stay still: Buy missing Ammo keeps its place however large the team's figures grow.
   const buyLeft = async () => Math.round((await id(page, 'buy-missing-ammo').boundingBox())?.x ?? -1);
   const emptyTeamLeft = await buyLeft();
+  await expect(id(page, 'team-odds')).toHaveText('–');
   await id(page, 'deploy-select-all').check();
-  await expect(id(page, 'team-combat-share')).toBeVisible();
+  await expect(id(page, 'team-odds')).toHaveText(/^[A-Z][a-z ]+, (about|over|under) \d+%$/);
   expect(await buyLeft(), 'Buy missing Ammo with every Agent checked').toBe(emptyTeamLeft);
   await id(page, 'deploy-select-all').uncheck();
   // Storage holds none of the Weapon they had, yet the picker offers it, counting only the Agents the Deploy table does

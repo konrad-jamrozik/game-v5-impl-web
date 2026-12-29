@@ -48,6 +48,8 @@
     "rating:compare": "node scripts/rating-compare.ts",
     "rating:fit": "node scripts/rating-fit.ts",
     "odds:fight": "node scripts/odds-sample.ts",
+    "odds:fit": "node scripts/odds-fit.ts",
+    "odds:compare": "node scripts/odds-compare.ts",
     "quick:compare": "node scripts/quick-compare.ts",
     "quick:fit": "node scripts/quick-fit.ts",
     "perf:tactical": "node scripts/perf-tactical.ts",

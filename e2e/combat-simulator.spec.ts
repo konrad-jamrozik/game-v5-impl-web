@@ -100,15 +100,15 @@ test('CSIM, Both kinds of Combat: both have the same teams, Combat map, and seed
   await expect(id(page, 'combat-kind-quick')).toHaveCount(0);
 });
 
-test('CSIM, Setup: the Odds of a Mission follow the teams, are told only once all of their Quick combats are over, and are the same for both kinds of Combat', async ({
+test('CSIM, Setup: the Quick win rate follows the teams, is told only once all of its Quick combats are over, and is the same for both kinds of Combat', async ({
   page,
 }) => {
   await page.goto('/?combat-simulator');
-  const odds = id(page, 'odds');
+  const rate = id(page, 'quick-rate');
   const settledFor = async (enemies: string): Promise<string> => {
     await id(page, 'combat-team-enemies').selectOption(enemies);
-    await expect(odds).toHaveAttribute('data-settled', 'true');
-    return odds.innerText();
+    await expect(rate).toHaveAttribute('data-settled', 'true');
+    return rate.innerText();
   };
   await id(page, 'combat-team-agents').selectOption('assault_team');
   const against = { few: await settledFor('apprehend_member'), many: await settledFor('raid_hq') };
@@ -117,10 +117,10 @@ test('CSIM, Setup: the Odds of a Mission follow the teams, are told only once al
   // The Combat map of a Mission comes with its Enemies.
   expect(await settledFor('apprehend_member')).toBe(against.few);
   expect(await settledFor('raid_hq')).toBe(against.many);
-  // They hang on no seed.
+  // It hangs on no seed.
   await id(page, 'sim-new-seed').click();
-  await expect(odds).toHaveAttribute('data-settled', 'true');
-  expect(await odds.innerText()).toBe(against.many);
+  await expect(rate).toHaveAttribute('data-settled', 'true');
+  expect(await rate.innerText()).toBe(against.many);
 });
 
 test('CSIM, Many Tactical combats: the two teams fight ten at each press, a change of the teams begins anew, and each is fought again on the screen by its seed', async ({

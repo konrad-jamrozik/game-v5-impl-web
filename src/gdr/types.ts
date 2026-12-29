@@ -248,6 +248,45 @@ export interface QuickCombatGroundGdr {
   readonly retreatRounds: number;
 }
 
+/** ODDS, OddsModel: what the Odds model holds of the Mission sites of one MissionSiteArchetype. */
+interface OddsAtSite {
+  /** The Odds strength of a team that wins every second Mission there. */
+  readonly even: number;
+  /** To which power the odds rise with the Odds strength of a team. */
+  readonly slope: number;
+}
+
+/**
+ * ODDS, OddsModel: the numbers of the Odds model. `npm run odds:fit` finds all of them in the Tactical combats of an Odds
+ * sample. Each number of an Agent says how many times as strong something makes them.
+ */
+export interface OddsModelGdr extends OddsNumbers {
+  readonly type: 'OddsModel';
+  readonly id: string;
+  /** The name of the Odds sample in which the numbers were found, e.g. `o-k3f9`. */
+  readonly learnedFrom: string;
+}
+
+/** ODDS, OddsModel: all by which the odds are worked out. */
+export interface OddsNumbers {
+  /** The Standard Agent: their level in each Attribute, and their points of Health and of armor together. */
+  readonly baseLevel: number;
+  readonly baseHealth: number;
+  /** One more level in each Attribute. */
+  readonly level: number;
+  /** Twice as many points of Health and of armor together. */
+  readonly health: number;
+  /** Each 10 points of exhaustion beyond the free ones. */
+  readonly exhaustion: number;
+  readonly exhaustionFreePoints: number;
+  /** By the `id` of a Weapon: every one that an Agent can have in a Campaign. */
+  readonly weapons: Readonly<Record<string, number>>;
+  /** By the `id` of an Explosive: the first one that an Agent carries, and each further one. */
+  readonly explosives: Readonly<Record<string, { readonly first: number; readonly further: number }>>;
+  /** By the `id` of a MissionSiteArchetype: every one. */
+  readonly missionSites: Readonly<Record<string, OddsAtSite>>;
+}
+
 export interface RecoveryParametersGdr {
   readonly type: 'RecoveryParameters';
   readonly id: string;
@@ -439,8 +478,6 @@ export interface MissionSiteArchetypeGdr {
   readonly combatMap: string;
   /** MISSION, Team limit: the most Agents that a Mission at the Mission site can have. */
   readonly teamLimit: number;
-  /** MISSION, Ground factor: what the ground multiplies the Combat rating of its Enemies by, in hundredths. */
-  readonly groundFactor: number;
   /** The identifier of an EnemyArchetype and its count, in the authored order. */
   readonly enemies: readonly (readonly [string, number])[];
   /** What a Won Initiative Mission gives, from its `on_win` Effect list; an absent Effect kind means 0, or false. */
@@ -920,6 +957,7 @@ export type AnyGdr =
   | EnemyArchetypeGdr
   | CombatParametersGdr
   | CombatRatingParametersGdr
+  | OddsModelGdr
   | QuickCombatModelGdr
   | QuickCombatGroundGdr
   | RecoveryParametersGdr
@@ -1452,6 +1490,7 @@ export interface GdrCatalog {
   readonly agentParameters: AgentParametersGdr;
   readonly combatParameters: CombatParametersGdr;
   readonly combatRatingParameters: CombatRatingParametersGdr;
+  readonly oddsModel: OddsModelGdr;
   readonly quickCombatModel: QuickCombatModelGdr;
   /** QCOMBAT, QuickCombatGround: by the `id` of their Combat map. */
   readonly quickCombatGrounds: ReadonlyMap<string, QuickCombatGroundGdr>;

@@ -3,9 +3,9 @@
  * decides who goes: the Combat skills and the Attributes of the mind and the senses, their Combat rating and exhaustion,
  * the Load, and the Weapon and the Armor, which the Player changes here too.
  * Two rows on top compare the team with the Enemies. Its title row names the Mission site and its Enemies, tells the
- * places left and the team's Combat rating, and shows the Combat map; its primary button deploys the team, after the
- * warning before a deployment, and returns to the Missions View. While the Agents View layout is Grid, the Deploy
- * grid stands in place of the table.
+ * odds of the team, its Combat rating, and the places left, and shows the Combat map; its primary button deploys the
+ * team, after the warning before a deployment, and returns to the Missions View. While the Agents View layout is Grid,
+ * the Deploy grid stands in place of the table.
  */
 import { useState } from 'react';
 import {
@@ -37,6 +37,8 @@ import { groupDigits } from '../format.ts';
 import { useHideChecks } from '../hide-checks.ts';
 import { LevelFigure } from '../level-figure.tsx';
 import { missionSiteTitle, missionSiteTitleText } from '../mission-gains.ts';
+import { OddsTold } from '../odds/OddsTold.tsx';
+import { WIDEST_ODDS } from '../odds/told.ts';
 import { usePlaceState } from '../place.tsx';
 import { useSelectAll } from '../select-all.ts';
 import { playSound } from '../sound-player.ts';
@@ -151,7 +153,8 @@ export function DeployTable(props: {
     onChange: setPicked,
   });
   const preview = team.length === 0 ? null : player.queries.previewDeployment(site.id, team);
-  const rating = preview !== null && preview.ok ? preview.value.teamCombatRating : 0;
+  const { teamCombatRating: rating, odds } =
+    preview !== null && preview.ok ? preview.value : { teamCombatRating: 0, odds: null };
   const taken = agency.deployedAgents + team.length;
   const overTransport = taken > agency.transportCap;
   const overLimit = team.length > site.teamLimit;
@@ -266,41 +269,53 @@ export function DeployTable(props: {
             {/* MVIEW, Deploy table: the figures take a box as wide as their widest values, which an unseen copy of
                 them holds in the same cells, so that the controls after it stay still however the team grows. */}
             <div className="control-backdrop deploy-team-figures" data-testid="deploy-team-figures">
-              <span className="reserve" aria-hidden="true">
+              <span className="odds-line reserve" aria-hidden="true">
+                <span className="label">Odds</span>
+                <span className="odds-text">{WIDEST_ODDS}</span>
+              </span>
+              <span className="deploy-places reserve" aria-hidden="true">
+                <span>
+                  CR <span className="figure">{groupDigits(widestRating)}</span>
+                </span>
+                <span>
+                  Team <span className="figure">99/99</span>
+                </span>
+                <span>
+                  Transport <span className="figure">99/99</span>
+                </span>
+              </span>
+              {/* TUTOR, Tutorial anchors: missions_view.deploy_odds stands beside the odds of the checked Agents. */}
+              <span className="odds-line">
+                <span className="label">Odds</span>
+                <OddsTold odds={odds} testId="team-odds" unknown="Check the Agents to deploy first" />
+                <span className="bubble-room" aria-hidden="true" />
+                <TutorialBubble anchor="missions_view.deploy_odds" />
+              </span>
+              <span className="deploy-places">
                 <TeamCombatRating
-                  value={widestRating}
-                  enemies={widestRating / 9.99}
-                  testId="team-combat-rating-reserve"
+                  value={rating}
+                  enemies={site.enemiesCombatRating}
+                  testId="team-combat-rating"
                 />
-              </span>
-              <span className="figure deploy-places reserve" aria-hidden="true">
-                <span>Team 99/99</span>
-                <span>Transport 99/99</span>
-              </span>
-              {/* TUTOR, Tutorial anchors: missions_view.deploy_combat_rating stands beside the Combat rating of the
-                  checked Agents together with its share. */}
-              <TeamCombatRating
-                value={rating}
-                enemies={site.enemiesCombatRating}
-                testId="team-combat-rating"
-                shareTestId="team-combat-share"
-              >
-                <TutorialBubble anchor="missions_view.deploy_combat_rating" />
-              </TeamCombatRating>
-              <span className="figure deploy-places">
                 <span
                   className={overLimit ? 'tone-bad' : 'secondary'}
                   title="Team limit: the most Agents that can be deployed to this Mission site"
                   data-testid="team-limit"
                 >
-                  Team {groupDigits(team.length)}/{groupDigits(site.teamLimit)}
+                  Team{' '}
+                  <span className="figure">
+                    {groupDigits(team.length)}/{groupDigits(site.teamLimit)}
+                  </span>
                 </span>
                 <span
                   className={overTransport ? 'tone-bad' : 'secondary'}
                   title="Transport cap: the most Agents Deployed at a time, on all Missions together"
                   data-testid="transport"
                 >
-                  Transport {groupDigits(taken)}/{groupDigits(agency.transportCap)}
+                  Transport{' '}
+                  <span className="figure">
+                    {groupDigits(taken)}/{groupDigits(agency.transportCap)}
+                  </span>
                 </span>
               </span>
             </div>

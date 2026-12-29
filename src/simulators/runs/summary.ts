@@ -97,11 +97,13 @@ export const TIME_MEASURES: readonly TimeMeasure[] = [
   {
     id: 'strike',
     name: 'Strike team against the Strike goal',
-    help: 'The Rested rating of the Strike team as a percentage of the Strike goal',
+    help: 'The Rested strength of the Strike team as a percentage of the Strike goal',
     unit: '%',
     decimals: 0,
     of: ({ measures }) =>
-      measures === undefined ? null : partOf(measures.strikeRating, measures.strikeGoal),
+      measures === undefined
+        ? null
+        : partOf(measures.strikeStrength ?? measures.strikeRating ?? 0, measures.strikeGoal),
   },
   {
     id: 'strikeDamage',
@@ -349,6 +351,8 @@ function amountsOf({ stats, game, turns }: RunBody): readonly Amount[] {
 export interface DigestCombat extends Pick<RunCombat, 'n' | 'turn' | 'name' | 'kind' | 'result'> {
   /** The Combat rating of the Agents at the start, in percent of that of the Enemies. */
   readonly ratio: number;
+  /** ODDS, Odds of a Mission: with which it began, in percent; null where nobody told any. */
+  readonly odds: number | null;
   readonly outcome: CombatOutcome;
   readonly agents: number;
   readonly dead: number;
@@ -357,13 +361,23 @@ export interface DigestCombat extends Pick<RunCombat, 'n' | 'turn' | 'name' | 'k
   readonly enemiesAble: number;
 }
 
-const combatOf = ({ n, turn, name, kind, result, ratings: { start }, end }: RunCombat): DigestCombat => ({
+const combatOf = ({
+  n,
+  turn,
+  name,
+  kind,
+  result,
+  ratings: { start },
+  odds,
+  end,
+}: RunCombat): DigestCombat => ({
   n,
   turn,
   name,
   kind,
   result,
   ratio: partOf(start.agents, start.enemies) ?? Infinity,
+  odds: typeof odds === 'number' ? 100 * odds : null,
   outcome: end.outcome,
   agents: end.agents.length,
   dead: deadOf(end.agents),
@@ -388,8 +402,8 @@ export interface RunDigest {
   readonly overTime: ReadonlyMap<string, Float64Array>;
   readonly sites: readonly SettledSite[];
   readonly combats: readonly DigestCombat[];
-  /** BASICAI, Tuning parameters: the Combat margin with which it was played, in percent. */
-  readonly combatMarginPct: number;
+  /** BASICAI, Tuning parameters: the Least odds with which it was played, in percent. */
+  readonly leastOddsPct: number;
   readonly amounts: readonly Amount[];
   /** The worst that it shows of each of `DEFECT_SIGNS`, where that is one. */
   readonly signs: ReadonlyMap<string, Worst>;
@@ -415,7 +429,7 @@ export function digestOf({ head, body }: Run): RunDigest {
     overTime: new Map(TIME_MEASURES.map((measure) => [measure.id, overTime(turns, measure)])),
     sites: settled ?? [],
     combats: body.combats.map(combatOf),
-    combatMarginPct: game?.combatMarginPct ?? 0,
+    leastOddsPct: game?.leastOddsPct ?? 0,
     amounts: amountsOf(body),
     signs: new Map(
       DEFECT_SIGNS.flatMap(({ id, least, worstOf }) => {

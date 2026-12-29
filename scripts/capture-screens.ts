@@ -515,7 +515,7 @@ async function captureQuickCombatSimulator(page: Page): Promise<void> {
   await expect(id(page, 'quick-combat-simulator')).toBeVisible();
   await id(page, 'combat-team-agents').selectOption('assault_team');
   await id(page, 'combat-team-enemies').selectOption('defend_against_office_raid');
-  await expect(id(page, 'odds')).toHaveAttribute('data-settled', 'true');
+  await expect(id(page, 'quick-rate')).toHaveAttribute('data-settled', 'true');
   await shootWindow(page, 'quick-combat-simulator');
   await page.setViewportSize(WINDOW);
   await id(page, 'sim-fight').click();

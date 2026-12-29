@@ -1,10 +1,10 @@
 /**
  * VALUES, The Test team: the Quick combats of the Test team at a Mission site, and which changed values they depend on, so
- * that only those are fought again of which something can come out otherwise. They are those by which the Odds of a Mission
- * are told, so as many as those tell the same. Nothing here reads a browser.
+ * that only those are fought again of which something can come out otherwise. They are those that the Quick win rate counts,
+ * so as many as those tell the same. Nothing here reads a browser.
  */
 import type { CombatTools, GdrCatalog, RulesVariant, TacticalCombatantSetup } from '../../engine/index.ts';
-import { foughtForOdds, partsOf } from '../odds.ts';
+import { foughtForRate, partsOf } from '../quick-rate.ts';
 import { agentsOf, enemiesAt, ratingOfTeam, setupSeedOf, type AlikeAgent, type Pairing } from '../teams.ts';
 import type { Changes } from '../variants/variant.ts';
 import { siteFigures, type TestTeam } from './combat.ts';
@@ -80,7 +80,7 @@ export function foughtBy(
   let won = 0;
   let dead = 0;
   for (const part of partsOf(combats, AT_ONCE)) {
-    const totals = foughtForOdds(tools, setup, part);
+    const totals = foughtForRate(tools, setup, part);
     fought += totals.fought;
     won += totals.outcomes.Won;
     dead += totals.fallen.agents.dead;

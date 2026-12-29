@@ -8,6 +8,9 @@ import { makePlan, type BasicAiThresholds } from '../../ai/index.ts';
 import {
   MemoryStorage,
   createEngine,
+  oddsOfStrength,
+  oddsRulesOf,
+  oddsStrengthOf,
   type AgentView,
   type CurrentLiveWorldStateView,
   type CurrentRetiredWorldStateView,
@@ -30,9 +33,10 @@ interface MissionCounts {
 interface NextSite {
   readonly level: number;
   readonly name: string;
-  /** The Combat rating of the Enemies of its MissionSiteArchetype, and how many they are. */
-  readonly enemiesRating: number;
+  /** How many Enemies its MissionSiteArchetype has. */
   readonly enemies: number;
+  /** As `readyOdds` tells them; absent in a run that an earlier Game build kept. */
+  readonly odds?: number;
   /** The Active Mission site of it against the Faction, which a team can be deployed to now; null where there is none. */
   readonly site: { readonly turnsUntilExpiration: number } | null;
   /** The discovered Lead of the Faction that creates it; null while no such Lead is discovered. */
@@ -54,15 +58,18 @@ export interface FactionStats {
   readonly next: NextSite | null;
 }
 
-/** BASICAI: the Strike team, its Rested rating against the Strike goal, the Threat, and the weakest Next rung. */
+/**
+ * BASICAI: the Strike team, and as Odds strengths what it has when it is rested, the Strike goal, and what a team needs
+ * against the Threat and at the weakest Next rung. A run that an earlier Game build kept has none of these strengths.
+ */
 interface StrikeStats {
   readonly size: number;
   readonly wanted: number;
-  readonly rating: number;
-  readonly goal: number;
+  readonly strength?: number;
+  readonly goalStrength?: number;
   readonly gap: boolean;
-  readonly threat: number | null;
-  readonly rung: { readonly name: string; readonly rating: number } | null;
+  readonly threatStrength?: number | null;
+  readonly rung: { readonly name: string; readonly strength?: number } | null;
 }
 
 export interface RunStats {
@@ -116,10 +123,10 @@ export interface StatsData {
   readonly rules: TacticalRules;
   readonly upgrades: RunGame['upgrades'];
   readonly panicLimit: RunGame['panicLimit'];
-  /** The name, and the Enemies, of each MissionSiteArchetype by its identifier. */
+  /** The name of each MissionSiteArchetype, how many Enemies it has, and its Team limit, by its identifier. */
   readonly archetypes: ReadonlyMap<
     string,
-    { readonly name: string; readonly rating: number; readonly enemies: number }
+    { readonly name: string; readonly enemies: number; readonly teamLimit: number }
   >;
   /** The MissionSiteArchetype of each Initiative operation level. */
   readonly chain: ReadonlyMap<number, string>;
@@ -153,9 +160,9 @@ export async function readStatsData(variant: RulesVariant | undefined): Promise<
     panicLimit,
     upgrades: agency.upgrades.map(({ id, name, effect }) => ({ id, name, effect })),
     archetypes: new Map(
-      game.missionSiteArchetypes.map(({ id, name, enemiesCombatRating, enemies }) => [
+      game.missionSiteArchetypes.map(({ id, name, enemies, teamLimit }) => [
         id,
-        { name, rating: enemiesCombatRating, enemies: enemies.reduce((sum, { count }) => sum + count, 0) },
+        { name, enemies: enemies.reduce((sum, { count }) => sum + count, 0), teamLimit },
       ]),
     ),
     chain: new Map(levels.flatMap(({ id, level }) => (level === null ? [] : [[level, id] as const]))),
@@ -166,7 +173,7 @@ export async function readStatsData(variant: RulesVariant | undefined): Promise<
 const isRestedDeployable = (agent: AgentView): boolean => agent.deployable && agent.fitForWork;
 
 /** The Combat rating of some Agents taken as one side; 0 for none. */
-export const ratingOf = (player: PlayerApi, agents: readonly AgentView[]): number =>
+const ratingOf = (player: PlayerApi, agents: readonly AgentView[]): number =>
   agents.length === 0
     ? 0
     : value(
@@ -175,6 +182,28 @@ export const ratingOf = (player: PlayerApi, agents: readonly AgentView[]): numbe
           agents.map(({ id }) => id),
         ),
       ).teamCombatRating;
+
+/**
+ * ASIM, Ready odds: those of the strongest Deployable Agents for whom the Transport cap and the Team limit leave room, at a
+ * Mission site of one MissionSiteArchetype, from 0 to 1.
+ */
+export function readyOdds(
+  { agents, agency }: CurrentLiveWorldStateView,
+  data: GameDataView,
+  { archetype, teamLimit }: { readonly archetype: string; readonly teamLimit: number },
+): number {
+  const rules = oddsRulesOf(data);
+  const strengths = agents
+    .filter(({ deployable }) => deployable)
+    .map((agent) => oddsStrengthOf(agent, rules))
+    .sort((a, b) => b - a)
+    .slice(0, Math.max(0, Math.min(agency.transportCap - agency.deployedAgents, teamLimit)));
+  return oddsOfStrength(
+    archetype,
+    strengths.reduce((sum, strength) => sum + strength, 0),
+    rules,
+  );
+}
 
 function missionsOf({ missions, missionSites }: CurrentRetiredWorldStateView) {
   const counts = {
@@ -210,7 +239,7 @@ function factionsOf(
   live: CurrentLiveWorldStateView,
   retired: CurrentRetiredWorldStateView,
   best: ReadonlyMap<string, { readonly level: number | null; readonly name: string }>,
-  { archetypes, chain }: StatsData,
+  { archetypes, chain, game }: StatsData,
 ): readonly FactionStats[] {
   return live.factions.map(({ id, name, eliminated }) => {
     const won = best.get(id) ?? null;
@@ -233,8 +262,8 @@ function factionsOf(
       next: {
         level,
         name: data?.name ?? archetype,
-        enemiesRating: data?.rating ?? 0,
         enemies: data?.enemies ?? 0,
+        odds: readyOdds(live, game, { archetype, teamLimit: data?.teamLimit ?? 0 }),
         site: site === undefined ? null : { turnsUntilExpiration: site.turnsUntilExpiration },
         lead:
           lead === undefined
@@ -261,18 +290,18 @@ function strikeOf(
   if (plan.goal === null) {
     return null;
   }
-  const rung = [...plan.rungs.values()].sort((a, b) => a.combatRating - b.combatRating)[0];
+  const rung = [...plan.rungs.values()].sort((a, b) => a.strength - b.strength)[0];
   return {
     size: plan.strike.length,
     wanted: plan.strikeWanted,
-    rating: Math.round(plan.strikeRating),
-    goal: plan.goal.combatRating,
+    strength: plan.strikeStrength,
+    goalStrength: plan.goal.strength,
     gap: plan.gap,
-    threat: plan.threat?.combatRating ?? null,
+    threatStrength: plan.threat?.strength ?? null,
     rung:
       rung === undefined
         ? null
-        : { name: archetypes.get(rung.archetype)?.name ?? rung.archetype, rating: rung.combatRating },
+        : { name: archetypes.get(rung.archetype)?.name ?? rung.archetype, strength: rung.strength },
   };
 }
 

@@ -10,7 +10,7 @@ import { BASIC_AI, withValue } from '../src/simulators/variants/values.ts';
 export const FIRST_TURNS = 100;
 
 /** Which Tuning parameters deploy a single Agent on each Mission: no team has to be stronger than anybody. */
-const ONE_AGENT_ON_EACH = { combat_margin: 0, loss_margin_step: 0, enemies_per_agent: 1000 } as const;
+const ONE_AGENT_ON_EACH = { least_odds: 0, loss_odds_step: 0, enemies_per_agent: 1000 } as const;
 
 /** By which values a case is played: an Autopilot AI that knows that every Mission is Won deploys one Agent on each. */
 export const valuesOfCase = (own: ValueGroups, isKnown: boolean): ValueGroups =>

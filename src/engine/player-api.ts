@@ -3,10 +3,16 @@
  * value here is Player-visible information, and no Type has a property for a hidden value, e.g. the Campaign seed
  * or a Faction's countdowns; see PAPI, Player-visible information.
  *
- * Beside the types it has one rule of the game, how somebody is rated, so that an Autopilot AI weighs an Agent as they
- * would be, e.g. with another Weapon, exactly as the game would rate them (REUSE).
+ * Beside the types it has one rule of the game, how the odds of a team are worked out, so that an Autopilot AI weighs an
+ * Agent as they would be, e.g. with another Weapon, exactly as the game would (REUSE).
  */
-import type { Attribute, QuickCombatGroundGdr, QuickShooting, WeaponShot } from '../gdr/types.ts';
+import type {
+  Attribute,
+  OddsModelGdr,
+  QuickCombatGroundGdr,
+  QuickShooting,
+  WeaponShot,
+} from '../gdr/types.ts';
 import type { RatingParameters } from './mechanics/combat/combat-rating.ts';
 import type { Attributes } from './mechanics/tactical-combat/attributes.ts';
 import type { Result } from './result.ts';
@@ -30,8 +36,14 @@ import type {
 } from './state/types.ts';
 
 export type { Result, CommitOutcome, TurnReport, HistoryEntry, OpenHistoryEntry };
-export { exactRatingOf, ratingRulesFrom } from './mechanics/combat/combat-rating.ts';
-export type { RatedPerson, RatingRules } from './mechanics/combat/combat-rating.ts';
+export type { RatedPerson } from './mechanics/combat/combat-rating.ts';
+export {
+  oddsOfStrength,
+  oddsRulesOf,
+  oddsStrengthOf,
+  strengthForOdds,
+  type OddsRules,
+} from './mechanics/missions/mission-odds.ts';
 
 export interface AgentView {
   readonly id: string;
@@ -585,6 +597,8 @@ export interface GameDataView {
   readonly combatParameters: Readonly<Record<string, string>>;
   /** COMBAT, CombatRatingParameters: `baseLevel` and each `levelGrowth` are in hundredths. */
   readonly combatRatingParameters: RatingParameters;
+  /** ODDS, OddsModel. */
+  readonly oddsModel: OddsModelGdr;
   /** TSTRAIN, Exhaustion of a fight: nobody of this exhaustion or more is Able to fight. */
   readonly collapseExhaustion: number;
   readonly recoveryParameters: Readonly<Record<string, number>>;
@@ -684,8 +698,6 @@ export interface GameDataView {
     readonly expiresInTurns: number;
     readonly combatMap: string;
     readonly teamLimit: number;
-    /** MISSION, Ground factor, in hundredths. */
-    readonly groundFactorHundredths: number;
     /** QCOMBAT, QuickCombatGround: the numbers for its Combat map; null for one on which no Quick combat can be fought. */
     readonly quickCombat: Pick<
       QuickCombatGroundGdr,
@@ -827,12 +839,14 @@ export interface TutorialBubbleView {
 }
 
 /**
- * The Combat ratings of a team of Agents and of a Mission site's Enemies, what the team would have to shoot with, and
- * whether deploying is accepted.
+ * The Combat ratings of a team of Agents and of a Mission site's Enemies, how likely the team is to win there, what it
+ * would have to shoot with, and whether deploying is accepted.
  */
 export interface DeploymentPreview {
   readonly teamCombatRating: number;
   readonly enemiesCombatRating: number | null;
+  /** ODDS, Odds of a Mission: from 0 to 1; null without a Mission site, and for nobody. */
+  readonly odds: number | null;
   /**
    * EQUIP, Rounds for a Mission: with how many rounds each of these Agents would set out beside those who are Deployed
    * already, by Instance ID; an Agent whose Weapon uses no AmmoType is left out.

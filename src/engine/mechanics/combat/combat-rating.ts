@@ -45,7 +45,7 @@ export interface RatingRules {
 const heldAs = (form: RatingForm, times: number): number => (form === 'multiply' ? log2(times) : times - 1);
 
 /** The values of a Combat rating, from its parameters and the Combat rating of each Weapon and each Explosive. */
-export function ratingRulesFrom(
+function ratingRulesFrom(
   { levelGrowth, ...parameters }: RatingParameters,
   items: Iterable<{ readonly id: string; readonly combatRating: number }>,
 ): RatingRules {

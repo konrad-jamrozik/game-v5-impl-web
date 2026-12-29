@@ -13,8 +13,8 @@ import {
 import { retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
 import { quickBuildOf } from '../../src/engine/mechanics/missions/mission-fight.ts';
 import {
-  ODDS_COMBATS,
-  ODDS_SEED,
+  RATE_COMBATS,
+  RATE_SEED,
   QUICK_COMBATS_MOST,
   quickCombatRatingsOf,
   quickCombatReportOf,
@@ -29,7 +29,7 @@ import {
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import { bootstrapGdrCatalog, type MissionSiteArchetypeGdr } from '../../src/gdr/index.ts';
 import { must } from '../../src/kernel/index.ts';
-import { foughtForOdds, partsOf, together } from '../../src/simulators/odds.ts';
+import { foughtForRate, partsOf, together } from '../../src/simulators/quick-rate.ts';
 import { errorCode, inspect, ok, startEngine } from '../helpers/engine.ts';
 import { expectDefective } from '../helpers/game.ts';
 
@@ -219,23 +219,17 @@ describe('QCOMBAT: how a Quick combat goes', () => {
 describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
   it('a report holds the Tactical setup seed that fights the same again, and the Combat ratings of every moment', () => {
     for (const setup of missions.slice(0, 12)) {
-      const report = accepted(quickCombatReportOf(build, sites, setup));
+      const report = accepted(quickCombatReportOf(build, setup));
       expect(report.result).toEqual(accepted(foughtQuickly(build, setup)).result);
       const again = accepted(quickSetupOf(report.setupSeed));
-      expect(accepted(quickCombatReportOf(build, sites, again))).toEqual(report);
+      expect(accepted(quickCombatReportOf(build, again))).toEqual(report);
       expect(report.combatants.map(({ side, name }) => [side, name])).toEqual([
         ...setup.agents.map(({ name }) => ['agents', name]),
         ...setup.enemies.map(({ name }) => ['enemies', name]),
       ]);
-      // MISSION, Ground factor: the Enemies' as the game shows them before the fight.
       expect(report.ratings).toHaveLength(report.record.rounds.length + 1);
-      expect(report.ratings[0]).toEqual(quickCombatRatingsOf(build, sites, setup));
-      const { ratings } = report.record.rounds[0]!;
-      const { groundFactor } = sites.find(({ combatMap }) => combatMap === setup.map)!;
-      expect(report.ratings[1]).toEqual({
-        agents: ratings.agents,
-        enemies: Math.round((ratings.enemies * groundFactor) / 100),
-      });
+      expect(report.ratings[0]).toEqual(quickCombatRatingsOf(build, setup));
+      expect(report.ratings[1]).toEqual(report.record.rounds[0]!.ratings);
     }
   });
 
@@ -259,20 +253,44 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
     });
   });
 
-  it('tells the Odds of a Mission by the same Quick combats, whoever shares them', () => {
-    const setup = missionOf(sites[0]!, ODDS_SEED);
+  it('gives the Quick win rate by the same Quick combats, whoever shares them', () => {
+    const setup = missionOf(sites[0]!, RATE_SEED);
     const tools = ok(createCombatTools(null));
-    const all = ok(tools.fightQuickCombats(setup, ODDS_COMBATS));
-    for (const most of [1, 7, ODDS_COMBATS]) {
-      const parts = partsOf(ODDS_COMBATS, most).map((part) => foughtForOdds(tools, setup, part));
+    const all = ok(tools.fightQuickCombats(setup, RATE_COMBATS));
+    for (const most of [1, 7, RATE_COMBATS]) {
+      const parts = partsOf(RATE_COMBATS, most).map((part) => foughtForRate(tools, setup, part));
       expect(together(parts)).toEqual(all);
     }
+  });
+
+  it('has odds only for the Agents of a Mission: at its site, against its own Enemies, and as in the Campaign', () => {
+    const tools = ok(createCombatTools(null));
+    for (const site of sites) {
+      const setup = missionOf(site, 'odds');
+      const rifles = {
+        ...setup,
+        agents: setup.agents.map((agent) => ({ ...agent, explosives: { frag_grenade: 1 } })),
+      };
+      const odds = ok(tools.getOdds(rifles));
+      expect(odds, site.id).toBeGreaterThan(0);
+      expect(odds, site.id).toBeLessThan(1);
+      expect(ok(tools.getOdds({ ...rifles, enemies: [...rifles.enemies, ...rifles.enemies] }))).toBeNull();
+      // Whoever has no round left fights with the Fallback Weapon.
+      const withKnife = rifles.agents.map((agent) => ({
+        ...agent,
+        weapon: gdrs.combatParameters.fallbackWeapon,
+      }));
+      expect(
+        ok(tools.getOdds({ ...rifles, agents: rifles.agents.map((agent) => ({ ...agent, rounds: 0 })) })),
+      ).toBe(ok(tools.getOdds({ ...rifles, agents: withKnife })));
+    }
+    expect(ok(tools.getOdds(even))).toBeNull();
   });
 
   it('fights nothing from a setup or a number that is none', () => {
     const reportOf = (value: unknown) => {
       const setup = quickSetupOf(value);
-      return reasonOf(isRejection(setup) ? setup : quickCombatReportOf(build, sites, setup));
+      return reasonOf(isRejection(setup) ? setup : quickCombatReportOf(build, setup));
     };
     expect(reportOf({ ...even, map: 'nowhere' })).toBe('no_quick_combat_ground');
     expect(reportOf({ ...even, agents: [] })).toBe('empty_side');
