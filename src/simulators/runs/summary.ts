@@ -120,6 +120,14 @@ export const TIME_MEASURES: readonly TimeMeasure[] = [
     of: ({ measures }) => measures?.strikeArmor ?? null,
   },
   {
+    id: 'armored',
+    name: 'Agents who wear Armor',
+    help: 'The Agents with an Armor other than the Fallback Armor as a percentage of the Serving Agents',
+    unit: '%',
+    decimals: 0,
+    of: ({ measures }) => measures?.armoredPct ?? null,
+  },
+  {
     id: 'recovery',
     name: 'Agents on Recovery',
     help: 'The Agents on Recovery as a percentage of the Serving Agents',

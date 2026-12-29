@@ -31,6 +31,8 @@ export const thirdOf = (size: number): number => Math.max(1, Math.round(size / 3
 const LEVELS_MORE = 200;
 /** The points of exhaustion that are tried. */
 const EXHAUSTIONS = ['25', '50', '75'] as const;
+/** How many Agents are tried, in percent of the usual number. */
+const NUMBERS = ['50', '75', '150', '200'] as const;
 /** As many Agents as can be sent are still a team if they win such a share of their Quick combats. */
 const LEAST_WINS = 0.1;
 /** Who wins is settled where each team wins at most such a share of its Quick combats, or loses at most such a share. */
@@ -38,8 +40,8 @@ const SETTLED = 0.1;
 
 /**
  * What each kind of thing is measured against, since Combats only tell what one thing is worth beside another: the rifle,
- * the Fallback Armor, no Explosive, nobody who is better in an Attribute, and nobody who is exhausted. It is fought in every
- * Match-up, whatever it costs and whenever it can be bought.
+ * the Fallback Armor, no Explosive, nobody who is better in an Attribute, nobody who is exhausted, and as many Agents as
+ * usual. It is fought in every Match-up, whatever it costs and whenever it can be bought.
  */
 export const measureOf = (kind: ChangedKind, { equipment }: Pick<GdrCatalog, 'equipment'>): string =>
   ({
@@ -48,6 +50,7 @@ export const measureOf = (kind: ChangedKind, { equipment }: Pick<GdrCatalog, 'eq
     explosives: '',
     attributes: '',
     exhaustion: '0',
+    numbers: '100',
   })[kind];
 
 /** What is tried of a kind by a moment, the measure first. */
@@ -58,11 +61,17 @@ function thingsBy(kind: ChangedKind, moment: Moment, gdrs: GdrCatalog): readonly
     explosives: () => boughtBy(gdrs.explosives, moment, gdrs).map(({ id }) => id),
     attributes: () => ATTRIBUTES,
     exhaustion: () => EXHAUSTIONS,
+    numbers: () => NUMBERS,
   };
   return [...new Set([measureOf(kind, gdrs), ...things[kind]()])];
 }
 
-function agentWith(agent: AlikeAgent, { kind, what }: Pick<Change, 'kind' | 'what'>): AlikeAgent {
+/** A change of what somebody has or is, and not of how many go. */
+interface ChangeOfAgents extends Change {
+  readonly kind: Exclude<ChangedKind, 'numbers'>;
+}
+
+function agentWith(agent: AlikeAgent, { kind, what }: ChangeOfAgents): AlikeAgent {
   switch (kind) {
     case 'weapons':
       return { ...agent, weapon: what };
@@ -92,7 +101,7 @@ function joined(team: readonly AlikeAgents[]): readonly AlikeAgents[] {
 }
 
 /** A team once everybody in it, or a third of them, the best first, has something else. */
-function teamWith(team: readonly AlikeAgents[], change: Change): readonly AlikeAgents[] {
+function teamWith(team: readonly AlikeAgents[], change: ChangeOfAgents): readonly AlikeAgents[] {
   const size = sizeOf(team);
   let left = change.by === 'all' ? size : thirdOf(size);
   return joined(
@@ -152,9 +161,12 @@ function usualTeam({ moment, way }: Place, agents: number, gdrs: GdrCatalog): re
   ]);
 }
 
+/** As many Agents as can be sent. */
+const mostSent = ({ site, moment }: Place): number => Math.min(site.teamLimit, moment.transportCap);
+
 /** As many Agents as can be sent and equipped. */
 function mostAgents(place: Place, gdrs: GdrCatalog): number {
-  let most = Math.min(place.site.teamLimit, place.moment.transportCap);
+  let most = mostSent(place);
   while (most > 0 && priceOf(usualTeam(place, most, gdrs), gdrs) > place.moment.money) {
     most -= 1;
   }
@@ -213,24 +225,31 @@ async function sizesOf(
   });
 }
 
-/** Every team that a change makes of a usual one, each of them once. What a Player could not pay is left out. */
+/** Every team that a change makes of the usual one of so many Agents, each of them once, but for what no Player could send. */
 function teamsOf(
-  usual: readonly AlikeAgents[],
-  moment: Moment,
+  place: Place,
+  size: number,
   kinds: readonly ChangedKind[],
   gdrs: GdrCatalog,
 ): readonly Pick<MatchUpTeam, 'team' | 'shows'>[] {
+  const usual = usualTeam(place, size, gdrs);
   const teams: { readonly team: readonly AlikeAgents[]; readonly shows: Change[] }[] = [];
   for (const by of ['all', 'third'] as const) {
-    for (const kind of kinds) {
-      for (const what of thingsBy(kind, moment, gdrs)) {
-        const change = { kind, what, by };
-        const team = teamWith(usual, change);
+    for (const kind of kinds.filter((each) => by === 'all' || each !== 'numbers')) {
+      for (const what of thingsBy(kind, place.moment, gdrs)) {
+        const change = { what, by };
+        const team =
+          kind === 'numbers'
+            ? usualTeam(place, Math.max(1, Math.round((size * Number(what)) / 100)), gdrs)
+            : teamWith(usual, { ...change, kind });
         const same = teams.find((each) => deepEqual(each.team, team));
         if (same !== undefined) {
-          same.shows.push(change);
-        } else if (what === measureOf(kind, gdrs) || priceOf(team, gdrs) <= moment.money) {
-          teams.push({ team, shows: [change] });
+          same.shows.push({ ...change, kind });
+        } else if (
+          what === measureOf(kind, gdrs) ||
+          (priceOf(team, gdrs) <= place.moment.money && sizeOf(team) <= mostSent(place))
+        ) {
+          teams.push({ team, shows: [{ ...change, kind }] });
         }
       }
     }
@@ -262,13 +281,13 @@ export async function builtMatchUps(
         other.way.best === way.best &&
         sizes[there] === size,
     );
-    const usual = size === null || isSame ? null : usualTeam(place, size, gdrs);
+    const isLeftOut = size === null || isSame;
     return {
       of: { moment: moment.id, way: way.id, site: site.id },
       site,
-      usual,
+      usual: isLeftOut ? null : usualTeam(place, size, gdrs),
       why: size === null ? ('tooHard' as const) : ('same' as const),
-      teams: usual === null ? [] : teamsOf(usual, moment, kinds, gdrs),
+      teams: isLeftOut ? [] : teamsOf(place, size, kinds, gdrs),
     };
   });
   const wins = await fight(

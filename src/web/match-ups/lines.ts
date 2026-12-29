@@ -47,6 +47,7 @@ const KIND_NAMES: Readonly<Record<ChangedKind, string>> = {
   explosives: 'Explosives',
   attributes: 'Attributes',
   exhaustion: 'Exhaustion',
+  numbers: 'Number of Agents',
 };
 const HELD_BY: Readonly<Record<HeldBy, string>> = {
   all: 'everybody in the team',
@@ -81,7 +82,7 @@ export const sharesText = ({ from, to }: SharesBetween): string =>
       ? `From ${shareText(from)} on`
       : `${shareText(from)} to ${shareText(to)}`;
 
-/** The thing that somebody had, e.g. "Rifle", or "2 levels more of Speed". */
+/** The thing that somebody had, e.g. "Rifle", or how many Agents went. */
 function thingText(kind: ChangedKind, what: string, gdrs: GdrCatalog): string {
   switch (kind) {
     case 'weapons':
@@ -96,6 +97,8 @@ function thingText(kind: ChangedKind, what: string, gdrs: GdrCatalog): string {
     }
     case 'exhaustion':
       return what === '0' ? 'Rested' : `${what} points`;
+    case 'numbers':
+      return what === '100' ? 'The usual number' : `${what}% as many Agents`;
   }
 }
 
@@ -176,6 +179,7 @@ const priceOf = (kind: ChangedKind, what: string, gdrs: GdrCatalog): number | nu
     explosives: () => gdrs.explosives.find(({ id }) => id === what)?.price,
     attributes: () => null,
     exhaustion: () => null,
+    numbers: () => null,
   })[kind]() ?? null;
 
 /** Over the Combat ratings that follow from the Tactical combats. */
@@ -198,7 +202,7 @@ export function thingTable({ kind, by, things }: ThingsCompared, gdrs: GdrCatalo
   const isPriced = prices.some((price) => price !== null);
   return {
     id: `${kind}-${by}`,
-    title: `${KIND_NAMES[kind]}, for ${HELD_BY[by]}`,
+    title: kind === 'numbers' ? KIND_NAMES[kind] : `${KIND_NAMES[kind]}, for ${HELD_BY[by]}`,
     heads: [
       { name: '' },
       ...(isPriced ? [{ name: 'Price' }] : []),
@@ -207,7 +211,13 @@ export function thingTable({ kind, by, things }: ThingsCompared, gdrs: GdrCatalo
       { name: `With: ${measure}`, help: `How many were Won in the same Match-ups with: ${measure}` },
       HEADS.rating,
       HEADS.odds,
-      { name: 'Its Combat rating', help: 'That of a Standard Agent with it' },
+      {
+        name: 'Its Combat rating',
+        help:
+          kind === 'numbers'
+            ? 'That of the whole team, where a team of the usual number has that of a Standard Agent'
+            : 'That of a Standard Agent with it',
+      },
       FOLLOWS,
     ],
     rows: things.map((thing, at) => [
@@ -234,8 +244,18 @@ export interface MatchUpFact {
 const gapText = ({ won, by }: Foretold, forecast: Forecast): string =>
   `${percent(by[forecast])} foretold, ${percent(won)} Won`;
 
-const pairNames = ({ kind, cheaper, costlier }: PairCompared, gdrs: GdrCatalog): string =>
-  `${thingText(kind, costlier, gdrs)} beside ${thingText(kind, cheaper, gdrs)}`;
+/** Some pairs of Items, each that costs more with those that cost less, e.g. "Rifle beside Combat pistol, Shotgun". */
+export function pairLines(
+  pairs: readonly Pick<PairCompared, 'kind' | 'cheaper' | 'costlier'>[],
+  gdrs: GdrCatalog,
+): readonly string[] {
+  const cheaperOnes = new Map<string, string[]>();
+  for (const { kind, cheaper, costlier } of pairs) {
+    const name = thingText(kind, costlier, gdrs);
+    cheaperOnes.set(name, [...(cheaperOnes.get(name) ?? []), thingText(kind, cheaper, gdrs)]);
+  }
+  return [...cheaperOnes].map(([name, others]) => `${name} beside ${others.join(', ')}`);
+}
 
 /** A Match-up by its number and its Mission site, e.g. "12. Raid safehouse". */
 const siteText = ({ n, site }: MatchUp, { missionSiteArchetypes }: GdrCatalog): string =>
@@ -254,7 +274,7 @@ export function comparisonFacts(
   const winsLess = pairs.filter(({ winsLess: less }) => less);
   const ratedNoHigher = pairs.filter(({ isRatedNoHigher }) => isRatedNoHigher);
   const those = (some: readonly PairCompared[]): { readonly note?: string } =>
-    some.length === 0 ? {} : { note: some.map((pair) => pairNames(pair, gdrs)).join('\n') };
+    some.length === 0 ? {} : { note: pairLines(some, gdrs).join('\n') };
   return [
     {
       key: 'named',
@@ -466,7 +486,7 @@ const LEFT_OUT: Readonly<Record<LeftOut['why'], string>> = {
 export const leftOutLines = ({ leftOut }: Pick<MatchUpRun, 'leftOut'>): readonly string[] =>
   Object.entries(LEFT_OUT).flatMap(([reason, text]) => {
     const count = leftOut.filter(({ why }) => why === reason).length;
-    return count === 0 ? [] : [`${several(count, 'more')} left out: ${text}`];
+    return count === 0 ? [] : [`${groupDigits(count)} more left out: ${text}`];
   });
 
 /** The least and the most of a hundred Quick combats that the teams of a Match-up win. */

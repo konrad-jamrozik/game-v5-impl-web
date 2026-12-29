@@ -51,6 +51,7 @@ import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import {
   durationText,
   endLine,
+  endsText,
   factionCardsOf,
   foughtAs,
   missionDetails,
@@ -112,6 +113,7 @@ import {
   mapNameOf,
   readHead,
   readKept,
+  runsOfLaunch,
   seenKept,
   type FoundKept,
   type KeptCombat,
@@ -222,16 +224,6 @@ const MANY_IN_LIST = 10;
 /** The same for the launch by itself, unless all of its runs are asked for. */
 const MANY = 50;
 
-/** How often some runs came to each end, e.g. "Victory 12, Defeat 7, stopped 1". */
-function endsText(runs: readonly RunHead[]): string {
-  const counts = new Map<string, number>();
-  for (const { state, ending } of runs) {
-    const end = ending?.ending ?? state;
-    counts.set(end, (counts.get(end) ?? 0) + 1);
-  }
-  return [...counts].map(([end, count]) => `${end} ${count}`).join(', ');
-}
-
 function tellLaunchInList(launch: LaunchHead, runs: readonly RunHead[]): void {
   const own = runs.filter((run) => run.launch === launch.id);
   say(
@@ -243,23 +235,13 @@ function tellLaunchInList(launch: LaunchHead, runs: readonly RunHead[]): void {
 
 /* What the runs of a launch came to, all together */
 
-/** The runs of a launch, each reduced to its digest as soon as it was read. */
+/** The heads of the runs of a launch, and what the summary reads of each. */
 function runsOf(
   folder: string,
   launch: LaunchHead,
 ): { readonly heads: readonly RunHead[]; readonly digests: readonly RunDigest[] } {
-  const heads: RunHead[] = [];
-  const digests: RunDigest[] = [];
-  for (const file of filesIn(folder)) {
-    if (file.kind === 'run' && file.id.startsWith(`${launch.id}-`)) {
-      const kept = readKept(folder, file);
-      if (kept?.kind === 'run') {
-        heads.push(kept.head);
-        digests.push(digestOf(kept));
-      }
-    }
-  }
-  return { heads, digests };
+  const runs = runsOfLaunch(folder, launch.id, (run) => ({ head: run.head, digest: digestOf(run) }));
+  return { heads: runs.map(({ head }) => head), digests: runs.map(({ digest }) => digest) };
 }
 
 function tableLines({ title, help, columns: heads, rows }: SummaryTable): readonly string[] {

@@ -14,10 +14,20 @@ export type MomentId = 'early' | 'middle' | 'late';
 export type WayId = 'many' | 'few' | 'more';
 
 /** The kinds of things that can be changed in a Match-up. */
-export const CHANGED_KINDS = ['weapons', 'armors', 'explosives', 'attributes', 'exhaustion'] as const;
+export const CHANGED_KINDS = [
+  'weapons',
+  'armors',
+  'explosives',
+  'attributes',
+  'exhaustion',
+  'numbers',
+] as const;
 export type ChangedKind = (typeof CHANGED_KINDS)[number];
 
-/** Who has the thing: everybody in the team, or a third of them, the best first, while the others keep the usual one. */
+/**
+ * Who has the thing: everybody in the team, or a third of them, the best first, while the others keep the usual one. How
+ * many Agents go is only a matter of all of them.
+ */
 export type HeldBy = 'all' | 'third';
 
 /** The single thing that is changed. */
@@ -25,7 +35,7 @@ export interface Change {
   readonly kind: ChangedKind;
   /**
    * The identifier of the Weapon, the Armor, or the Explosive that they have, or that of the Attribute in which they are
-   * better, each empty for none; or their exhaustion in points.
+   * better, each empty for none; or their exhaustion in points; or how many of them go, in percent of the usual number.
    */
   readonly what: string;
   readonly by: HeldBy;

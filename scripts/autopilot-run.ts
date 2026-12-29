@@ -37,8 +37,15 @@ import {
   type RunHead,
 } from '../src/simulators/runs/run.ts';
 import { MOST_RUNS } from '../src/web/autopilot-runs/choices.ts';
-import { durationText, playedWithFacts, several, standingText } from '../src/web/autopilot-runs/run-lines.ts';
+import {
+  durationText,
+  endsText,
+  playedWithFacts,
+  several,
+  standingText,
+} from '../src/web/autopilot-runs/run-lines.ts';
 import { countsText } from '../src/web/autopilot-runs/what-if-lines.ts';
+import { groupDigits } from '../src/web/format.ts';
 import { countOption } from './count-option.ts';
 import { newLaunch, openRunThreads, playLaunch, threadsFor } from './launch-runs.ts';
 import { myTurn } from './one-at-a-time.ts';
@@ -97,7 +104,17 @@ console.log(
     `written into ${join(folder, RUNS_FOLDER)}`,
   ].join(', ')}`,
 );
+/** Of more runs than so many, only how a tenth of them after the other came to its end is told. */
+const TOLD_ONE_BY_ONE = 50;
+const over: RunHead[] = [];
 const tellRun = (head: RunHead): void => {
+  over.push(head);
+  if (runs > TOLD_ONE_BY_ONE) {
+    if (over.length % Math.ceil(runs / 10) === 0) {
+      console.log(`${groupDigits(over.length)} of ${several(runs, 'run')}: ${endsText(over)}`);
+    }
+    return;
+  }
   const facts = [
     shortRunId(head.id),
     standingText(head),
@@ -117,7 +134,7 @@ const [first] = heads;
 const stopped = heads.filter((head) => head.state === 'stopped' && !isPlayedToItsLimit(head)).length;
 if (stopped + runs - heads.length > 0) {
   console.log(
-    `The ${several(minutes, 'minute')} were up: ${several(stopped, 'run')} had to be stopped, and ${several(runs - heads.length, 'run')} never began.`,
+    `The time was up after ${several(minutes, 'minute')}: ${several(stopped, 'run')} had to be stopped, and ${several(runs - heads.length, 'run')} never began.`,
   );
 }
 console.log(

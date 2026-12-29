@@ -8,6 +8,7 @@
  * out. Nothing here reads a browser.
  */
 import {
+  deepEqual,
   gdrsOfVariant,
   type GdrCatalog,
   type RulesVariant,
@@ -69,6 +70,32 @@ export function countingWith(
     };
     const isThere = at !== undefined && at.isSame;
     return { combats: isThere && readsSame(tactical), odds: isThere && readsSame(quick) };
+  };
+}
+
+/**
+ * A run that begins, with all Tactical combats of an earlier one that its own teams would fight the same way, so that only
+ * the others are left to be fought. Both have the same seed, and this Game build fights as that of the earlier one did.
+ */
+export function takingOver(run: MatchUpRun, earlier: MatchUpRun, gdrs: GdrCatalog): MatchUpRun {
+  const counts = countingWith(earlier, run.head.variant ?? null, gdrs);
+  const theirs = earlier.matchUps.flatMap((matchUp) =>
+    matchUp.teams
+      .filter((team) => counts(matchUp, team).combats)
+      .map(({ team, combats }) => ({ site: matchUp.site, team, combats })),
+  );
+  return {
+    ...run,
+    matchUps: run.matchUps.map((matchUp) => ({
+      ...matchUp,
+      teams: matchUp.teams.map((own) => ({
+        ...own,
+        combats:
+          theirs
+            .find(({ site, team }) => site === matchUp.site && deepEqual(team, own.team))
+            ?.combats.slice(0, run.head.combats) ?? [],
+      })),
+    })),
   };
 }
 

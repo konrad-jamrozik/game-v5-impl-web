@@ -24,12 +24,27 @@ import type { MissionFightJob, MissionFightResult } from './mission-fight-setup.
 
 const textIn = (path: string): string => gunzipSync(readFileSync(path)).toString('utf8');
 
+/** The identifiers of the Match-up runs that the folder holds, that of the one that was begun last first. */
+export function matchUpRunIds(folder: string): readonly string[] {
+  const own = join(folder, MATCH_UPS_FOLDER);
+  return (existsSync(own) ? readdirSync(own) : [])
+    .flatMap((file) => idInFileName(file) ?? [])
+    .sort((a, b) => b.localeCompare(a));
+}
+
+/** The Match-up run with an identifier; null where its file is damaged, or of another format. */
+export function matchUpRunIn(folder: string, id: string): MatchUpRun | null {
+  try {
+    return matchUpsInFile(textIn(join(folder, MATCH_UPS_FOLDER, matchUpsFileName(id))));
+  } catch {
+    return null;
+  }
+}
+
 /** The Match-up run with a name, or the one that was begun last without one; it fails with what is wrong. */
 export function matchUpRunNamed(folder: string, name?: string): MatchUpRun {
   const own = join(folder, MATCH_UPS_FOLDER);
-  const ids = (existsSync(own) ? readdirSync(own) : [])
-    .flatMap((file) => idInFileName(file) ?? [])
-    .sort((a, b) => b.localeCompare(a));
+  const ids = matchUpRunIds(folder);
   const found = name === undefined ? ids.slice(0, 1) : ids.filter((id) => isMatchUpRunNamed(id, name));
   const [id] = found;
   if (id === undefined || found.length > 1) {
@@ -39,7 +54,7 @@ export function matchUpRunNamed(folder: string, name?: string): MatchUpRun {
         : `${name} may be ${found.join(' or ')}. Name the whole of it.`,
     );
   }
-  const run = matchUpsInFile(textIn(join(own, matchUpsFileName(id))));
+  const run = matchUpRunIn(folder, id);
   if (run === null) {
     throw new Error(
       `${matchUpsFileName(id)} is damaged, or another Game build wrote it in a way that is not read here.`,

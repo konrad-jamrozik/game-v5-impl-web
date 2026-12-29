@@ -161,6 +161,16 @@ export function standingText(standing: Standing): string {
   }[state];
 }
 
+/** How often some runs came to each end, e.g. "Victory 12, Defeat 7, stopped 1". */
+export function endsText(runs: readonly Standing[]): string {
+  const counts = new Map<string, number>();
+  for (const run of runs) {
+    const end = run.ending?.ending ?? (limitOf(run) === null ? run.state : standingOf(run).text);
+    counts.set(end, (counts.get(end) ?? 0) + 1);
+  }
+  return [...counts].map(([end, count]) => `${end} ${groupDigits(count)}`).join(', ');
+}
+
 /**
  * With what runs are played beside what decides their Missions, e.g. "for 100 Turns" and "combat-margin-110"; nothing for
  * the game as it is until the Campaign ending.

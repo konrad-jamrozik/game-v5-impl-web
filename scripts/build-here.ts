@@ -18,6 +18,31 @@ export function commitHere(): BuildInfo | null {
   }
 }
 
+/** All by which a Campaign goes as it does: the values of the game, its rules, and the Autopilot AIs. */
+const PLAYED_BY = [
+  'content',
+  ':(exclude)content/compendium',
+  'src/kernel',
+  'src/gdr',
+  'src/engine',
+  'src/ai',
+];
+
+/** The files by which a Campaign may now go otherwise than in an earlier Game build; null where git does not know that one. */
+export function changedSince(gameBuild: string): readonly string[] | null {
+  const [, commit] = / ([0-9a-f]{7,})$/.exec(gameBuild) ?? [];
+  if (commit === undefined) {
+    return null;
+  }
+  try {
+    return git('diff', '--name-only', commit, '--', ...PLAYED_BY)
+      .split('\n')
+      .filter((file) => file !== '');
+  } catch {
+    return null;
+  }
+}
+
 /** The Game build that this checkout makes, and whether its code differs from the commit that names it. */
 export function buildHere(): { readonly name: string; readonly changed: boolean } {
   const commit = commitHere();

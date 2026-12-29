@@ -323,12 +323,14 @@ won, just as the tab "Match-ups" of the Values screen does. That tab also shows 
 is taken to have. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
 error. The values themselves are content, e.g. `combat_rating` of a Weapon and `ground_factor` of a MissionSiteArchetype.
 Fight anew after a change of a Weapon, an Explosive, a Combat map, or the rules of the Tactical combat, and judge new values
-by a run that was not used to find them.
+by a run that was not used to find them. `--take-over` spares all fights which such a change does not concern.
 
 ```sh
 npm run match-ups:fight -- --why "How well the winner is foretold"            # 4 fights for each team, 2 hours at most
 npm run match-ups:fight -- --go-on m-k3f9 --fights 8                          # goes on with it, up to 8 for each
 npm run match-ups:fight -- --why "What Armors are worth" --change armors      # Armors are changed in place of Weapons
+npm run match-ups:fight -- --why "More of them, or fewer" --change numbers    # how many Agents go
+npm run match-ups:fight -- --why "<what for>" --variant x --take-over m-k3f9  # only what the Variant changes is fought
 npm run rating:compare                                                        # what the newest run tells
 npm run rating:compare -- m-k3f9 --variant plain-formula                      # the same fights, by another formula
 npm run rating:fit -- m-k3f9 --free weapon                                    # what each Weapon should be rated
@@ -349,6 +351,21 @@ npm run match-ups:fight -- --why "To judge Quick combat" --course --seed 2    # 
 npm run quick:fit -- m-k3f9 --out ../game-v5/content/quick-combat             # measure, and write the content
 npm run quick:compare -- m-p2w8                                               # how far apart the two kinds of fight are
 npm run quick:compare -- m-p2w8 --variant less-luck                           # with a Variant, before writing its values
+```
+
+## Balance targets
+
+`npm run balance:targets` tells how far the game is from being balanced. It lays each
+[Balance target](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balancing.md#balance-targets)
+beside what was measured last with the same values, and says whether it is met, missed, or open, because too little was
+played to tell. It reads the folder and plays nothing by itself. With `--play` it first plays the Balance tiers that are
+named, by the commands of the sections above. That needs the approval of the Game designer.
+
+```sh
+npm run balance:targets                                                       # what was measured last
+npm run balance:targets -- --variant lasers-cost-more                         # the same with the values of a Variant
+npm run balance:targets -- --play limits,3,4 --minutes 40                     # first the Limit cases and all Campaigns
+npm run balance:targets -- --play 1                                           # first the Match-ups, for up to 2 hours
 ```
 
 ## The terminal CLI

@@ -40,6 +40,7 @@
     "autopilot:read": "node scripts/autopilot-read.ts",
     "autopilot:run": "node scripts/autopilot-run.ts",
     "balance:limits": "node scripts/balance-limits.ts",
+    "balance:targets": "node scripts/balance-targets.ts",
     "ai:test:draw": "node scripts/ai-test-draw.ts",
     "missions:fight": "node scripts/mission-fights.ts",
     "match-ups:fight": "node scripts/match-ups.ts",

@@ -19,6 +19,8 @@ import { ratingOf } from './run-stats.ts';
 const meanOf = (agents: readonly AgentView[], of: (agent: AgentView) => number): number =>
   agents.length === 0 ? 0 : agents.reduce((sum, agent) => sum + of(agent), 0) / agents.length;
 
+const tenths = (value: number): number => Math.round(value * 10) / 10;
+
 const strongestFirst = (a: AgentView, b: AgentView): number => (b.combatRating ?? 0) - (a.combatRating ?? 0);
 
 /** Reads one Campaign, Turn by Turn. */
@@ -49,7 +51,7 @@ export class TurnReader {
       }
     }
     const { strike, strikeRating, goal, gap } = makePlan(live, retired, this.data, this.thresholds);
-    const { items, fallbackWeapon } = agency.equipment;
+    const { items, fallbackWeapon, fallbackArmor } = agency.equipment;
     const isStored = items.some(({ kind, available }) => kind === 'weapon' && available > 0);
     return {
       researchHundredths: investigations.reduce(
@@ -59,9 +61,13 @@ export class TurnReader {
       strikeRating: Math.round(strikeRating),
       strikeGoal: goal?.combatRating ?? 0,
       strengthGap: gap,
-      strikeDamage: Math.round(meanOf(strike, ({ weaponDamage }) => weaponDamage) * 10) / 10,
-      strikeArmor: Math.round(meanOf(strike, ({ armorPoints }) => armorPoints) * 10) / 10,
+      strikeDamage: tenths(meanOf(strike, ({ weaponDamage }) => weaponDamage)),
+      strikeArmor: tenths(meanOf(strike, ({ armorPoints }) => armorPoints)),
       unarmed: isStored ? agents.filter(({ weapon }) => weapon === fallbackWeapon).length : 0,
+      armoredPct:
+        agents.length === 0
+          ? null
+          : tenths(100 * meanOf(agents, ({ armor }) => (armor === fallbackArmor ? 0 : 1))),
     };
   }
 

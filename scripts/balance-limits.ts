@@ -16,8 +16,8 @@
  *
  * - `--cases 0,100-known,100,90,80,70,60,50`: the cases that dice decide: which share of the Missions is Won, in percent.
  *   `-known` after it stands for an Autopilot AI that knows it, and deploys a single Agent on each Mission.
- * - `--runs 20`: how many Campaigns each case is played with, once without and once with losses. All cases have the same
- *   seeds.
+ * - `--runs 40`: how many Campaigns each case is played with, once without and once with losses. All cases have the same
+ *   seeds. With fewer than 40, chance explains also that none of them is won in a case in which 1 of 10 can be.
  * - `--turns 500`: a Campaign of a case that has not ended by then is stopped.
  * - `--counted 12`: in how many Campaigns of 100 Turns the Tactical combats are fought. With 0, everything that needs them
  *   is left out: the second table, and the cases with losses.
@@ -40,9 +40,7 @@ import {
   type TacticalSetupSeed,
 } from '../src/engine/index.ts';
 import { isBetween, sharesBetween } from '../src/simulators/match-ups/comparing.ts';
-import { spreadOf } from '../src/simulators/runs/comparing.ts';
 import { usualLosses, type FoughtCombat } from '../src/simulators/runs/dice.ts';
-import { fileNameOf } from '../src/simulators/runs/run-files.ts';
 import { readStatsData } from '../src/simulators/runs/run-stats.ts';
 import {
   setupOf,
@@ -50,11 +48,8 @@ import {
   type LaunchHead,
   type PlayedWith,
   type RunCombat,
-  type RunHead,
-  type RunTurn,
 } from '../src/simulators/runs/run.ts';
 import { digestOf, lossShareOf, type RunDigest } from '../src/simulators/runs/summary.ts';
-import { BASIC_AI, withValue } from '../src/simulators/variants/values.ts';
 import {
   rulesVariantOf,
   variantName,
@@ -66,21 +61,23 @@ import { durationText, several, shareText } from '../src/web/autopilot-runs/run-
 import { spreadText } from '../src/web/autopilot-runs/summary-lines.ts';
 import { endingReasonsText, groupDigits } from '../src/web/format.ts';
 import { sharesText } from '../src/web/match-ups/lines.ts';
-import { filesIn, keptNamed, readKept } from './autopilot-files.ts';
+import { keptNamed, runsOfLaunch } from './autopilot-files.ts';
 import type { CombatDone, CombatJob } from './balance-limits-fight.ts';
 import { countOption } from './count-option.ts';
 import { factionClock } from './faction-clock.ts';
 import { newLaunch, openRunThreads, playLaunch } from './launch-runs.ts';
+import { FIRST_TURNS, earnedIn, valuesOfCase } from './limit-cases.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 import { FIGHT_THREADS, sideBySide } from './side-by-side.ts';
+import { leastWonOf } from './targets.ts';
 import { columns, indented } from './text-columns.ts';
 import { gdrsWith, variantNamed } from './variant-file.ts';
 
 const { values } = parseArgs({
   options: {
     cases: { type: 'string', default: '0,100-known,100,90,80,70,60,50' },
-    runs: { type: 'string', default: '20' },
+    runs: { type: 'string', default: '40' },
     turns: { type: 'string', default: '500' },
     counted: { type: 'string', default: '12' },
     'counted-in': { type: 'string' },
@@ -130,9 +127,6 @@ if (base?.cheats !== undefined) {
 }
 const rules = rulesVariantOf(base);
 const gdrs = gdrsWith(rules);
-
-/** So many Turns at the beginning of a Campaign are looked at apart, and so many are fought as Tactical combats. */
-const FIRST_TURNS = 100;
 
 const say = (...lines: readonly string[]): void => {
   console.log(lines.join('\n'));
@@ -186,39 +180,12 @@ interface ReadRun {
   readonly combats: readonly RunCombat[];
 }
 
-function earnedIn(played: readonly RunTurn[], count: number): number | null {
-  if (played.length < count) {
-    return null;
-  }
-  return played.slice(0, count).reduce((sum, { entry: { actions, report } }) => {
-    const sites = [...report.missions, ...report.expiredConsequences];
-    const sold = actions.filter(({ operation }) => operation === 'sellItems');
-    return (
-      sum +
-      report.income +
-      sites.reduce((money, { consequence }) => money + consequence.money, 0) +
-      sold.reduce((money, { moneyChange }) => money + moneyChange, 0)
-    );
-  }, 0);
-}
-
-function readRuns(names: readonly string[]): readonly ReadRun[] {
-  return names.flatMap((name) => {
-    const kept = readKept(folder, { name });
-    return kept?.kind === 'run'
-      ? [
-          {
-            digest: digestOf(kept),
-            earned: earnedIn(kept.body.turns, FIRST_TURNS),
-            combats: kept.body.combats,
-          },
-        ]
-      : [];
-  });
-}
-
-const runsOfHeads = (heads: readonly RunHead[]): readonly ReadRun[] =>
-  readRuns(heads.map(({ id }) => fileNameOf('run', id)));
+const runsOf = ({ id }: Pick<LaunchHead, 'id'>): readonly ReadRun[] =>
+  runsOfLaunch(folder, id, (run) => ({
+    digest: digestOf(run),
+    earned: earnedIn(run.body.turns),
+    combats: run.body.combats,
+  }));
 
 let seed = values.seed ?? null;
 /** The head of a launch that begins now; the first of them gives the seed where none was given. */
@@ -244,10 +211,7 @@ async function countedLaunch(): Promise<CountedLaunch | null> {
     if (kept.kind !== 'launch' || kept.head.combats !== 'tactical') {
       throw new Error(`--counted-in takes a launch with Tactical combats, and ${named} is none.`);
     }
-    const files = filesIn(folder).filter(
-      ({ kind, id }) => kind === 'run' && id.startsWith(`${kept.head.id}-`),
-    );
-    return { launch: kept.head, read: readRuns(files.map(({ name }) => name)) };
+    return { launch: kept.head, read: runsOf(kept.head) };
   }
   if (counted === 0) {
     return null;
@@ -263,7 +227,7 @@ async function countedLaunch(): Promise<CountedLaunch | null> {
   say(
     `Played ${shortRunId(launch.id)}, ${several(heads.length, 'Campaign')} with Tactical combats, in ${durationText(elapsed)}`,
   );
-  return { launch, read: runsOfHeads(heads) };
+  return { launch, read: runsOf(launch) };
 }
 
 /** Which side always hits; undefined for a Combat as it is in the game. */
@@ -421,23 +385,12 @@ const losses = await lossesIn(fought);
 
 /* The Campaigns that dice decide */
 
-/** Which Tuning parameters deploy a single Agent on each Mission: no team has to be stronger than anybody. */
-const ONE_AGENT_ON_EACH = { combat_margin: 0, loss_margin_step: 0, enemies_per_agent: 1000 } as const;
-
-function variantOf({ id, won, known }: Case, lost: typeof losses): Variant {
-  const own = base?.values ?? {};
-  return {
-    name: variantName(`limit-${id}-${lost === null ? 'no-losses' : 'usual-losses'}`),
-    why: '',
-    values: known
-      ? Object.entries(ONE_AGENT_ON_EACH).reduce(
-          (held, [name, value]) => withValue(held, { group: BASIC_AI, path: [name] }, value),
-          own,
-        )
-      : own,
-    cheats: { missions_by_dice: { won, ...lost } },
-  };
-}
+const variantOf = ({ id, won, known }: Case, lost: typeof losses): Variant => ({
+  name: variantName(`limit-${id}-${lost === null ? 'no-losses' : 'usual-losses'}`),
+  why: '',
+  values: valuesOfCase(base?.values ?? {}, known),
+  cheats: { missions_by_dice: { won, ...lost } },
+});
 
 /** A row of the third table: some Campaigns that were played alike. */
 interface Row {
@@ -461,13 +414,13 @@ for (const each of cases) {
       runs,
       `Limit case: ${name}`,
     );
-    const { heads, elapsed } = await playLaunch(launch, { folder, seed: seed ?? '', until, threads });
+    const { elapsed } = await playLaunch(launch, { folder, seed: seed ?? '', until, threads });
     const row = {
       of: each,
       name: each.name,
       losses: lost === null ? 'none' : 'usual',
       launch,
-      read: runsOfHeads(heads),
+      read: runsOf(launch),
     };
     rows.push(row);
     say(
@@ -556,19 +509,19 @@ say(
   '',
 );
 
-/** A Victory counts as possible where at least so many of the Campaigns are Won. */
-const POSSIBLE_FROM = 0.1;
-
 for (const lost of ['none', 'usual']) {
-  const own = rows.filter(({ of: { known }, losses: has }) => has === lost && !known);
-  const possible = own.filter(({ read }) => {
-    const whole = read.filter(isCounted).length;
-    return whole > 0 && endedIn(read, 'Victory').length / whole >= POSSIBLE_FROM;
-  });
-  const least = spreadOf(possible.map(({ of: { won } }) => won))?.least;
-  if (own.length > 0) {
+  const least = leastWonOf(
+    rows
+      .filter(({ of: { known }, losses: has }) => has === lost && !known)
+      .map(({ of: { won }, read }) => ({
+        won,
+        campaigns: read.filter(isCounted).length,
+        victories: endedIn(read, 'Victory').length,
+      })),
+  );
+  if (least !== null) {
     say(
-      `With ${lost === 'none' ? 'no losses' : 'the usual losses'}, a Victory is possible in at least 1 of 10 Campaigns ${least === undefined ? 'in none of these cases' : `with ${least}% of the Missions Won, and in no case with fewer`}.`,
+      `With ${lost === 'none' ? 'no losses' : 'the usual losses'}, a Victory is possible in at least 1 of 10 Campaigns ${least.value === Infinity ? 'in none of these cases' : `with ${least.value}% of the Missions Won, and in no case with fewer`}.`,
     );
   }
 }
@@ -576,7 +529,7 @@ const stopped = rows.flatMap(({ read }) => read.filter((run) => !isCounted(run))
 const missing = rows.reduce((sum, { launch, read }) => sum + launch.runs - read.length, 0);
 if (stopped + missing > 0) {
   say(
-    `The ${several(minutes, 'minute')} were up: ${several(stopped, 'Campaign')} had to be stopped or failed, and ${several(missing, 'Campaign')} never began. None of them is counted.`,
+    `The time was up after ${several(minutes, 'minute')}: ${several(stopped, 'Campaign')} had to be stopped or failed, and ${several(missing, 'Campaign')} never began. None of them is counted.`,
   );
 }
 say('', 'More of a launch, or of two beside each other: npm run autopilot:read -- <launch> [<launch>]');

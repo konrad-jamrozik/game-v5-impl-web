@@ -8,16 +8,18 @@
  * Usage: npm run match-ups:fight -- --why "<what for>" [options]
  *
  * - `--why "<what for>"`: what the run is to show, in a few words, for whoever finds it in the list.
- * - `--change weapons`: what is changed in the teams, with commas: `weapons`, `armors`, `explosives`, `attributes`, and
- *   `exhaustion`.
+ * - `--change weapons`: what is changed in the teams, with commas: `weapons`, `armors`, `explosives`, `attributes`,
+ *   `exhaustion`, and `numbers`, i.e. how many Agents go.
  * - `--sites raid_safehouse,raid_hq`: only the Match-ups at these kinds of Mission sites, named by their
  *   MissionSiteArchetypes.
  * - `--fights 4`: how many Tactical combats each team fights; with 0, the Match-ups are only built.
- * - `--minutes 120`: how long the command fights at most. What has been fought by then is kept.
+ * - `--minutes 120`: how long the Tactical combats are fought at most. What has been fought by then is kept.
  * - `--seed <seed>`: by which the luck of its Tactical combats differs from that of another run. Without it, it is the last
  *   letters of the identifier of the run.
  * - `--go-on <name>`: goes on with a run that the folder holds, until each team has fought as often as `--fights` says. What
  *   is changed, the Mission sites, the seed, and the Variant stay as they are.
+ * - `--take-over <name>`: takes over the Tactical combats of an earlier run that would go the same way with the values of
+ *   this one, so that only the others are fought. It then has the seed of the earlier one.
  * - `--course`: also keeps what both sides did in each Tactical combat, which `npm run quick:fit` needs; see
  *   `fight-course.ts`.
  * - `--variant <name or file>`: fights with a Variant in place of the game; `variant-file.ts` says how one is named.
@@ -38,12 +40,14 @@ import {
   type QuickWins,
 } from '../src/simulators/match-ups/match-up.ts';
 import { builtMatchUps } from '../src/simulators/match-ups/building.ts';
+import { takingOver } from '../src/simulators/match-ups/still-counts.ts';
 import { rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
 import { agentsText, leftOutLines, matchUpText, oddsRange, runCounts } from '../src/web/match-ups/lines.ts';
 import { countOption } from './count-option.ts';
 import type { FightCourse } from './fight-course.ts';
+import { isFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
 import { courseKey, keepCourses, keepMatchUpRun, matchUpRunNamed } from './match-up-files.ts';
 import type { MatchUpDone, OddsJob, TacticalJob } from './match-ups-fight.ts';
@@ -63,6 +67,7 @@ const { values } = parseArgs({
     minutes: { type: 'string', default: '120' },
     seed: { type: 'string' },
     'go-on': { type: 'string' },
+    'take-over': { type: 'string' },
     course: { type: 'boolean', default: false },
     variant: { type: 'string' },
     by: { type: 'string' },
@@ -74,6 +79,15 @@ const fights = countOption('fights', values.fights, 0);
 const minutes = countOption('minutes', values.minutes);
 const folder = recordingsFolder(values.folder);
 const held = values['go-on'] === undefined ? null : matchUpRunNamed(folder, values['go-on']);
+const earlier = values['take-over'] === undefined ? null : matchUpRunNamed(folder, values['take-over']);
+if (
+  earlier !== null &&
+  (held !== null || values.course || (values.seed ?? earlier.head.seed) !== earlier.head.seed)
+) {
+  throw new Error(
+    'What --take-over takes over keeps its seed and comes without its course, so it goes neither with --go-on, nor with another --seed, nor with --course.',
+  );
+}
 const why = held?.head.why ?? values.why?.trim() ?? '';
 if (why === '') {
   throw new Error(
@@ -113,7 +127,6 @@ const say = (...lines: readonly string[]): void => {
 };
 
 await myTurn();
-const until = Date.now() + minutes * 60_000;
 const threads = openThreads<MatchUpDone>(new URL('./match-ups-fight.ts', import.meta.url), FIGHT_THREADS);
 
 /** The Match-ups of a run that begins now. */
@@ -133,7 +146,7 @@ async function built(): Promise<MatchUpRun> {
       why,
       ...(variant === undefined ? {} : { variant }),
       kinds,
-      seed: values.seed ?? now.id.slice(now.id.lastIndexOf('-') + 1),
+      seed: earlier?.head.seed ?? values.seed ?? now.id.slice(now.id.lastIndexOf('-') + 1),
       combats: fights,
     },
     matchUps,
@@ -160,7 +173,25 @@ async function built(): Promise<MatchUpRun> {
   return run;
 }
 
-const begun = held ?? (await built());
+/** A run that begins now, with whatever of an earlier one it need not fight itself. */
+function withThoseOf(from: MatchUpRun, run: MatchUpRun): MatchUpRun {
+  const name = matchUpRunName(from.head.id);
+  if (!isFoughtAlike(from)) {
+    say(
+      `This Game build fights otherwise than that of ${name}, so none of its Tactical combats is taken over.`,
+    );
+    return run;
+  }
+  const all = takingOver(run, from, gdrs);
+  const count = all.matchUps
+    .flatMap(({ teams }) => teams)
+    .reduce((sum, { combats: taken }) => sum + taken.length, 0);
+  say(`${several(count, 'Tactical combat')} taken over from ${name}`);
+  return all;
+}
+
+const fresh = held ?? (await built());
+const begun = earlier === null ? fresh : withThoseOf(earlier, fresh);
 const name = matchUpRunName(begun.head.id);
 /** The Tactical combats of each team so far. */
 const combats = new Map<MatchUpTeam, MatchUpCombat[]>(
@@ -184,6 +215,7 @@ const jobs = Array.from({ length: fights }, (_, at) => at + 1).flatMap((n) =>
   ),
 );
 const EVERY = 60_000;
+const until = Date.now() + minutes * 60_000;
 const beganAt = performance.now();
 let toldAt = beganAt;
 let done = 0;
@@ -251,7 +283,7 @@ await keepMatchUpRun(folder, run);
 say(
   ...(done < jobs.length
     ? [
-        `The ${several(minutes, 'minute')} were up. npm run match-ups:fight -- --go-on ${name} goes on with it.`,
+        `The time was up after ${several(minutes, 'minute')}. npm run match-ups:fight -- --go-on ${name} goes on with it.`,
       ]
     : []),
   `Over in ${durationText(performance.now() - beganAt)}: ${runCounts(run)}. See what came of it with ` +

@@ -26,7 +26,13 @@ import {
   type KeptHead,
   type KeptKind,
 } from '../src/simulators/runs/run-files.ts';
-import { decidedBy, type CombatEnd, type DecidedBy, type RunCombat } from '../src/simulators/runs/run.ts';
+import {
+  decidedBy,
+  type CombatEnd,
+  type DecidedBy,
+  type Run,
+  type RunCombat,
+} from '../src/simulators/runs/run.ts';
 import { seenFileName, seenInFile } from '../src/simulators/runs/seen-file.ts';
 import { combatCalled, setupSeedOf } from '../src/simulators/runs/what-if.ts';
 import { recordingOfMission } from '../src/web/missions/watched-fight.ts';
@@ -54,6 +60,17 @@ export function filesIn(folder: string): readonly KeptFile[] {
     })
     .sort((a, b) => madeIn(b.id).localeCompare(madeIn(a.id)) || placeIn(a.id) - placeIn(b.id));
 }
+
+/** The files of the runs of a launch, in the order of their places. */
+export const runFilesOf = (folder: string, launch: string): readonly KeptFile[] =>
+  filesIn(folder).filter(({ kind, id }) => kind === 'run' && id.startsWith(`${launch}-`));
+
+/** The runs of a launch, each reduced to what `of` takes of it as soon as it was read, since no more of them is held. */
+export const runsOfLaunch = <T>(folder: string, launch: string, of: (run: Run) => T): readonly T[] =>
+  runFilesOf(folder, launch).flatMap((file) => {
+    const kept = readKept(folder, file);
+    return kept?.kind === 'run' ? [of(kept)] : [];
+  });
 
 /** What a file holds; null where it is damaged, or of another format. */
 export function readKept(folder: string, { name }: Pick<KeptFile, 'name'>): Kept | null {

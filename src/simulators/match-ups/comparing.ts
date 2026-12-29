@@ -42,8 +42,25 @@ export const chanceByShare = (share: number): number => 1 / (1 + share ** -SHARE
 /** So many standard deviations hold 95 of 100 results. */
 const MOST_LUCK = 1.96;
 
+/** Beyond how many standard deviations to one side such a share of all results lies (Abramowitz and Stegun, 26.2.23). */
+function deviationsFor(beyond: number): number {
+  const t = Math.sqrt(-2 * Math.log(beyond));
+  return (
+    t -
+    (2.515517 + 0.802853 * t + 0.010328 * t ** 2) / (1 + 1.432788 * t + 0.189269 * t ** 2 + 0.001308 * t ** 3)
+  );
+}
+
+/**
+ * How many times as far as a single number chance may move the worst of so many. Of 45 numbers that are all right, the worst
+ * nearly always lies beyond what chance explains for one of them alone.
+ */
+export const luckOfWorst = (count: number): number => deviationsFor(0.025 / count) / deviationsFor(0.025);
+
 /** The Combat ratings of a team, as shares of that of the Enemies, by which the Combats are sorted. */
-const SHARES = [0, 0.8, 1, 1.2, 1.5, Infinity] as const;
+const SHARES = [0, 0.5, 0.8, 1, 1.2, 1.5, 2, Infinity] as const;
+/** BALANCE, Balance targets: for teams from half to twice the Combat rating of the Enemies it has to be right. */
+const JUDGED = { from: 0.5, to: 2 } as const;
 
 /** From which share of the Combat rating of the Enemies on, and up to which, that of a team is. */
 export interface SharesBetween {
@@ -56,6 +73,10 @@ export const sharesBetween = (bounds: readonly number[]): readonly SharesBetween
   bounds.slice(0, -1).map((from, at) => ({ from, to: bounds[at + 1] ?? Infinity }));
 
 export const isBetween = ({ from, to }: SharesBetween, share: number): boolean => share >= from && share < to;
+
+const isJudged = ({ from, to }: SharesBetween): boolean => from >= JUDGED.from && to <= JUDGED.to;
+/** How many of the lines of `byShare` are among those for which the Combat rating has to be right. */
+export const JUDGED_SHARES = sharesBetween(SHARES).filter(isJudged).length;
 
 /** Whether the Tactical combats of a team still tell of the game with the given values, and its Quick combats. */
 export interface StillCounts {
@@ -104,29 +125,37 @@ export interface ThingsCompared {
   readonly things: readonly ThingCompared[];
 }
 
-/** Two things of which one costs more, each in the hands of everybody. */
-export interface PairCompared {
+/** Two Items of a kind of which one costs more. */
+interface PairRated {
   readonly kind: ChangedKind;
   readonly cheaper: string;
   readonly costlier: string;
+  /** Whether the Combat rating of the one that costs more is not the higher one. */
+  readonly isRatedNoHigher: boolean;
+}
+
+/** The same two, each in the hands of everybody. */
+export interface PairCompared extends PairRated {
   /** How many of the Tactical combats of the same Match-ups were Won with each. */
   readonly cheaperWon: number;
   readonly costlierWon: number;
   /** Whether what costs more wins less often, by more than chance explains. */
   readonly winsLess: boolean;
-  /** Whether its Combat rating is not the higher one. */
-  readonly isRatedNoHigher: boolean;
+  /** Whether it also does by more than chance explains for the worst of all pairs of their kind. */
+  readonly isSure: boolean;
 }
 
 export interface Comparison {
   readonly all: Foretold;
   readonly byShare: readonly ForetoldOf<SharesBetween>[];
+  /** Those of them for which the Combat rating has to be right. */
+  readonly judged: readonly ForetoldOf<SharesBetween>[];
   readonly byMoment: readonly ForetoldOf<string>[];
   readonly byWay: readonly ForetoldOf<string>[];
   readonly bySite: readonly ForetoldOf<{ readonly name: string; readonly level: number | null }>[];
   /** How many of the Tactical combats were Won by the side that each number foretold. */
   readonly named: Readonly<Record<Forecast, number | null>>;
-  /** For which of these shares the Combat rating is off the most, and in which Match-up the odds are. */
+  /** For which of the shares that are judged the Combat rating is off the most, and in which Match-up the odds are. */
   readonly largest: {
     readonly rating: Gap<SharesBetween> | null;
     readonly odds: Gap<MatchUp> | null;
@@ -198,7 +227,7 @@ export const goneOf = (teams: readonly TeamCompared[]): Gone => ({
 });
 
 /** How far chance alone may move the share of so many Combats that are Won, also where all of them were, or none. */
-function luckOf(won: number, fought: number): number {
+export function luckOf(won: number, fought: number): number {
   const share = (won + 2) / (fought + 4);
   return MOST_LUCK * Math.sqrt((share * (1 - share)) / (fought + 4));
 }
@@ -231,10 +260,11 @@ const grouped = <T>(
 
 /** Where a number is off by the most beyond what chance explains, and else where it is off by the most at all. */
 function largestGap<T>(rows: readonly ForetoldOf<T>[], forecast: Forecast): Gap<T> | null {
+  const worst = luckOfWorst(rows.length);
   const gaps = rows.flatMap((row): Gap<T>[] => {
     const foretold = row.by[forecast];
     const gap = foretold === null ? null : foretold - row.won;
-    return gap === null ? [] : [{ ...row, gap, beyondLuck: Math.max(0, Math.abs(gap) - row.luck) }];
+    return gap === null ? [] : [{ ...row, gap, beyondLuck: Math.max(0, Math.abs(gap) - worst * row.luck) }];
   });
   const [largest = null] = gaps.sort(
     (a, b) => b.beyondLuck - a.beyondLuck || Math.abs(b.gap) - Math.abs(a.gap),
@@ -355,13 +385,16 @@ function thingsCompared(
 ): ThingsCompared {
   const measure = measureOf(kind, gdrs);
   const prices = pricesOf(kind, gdrs);
+  /** Items stand by their prices, and what is itself a number by that. */
+  const place = (what: string): number =>
+    kind === 'exhaustion' || kind === 'numbers' ? Number(what) : (prices.get(what) ?? 0);
   const tried = new Set(
     teams.flatMap(({ team: { shows } }) =>
       shows.filter((change) => change.kind === kind && change.by === by).map(({ what }) => what),
     ),
   );
   const things = [...tried]
-    .sort((a, b) => (prices.get(a) ?? 0) - (prices.get(b) ?? 0))
+    .sort((a, b) => place(a) - place(b))
     .flatMap((what): ThingCompared[] => {
       const pairs = besideIn(teams, { kind, what, by }, { kind, what: measure, by });
       if (pairs.length === 0) {
@@ -403,41 +436,43 @@ function thingsCompared(
   return { kind, by, things };
 }
 
-function pairsCompared(
-  teams: readonly TeamCompared[],
-  kind: ChangedKind,
-  gdrs: GdrCatalog,
-): readonly PairCompared[] {
+/** Every two Items of a kind with different prices, whether they were fought with or not. */
+export function pairsRated(kind: ChangedKind, gdrs: GdrCatalog): readonly PairRated[] {
   const items = [...pricesOf(kind, gdrs)].sort(([, a], [, b]) => a - b);
   return items.flatMap(([costlier, price], at) =>
     items
       .slice(0, at)
       .filter(([, less]) => less < price)
-      .flatMap(([cheaper]): PairCompared[] => {
-        const of = (what: string): Change => ({ kind, what, by: 'all' });
-        const pairs = besideIn(teams, of(costlier), of(cheaper));
-        if (pairs.length === 0) {
-          return [];
-        }
-        const odds = oddsBeside(pairs);
-        const [costlierWon, cheaperWon] = [
-          wonShare(pairs.map(({ one }) => one)),
-          wonShare(pairs.map(({ other }) => other)),
-        ];
-        return [
-          {
-            kind,
-            cheaper,
-            costlier,
-            cheaperWon,
-            costlierWon,
-            winsLess: odds !== null && odds.log + MOST_LUCK * odds.deviation < 0,
-            isRatedNoHigher: ratingWith(kind, costlier, 1, gdrs) <= ratingWith(kind, cheaper, 1, gdrs),
-          },
-        ];
-      }),
+      .map(([cheaper]) => ({
+        kind,
+        cheaper,
+        costlier,
+        isRatedNoHigher: ratingWith(kind, costlier, 1, gdrs) <= ratingWith(kind, cheaper, 1, gdrs),
+      })),
   );
 }
+
+const pairsCompared = (
+  teams: readonly TeamCompared[],
+  kind: ChangedKind,
+  gdrs: GdrCatalog,
+): readonly PairCompared[] => {
+  const of = (what: string): Change => ({ kind, what, by: 'all' });
+  const fought = pairsRated(kind, gdrs)
+    .map((pair) => ({ pair, beside: besideIn(teams, of(pair.costlier), of(pair.cheaper)) }))
+    .filter(({ beside }) => beside.length > 0);
+  return fought.map(({ pair, beside }) => {
+    const odds = oddsBeside(beside);
+    const isLess = (luck: number): boolean => odds !== null && odds.log + luck * odds.deviation < 0;
+    return {
+      ...pair,
+      cheaperWon: wonShare(beside.map(({ other }) => other)),
+      costlierWon: wonShare(beside.map(({ one }) => one)),
+      winsLess: isLess(MOST_LUCK),
+      isSure: isLess(MOST_LUCK * luckOfWorst(fought.length)),
+    };
+  });
+};
 
 /** What the Tactical combats of all teams of a run tell, as far as they count; null where none does. */
 export function comparisonOf(all: readonly TeamCompared[], gdrs: GdrCatalog): Comparison | null {
@@ -446,6 +481,7 @@ export function comparisonOf(all: readonly TeamCompared[], gdrs: GdrCatalog): Co
     return null;
   }
   const byShare = grouped(teams, sharesBetween(SHARES), ({ share }, between) => isBetween(between, share));
+  const judged = byShare.filter(({ of }) => isJudged(of));
   const sites = gdrs.missionSiteArchetypes.map((site) => ({
     id: site.id,
     name: site.name,
@@ -461,6 +497,7 @@ export function comparisonOf(all: readonly TeamCompared[], gdrs: GdrCatalog): Co
   return {
     all: foretoldOf(teams),
     byShare,
+    judged,
     byMoment: grouped(teams, MOMENTS, ({ matchUp }, { id }) => matchUp.moment === id).map(byName),
     byWay: grouped(teams, WAYS, ({ matchUp }, { id }) => matchUp.way === id).map(byName),
     bySite: grouped(
@@ -470,7 +507,7 @@ export function comparisonOf(all: readonly TeamCompared[], gdrs: GdrCatalog): Co
     ),
     named: { rating: namedBy(teams, 'rating'), odds: namedBy(teams, 'odds') },
     largest: {
-      rating: largestGap(byShare, 'rating'),
+      rating: largestGap(judged, 'rating'),
       odds: largestGap(
         grouped(
           teams,
@@ -480,9 +517,9 @@ export function comparisonOf(all: readonly TeamCompared[], gdrs: GdrCatalog): Co
         'odds',
       ),
     },
-    things: kinds.flatMap((kind) =>
-      (['all', 'third'] as const).map((by) => thingsCompared(teams, kind, by, gdrs)),
-    ),
+    things: kinds
+      .flatMap((kind) => (['all', 'third'] as const).map((by) => thingsCompared(teams, kind, by, gdrs)))
+      .filter(({ things }) => things.length > 0),
     pairs: kinds.flatMap((kind) => pairsCompared(teams, kind, gdrs)),
   };
 }

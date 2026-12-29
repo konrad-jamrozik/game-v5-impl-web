@@ -10,15 +10,14 @@
  *   `variant-file.ts` says how one is named. Without it they are those with which the run was fought.
  * - `--folder <folder>`: another folder; `folder-here.ts` says which it is without it.
  *
- * It has nothing fought, so it needs no approval, but for a few Tactical combats of a run of another Game build: they are
- * fought again to find out whether the present one still fights them alike.
+ * It has nothing fought, so it needs no approval, but for a few Tactical combats of a run since which the rules or the values
+ * of the game have changed: they are fought again to find out whether they still end alike.
  */
 import './name-build.ts';
 import { parseArgs } from 'node:util';
-import { fightTacticalCombat } from '../src/engine/index.ts';
 import { comparisonOf, goneOf, teamsCompared } from '../src/simulators/match-ups/comparing.ts';
 import { matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
-import { combatsToFightAgain, countingWith, endedAlike } from '../src/simulators/match-ups/still-counts.ts';
+import { countingWith } from '../src/simulators/match-ups/still-counts.ts';
 import { rulesVariantOf, variantLines } from '../src/simulators/variants/variant.ts';
 import {
   comparisonFacts,
@@ -30,8 +29,7 @@ import {
   type MatchUpFact,
   type MatchUpTable,
 } from '../src/web/match-ups/lines.ts';
-import { answered } from '../src/web/tactics/test-fights.ts';
-import { buildHere } from './build-here.ts';
+import { isFoughtAlike } from './fought-alike.ts';
 import { matchUpRunNamed } from './match-up-files.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 import { columns, indented } from './text-columns.ts';
@@ -52,19 +50,6 @@ const gdrs = gdrsWith(rulesVariantOf(tried));
 const say = (...lines: readonly string[]): void => {
   console.log(lines.join('\n'));
 };
-
-/** Whether this Game build fights the Combats of the run as the one did that fought it. */
-function isFoughtAlike(): boolean {
-  const here = buildHere();
-  if (head.gameBuild === here.name && !here.changed) {
-    return true;
-  }
-  const again = combatsToFightAgain(run);
-  return (
-    again !== null &&
-    again.every(({ setupSeed, was }) => endedAlike(answered(fightTacticalCombat(setupSeed)), was))
-  );
-}
 
 const facts = (lines: readonly MatchUpFact[]): readonly string[] =>
   lines.flatMap(({ question, answer, note }) => [
@@ -97,7 +82,7 @@ const table = ({ title, help, heads, rows }: MatchUpTable): readonly string[] =>
   '',
 ];
 
-if (!isFoughtAlike()) {
+if (!isFoughtAlike(run)) {
   say('This Game build fights otherwise, so these Combats no longer count.');
 } else {
   const teams = teamsCompared(run, gdrs, countingWith(run, tried ?? null, gdrs));

@@ -30,6 +30,7 @@ import {
   combatsToFightAgain,
   countingWith,
   endedAlike,
+  takingOver,
 } from '../../src/simulators/match-ups/still-counts.ts';
 import { agentsOf, enemiesAt } from '../../src/simulators/teams.ts';
 import { ok } from '../helpers/engine.ts';
@@ -56,6 +57,7 @@ describe('BALANCE: Which Match-ups count', () => {
     explosives: 'explosives',
     attributes: 'attributes',
     exhaustion: 'exhaustion',
+    numbers: '',
   };
   const { fallbackArmor } = GAME.equipment;
 
@@ -77,16 +79,26 @@ describe('BALANCE: Which Match-ups count', () => {
         itemsOf(team).every((id) => bought.has(id)) &&
         itemsOf(team).reduce((sum, id) => sum + (prices.get(id) ?? 0), 0) <= moment.money;
       const agents = agentsOf(usual);
-      expect(agents.length, `Match-up ${n}`).toBeLessThanOrEqual(
-        Math.min(siteOf(site).teamLimit, moment.transportCap),
-      );
       expect(couldBe(usual), `the usual team of Match-up ${n}`).toBe(true);
       for (const { team, shows } of teams) {
+        const changed = agentsOf(team);
+        expect(changed.length, `Match-up ${n}`).toBeLessThanOrEqual(
+          Math.min(siteOf(site).teamLimit, moment.transportCap),
+        );
         for (const { kind, what, by } of shows) {
           const of = `Match-up ${n}, ${kind} ${what} for ${by}`;
           const but = (each: object) => ({ ...each, [CHANGES[kind]]: null });
-          const changed = agentsOf(team);
-          expect(changed.map(but), of).toEqual(agents.map(but));
+          if (kind === 'numbers') {
+            // More or fewer Agents, and each of them the same as another one of the usual team, but for the name.
+            expect(changed.length, of).toBe(Math.round((agents.length * Number(what)) / 100));
+            const alike = agents.map((agent) => JSON.stringify({ ...agent, name: '' }));
+            expect(
+              changed.every((agent) => alike.includes(JSON.stringify({ ...agent, name: '' }))),
+              of,
+            ).toBe(true);
+          } else {
+            expect(changed.map(but), of).toEqual(agents.map(but));
+          }
           // What the kind is measured against is fought everywhere, also where nobody could have it.
           expect(couldBe(team) || shows.some((each) => each.what === measureOf(each.kind, GAME)), of).toBe(
             true,
@@ -263,6 +275,32 @@ describe('VALUES: How well the winner is foretold', () => {
           odds: !odds(matchUp.site, team.team),
         });
       }
+    });
+
+    it('leaves only what would go otherwise to be fought in a run that takes over an earlier one', async () => {
+      const earlier = await runDecidedBy(GAME, { combats: 3 });
+      const values: ValueGroups = { 'weapons.shotgun': { base_weapon_damage: 1 } };
+      const { matchUps } = takingOver(
+        {
+          ...earlier,
+          head: { ...earlier.head, variant: { name: 'x', why: '', values }, combats: 2 },
+          matchUps: earlier.matchUps.map((matchUp) => ({
+            ...matchUp,
+            teams: matchUp.teams.map((team) => ({ ...team, combats: [] })),
+          })),
+        },
+        earlier,
+        withValues(values),
+      );
+      expect(matchUps).toEqual(
+        earlier.matchUps.map((matchUp) => ({
+          ...matchUp,
+          teams: matchUp.teams.map((team) => ({
+            ...team,
+            combats: hasWeapon('shotgun')(matchUp.site, team.team) ? [] : team.combats.slice(0, 2),
+          })),
+        })),
+      );
     });
 
     it('fights the Combats of the command again for another Game build, one with each thing', async () => {

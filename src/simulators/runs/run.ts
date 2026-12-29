@@ -160,6 +160,11 @@ export interface TurnMeasures {
   readonly strikeArmor: number;
   /** The Agents who have only the Fallback Weapon although a Weapon lies in Storage. */
   readonly unarmed: number;
+  /**
+   * Which part of the Agents wears an Armor other than the Fallback Armor, in percent; null without any Agent. Absent in a
+   * run that an earlier Game build kept.
+   */
+  readonly armoredPct?: number | null;
 }
 
 /** An ended Turn of a run: what the game's charts read of it, and Panic after its Advance turn, in hundredths. */
