@@ -6,9 +6,10 @@
  */
 import { memo, useState, type CSSProperties } from 'react';
 import { SIDES, TICK, type FightRecord } from '../../engine/index.ts';
+import type { Flag } from '../../simulators/recordings/recording.ts';
+import type { TestFight, TestResult } from '../../simulators/tactics/test-fights.ts';
 import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import { momentText } from '../recordings/recording-lines.ts';
-import type { Flag } from '../../simulators/recordings/recording.ts';
 import { sliderFill } from '../slider.ts';
 import {
   EVENT_SYMBOLS,
@@ -19,7 +20,6 @@ import {
   type FightCourse,
   type FightEvent,
 } from '../tactics/suite-lines.ts';
-import type { TestFight, TestResult } from '../tactics/test-fights.ts';
 import { Button, letGo } from '../ui.tsx';
 
 /** What a timeline shows of a shot. */

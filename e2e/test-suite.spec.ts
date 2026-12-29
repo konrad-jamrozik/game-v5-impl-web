@@ -5,14 +5,20 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TIME_UNIT } from '../src/engine/index.ts';
 import { eventsOf, fightName, heldText, outcomeText } from '../src/web/tactics/suite-lines.ts';
-import { testFightAddress } from '../src/web/tactics/test-address.ts';
+import { SUITE_STEPS, TEST_SEEDS } from '../src/simulators/tactics/tactical-ai-tests.ts';
+import { testFightAddress, testRunAddress } from '../src/simulators/tactics/test-address.ts';
 import {
   openArena,
   playFight,
   resultOf,
   suiteTestOf,
   type TestFight,
-} from '../src/web/tactics/test-fights.ts';
+} from '../src/simulators/tactics/test-fights.ts';
+import { TEST_RUNS, testRunName } from '../src/simulators/tactics/test-run-files.ts';
+import { testRunOf } from '../src/simulators/tactics/test-run.ts';
+import { rulesVariantOf, type Variant } from '../src/simulators/variants/variant.ts';
+import { keepRun } from '../scripts/kept-files.ts';
+import { said, withFolder } from './commands.ts';
 import { DESIGNER_WINDOW } from './windows.ts';
 
 test.use({ viewport: DESIGNER_WINDOW });
@@ -66,6 +72,74 @@ test('TSUITE, The same fight: an address opens the fight of the Test run, whatev
   await expect(id(page, 'suite-slider')).toHaveAttribute('max', String(state.time));
   await expect(id(page, 'suite-variant')).toContainText('ducking-threshold-9');
   await expect(id(page, 'variant-of-fight')).toHaveCount(0);
+});
+
+test('TSUITE, Kept Test runs: a name opens the fight that went wrong in it, with its Variant, and tells where that goes otherwise now', async ({
+  page,
+  baseURL,
+}) => {
+  const mode = 'turnBased';
+  const variant: Variant = {
+    name: 'ducking-later',
+    why: '',
+    values: { tactical_strain_parameters: { ducking_threshold: 9 } },
+  };
+  const arena = await openArena(rulesVariantOf(variant));
+  // Of the first Test tier, whose last test went wrong from its third seed on, in a way in which it does not go today.
+  const { tests } = SUITE_STEPS[0]!;
+  const wrong: TestFight = { id: tests.at(-1)!.id, mode, seed: TEST_SEEDS[2]! };
+  const today = resultOf(wrong, playFight(arena, wrong).record);
+  const results = tests.flatMap((each) =>
+    TEST_SEEDS.map((seed, place) => {
+      const isWrong = each.id === wrong.id && place >= 2;
+      return {
+        ...today,
+        id: each.id,
+        seed,
+        held: each.expects.map(() => !isWrong),
+        nonsense: [],
+        atStops: {},
+        ...(isWrong ? { outcome: null, rounds: 77 } : {}),
+      };
+    }),
+  );
+  const run = testRunOf(
+    {
+      id: '20261229-101500-e2e1',
+      begun: '2026-12-29T18:15:00.000Z',
+      gameBuild: 'an earlier one',
+      by: 'Claude',
+      mode,
+      variant,
+    },
+    results,
+  );
+  const name = testRunName(run.head.id);
+  await keepRun(process.env['GAME_V5_E2E_FOLDER'] ?? '', TEST_RUNS, run);
+  const told = await said('ai-test', name);
+  expect(told).toContain(`Not passed: ${tests.at(-1)!.name}`);
+  expect(told).toContain(testRunAddress(name, wrong));
+
+  await page.goto(`${withFolder(baseURL)}/${testRunAddress(name)}`);
+  await expect(id(page, 'suite-watched')).toHaveText(fightName(wrong));
+  await expect(id(page, 'suite-watched-outcome')).toHaveText(outcomeText(today), { timeout: 60_000 });
+  await expect(id(page, 'suite-run-line')).toContainText(`Not passed: ${tests.at(-1)!.name}`);
+  await expect(id(page, 'suite-kept-made')).toContainText('by Claude · Game build an earlier one');
+  await expect(id(page, `suite-fight-${wrong.id}-${wrong.seed}`)).toHaveAttribute('data-mark', 'failed');
+  await expect(id(page, 'suite-variant')).toContainText(variant.name);
+  await id(page, 'suite-tab-fight').click();
+  await expect(id(page, 'suite-otherwise')).toContainText(`In ${name}: Stopped after Combat round 77`);
+  await expect(id(page, 'suite-variant')).toContainText(variant.name);
+
+  // What is judged here instead is the game as it is.
+  await id(page, 'suite-tab-tests').click();
+  await id(page, 'suite-kept').selectOption({ label: 'Judged here' });
+  await expect(id(page, 'suite-variant')).toHaveCount(0);
+  await expect(id(page, 'suite-watched')).toHaveText(fightName(wrong));
+  await expect(id(page, 'suite-standing')).toHaveText(/passed$/, { timeout: 60_000 });
+  await id(page, 'suite-tab-fight').click();
+  await expect(id(page, 'suite-otherwise')).toHaveCount(0);
+  await expect(id(page, 'suite-variant')).toHaveCount(0);
 });
 
 test('TSUITE: the address opens a fight at a time, an event takes the replay to its moment, and another fight is played', async ({

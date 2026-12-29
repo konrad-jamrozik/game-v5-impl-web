@@ -1,21 +1,24 @@
 /**
- * Tests of CSIM, Setup, Teams, on the module that decides it without a browser: the teams it opens with, what a row
- * gives its Combatant, and the Tactical combat that Place starts.
+ * Tests of CSIM, Setup, Teams, on the modules that decide it without a browser: the teams it opens with, what a row
+ * gives its Combatant, the Tactical combat that Place starts, and that the many Tactical combats are the same ones.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
   allAt,
+  decodeTacticalSetupSeed,
   layoutOf,
   levelAfterMissions,
   mostHealthOf,
+  setupOfTacticalSetupSeed,
   startingAreaTiles,
   type CombatantArchetype,
   type Side,
   type TacticalCombatant,
 } from '../../src/engine/index.ts';
 import { OPENING_SEED } from '../../src/web/tactical-combat/combat-model.ts';
-import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
+import { pieceCatalogOfTools } from '../../src/simulators/pieces.ts';
 import {
+  combatantsOfTeams,
   keptTeams,
   mostHealthText,
   openingTeams,
@@ -28,7 +31,8 @@ import {
   type CombatantRow,
   type SetupContent,
   type TeamsSetup,
-} from '../../src/web/tactical-combat/team-rows.ts';
+} from '../../src/simulators/team-rows.ts';
+import { pairingSetUp } from '../../src/simulators/teams.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { field, layout, open } from '../helpers/tactical-combat.ts';
 
@@ -122,6 +126,28 @@ describe('CSIM: Setup, Teams', () => {
             exhaustionHundredths: 0,
           };
         }),
+      );
+    }
+  });
+
+  it('Many Tactical combats: the one with a number begins as that of Place and Begin with this number as the seed', async () => {
+    const { tools, content } = await setup();
+    const [builtIn] = ok(tools.getCombatMaps());
+    const own = { ...builtIn!, id: 'one-of-my-own' };
+    const teams = openingTeams(content, layoutOf(builtIn!, pieceCatalogOfTools(tools)));
+    const sides = combatantsOfTeams(content, teams);
+    for (const { map, mode, plainView } of [
+      { map: builtIn!, mode: 'simultaneous', plainView: false },
+      { map: own, mode: 'turnBased', plainView: true },
+    ] as const) {
+      const { setupSeedOf } = pairingSetUp(
+        { ...sides, map: map === own ? own : map.id, mode, plainView },
+        null,
+      );
+      const held = ok(decodeTacticalSetupSeed(setupSeedOf(7)));
+      expect(held.inputs).toEqual([{ time: 0, input: { kind: 'begin' } }]);
+      expect(ok(tools.startTacticalCombat(ok(setupOfTacticalSetupSeed(held))))).toEqual(
+        ok(tools.startTacticalCombat(tacticalSetupOf(content, map, teams, { seed: '7', mode, plainView }))),
       );
     }
   });

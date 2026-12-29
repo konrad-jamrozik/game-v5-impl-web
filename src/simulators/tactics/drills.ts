@@ -4,30 +4,25 @@
  * Nothing here reads a browser.
  */
 import {
-  ATTRIBUTES,
-  ATTRIBUTE_NAMES,
   LEVEL_DEFAULT,
   STARTING_AREA_LETTERS,
   combatantOfArchetype,
   mostHealthOf,
   placeInputs,
-  type Attributes,
   type CombatMap,
   type CombatMode,
   type CombatantArchetype,
   type PieceKinds,
   type PlaceInput,
   type Side,
-  type Stance,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatantSetup,
   type TacticalInput,
   type TilePosition,
 } from '../../engine/index.ts';
-import { hash } from '../shots.ts';
-import { levelText } from '../attributes.ts';
-import type { SetupContent } from '../tactical-combat/team-rows.ts';
+import { hash } from '../hash.ts';
+import type { SetupContent } from '../team-rows.ts';
 import { TACTICAL_AI_TESTS } from './tactical-ai-tests.ts';
 import {
   COMBAT_PISTOL,
@@ -482,41 +477,28 @@ function drillHealth(
   return { most, current: Math.max(1, Math.floor((most * (combatant.health ?? 100)) / 100)) };
 }
 
-/** The Attributes in which a Combatant differs from their level, e.g. ", Toughness 10.0". */
-const attributesText = (attributes: Readonly<Partial<Attributes>>): string =>
-  ATTRIBUTES.flatMap((attribute) => {
-    const level = attributes[attribute];
-    return level === undefined ? [] : [`, ${ATTRIBUTE_NAMES[attribute]} ${levelText(level)}`];
-  }).join('');
-
-/**
- * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Agent · Level 5.0 · Rifle · 50 / 50 ·
- * Hold position".
- */
-interface DrillLine {
+/** TSIM, Drills: who a Combatant of a Drill is, once their Combatant archetype has given what the Drill does not name. */
+interface DrillPerson {
   readonly name: string;
-  /** The `name` and the `description` of their Combatant archetype. */
-  readonly archetype: string;
-  readonly description: string;
-  readonly level: string;
-  readonly weapon: string;
-  readonly health: string;
-  readonly stance: Stance | null;
+  readonly archetype: CombatantArchetype;
+  /** That of each Attribute but those that the Drill names. */
+  readonly level: number;
+  /** With how much Health they start, and the most that they can have, in points. */
+  readonly health: { readonly most: number; readonly current: number };
+  readonly combatant: DrillCombatant;
 }
 
-export const drillLines = (content: SetupContent, drill: Drill, side: Side): DrillLine[] =>
+export const drillPeople = (content: SetupContent, drill: Drill, side: Side): readonly DrillPerson[] =>
   drill[side].map((combatant, index) => {
     const archetype = drillArchetype(content, side, combatant);
     const { name, currentHealth } = combatant.own ?? {};
     const { most, current } = drillHealth(content, archetype, combatant);
     return {
       name: name ?? drillName(side, index),
-      archetype: archetype.name,
-      description: archetype.description,
-      level: `Level ${levelText(drillLevel(archetype, combatant))}${attributesText(combatant.attributes ?? {})}`,
-      weapon: content.weapons.find((item) => item.id === combatant.weapon)?.name ?? combatant.weapon,
-      health: `${Math.floor(currentHealth ?? current)} / ${most}`,
-      stance: combatant.stance ?? null,
+      archetype,
+      level: drillLevel(archetype, combatant),
+      health: { most, current: Math.floor(currentHealth ?? current) },
+      combatant,
     };
   });
 

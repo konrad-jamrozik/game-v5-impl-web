@@ -16,8 +16,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES } from '../src/engine/index.ts';
-import { TEST_SUITE } from '../src/web/tactics/tactical-ai-tests.ts';
-import { isNormalMap, type TestFight } from '../src/web/tactics/test-fights.ts';
+import { TEST_SUITE } from '../src/simulators/tactics/tactical-ai-tests.ts';
+import { isNormalMap, type TestFight } from '../src/simulators/tactics/test-fights.ts';
 import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
 
 const { values } = parseArgs({

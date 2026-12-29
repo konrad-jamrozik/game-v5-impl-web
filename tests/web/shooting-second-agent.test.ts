@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { shootingGround, type TilePosition } from '../../src/engine/index.ts';
-import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
+import { pieceCatalogOfTools } from '../../src/simulators/pieces.ts';
 import { placedCombat, shotPictureOf, type PlacedCombat } from '../../src/web/shooting/measure.ts';
 import {
   openingShootingControls,

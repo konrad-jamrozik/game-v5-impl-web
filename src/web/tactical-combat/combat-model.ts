@@ -2,8 +2,8 @@
  * CSIM, Combat panel: what the Combat panel and the Map view decide of a Tactical combat without drawing: what the
  * lines and the buttons read, what a click on the Map view asks for, and what the Map view draws over the Combat map,
  * as the values of `combat-view.ts`, so that it is decided and tested without a browser. The teams of the setup are
- * those of `team-rows.ts`. Nothing here holds a rule of a Tactical combat: what happens in it, what a Combatant has in
- * sight, and how a shot would go come from the operations of `session.combatSimulator`.
+ * those of `src/simulators/team-rows.ts`. Nothing here holds a rule of a Tactical combat: what happens in it, what a
+ * Combatant has in sight, and how a shot would go come from the operations of `session.combatSimulator`.
  *
  * The times of a Tactical combat are in hundredths of a Time Unit here, as its state holds them; the Map view draws
  * in Time Units.
@@ -275,8 +275,11 @@ export function newSeed(random: number, inForce: string): string {
   return String(drawn) === inForce ? String((drawn % NEW_SEED_MOST) + 1) : String(drawn);
 }
 
-/** CSIM, Setup: the line above Place while the Combat map shown is not a valid Combat map. */
-export const INVALID_MAP_LINE = 'This Combat map is not valid, so no Tactical combat is fought on it.';
+/** CSIM, Setup: why nothing is fought while the Combat map shown is not a valid Combat map. */
+export const INVALID_MAP = 'This Combat map is not valid';
+
+/** The line above Place meanwhile. */
+export const INVALID_MAP_LINE = `${INVALID_MAP}, so no Tactical combat is fought on it.`;
 
 /**
  * CSIM, Combat panel: what the Map view shows of the Combat map of a Tactical combat: its Pieces, which of its Doors

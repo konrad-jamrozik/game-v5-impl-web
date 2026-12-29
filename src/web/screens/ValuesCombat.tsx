@@ -10,6 +10,7 @@ import {
   ratingRulesOf,
   type GdrCatalog,
 } from '../../engine/index.ts';
+import { ratingOfTeam } from '../../simulators/teams.ts';
 import {
   damageOf,
   figuresOf,
@@ -19,7 +20,6 @@ import {
   type SiteFigures,
   type TestTeam,
 } from '../../simulators/values/combat.ts';
-import { ratingOfTeam } from '../../simulators/teams.ts';
 import { ratingParts } from '../../simulators/values/rating.ts';
 import { siteFights, type SiteFight, type SiteStanding } from '../../simulators/values/site-fights.ts';
 import { groupOf } from '../../simulators/variants/values.ts';
@@ -28,7 +28,7 @@ import { Button, letGo } from '../ui.tsx';
 import { rounded, roundedText, shareText } from '../values/answer-lines.ts';
 import { LIMITS, type ValuesOptions } from '../values/options.ts';
 import { quickFights, type QuickKnown } from '../values/quick-fights.ts';
-import { tacticalFights, type TacticalStanding } from '../values/tactical-fights.ts';
+import { tacticalFights, type TacticalStanding } from '../odds/tactical-fights.ts';
 import { useTried } from '../variants/tried.ts';
 import { ValueTable, type MadeColumn, type ValueColumn, type ValueRow } from './ValueFields.tsx';
 import { GroupValues, OptionLevel, OptionNumber, ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
@@ -667,7 +667,7 @@ function MissionSites({ editing, gdrs, options, onOptions }: ValuesTabProps) {
           { name: 'team_limit' },
           { name: 'ground_factor' },
         ]}
-        made={siteColumns({ gdrs, options, known: quick.sites, tactical: tactical.sites })}
+        made={siteColumns({ gdrs, options, known: quick.sites, tactical: tactical.standings })}
       />
     </ValuesPane>
   );

@@ -53,9 +53,9 @@ import {
   withKeyframe,
   type SightChoice,
 } from '../../src/web/tactical-combat/combat-model.ts';
-import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
+import { pieceCatalogOfTools } from '../../src/simulators/pieces.ts';
 import { CourseStates } from '../../src/web/tactical-combat/tactical-runner.ts';
-import { openingTeams, setupContentOf, tacticalSetupOf } from '../../src/web/tactical-combat/team-rows.ts';
+import { openingTeams, setupContentOf, tacticalSetupOf } from '../../src/simulators/team-rows.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
   after,

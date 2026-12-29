@@ -4,7 +4,7 @@
  */
 import './name-build.ts';
 import { fightTacticalCombat, type TacticalCombatResult } from '../src/engine/index.ts';
-import { answered } from '../src/web/tactics/test-fights.ts';
+import { answered } from '../src/simulators/tactics/test-fights.ts';
 import { serveJobs } from './side-by-side.ts';
 
 export interface CombatJob {

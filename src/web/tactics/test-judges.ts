@@ -1,33 +1,24 @@
 /**
  * TSUITE: judges the fights of the Tactical AI test suite apart from the drawing, several at once, each in a Web Worker of
- * its own, and makes a whole Test run, with the game as it is or with a Variant. What came of each fight is kept until the
- * page is left, and nowhere else: the same Game build plays the same fight again, so nothing is lost with it.
+ * its own, and makes a whole Test run, with the game as it is or with a Variant. What came of each fight is known until the
+ * page is left: the same Game build plays the same fight again, so nothing is lost with it. A Test run that ended is kept
+ * in the folder too.
  */
-import type { CombatMode, RulesVariant } from '../../engine/index.ts';
-import { isPlayedAlike } from '../../simulators/variants/variant.ts';
-import { SUITE_STEPS, TEST_SEEDS, type SuiteTest } from './tactical-ai-tests.ts';
-import { FIGHTS_AT_ONCE, verdictOf, type TestFight, type TestResult } from './test-fights.ts';
+import { GAME_BUILD, type CombatMode, type RulesVariant } from '../../engine/index.ts';
+import { launchId } from '../../simulators/runs/run.ts';
+import { SUITE_STEPS, type SuiteTest } from '../../simulators/tactics/tactical-ai-tests.ts';
+import {
+  FIGHTS_AT_ONCE,
+  verdictOf,
+  type TestFight,
+  type TestResult,
+} from '../../simulators/tactics/test-fights.ts';
+import { testRunName } from '../../simulators/tactics/test-run-files.ts';
+import { testRunOf, type TestRun } from '../../simulators/tactics/test-run.ts';
+import { isPlayedAlike, type Variant } from '../../simulators/variants/variant.ts';
 import type { JudgedAnswer, JudgedAsk } from './test-worker.ts';
 import { workerFailure } from '../worker-failure.ts';
-
-/** A Test run made on the screen: the step of `SUITE_STEPS` it is at, or at which it ended. */
-interface SuiteRun {
-  readonly mode: CombatMode;
-  readonly step: number;
-  readonly state: 'plays' | 'passed' | 'failed' | 'stopped';
-}
-
-/** What is known of the suite so far, as the fights go with one Variant or with the game as it is. */
-export interface SuiteKnown {
-  /** VARIANT: the one with which the fights are played; null for the game as it is. */
-  readonly variant: RulesVariant | null;
-  /** What came of each fight that was judged, by `keyOf`. */
-  readonly results: ReadonlyMap<string, TestResult>;
-  /** The Test run under way, or the one made last. */
-  readonly run: SuiteRun | null;
-  /** Why a fight could not be played; null where none was refused. */
-  readonly failure: string | null;
-}
+import { fightsOf, keyOf, resultIn, resultsIn, type SuiteKnown, type SuiteRun } from './suite-known.ts';
 
 const nothingKnown = (variant: RulesVariant | null): SuiteKnown => ({
   variant,
@@ -35,20 +26,6 @@ const nothingKnown = (variant: RulesVariant | null): SuiteKnown => ({
   run: null,
   failure: null,
 });
-
-const keyOf = ({ mode, id, seed }: TestFight): string => `${mode} ${id} ${seed}`;
-
-/** The fights of a test in a Combat mode, one for each seed. */
-export const fightsOf = ({ id }: Pick<SuiteTest, 'id'>, mode: CombatMode): TestFight[] =>
-  TEST_SEEDS.map((seed) => ({ id, mode, seed }));
-
-/** What came of one fight, or null while it is not judged. */
-export const resultIn = ({ results }: SuiteKnown, fight: TestFight): TestResult | null =>
-  results.get(keyOf(fight)) ?? null;
-
-/** What came of the fights of a test that are judged, in the order of their seeds. */
-export const resultsIn = (known: SuiteKnown, test: Pick<SuiteTest, 'id'>, mode: CombatMode): TestResult[] =>
-  fightsOf(test, mode).flatMap((fight) => resultIn(known, fight) ?? []);
 
 /** How many Workers there are at most: two cores stay free for the screen. */
 const workerCount = (): number =>
@@ -58,6 +35,8 @@ const workerCount = (): number =>
 const REST_TIME = 20_000;
 
 export class TestJudges {
+  /** Keeps a Test run that went to its end, and tells whether it could. */
+  private readonly keep: (run: TestRun) => Promise<boolean>;
   private known: SuiteKnown = nothingKnown(null);
   /** What is known with every other Variant with which fights were judged. */
   private others: readonly SuiteKnown[] = [];
@@ -69,6 +48,10 @@ export class TestJudges {
   private waiting: TestFight[] = [];
   /** The step of a Test run whose fights are awaited, and what goes on once all of them are judged. */
   private awaited: { readonly fights: readonly TestFight[]; readonly then: () => void } | null = null;
+
+  constructor(keep: (run: TestRun) => Promise<boolean>) {
+    this.keep = keep;
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -122,12 +105,25 @@ export class TestJudges {
     }
   }
 
-  /** TAITEST, Test run: plays every step of the suite anew, in order, up to the first that is not passed whole. */
-  makeRun(mode: CombatMode): void {
+  /**
+   * TAITEST, Test run: plays every step of the suite anew, in order, up to the first that is not passed whole. `variant` is
+   * the whole of the Variant with which the fights are judged, or null for the game as it is.
+   */
+  makeRun(mode: CombatMode, variant: Variant | null): void {
     const others = [...this.known.results].filter(([, result]) => result.mode !== mode);
     this.waiting = [];
     this.change({ results: new Map(others), failure: null });
-    this.play(mode, 0);
+    const now = new Date();
+    this.play(
+      {
+        id: launchId(now, Math.random()),
+        begun: now.toISOString(),
+        gameBuild: GAME_BUILD,
+        mode,
+        ...(variant === null ? {} : { variant }),
+      },
+      0,
+    );
   }
 
   /** Stops the Test run under way; what it has judged so far stays. */
@@ -162,7 +158,8 @@ export class TestJudges {
     this.workers.clear();
   }
 
-  private play(mode: CombatMode, step: number): void {
+  private play(head: TestRun['head'], step: number): void {
+    const { mode } = head;
     const { tests } = SUITE_STEPS[step] as (typeof SUITE_STEPS)[number];
     const fights = tests.flatMap((test) => fightsOf(test, mode));
     this.awaited = {
@@ -170,16 +167,28 @@ export class TestJudges {
       then: () => {
         const passed = tests.every((test) => verdictOf(test, mode, resultsIn(this.known, test, mode)).passes);
         if (!passed || step === SUITE_STEPS.length - 1) {
-          this.change({ run: { mode, step, state: passed ? 'passed' : 'failed' } });
+          this.end(head, { mode, step, state: passed ? 'passed' : 'failed', name: null });
         } else {
-          this.play(mode, step + 1);
+          this.play(head, step + 1);
         }
       },
     };
-    this.change({ run: { mode, step, state: 'plays' } });
+    this.change({ run: { mode, step, state: 'plays', name: null } });
     this.waiting = [...this.waiting, ...fights.filter((fight) => resultIn(this.known, fight) === null)];
     this.give();
     this.goOn();
+  }
+
+  /** Ends the Test run, and has it kept. */
+  private end(head: TestRun['head'], run: SuiteRun): void {
+    this.change({ run });
+    const played = SUITE_STEPS.slice(0, run.step + 1).flatMap(({ tests }) => tests);
+    const results = played.flatMap((test) => resultsIn(this.known, test, run.mode));
+    void this.keep(testRunOf(head, results)).then((isKept) => {
+      if (isKept && this.known.run === run) {
+        this.change({ run: { ...run, name: testRunName(head.id) } });
+      }
+    });
   }
 
   /** Goes on with the Test run once every fight of its step is judged. */
@@ -245,6 +254,3 @@ export class TestJudges {
     }
   }
 }
-
-/** One for the whole page, so that what was judged is still known when the screen is opened again. */
-export const testJudges = new TestJudges();

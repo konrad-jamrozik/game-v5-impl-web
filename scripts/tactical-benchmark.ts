@@ -16,7 +16,7 @@ import {
   type Engine,
   type TacticalCombatState,
 } from '../src/engine/index.ts';
-import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/tactical-combat/team-rows.ts';
+import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/simulators/team-rows.ts';
 
 /** A fight of the benchmark: its CombatMap, and the TacticalCombatTeam of each side. */
 export interface Fight {

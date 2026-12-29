@@ -1,14 +1,112 @@
 /**
- * CSIM, Setup: how the two sides of a Tactical combat measure up before anybody fights: the Combat rating of each, the one
- * as a share of the other, and the Odds of a Mission. All of them follow every change of the teams.
+ * CSIM, Setup: how the two sides of a Tactical combat measure up before the Game designer has them fight: the Combat rating
+ * of each, the one as a share of the other, and the Odds of a Mission, all of which follow every change of the teams; and
+ * how they fare in many Tactical combats, once these are asked for.
  */
-import { useMemo } from 'react';
-import { ODDS_SEED, type CombatTools, type RulesVariant } from '../../engine/index.ts';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import {
+  ODDS_SEED,
+  type CombatMap,
+  type CombatMode,
+  type CombatTools,
+  type RulesVariant,
+} from '../../engine/index.ts';
+import { combatantsOfTeams, type SetupContent, type TeamsSetup } from '../../simulators/team-rows.ts';
+import { pairingSetUp, type Pairing } from '../../simulators/teams.ts';
 import { groupDigits } from '../format.ts';
 import { useOdds } from '../odds/odds-fights.ts';
 import { ODDS_TOOLTIP, OddsTold } from '../odds/OddsTold.tsx';
+import { tacticalFights, type TacticalStanding } from '../odds/tactical-fights.ts';
 import { ratingsRatioText } from '../quick-combat/replay.ts';
-import { combatantsOfTeams, type SetupContent, type TeamsSetup } from '../tactical-combat/team-rows.ts';
+import { Button, letGo } from '../ui.tsx';
+
+/** Each press has them fight so many Tactical combats more. */
+const MORE = 10;
+
+const NONE_FOUGHT: TacticalStanding = { fought: 0, won: 0, dead: 0, open: 0, combats: [] };
+
+const deadText = (dead: number): string => `${groupDigits(dead)} ${dead === 1 ? 'Agent' : 'Agents'} dead`;
+
+/** CSIM, Many Tactical combats: how many of them the Agents win, what has more of them fought, and the seed of each. */
+function ManyCombats(props: {
+  pairing: Pairing;
+  /** Why they cannot be fought; null where they can. */
+  refused: string | null;
+  onSeed: (seed: string) => void;
+}) {
+  const { pairing } = props;
+  const { standings, failure } = useSyncExternalStore(tacticalFights.subscribe, tacticalFights.now);
+  useEffect(() => {
+    tacticalFights.want([pairing]);
+  }, [pairing]);
+  useEffect(
+    () => () => {
+      tacticalFights.close();
+    },
+    [],
+  );
+  const { fought, won, dead, open, combats } = standings.get(pairing.id) ?? NONE_FOUGHT;
+  return (
+    <span className="sides-compared-many" data-testid="many-combats" data-open={open}>
+      <span
+        className="label"
+        title="How many the Agents win of the Tactical combats that these teams fight here in the background, each on a seed of its own, with the Tactical AI on both sides"
+      >
+        Tactical combats
+      </span>
+      <span
+        className="sides-compared-fought"
+        data-testid="many-combats-won"
+        title={fought === 0 ? undefined : `${(dead / fought).toFixed(1)} Agents dead in each, on average`}
+      >
+        {fought === 0 ? '–' : `${groupDigits(won)} of ${groupDigits(fought)} Won`}
+        {open === 0 ? '' : `, ${groupDigits(open)} to go`}
+      </span>
+      <Button
+        testId="many-combats-more"
+        disabledReason={props.refused}
+        onClick={() => {
+          tacticalFights.fight(fought + open + MORE, pairing.id);
+        }}
+      >
+        {fought + open === 0 ? `Fight ${MORE}` : `${MORE} more`}
+      </Button>
+      {open === 0 ? null : (
+        <Button
+          testId="many-combats-stop"
+          tooltip="What has been fought stays"
+          onClick={() => {
+            tacticalFights.stop();
+          }}
+        >
+          Stop
+        </Button>
+      )}
+      {combats.length === 0 ? null : (
+        <select
+          data-testid="many-combats-seeds"
+          aria-label="Their seeds"
+          title="Puts the seed of one of them into the Seed field, so that Place and Begin fight the same Tactical combat here"
+          value=""
+          onChange={(event) => {
+            props.onSeed(event.target.value);
+            letGo(event);
+          }}
+        >
+          <option value="" disabled>
+            Seeds
+          </option>
+          {combats.map((each) => (
+            <option key={each.n} value={each.n}>
+              {`${each.n}: ${each.outcome}, ${deadText(each.dead)}`}
+            </option>
+          ))}
+        </select>
+      )}
+      {failure === null ? null : <span className="tone-bad">{failure}</span>}
+    </span>
+  );
+}
 
 export function SidesCompared(props: {
   tools: CombatTools;
@@ -16,11 +114,23 @@ export function SidesCompared(props: {
   rules: RulesVariant | null;
   content: SetupContent;
   teams: TeamsSetup;
-  /** The `id` of the Combat map. */
-  map: string;
+  map: CombatMap;
+  /** Whether the Game build has the Combat map, so that its identifier says all of it. */
+  isBuiltIn: boolean;
+  mode: CombatMode;
+  plainView: boolean;
+  /** Why no Tactical combat can be fought here; null where one can. */
+  refused: string | null;
+  onSeed: (seed: string) => void;
 }) {
-  const { tools, rules, content, teams, map } = props;
-  const setup = useMemo(() => ({ ...combatantsOfTeams(content, teams), map }), [content, teams, map]);
+  const { tools, rules, content, teams, map, isBuiltIn, mode, plainView } = props;
+  const { id } = map;
+  const sides = useMemo(() => combatantsOfTeams(content, teams), [content, teams]);
+  const setup = useMemo(() => ({ ...sides, map: id }), [sides, id]);
+  const pairing = useMemo(
+    () => pairingSetUp({ ...sides, map: isBuiltIn ? id : map, mode, plainView }, rules),
+    [sides, isBuiltIn, id, map, mode, plainView, rules],
+  );
   const ratings = useMemo(() => {
     const rated = tools.rateSides({ ...setup, seed: ODDS_SEED });
     return rated.ok ? rated.value : null;
@@ -50,6 +160,7 @@ export function SidesCompared(props: {
         </span>
         <OddsTold known={odds} />
       </span>
+      <ManyCombats pairing={pairing} refused={props.refused} onSeed={props.onSeed} />
     </div>
   );
 }

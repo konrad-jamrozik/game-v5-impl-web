@@ -17,6 +17,7 @@ import {
   type TacticalCombatant,
   type TacticalFireRecord,
 } from '../src/engine/index.ts';
+import type { SetupContent } from '../src/simulators/team-rows.ts';
 import {
   ableToFight,
   armorLine,
@@ -42,7 +43,6 @@ import {
   phaseNotes,
 } from '../src/web/tactical-combat/combatant-notes.ts';
 import { knownLine } from '../src/web/tactical-combat/strain-lines.ts';
-import type { SetupContent } from '../src/web/tactical-combat/team-rows.ts';
 import { eventsFound } from '../src/web/recordings/recording-lines.ts';
 import { isIn, type GroundAbout } from '../src/web/tactics/cut-out.ts';
 import { tacticianBlock, tacticianEntryLine } from '../src/web/tactics/lines.ts';

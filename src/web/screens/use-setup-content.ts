@@ -4,9 +4,9 @@
  */
 import { useMemo } from 'react';
 import type { CombatMap } from '../../engine/index.ts';
+import { missionTeams, setupContentOf, type SetupContent } from '../../simulators/team-rows.ts';
 import { combatMapsBySize } from '../combat-simulator.ts';
 import type { FightContent } from '../tactical-combat/fight-content.ts';
-import { missionTeams, setupContentOf, type SetupContent } from '../tactical-combat/team-rows.ts';
 
 /** The Combat maps of the Game build, the smallest first. */
 export function useBuiltInMaps(tools: FightContent['tools']): readonly CombatMap[] {

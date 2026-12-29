@@ -12,7 +12,7 @@ import {
   TEST_SEEDS,
   TEST_SUITE,
   type SuiteTest,
-} from '../../src/web/tactics/tactical-ai-tests.ts';
+} from '../../src/simulators/tactics/tactical-ai-tests.ts';
 import {
   begunFight,
   openArena,
@@ -22,8 +22,12 @@ import {
   verdictOf,
   type TestFight,
   type TestResult,
-} from '../../src/web/tactics/test-fights.ts';
-import { TestJudges, resultIn, resultsIn } from '../../src/web/tactics/test-judges.ts';
+} from '../../src/simulators/tactics/test-fights.ts';
+import { keptFileText, keptInText } from '../../src/simulators/kept-files.ts';
+import { TEST_RUNS, testRunName } from '../../src/simulators/tactics/test-run-files.ts';
+import { stillAsked, tellingFight, testRunOf, type TestRun } from '../../src/simulators/tactics/test-run.ts';
+import { resultIn, resultsIn } from '../../src/web/tactics/suite-known.ts';
+import { TestJudges } from '../../src/web/tactics/test-judges.ts';
 import type { JudgedAnswer, JudgedAsk } from '../../src/web/tactics/test-worker.ts';
 
 /** A fight in which everything held, without Nonsense, but for what is given. */
@@ -105,34 +109,88 @@ describe('TAITEST: Test run', () => {
     expect(passesWith(test, 1, { atStops: { inTheOpen: stops + 1 } })).toBe(false);
   });
 
-  it('plays each fight of one Test tier after the other, and nothing after a tier that is not passed', async () => {
+  it('plays each fight of one Test tier after the other, nothing after a tier that is not passed, and keeps the run', async () => {
     let fails: string | null = SUITE_STEPS[1]!.tests.at(-1)!.id;
     const asked = judgeAtOnce(({ id }) => id !== fails);
-    const judges = new TestJudges();
+    const kept: TestRun[] = [];
+    const judges = new TestJudges((run) => {
+      kept.push(run);
+      return Promise.resolve(true);
+    });
+    /** What the screen shows of a Test run, with its own name, and the run that was kept. */
     const runOf = async () => {
-      judges.makeRun('turnBased');
+      judges.makeRun('turnBased', null);
       await vi.waitFor(() => {
-        expect(judges.now().run?.state).not.toBe('plays');
+        expect(judges.now().run?.name).toBe(testRunName(kept.at(-1)?.head.id ?? ''));
       });
-      return judges.now().run;
+      const [run] = kept.splice(0);
+      return { ...judges.now().run, name: null, kept: { step: run!.step, passed: run!.passed } };
     };
     const played = () => asked.splice(0).map(({ fight: { id, seed } }) => `${id} ${seed}`);
     const fightsOf = (tests: readonly SuiteTest[]): string[] =>
       tests.flatMap(({ id }) => TEST_SEEDS.map((seed) => `${id} ${seed}`)).sort();
 
-    expect(await runOf()).toEqual({ mode: 'turnBased', step: 1, state: 'failed' });
+    expect(await runOf()).toEqual({
+      mode: 'turnBased',
+      step: 1,
+      state: 'failed',
+      name: null,
+      kept: { step: SUITE_STEPS[1]!.heading, passed: false },
+    });
     expect(played().sort()).toEqual(fightsOf([...SUITE_STEPS[0]!.tests, ...SUITE_STEPS[1]!.tests]));
 
     // The next Test run plays every fight anew.
     fails = null;
-    expect(await runOf()).toEqual({ mode: 'turnBased', step: SUITE_STEPS.length - 1, state: 'passed' });
+    expect(await runOf()).toEqual({
+      mode: 'turnBased',
+      step: SUITE_STEPS.length - 1,
+      state: 'passed',
+      name: null,
+      kept: { step: SUITE_STEPS.at(-1)!.heading, passed: true },
+    });
     expect(played().sort()).toEqual(fightsOf(TEST_SUITE));
+
+    // One that is stopped came to nothing.
+    judges.makeRun('turnBased', null);
+    judges.stopRun();
+    expect(judges.now().run?.state).toBe('stopped');
+    expect(kept).toEqual([]);
     judges.close();
+  });
+
+  it('tells of a kept Test run what came of it, but not of a test that asks for something else by now', () => {
+    const { heading, tests } = SUITE_STEPS[0]!;
+    const [first] = tests;
+    const mode = 'turnBased';
+    const results = tests.flatMap((test) =>
+      TEST_SEEDS.map((seed) =>
+        resultOf({ id: test.id, mode, seed }, test === first ? { held: test.expects.map(() => false) } : {}),
+      ),
+    );
+    const run = testRunOf(
+      { id: '20261229-101500-k3f9', begun: '2026-12-29', gameBuild: 'dev', mode },
+      results,
+    );
+    const read = keptInText<TestRun>(TEST_RUNS, keptFileText(TEST_RUNS, run))!;
+    expect(read).toEqual(run);
+    expect(read).toMatchObject({ passed: false, step: heading });
+    expect(stillAsked(read)).toEqual({ results, changed: [] });
+    expect(tellingFight(read)).toEqual({ id: first!.id, mode, seed: TEST_SEEDS[0] });
+
+    const former: TestRun = {
+      ...read,
+      tests: read.tests.map((test) => (test.id === first!.id ? { ...test, asks: ['Something else'] } : test)),
+    };
+    expect(stillAsked(former)).toEqual({
+      results: results.filter(({ id }) => id !== first!.id),
+      changed: [first!.name],
+    });
+    expect(tellingFight(former)).toBeNull();
   });
 
   it('keeps the results of each Variant apart from those of the game, whatever the Variant is called', async () => {
     const asked = judgeAtOnce(() => true);
-    const judges = new TestJudges();
+    const judges = new TestJudges(() => Promise.resolve(false));
     const [test] = SUITE_STEPS[0]!.tests;
     const judgedWith = async (variant: RulesVariant | null) => {
       judges.judgeWith(variant);
@@ -190,7 +248,7 @@ describe('TAITEST: Test run', () => {
     const fightsBy = async (seeds: readonly string[]) => {
       // As a thread that has played nothing yet.
       vi.resetModules();
-      const { openArena, playFight } = await import('../../src/web/tactics/test-fights.ts');
+      const { openArena, playFight } = await import('../../src/simulators/tactics/test-fights.ts');
       const arena = await openArena();
       return new Map(
         seeds.map((seed) => {

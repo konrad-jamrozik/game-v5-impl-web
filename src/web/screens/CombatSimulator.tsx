@@ -11,6 +11,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Explosive, TacticalCombatState } from '../../engine/index.ts';
 import type { CombatKind } from '../../simulators/runs/run.ts';
+import { keptTeams, openingTeams, rowsOfTeam, tacticalSetupOf } from '../../simulators/team-rows.ts';
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import {
   CATALOGUE_KEY,
@@ -24,12 +25,11 @@ import { teamsOfSetup } from '../recordings/fight-again.ts';
 import type { OpenedRecording } from '../recordings/opening.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { HELP_PARTS, newSeed, seedAfter } from '../tactical-combat/combat-model.ts';
+import { HELP_PARTS, INVALID_MAP, newSeed, seedAfter } from '../tactical-combat/combat-model.ts';
 import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { mapChecks } from '../tactical-combat/map-editor.ts';
 import { mapShown } from '../tactical-combat/map-model.ts';
 import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
-import { keptTeams, openingTeams, rowsOfTeam, tacticalSetupOf } from '../tactical-combat/team-rows.ts';
 import { VIEW_OPTIONS_SETTING, type ViewOptions } from '../tactical-combat/view-options.ts';
 import { Button } from '../ui.tsx';
 import { useTried } from '../variants/tried.ts';
@@ -485,7 +485,14 @@ function TacticalCombats({
                       rules={rules}
                       content={setupContent}
                       teams={shownTeams}
-                      map={map.id}
+                      map={map}
+                      isBuiltIn={builtIn.includes(map)}
+                      mode={options.combatMode}
+                      plainView={options.plainViewOn}
+                      refused={mapValid ? null : INVALID_MAP}
+                      onSeed={(seed) => {
+                        setUp({ seed });
+                      }}
                     />
                   }
                   onPlace={place}

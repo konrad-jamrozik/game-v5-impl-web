@@ -1,6 +1,6 @@
 /**
- * TREC, Cut-outs: writes a Cut-out as code, in the form of the Drills in `src/web/tactics/drills.ts`, as the draft of a
- * Tactical AI test in the form of those in `src/web/tactics/tactical-ai-tests.ts`. What is written is made of the same
+ * TREC, Cut-outs: writes a Cut-out as code, in the form of the Drills in `src/simulators/tactics/drills.ts`, as the draft of a
+ * Tactical AI test in the form of those in `src/simulators/tactics/tactical-ai-tests.ts`. What is written is made of the same
  * values as the test that `draftedTest` gives, so that `npm run ai:flag` can fight the draft before anybody has put it into
  * a file.
  */
@@ -17,12 +17,12 @@ import {
   type Side,
   type TilePosition,
 } from '../src/engine/index.ts';
-import type { SetupContent } from '../src/web/tactical-combat/team-rows.ts';
+import * as named from '../src/simulators/tactics/drill-ground.ts';
+import { Ground, at, type DrillCombatant } from '../src/simulators/tactics/drill-ground.ts';
+import { drillName, drillSetup } from '../src/simulators/tactics/drills.ts';
+import type { TacticalAiTest, TestExpectation } from '../src/simulators/tactics/tactical-ai-tests.ts';
+import type { SetupContent } from '../src/simulators/team-rows.ts';
 import type { CutOut } from '../src/web/tactics/cut-out.ts';
-import * as named from '../src/web/tactics/drill-ground.ts';
-import { Ground, at, type DrillCombatant } from '../src/web/tactics/drill-ground.ts';
-import { drillName, drillSetup } from '../src/web/tactics/drills.ts';
-import type { TacticalAiTest, TestExpectation } from '../src/web/tactics/tactical-ai-tests.ts';
 
 /** One call of a method of `Ground`. */
 type GroundCall =

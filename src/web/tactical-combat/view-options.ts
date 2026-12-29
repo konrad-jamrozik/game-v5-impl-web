@@ -5,6 +5,7 @@
  */
 import { COMBAT_MODES, type CombatMode } from '../../engine/index.ts';
 import { COMBAT_KINDS, type CombatKind } from '../../simulators/runs/run.ts';
+import { teamsOf, type TeamsSetup } from '../../simulators/team-rows.ts';
 import {
   OPENING_PANEL_CHOICE,
   OPENING_SEED,
@@ -25,7 +26,6 @@ import {
   type BreakChoice,
   type ShowChoice,
 } from './piece-catalogue.ts';
-import { teamsOf, type TeamsSetup } from './team-rows.ts';
 import type { SwitchId } from './view-switches.ts';
 
 /** The Global configuration setting that holds the view options. */

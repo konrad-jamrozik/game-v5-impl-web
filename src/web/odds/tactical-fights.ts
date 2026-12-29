@@ -1,57 +1,53 @@
 /**
- * VALUES, The Test team, Tactical combats: has the Test team fight Tactical combats at the Mission sites once the Game
- * designer asks for them, as many at once as the computer allows. What came of each is kept until the page is left, by
- * everything on which it depends, so after a change only those of the Mission sites that it concerns are asked for again.
+ * VALUES, The Test team, and CSIM, Many Tactical combats: has two sides meet in Tactical combats as often as the Game
+ * designer asks for, as many at once as the computer allows. What came of each is kept until the page is left, by all on
+ * which it depends, so after a change only those are asked for again that it concerns.
  */
-import type { RulesVariant } from '../../engine/index.ts';
+import type { CombatOutcome } from '../../engine/index.ts';
 import { endOfResult, CONDITIONS } from '../../simulators/runs/run.ts';
-import { keyOfFight, tacticalSeedOf, type SiteFight } from '../../simulators/values/site-fights.ts';
-import type { Changes } from '../../simulators/variants/variant.ts';
+import type { Pairing } from '../../simulators/teams.ts';
 import { CombatStopped } from '../autopilot-runs/combat-pool.ts';
 import { combatPool } from '../autopilot-runs/launching.ts';
 
-/** What came of the Tactical combats of the Test team at a Mission site so far. */
+/** What came of one Tactical combat. */
+interface Fought {
+  readonly outcome: CombatOutcome;
+  /** How many of the Agents died. */
+  readonly dead: number;
+}
+
+/** What came of the Tactical combats of a Pairing so far. */
 export interface TacticalStanding {
   readonly fought: number;
   readonly won: number;
-  /** How many of its Agents died, over all of them. */
+  /** How many of the Agents died, over all of them. */
   readonly dead: number;
   /** How many more are asked for. */
   readonly open: number;
+  /** Each of them by its number, the lowest first. */
+  readonly combats: readonly (Fought & { readonly n: number })[];
 }
 
 interface TacticalKnown {
-  /** By the identifier of the Mission site. */
-  readonly sites: ReadonlyMap<string, TacticalStanding>;
-  /** How many of those that are asked for are not over yet, at all Mission sites together. */
+  /** By the `id` of the Pairing. */
+  readonly standings: ReadonlyMap<string, TacticalStanding>;
+  /** How many of those that are asked for are not over yet, of all of them together. */
   readonly open: number;
-  /** Why some could not be fought; null where all could. */
+  /** Why some could not be fought; null where all could, and once it is about others. */
   readonly failure: string | null;
 }
 
-interface Wanted {
-  readonly fight: SiteFight;
-  readonly key: string;
-}
-
-/** What came of one Tactical combat. */
-interface Fought {
-  readonly won: boolean;
-  readonly dead: number;
-}
-
-/** Of so many Mission sites, each with all on which its Combats depend, it is kept what came of them. */
+/** Of so many Pairings it is kept what came of their Combats. */
 const MOST_KEPT = 500;
 
 class TacticalFights {
-  private wanted: readonly Wanted[] = [];
-  private variant: RulesVariant | null = null;
-  /** What came of the Tactical combats by the key of their Mission site and by their number; the oldest key first. */
+  private wanted: readonly Pairing[] = [];
+  /** What came of the Tactical combats by the key of their Pairing and by their number; the oldest key first. */
   private readonly known = new Map<string, Map<number, Fought>>();
   /** What stops each of those that are not over, by the same. */
   private readonly open = new Map<string, Map<number, () => void>>();
   private readonly listeners = new Set<() => void>();
-  private shown: TacticalKnown = { sites: new Map(), open: 0, failure: null };
+  private shown: TacticalKnown = { standings: new Map(), open: 0, failure: null };
   private failure: string | null = null;
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -63,14 +59,11 @@ class TacticalFights {
 
   readonly now = (): TacticalKnown => this.shown;
 
-  /** From now on it is about these Mission sites; whatever goes on elsewhere, or with other values, is stopped. */
-  want(fights: readonly SiteFight[], changes: Changes, variant: RulesVariant | null): void {
-    this.wanted = fights.map((fight) => ({
-      fight,
-      key: `${fight.agents} ${keyOfFight(fight, changes, 'tactical')}`,
-    }));
-    this.variant = variant;
-    const keys = new Set(this.wanted.map(({ key }) => key));
+  /** From now on it is about these alone; the Combats of any other that are not over are stopped. */
+  want(pairings: readonly Pairing[]): void {
+    this.wanted = pairings;
+    this.failure = null;
+    const keys = new Set(pairings.map(({ key }) => key));
     this.stopWhere((key) => !keys.has(key));
     for (const key of keys) {
       const fought = this.known.get(key);
@@ -86,16 +79,15 @@ class TacticalFights {
   }
 
   /**
-   * Has the Test team fight so many Tactical combats at a Mission site, or for null at each of them, those that were fought
-   * before included. The Combats with the fewest people come first, since they are over soonest.
+   * Has one of them, or for null each of them, fight so many Tactical combats, those that were fought before included. The
+   * Combats with the fewest people come first, since they are over soonest.
    */
-  fight(count: number, site: string | null): void {
+  fight(count: number, id: string | null): void {
     this.failure = null;
-    const people = ({ fight }: Wanted): number => fight.agents + fight.enemies.length;
-    for (const { fight, key } of [...this.wanted].sort((a, b) => people(a) - people(b))) {
-      if (site === null || fight.site === site) {
+    for (const pairing of [...this.wanted].sort((a, b) => a.people - b.people)) {
+      if (id === null || pairing.id === id) {
         for (let n = 1; n <= count; n += 1) {
-          this.begin(fight, key, n);
+          this.begin(pairing, n);
         }
       }
     }
@@ -115,15 +107,12 @@ class TacticalFights {
     combatPool().close();
   }
 
-  private begin(fight: SiteFight, key: string, n: number): void {
+  private begin({ key, setupSeedOf }: Pairing, n: number): void {
     const open = this.open.get(key) ?? new Map<number, () => void>();
     if (open.has(n) || this.known.get(key)?.has(n) === true) {
       return;
     }
-    const asked = combatPool().fight({
-      setupSeed: tacticalSeedOf(fight, n, this.variant),
-      kind: 'tactical',
-    });
+    const asked = combatPool().fight({ setupSeed: setupSeedOf(n), kind: 'tactical' });
     this.open.set(key, open.set(n, asked.stop));
     void asked.fought
       .then(
@@ -131,7 +120,7 @@ class TacticalFights {
           const { outcome, agents } = endOfResult(result);
           const dead = agents.filter(([condition]) => CONDITIONS[condition] === 'dead').length;
           const fought = this.known.get(key) ?? new Map<number, Fought>();
-          this.known.set(key, fought.set(n, { won: outcome === 'Won', dead }));
+          this.known.set(key, fought.set(n, { outcome, dead }));
         },
         (failure: unknown) => {
           if (!(failure instanceof CombatStopped)) {
@@ -160,23 +149,26 @@ class TacticalFights {
   }
 
   private show(): void {
-    const sites = new Map(
-      this.wanted.map(({ fight, key }) => {
-        const fought = [...(this.known.get(key)?.values() ?? [])];
+    const standings = new Map(
+      this.wanted.map(({ id, key }) => {
+        const combats = [...(this.known.get(key) ?? [])]
+          .map(([n, fought]) => ({ n, ...fought }))
+          .sort((a, b) => a.n - b.n);
         return [
-          fight.site,
+          id,
           {
-            fought: fought.length,
-            won: fought.filter(({ won }) => won).length,
-            dead: fought.reduce((sum, { dead }) => sum + dead, 0),
+            fought: combats.length,
+            won: combats.filter(({ outcome }) => outcome === 'Won').length,
+            dead: combats.reduce((sum, { dead }) => sum + dead, 0),
             open: this.open.get(key)?.size ?? 0,
+            combats,
           },
         ];
       }),
     );
     this.shown = {
-      sites,
-      open: [...sites.values()].reduce((sum, { open }) => sum + open, 0),
+      standings,
+      open: [...standings.values()].reduce((sum, { open }) => sum + open, 0),
       failure: this.failure,
     };
     for (const listener of this.listeners) {

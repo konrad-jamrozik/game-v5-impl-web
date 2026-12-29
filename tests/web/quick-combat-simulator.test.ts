@@ -6,7 +6,7 @@ import {
   type Engine,
   type QuickSetup,
 } from '../../src/engine/index.ts';
-import { rowsOfTeam, withRowValue, type SideSetup } from '../../src/web/tactical-combat/team-rows.ts';
+import { rowsOfTeam, withRowValue, type SideSetup } from '../../src/simulators/team-rows.ts';
 import { OPENING_VIEW_OPTIONS } from '../../src/web/tactical-combat/view-options.ts';
 import {
   firstSetup,

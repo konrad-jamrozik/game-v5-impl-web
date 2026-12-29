@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { opensQuickCombats, simulatorAt, type Simulator } from '../simulators/addresses.ts';
 import { namedByAddress } from '../simulators/runs/addresses.ts';
+import { suiteAskedBy } from '../simulators/tactics/test-address.ts';
 import { musicControlShownAt, musicPlaysAt } from './combat-simulator.ts';
 import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
@@ -22,7 +23,6 @@ import { soundSettings } from './sounds.ts';
 import { installTableContextMenu } from './table-context-menu.ts';
 import { installScreenLimitKey } from './screen-limit-key.ts';
 import { dismissNotice, notify, type Notice, useNotices, useSnapshot } from './store.ts';
-import { testFightOfAddress } from './tactics/test-address.ts';
 
 export function App() {
   const snapshot = useSnapshot();
@@ -31,8 +31,8 @@ export function App() {
   const [simulator, setSimulator] = useState<Simulator | null>(() => simulatorAt(window.location.search));
   // QSIM, Opening the Quick combat simulator: whether the address asks for Quick combats.
   const [opensQuick, setOpensQuick] = useState(() => opensQuickCombats(window.location.search));
-  // TSUITE, Opening: the fight that the address names, which the Test suite screen shows until it is closed.
-  const [openingFight, setOpeningFight] = useState(() => testFightOfAddress(window.location.search));
+  // TSUITE, Opening: the fight or the Test run that the address names, which the Test suite screen opens with.
+  const [suiteAsked, setSuiteAsked] = useState(() => suiteAskedBy(window.location.search));
   // TREC: what of a Tactical recording a simulator shows, from the list, from a link, or from another simulator. Each such
   // opening has a number, by which the screen is made anew for it.
   const [opened, setOpened] = useState<{ readonly number: number; readonly what: OpenedRecording | null }>(
@@ -78,7 +78,7 @@ export function App() {
   const closeSimulator = () => {
     setSimulator(null);
     setOpensQuick(false);
-    setOpeningFight(null);
+    setSuiteAsked(null);
     setOpeningRun(null);
     setOpened(({ number }) => ({ number, what: null }));
   };
@@ -151,7 +151,7 @@ export function App() {
           <TestSuiteScreen
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
-            opening={openingFight}
+            opening={suiteAsked}
           />
         ) : simulator === 'shootingSimulator' ? (
           <ShootingSimulator onClose={closeSimulator} />

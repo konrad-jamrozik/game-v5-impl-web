@@ -23,10 +23,10 @@ import { parseArgs } from 'node:util';
 import { chromium, type Page } from '@playwright/test';
 import { parse } from 'yaml';
 import { emptyCombatMap, type CombatMap, type CombatMapRoof } from '../src/engine/index.ts';
+import type * as TestFights from '../src/simulators/tactics/test-fights.ts';
 import type * as MapModel from '../src/web/tactical-combat/map-model.ts';
 import type * as MapScene from '../src/web/tactical-combat/map-scene.ts';
 import type * as Palette from '../src/web/tactical-combat/palette.ts';
-import type * as TestFights from '../src/web/tactics/test-fights.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -214,11 +214,11 @@ interface Kept {
 async function show(page: Page, map: CombatMap): Promise<void> {
   await page.evaluate(
     async ({ map: shown, areas }) => {
-      const load = (path: string): Promise<unknown> => import(/* @vite-ignore */ `/src/web/${path}`);
-      const { openArena } = (await load('tactics/test-fights.ts')) as typeof TestFights;
-      const { mapShown } = (await load('tactical-combat/map-model.ts')) as typeof MapModel;
-      const { mountMapScene } = (await load('tactical-combat/map-scene.ts')) as typeof MapScene;
-      const { MAP_PALETTE } = (await load('tactical-combat/palette.ts')) as typeof Palette;
+      const load = (path: string): Promise<unknown> => import(/* @vite-ignore */ `/src/${path}`);
+      const { openArena } = (await load('simulators/tactics/test-fights.ts')) as typeof TestFights;
+      const { mapShown } = (await load('web/tactical-combat/map-model.ts')) as typeof MapModel;
+      const { mountMapScene } = (await load('web/tactical-combat/map-scene.ts')) as typeof MapScene;
+      const { MAP_PALETTE } = (await load('web/tactical-combat/palette.ts')) as typeof Palette;
       const kept = window as unknown as Kept;
       kept.arena ??= await openArena();
       kept.handle?.dispose();

@@ -4,7 +4,7 @@
  * far the attack has played.
  */
 import type { BlastLook, Explosive } from '../../engine/index.ts';
-import { hash } from '../shots.ts';
+import { hash } from '../../simulators/hash.ts';
 import { T_AIM, T_HIT, type ShotGeometry, type ShotPalette } from './replay-shots.ts';
 
 type Ctx = CanvasRenderingContext2D;

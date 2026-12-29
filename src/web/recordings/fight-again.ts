@@ -17,7 +17,7 @@ import {
   type TacticalCombatantSetup,
   type TacticalInput,
 } from '../../engine/index.ts';
-import { fightContentOf } from '../tactical-combat/fight-content.ts';
+import { kindOfName } from '../../simulators/recordings/recording.ts';
 import {
   hasMissions,
   isSameRow,
@@ -30,8 +30,8 @@ import {
   type SetupContent,
   type SideSetup,
   type TeamsSetup,
-} from '../tactical-combat/team-rows.ts';
-import { kindOfName } from '../../simulators/recordings/recording.ts';
+} from '../../simulators/team-rows.ts';
+import { fightContentOf } from '../tactical-combat/fight-content.ts';
 
 /** A Tactical combat that is to be fought again. */
 export interface FoughtAgain {

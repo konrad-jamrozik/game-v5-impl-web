@@ -123,6 +123,37 @@ test('CSIM, Setup: the Odds of a Mission follow the teams, are told only once al
   expect(await odds.innerText()).toBe(against.many);
 });
 
+test('CSIM, Many Tactical combats: the two teams fight ten at each press, a change of the teams begins anew, and each is fought again on the screen by its seed', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator');
+  await selectCombatMap(page, 'Motel');
+  const enemies = id(page, 'combat-team-enemies');
+  const won = id(page, 'many-combats-won');
+  const seeds = id(page, 'many-combats-seeds');
+  await enemies.selectOption('apprehend_member');
+  await expect(won).toHaveText('–');
+  await id(page, 'many-combats-more').click();
+  await expect(won).toHaveText(/^\d+ of 10 Won$/, { timeout: 60_000 });
+  const first = await won.innerText();
+  // Nothing was fought against other Enemies yet, and what was fought is still known.
+  await enemies.selectOption('raid_safehouse');
+  await expect(won).toHaveText('–');
+  await expect(seeds).toHaveCount(0);
+  await enemies.selectOption('apprehend_member');
+  await expect(won).toHaveText(first);
+  await id(page, 'many-combats-more').click();
+  await expect(won).toHaveText(/^\d+ of 20 Won$/, { timeout: 60_000 });
+  const [, outcome = ''] = /^12: (\w+),/.exec(await seeds.locator('option[value="12"]').innerText()) ?? [];
+  await seeds.selectOption('12');
+  await expect(id(page, 'combat-seed')).toHaveValue('12');
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-begin').click();
+  await id(page, 'combat-speed').selectOption('16');
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-outcome')).toHaveText(new RegExp(`^${outcome} after `), { timeout: 60_000 });
+});
+
 test('CSIM, Map selection: a Combat map is used alone or with the Enemies of its Mission, and going back changes nothing', async ({
   page,
 }) => {

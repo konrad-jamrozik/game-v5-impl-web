@@ -9,7 +9,8 @@
  * Which shot is kinetic and which is an energy shot, and how much each Weapon shows, is what the Quick combat replay
  * holds for the `shot` of a Weapon (CRPLAY, Shots): a cell of its Battlefield counts as a Tile here, which is 1 metre.
  */
-import { hash, shotGain, shotLook, type ShotLook } from '../shots.ts';
+import { hash } from '../../simulators/hash.ts';
+import { shotGain, shotLook, type ShotLook } from '../shots.ts';
 import type { ShotKind } from '../shots.ts';
 import type { FloorPoint, ScenePoint } from './combat-view.ts';
 

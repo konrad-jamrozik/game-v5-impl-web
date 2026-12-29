@@ -8281,6 +8281,18 @@ label:has(> input[type='checkbox']:disabled) {
   min-width: 48px;
 }
 
+/* CSIM, Many Tactical combats: always a line of their own, as high as with the select of their seeds, so that nothing
+   moves while they are fought. */
+.sides-compared > .sides-compared-many {
+  flex-basis: 100%;
+  align-items: center;
+  min-height: 40px;
+}
+
+.sides-compared-fought {
+  min-width: 156px;
+}
+
 /* CSIM, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
    name, the health, and the Task of its Combatant. */
 .combat-panel-narrow {

@@ -26,7 +26,7 @@ import {
   type TacticalCombatState,
   type TilePosition,
 } from '../src/engine/index.ts';
-import { answered, begunFight, openArena } from '../src/web/tactics/test-fights.ts';
+import { answered, begunFight, openArena } from '../src/simulators/tactics/test-fights.ts';
 import { groundOf } from './ai-test-drawing.ts';
 import { fightVariantNamed } from './variant-file.ts';
 

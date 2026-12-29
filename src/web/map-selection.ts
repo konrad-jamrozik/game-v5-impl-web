@@ -13,9 +13,9 @@ import {
   type Side,
   type TilePosition,
 } from '../engine/index.ts';
+import { NORMAL_MAPS } from '../simulators/tactics/tactical-ai-tests.ts';
 import { levelText } from './attributes.ts';
 import { groupDigits } from './format.ts';
-import { NORMAL_MAPS } from './tactics/tactical-ai-tests.ts';
 
 /** The Enemies of one EnemyArchetype on a Mission. */
 interface MissionEnemies {

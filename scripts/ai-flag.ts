@@ -42,6 +42,21 @@ import {
   type Side,
   type TacticalCombatant,
 } from '../src/engine/index.ts';
+import {
+  recordingAddress,
+  type Flag,
+  type TacticalRecording,
+} from '../src/simulators/recordings/recording.ts';
+import { setupOf } from '../src/simulators/runs/run.ts';
+import { TEST_SEEDS } from '../src/simulators/tactics/tactical-ai-tests.ts';
+import {
+  answered,
+  openArena,
+  playFight,
+  resultOf,
+  verdictOf,
+  type Arena,
+} from '../src/simulators/tactics/test-fights.ts';
 import { nameOf, phaseLine, stanceLine, timeUnitsText } from '../src/web/tactical-combat/combat-model.ts';
 import {
   endText,
@@ -53,23 +68,8 @@ import {
   sidesText,
   whenText,
 } from '../src/web/recordings/recording-lines.ts';
-import {
-  recordingAddress,
-  type Flag,
-  type TacticalRecording,
-} from '../src/simulators/recordings/recording.ts';
-import { setupOf } from '../src/simulators/runs/run.ts';
 import { workedOut } from '../src/web/recordings/work-out.ts';
 import { cutOutOf, groundAbout, lookedAt, type CutOut } from '../src/web/tactics/cut-out.ts';
-import { TEST_SEEDS } from '../src/web/tactics/tactical-ai-tests.ts';
-import {
-  answered,
-  openArena,
-  playFight,
-  resultOf,
-  verdictOf,
-  type Arena,
-} from '../src/web/tactics/test-fights.ts';
 import { buildHere } from './build-here.ts';
 import {
   TO_BE_SAID,

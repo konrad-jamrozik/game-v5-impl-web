@@ -21,12 +21,6 @@ export function shotFamily(shot: ShotKind): ShotFamily {
     : 'kinetic';
 }
 
-/** A value from 0 up to 1 that follows from two numbers alone, e.g. an attack's place and the number of a spark. */
-export function hash(a: number, b: number): number {
-  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-}
-
 /** CRPLAY, Kinetic shots: the values of one kinetic shot; lengths are in 28ths of a cell. */
 export interface Kinetic {
   /** When the first round is fired, and how long a round takes to reach the defender, as fractions of the attack. */

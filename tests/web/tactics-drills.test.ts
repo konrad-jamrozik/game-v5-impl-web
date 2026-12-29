@@ -5,16 +5,16 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { mapChecks } from '../../src/web/tactical-combat/map-editor.ts';
-import { pieceCatalogOfTools } from '../../src/web/tactical-combat/map-model.ts';
-import { setupContentOf } from '../../src/web/tactical-combat/team-rows.ts';
-import { TACTICAL_AI_TESTS } from '../../src/web/tactics/tactical-ai-tests.ts';
+import { pieceCatalogOfTools } from '../../src/simulators/pieces.ts';
+import { setupContentOf } from '../../src/simulators/team-rows.ts';
+import { TACTICAL_AI_TESTS } from '../../src/simulators/tactics/tactical-ai-tests.ts';
 import {
   DRILLS,
   drillBeginInputs,
   drillMap,
   drillPlaceInputs,
   drillSetup,
-} from '../../src/web/tactics/drills.ts';
+} from '../../src/simulators/tactics/drills.ts';
 import { placeInputs, placesOf, type TacticalCombatState } from '../../src/engine/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 

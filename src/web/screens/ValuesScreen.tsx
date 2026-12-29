@@ -7,10 +7,11 @@
  */
 import { useEffect, useMemo, type ComponentType } from 'react';
 import { gdrsOfVariant, type GdrCatalog, type RulesVariant } from '../../engine/index.ts';
+import { pairingAt } from '../../simulators/values/site-fights.ts';
 import { setSetting, settingValue, useSnapshot } from '../store.ts';
 import { CloseControl } from '../ui.tsx';
 import { VALUES_OPTIONS_SETTING, VALUES_TABS, valuesOptionsOf, type ValuesTab } from '../values/options.ts';
-import { tacticalFights } from '../values/tactical-fights.ts';
+import { tacticalFights } from '../odds/tactical-fights.ts';
 import { useTried } from '../variants/tried.ts';
 import { useValueEditing } from '../variants/value-editing.ts';
 import { PanelTabs } from './PanelTabs.tsx';
@@ -54,7 +55,8 @@ export function ValuesScreen({ onClose }: { onClose: () => void }) {
   // The Tactical combats go on in the background whichever tab shows, and those with values that are changed meanwhile stop.
   const fights = useSiteFights(gdrs, options);
   useEffect(() => {
-    tacticalFights.want(fights, chosen ?? { values: {} }, rules);
+    const changes = chosen ?? { values: {} };
+    tacticalFights.want(fights.map((fight) => pairingAt(fight, changes, rules)));
   }, [fights, chosen, rules]);
   useEffect(
     () => () => {

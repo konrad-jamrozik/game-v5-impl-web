@@ -16,7 +16,7 @@ import {
   type TacticalCombatState,
 } from '../../src/engine/index.ts';
 import { TacticalRunner } from '../../src/web/tactical-combat/tactical-runner.ts';
-import { rowsOfTeam, tacticalSetupOf, withRowValue } from '../../src/web/tactical-combat/team-rows.ts';
+import { rowsOfTeam, tacticalSetupOf, withRowValue } from '../../src/simulators/team-rows.ts';
 import { recordingOfMission } from '../../src/web/missions/watched-fight.ts';
 import { setUpAgain, teamsOfSetup } from '../../src/web/recordings/fight-again.ts';
 import { openedOfAddress } from '../../src/web/recordings/opening.ts';
@@ -33,8 +33,8 @@ import { inputsOfFight, statesSeen } from '../../src/web/recordings/states-seen.
 import { nextStretch, playedOut } from '../../src/web/recordings/play-out.ts';
 import { isAsRecorded, workedOut } from '../../src/web/recordings/work-out.ts';
 import { cutOutOf } from '../../src/web/tactics/cut-out.ts';
-import { drillBeginInputs, drillPlaceInputs, drillSetup } from '../../src/web/tactics/drills.ts';
-import { openArena, type Arena } from '../../src/web/tactics/test-fights.ts';
+import { drillBeginInputs, drillPlaceInputs, drillSetup } from '../../src/simulators/tactics/drills.ts';
+import { openArena, type Arena } from '../../src/simulators/tactics/test-fights.ts';
 import { ok } from '../helpers/engine.ts';
 
 /** The Tactical combat of two teams of the Game build on its smallest Combat map, right after Begin. */

@@ -11,7 +11,7 @@ import {
   type Arena,
   type TestFight,
   type TestResult,
-} from '../src/web/tactics/test-fights.ts';
+} from '../src/simulators/tactics/test-fights.ts';
 import { serveJobs } from './side-by-side.ts';
 
 /** One fight to play. */

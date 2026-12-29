@@ -19,7 +19,6 @@ import {
   layoutOf,
   neighbourTile,
   openedDoor,
-  pieceCatalogOf,
   shownMaterial,
   standingLayout,
   startingAreaAt,
@@ -33,7 +32,6 @@ import {
   type Layout,
   type PieceCatalog,
   type PieceKind,
-  type PieceMaterial,
   type PieceVoxels,
   type Side,
   type TileObject,
@@ -111,35 +109,6 @@ export function mapShown(
   broken: readonly BrokenPiece[] = [],
 ): MapShown {
   return { map, layout: layoutOf(map, pieces), pieces, openDoors, broken };
-}
-
-/** The operations of `session.combatSimulator` that tell of the kinds of Piece of the Game build. */
-export interface PieceTools {
-  getPieceKinds(): { readonly ok: true; readonly value: readonly PieceKind[] } | { readonly ok: false };
-  getPieceMaterials():
-    | { readonly ok: true; readonly value: readonly PieceMaterial[] }
-    | { readonly ok: false };
-  getPieceVoxels(kind: string): { readonly ok: true; readonly value: PieceVoxels } | { readonly ok: false };
-}
-
-/**
- * The kinds of Piece and the PieceMaterials of the Game build, as `getPieceKinds` and `getPieceMaterials` return them,
- * each kind with its Voxels as `getPieceVoxels` returns them, so that the screen forms no Voxel again. It asks for those
- * of a kind when they are first needed, so that a screen opens without those of every kind.
- */
-export function pieceCatalogOfTools(tools: PieceTools): PieceCatalog {
-  const kinds = tools.getPieceKinds();
-  const materials = tools.getPieceMaterials();
-  if (!kinds.ok || !materials.ok) {
-    return pieceCatalogOf([], []);
-  }
-  return pieceCatalogOf(kinds.value, materials.value, (kind) => {
-    const voxels = tools.getPieceVoxels(kind.id);
-    if (!voxels.ok) {
-      throw new Error(`The Session API refuses the Voxels of ${kind.id}, a kind of Piece that it names.`);
-    }
-    return voxels.value;
-  });
 }
 
 const standings = new WeakMap<MapShown, Layout>();

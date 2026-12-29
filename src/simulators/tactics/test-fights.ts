@@ -25,13 +25,8 @@ import {
   type Side,
   type TacticalCombatState,
 } from '../../engine/index.ts';
-import { pieceCatalogOfTools } from '../tactical-combat/map-model.ts';
-import {
-  rowsOfTeam,
-  setupContentOf,
-  tacticalSetupOf,
-  type SetupContent,
-} from '../tactical-combat/team-rows.ts';
+import { pieceCatalogOfTools } from '../pieces.ts';
+import { rowsOfTeam, setupContentOf, tacticalSetupOf, type SetupContent } from '../team-rows.ts';
 import { drillBeginInputs, drillMap, drillPlaceInputs, drillSetup } from './drills.ts';
 import {
   NONSENSE,
@@ -258,6 +253,10 @@ export interface TestVerdict {
   readonly nonsense: readonly (ConditionVerdict & { readonly kind: NonsenseKind })[];
   readonly passes: boolean;
 }
+
+/** A seed on which something is wrong because of which the test is not passed; undefined where it is. */
+export const wrongSeedOf = ({ expectations, nonsense }: TestVerdict): string | undefined =>
+  [...expectations, ...nonsense].flatMap(({ passes, seeds }) => (passes ? [] : seeds))[0];
 
 /** Whether a test is passed in a Combat mode by the fights given, one line after another of its pass condition. */
 export function verdictOf(test: SuiteTest, mode: CombatMode, results: readonly TestResult[]): TestVerdict {

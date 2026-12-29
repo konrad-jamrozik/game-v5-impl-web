@@ -30,7 +30,8 @@
 import './name-build.ts';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { MATCH_UPS_FOLDER, matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
+import { builtMatchUps } from '../src/simulators/match-ups/building.ts';
+import { MATCH_UPS, matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
 import {
   CHANGED_KINDS,
   seedOfCombat,
@@ -39,7 +40,6 @@ import {
   type MatchUpTeam,
   type QuickWins,
 } from '../src/simulators/match-ups/match-up.ts';
-import { builtMatchUps } from '../src/simulators/match-ups/building.ts';
 import { takingOver } from '../src/simulators/match-ups/still-counts.ts';
 import { rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
@@ -49,7 +49,8 @@ import { countOption } from './count-option.ts';
 import type { FightCourse } from './fight-course.ts';
 import { isFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
-import { courseKey, keepCourses, keepMatchUpRun, matchUpRunNamed } from './match-up-files.ts';
+import { keepRun, keptRunNamed } from './kept-files.ts';
+import { courseKey, keepCourses } from './match-up-files.ts';
 import type { MatchUpDone, OddsJob, TacticalJob } from './match-ups-fight.ts';
 import type { MissionFightResult } from './mission-fight-setup.ts';
 import { myTurn } from './one-at-a-time.ts';
@@ -78,8 +79,9 @@ const { values } = parseArgs({
 const fights = countOption('fights', values.fights, 0);
 const minutes = countOption('minutes', values.minutes);
 const folder = recordingsFolder(values.folder);
-const held = values['go-on'] === undefined ? null : matchUpRunNamed(folder, values['go-on']);
-const earlier = values['take-over'] === undefined ? null : matchUpRunNamed(folder, values['take-over']);
+const held = values['go-on'] === undefined ? null : keptRunNamed(folder, MATCH_UPS, values['go-on']);
+const earlier =
+  values['take-over'] === undefined ? null : keptRunNamed(folder, MATCH_UPS, values['take-over']);
 if (
   earlier !== null &&
   (held !== null || values.course || (values.seed ?? earlier.head.seed) !== earlier.head.seed)
@@ -221,7 +223,7 @@ let toldAt = beganAt;
 let done = 0;
 let courses: { n: number; of: Record<string, FightCourse> } = { n: 0, of: {} };
 /** One write follows the other, and whatever fails fails the command. */
-let writing: Promise<void> = keepMatchUpRun(folder, runNow());
+let writing: Promise<void> = keepRun(folder, MATCH_UPS, runNow());
 
 const keepCoursesNow = (): void => {
   const { n, of } = courses;
@@ -254,13 +256,13 @@ function take(result: MatchUpDone, at: number): void {
       `${groupDigits(done)} of ${several(jobs.length, 'Tactical combat')} in ${durationText(elapsed)}, ` +
         `${shareText(done / jobs.length)}, about ${durationText(Math.max(0, left))} left`,
     );
-    writing = writing.then(() => keepMatchUpRun(folder, runNow()));
+    writing = writing.then(() => keepRun(folder, MATCH_UPS, runNow()));
   }
 }
 
 say(
   `${name}: ${several(jobs.length, 'Tactical combat')} on ${several(FIGHT_THREADS, 'thread')} for at most ` +
-    `${several(minutes, 'minute')}, written into ${join(folder, MATCH_UPS_FOLDER)}`,
+    `${several(minutes, 'minute')}, written into ${join(folder, MATCH_UPS.folder)}`,
 );
 await threads.run(
   jobs.map(({ n, site, team: { team } }): TacticalJob => ({
@@ -279,7 +281,7 @@ await threads.close();
 keepCoursesNow();
 await writing;
 const run = runNow();
-await keepMatchUpRun(folder, run);
+await keepRun(folder, MATCH_UPS, run);
 say(
   ...(done < jobs.length
     ? [

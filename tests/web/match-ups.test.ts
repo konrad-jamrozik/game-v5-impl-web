@@ -16,7 +16,8 @@ import {
 } from '../../src/engine/index.ts';
 import { builtMatchUps, measureOf, type FightForOdds } from '../../src/simulators/match-ups/building.ts';
 import { chanceByShare, comparisonOf, teamsCompared } from '../../src/simulators/match-ups/comparing.ts';
-import { matchUpsFileText, matchUpsInFile } from '../../src/simulators/match-ups/match-up-files.ts';
+import { keptFileText, keptInText } from '../../src/simulators/kept-files.ts';
+import { MATCH_UPS } from '../../src/simulators/match-ups/match-up-files.ts';
 import {
   CHANGED_KINDS,
   seedOfCombat,
@@ -337,8 +338,8 @@ describe('VALUES: How well the winner is foretold', () => {
 
   it('reads a kept Match-up run as it was written, and none from a damaged file', async () => {
     const run = await runDecidedBy(GAME, { sites: ['apprehend_member'], combats: 2 });
-    const text = matchUpsFileText(run);
-    expect(matchUpsInFile(text)).toEqual(run);
-    expect(matchUpsInFile(text.slice(0, -1))).toBeNull();
+    const text = keptFileText(MATCH_UPS, run);
+    expect(keptInText(MATCH_UPS, text)).toEqual(run);
+    expect(keptInText(MATCH_UPS, text.slice(0, -1))).toBeNull();
   });
 });

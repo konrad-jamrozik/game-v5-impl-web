@@ -1,17 +1,58 @@
 /**
- * TSIM, Tactics panel: what the Tactician tab says, worked out from a state and its Decision trace. Nothing here reads
- * a browser.
+ * TSIM, Tactics panel: what the Drill tab says of the Combatants of a Drill, and what the Tactician tab says, worked out
+ * from a state and its Decision trace. Nothing here reads a browser.
  */
 import {
+  ATTRIBUTES,
+  ATTRIBUTE_NAMES,
   TASK_NAMES,
+  type Attributes,
   type Side,
+  type Stance,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalJob,
   type TacticalTraceEntry,
 } from '../../engine/index.ts';
+import type { Drill } from '../../simulators/tactics/drill-ground.ts';
+import { drillPeople } from '../../simulators/tactics/drills.ts';
+import type { SetupContent } from '../../simulators/team-rows.ts';
+import { levelText } from '../attributes.ts';
 import { nameOf, sameTile, tileName, timeUnitsText } from '../tactical-combat/combat-model.ts';
 import { fireTeamName, fireTeamsOf, jobOf, jobText, planText, tileAt } from '../tactical-combat/commands.ts';
+
+/** The Attributes in which a Combatant differs from their level, e.g. ", Toughness 10.0". */
+const attributesText = (attributes: Readonly<Partial<Attributes>>): string =>
+  ATTRIBUTES.flatMap((attribute) => {
+    const level = attributes[attribute];
+    return level === undefined ? [] : [`, ${ATTRIBUTE_NAMES[attribute]} ${levelText(level)}`];
+  }).join('');
+
+/**
+ * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Agent · Level 5.0 · Rifle · 50 / 50 ·
+ * Hold position".
+ */
+interface DrillLine {
+  readonly name: string;
+  /** The `name` and the `description` of their Combatant archetype. */
+  readonly archetype: string;
+  readonly description: string;
+  readonly level: string;
+  readonly weapon: string;
+  readonly health: string;
+  readonly stance: Stance | null;
+}
+
+export const drillLines = (content: SetupContent, drill: Drill, side: Side): DrillLine[] =>
+  drillPeople(content, drill, side).map(({ name, archetype, level, health, combatant }) => ({
+    name,
+    archetype: archetype.name,
+    description: archetype.description,
+    level: `Level ${levelText(level)}${attributesText(combatant.attributes ?? {})}`,
+    weapon: content.weapons.find((item) => item.id === combatant.weapon)?.name ?? combatant.weapon,
+    health: `${health.current} / ${health.most}`,
+    stance: combatant.stance ?? null,
+  }));
 
 /** TSIM, Tactician: the lines of the block of one side. */
 interface TacticianBlock {

@@ -5,7 +5,7 @@
  */
 import type { CombatTools, GdrCatalog, RulesVariant, TacticalCombatantSetup } from '../../engine/index.ts';
 import { foughtForOdds, partsOf } from '../odds.ts';
-import { agentsOf, enemiesAt, ratingOfTeam, setupSeedOf, type AlikeAgent } from '../teams.ts';
+import { agentsOf, enemiesAt, ratingOfTeam, setupSeedOf, type AlikeAgent, type Pairing } from '../teams.ts';
 import type { Changes } from '../variants/variant.ts';
 import { siteFigures, type TestTeam } from './combat.ts';
 import { nextStep, type TeamSought, type TeamTried } from './team-search.ts';
@@ -91,17 +91,6 @@ export function foughtBy(
   return { agents, fought, won, dead, passes: won >= needed };
 }
 
-/** The Tactical setup seed of a Tactical combat of the Test team at a Mission site, by its number. */
-export const tacticalSeedOf = (
-  { site, map, enemies, member, agents }: SiteFight,
-  n: number,
-  variant: RulesVariant | null,
-): string =>
-  setupSeedOf(
-    { map, agents: agentsOf([{ ...member, agents }]), enemies, seed: `${site}|${agents}|${n}` },
-    variant,
-  );
-
 /** A team that is to fight at a Mission site: how many they are, and whether they fight all of their Quick combats. */
 export interface Probe {
   readonly agents: number;
@@ -164,3 +153,18 @@ export const keyOfFight = (
     ...(kind === 'quick' ? [combats, needed] : []),
     valuesReadWith(changes, kind)({ map, people: [member, ...enemies] }),
   ]);
+
+/** The Test team and the Enemies of a Mission site, for their Tactical combats there. */
+export const pairingAt = (fight: SiteFight, changes: Changes, variant: RulesVariant | null): Pairing => {
+  const { site, map, enemies, member, agents } = fight;
+  return {
+    id: site,
+    key: `${agents} ${keyOfFight(fight, changes, 'tactical')}`,
+    people: agents + enemies.length,
+    setupSeedOf: (n) =>
+      setupSeedOf(
+        { map, agents: agentsOf([{ ...member, agents }]), enemies, seed: `${site}|${agents}|${n}` },
+        variant,
+      ),
+  };
+};

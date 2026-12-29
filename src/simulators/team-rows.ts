@@ -27,8 +27,7 @@ import {
   type TacticalAiRules,
   type TacticalCombatantSetup,
   type TacticalRules,
-} from '../../engine/index.ts';
-import { plainText } from '../format.ts';
+} from '../engine/index.ts';
 
 /** A Weapon or an Armor as a select offers it. */
 interface Offered {
@@ -215,7 +214,7 @@ export function missionsToLevel(
 /** CSIM, Setup, Teams: the most Health that the Combatant of a row has, e.g. "52.7"; empty text without a level. */
 export function mostHealthText(content: SetupContent, row: CombatantRow): string {
   const level = levelOfRow(content, row);
-  return Number.isNaN(level) ? '' : plainText(mostHealthOf(content.rules, level));
+  return Number.isNaN(level) ? '' : String(mostHealthOf(content.rules, level) / 100);
 }
 
 /** What a row opens with in a select or a field: a Combatant starts unhurt and rested. */

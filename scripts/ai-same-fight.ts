@@ -4,7 +4,7 @@
  * that two versions of the code whose states have another shape can be compared.
  */
 import { createHash } from 'node:crypto';
-import { openArena, playFight, type Arena, type TestFight } from '../src/web/tactics/test-fights.ts';
+import { openArena, playFight, type Arena, type TestFight } from '../src/simulators/tactics/test-fights.ts';
 import { serveJobs } from './side-by-side.ts';
 
 let opened: Promise<Arena> | null = null;

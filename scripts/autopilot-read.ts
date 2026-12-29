@@ -34,7 +34,7 @@ import {
   type QuickCombatReport,
   type TacticalCombatantSetup,
 } from '../src/engine/index.ts';
-import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
+import { otherwiseFrom } from '../src/simulators/recordings/seen.ts';
 import {
   MEASURES,
   endsOf,
@@ -44,25 +44,8 @@ import {
   spreadOf,
   type Measure,
 } from '../src/simulators/runs/comparing.ts';
-import { otherwiseFrom } from '../src/simulators/recordings/seen.ts';
 import { quickOtherwiseFrom, quickSeen, tacticalSeen } from '../src/simulators/runs/fighting.ts';
 import { RUNS_FOLDER, fileNameOf, type KeptHead } from '../src/simulators/runs/run-files.ts';
-import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
-import {
-  durationText,
-  endLine,
-  endsText,
-  factionCardsOf,
-  foughtAs,
-  missionDetails,
-  playedWithFacts,
-  several,
-  shareText,
-  speedUpText,
-  standingText,
-  statGroupsOf,
-  textOf,
-} from '../src/web/autopilot-runs/run-lines.ts';
 import {
   CONDITIONS,
   COMBAT_KINDS,
@@ -82,6 +65,26 @@ import {
   type RunCombat,
   type RunHead,
 } from '../src/simulators/runs/run.ts';
+import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
+import { combatCalled, type WhatIf, type WhatIfHead } from '../src/simulators/runs/what-if.ts';
+import { answered, openArena, type Arena } from '../src/simulators/tactics/test-fights.ts';
+import { variantLines } from '../src/simulators/variants/variant.ts';
+import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
+import {
+  durationText,
+  endLine,
+  endsText,
+  factionCardsOf,
+  foughtAs,
+  missionDetails,
+  playedWithFacts,
+  several,
+  shareText,
+  speedUpText,
+  standingText,
+  statGroupsOf,
+  textOf,
+} from '../src/web/autopilot-runs/run-lines.ts';
 import {
   GAP_KEY,
   cellText,
@@ -98,15 +101,12 @@ import {
   valueText,
   verdictsOf,
 } from '../src/web/autopilot-runs/what-if-lines.ts';
-import { combatCalled, type WhatIf, type WhatIfHead } from '../src/simulators/runs/what-if.ts';
-import { variantLines } from '../src/simulators/variants/variant.ts';
 import { logLines } from '../src/web/tactical-combat/combat-model.ts';
 import { decimalText, groupDigits, wholeText } from '../src/web/format.ts';
 import { attackFateText, attackOddsText, attackResultText } from '../src/web/quick-combat/attack-list.ts';
 import { buildReplay } from '../src/web/quick-combat/replay.ts';
 import { momentText, whenText } from '../src/web/recordings/recording-lines.ts';
 import { statesSeen } from '../src/web/recordings/states-seen.ts';
-import { answered, openArena, type Arena } from '../src/web/tactics/test-fights.ts';
 import {
   filesIn,
   keptNamed,

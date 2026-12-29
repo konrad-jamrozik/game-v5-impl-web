@@ -9,7 +9,7 @@
  * the tests at a glance. What they say is read from `tactical-ai-tests.ts`, so they are generated again whenever that
  * changes, and nobody edits them. The same code writes the same files.
  *
- * The page does not tell whether a test is passed: that is what `ai-test.ts` finds, and it is kept nowhere.
+ * The page does not tell whether a test is passed: that is what `ai-test.ts` finds, which keeps it by a name.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -29,9 +29,9 @@ import {
   expectationText,
   limitText,
   type SuiteTest,
-} from '../src/web/tactics/tactical-ai-tests.ts';
-import { testFightAddress } from '../src/web/tactics/test-address.ts';
-import { openArena, playFight, suiteMapOf } from '../src/web/tactics/test-fights.ts';
+} from '../src/simulators/tactics/tactical-ai-tests.ts';
+import { testFightAddress } from '../src/simulators/tactics/test-address.ts';
+import { openArena, playFight, suiteMapOf } from '../src/simulators/tactics/test-fights.ts';
 import { DRAWING, DRAWING_STYLE, drawnFight } from './ai-test-drawing.ts';
 
 /** The fights that are drawn: those of the Combat mode whose Tactical AI passes the tests, on the first seed. */

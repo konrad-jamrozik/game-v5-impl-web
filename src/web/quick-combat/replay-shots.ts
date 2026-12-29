@@ -3,16 +3,8 @@
  * fires and lands. Every part of a shot is a function of the attack's place in the Attack list and of how far the
  * attack has played, so that an attack always looks the same and nothing needs clean-up when the Player goes back.
  */
-import {
-  ENERGY,
-  KINETIC,
-  hash,
-  shotFamily,
-  shotGain,
-  type Energy,
-  type Kinetic,
-  type ShotKind,
-} from '../shots.ts';
+import { hash } from '../../simulators/hash.ts';
+import { ENERGY, KINETIC, shotFamily, shotGain, type Energy, type Kinetic, type ShotKind } from '../shots.ts';
 import { HIT_SOUNDS, KINETIC_MISS, heardTogether, shotSoundName, type SoundMoment } from '../sounds.ts';
 import { volleyLag, type ReplayAttack } from './replay.ts';
 

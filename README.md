@@ -47,6 +47,8 @@ it once.
 npm run autopilot:run -- --why "<what for>"        # whole Campaigns, as the Autopilot simulator plays them, for its list
 npm run autopilot:read                             # the runs and What-ifs of the folder; name one to read it, e.g. k3f9-7/12
 npm run ai:flag                                    # the Tactical recordings of the folder, and their Flags
+npm run ai:test -- --mode turnBased                # a Test run of the Tactical AI; name a kept one to read it, e.g. t-k3f9
+npm run rating:compare                             # the newest Match-up run; name another to read it, e.g. m-k3f9
 ```
 
 Its folder `variants` holds the [Variants](#variants) that the simulators and the commands offer by their names.
@@ -246,6 +248,9 @@ npm run maps:pictures -- content/tactical-combat/combat_maps/temple.yaml --out <
 `npm run ai:test -- --mode turnBased` judges the Tactical AI as Tactical AI Tests in the Spec repo describes.
 The Test suite screen of the game, at the address `?tactical-ai-tests`, plays the same fights with the same code and
 shows each of them. The report of a test that is not passed ends with the address of a fight that went wrong.
+A whole Test run is kept in the folder of
+[What is played for the Game designer](#what-is-played-for-the-game-designer) under a name, whoever made it. The screen shows
+it at `?tactical-ai-tests&run=t-k3f9`, and `npm run ai:test -- t-k3f9` tells of it again without playing it.
 `npm run ai:test:draw` draws every test for that specification: it writes the page
 `tactical-ai-tests.html` and the picture `images/tactical-ai-tests.svg` to the Spec repo's `docs/`, or to the
 folder that `--out <dir>` names. Run it again whenever a test, a Normal map, or a limit of Nonsense changes, and
@@ -258,6 +263,7 @@ specification, says which of them to use when, and the comment at the top of eac
 npm run ai:compare -- --mode simultaneous --tiers 1-4 --variant shorter-ways  # how likely each version passes
 npm run ai:film -- --test meeting --seed 3 --out meeting.png                  # one fight as a strip of pictures
 npm run ai:look -- --test two_rooms --seed 7 --from 0 --to 12                 # every decision in one fight
+npm run ai:look -- "<link>"                                                   # the same by a link of the Test suite screen
 npm run ai:same -- --code <folder> --seeds 4                                  # which fights go otherwise than there
 npm run ai:flag -- 1                                                          # what happened at the newest Flag
 ```

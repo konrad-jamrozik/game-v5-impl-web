@@ -4,8 +4,8 @@
  * asks for it with `src/web/recordings/served-folder.ts`:
  *
  * - `GET /_folder` tells its name as JSON, or `null` where there is none.
- * - `GET /_folder/`, `GET /_folder/autopilot_runs/`, `GET /_folder/match_ups/`, and `GET /_folder/variants/` list the
- *   files of the game there, each with its size in bytes.
+ * - `GET /_folder/` and `GET /_folder/<part>/`, e.g. `GET /_folder/variants/`, list the files of the game there, each
+ *   with its size in bytes.
  * - `GET`, `PUT`, and `DELETE` with the name of such a file read it, with the status 204 where there is none, write it, or
  *   remove it.
  *
@@ -14,9 +14,11 @@
 import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, join } from 'node:path';
-import { MATCH_UPS_FOLDER, isMatchUpsFile } from '../src/simulators/match-ups/match-up-files.ts';
+import { idInFileName } from '../src/simulators/kept-files.ts';
+import { MATCH_UPS, isMatchUpsFile } from '../src/simulators/match-ups/match-up-files.ts';
 import { isRecordingFile } from '../src/simulators/recordings/recording-name.ts';
 import { RUNS_FOLDER, isRunsFile } from '../src/simulators/runs/run-files.ts';
+import { TEST_RUNS } from '../src/simulators/tactics/test-run-files.ts';
 import { VARIANTS_FOLDER, isVariantFile } from '../src/simulators/variants/variant-files.ts';
 import { writeWhole } from './folder-here.ts';
 
@@ -32,7 +34,8 @@ const isOwnPage = ({ headers }: IncomingMessage): boolean =>
 const PARTS: ReadonlyMap<string, (name: string) => boolean> = new Map([
   ['', isRecordingFile],
   [RUNS_FOLDER, isRunsFile],
-  [MATCH_UPS_FOLDER, isMatchUpsFile],
+  [MATCH_UPS.folder, isMatchUpsFile],
+  [TEST_RUNS.folder, (name) => idInFileName(TEST_RUNS, name) !== null],
   [VARIANTS_FOLDER, isVariantFile],
 ]);
 

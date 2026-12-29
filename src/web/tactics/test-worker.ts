@@ -11,7 +11,7 @@ import {
   type Arena,
   type TestFight,
   type TestResult,
-} from './test-fights.ts';
+} from '../../simulators/tactics/test-fights.ts';
 
 /** What the Worker is asked: to play a fight, with a Variant or, for null, with the game as it is. */
 export interface JudgedAsk {

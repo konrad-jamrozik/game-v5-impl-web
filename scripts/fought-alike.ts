@@ -7,7 +7,7 @@ import { fightTacticalCombat } from '../src/engine/index.ts';
 import { matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
 import type { MatchUpRun } from '../src/simulators/match-ups/match-up.ts';
 import { combatsToFightAgain, endedAlike } from '../src/simulators/match-ups/still-counts.ts';
-import { answered } from '../src/web/tactics/test-fights.ts';
+import { answered } from '../src/simulators/tactics/test-fights.ts';
 import { changedSince } from './build-here.ts';
 
 export function isFoughtAlike(run: MatchUpRun): boolean {

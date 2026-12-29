@@ -6,36 +6,46 @@
  */
 import { memo, useCallback, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode, type NonsenseKind } from '../../engine/index.ts';
-import { timeUnitsText } from '../tactical-combat/combat-model.ts';
-import { MAP_PALETTE } from '../tactical-combat/palette.ts';
-import {
-  EVENT_SYMBOLS,
-  MARK_SYMBOLS,
-  STANDING_SYMBOLS,
-  expectationsIn,
-  fightTooltip,
-  markOf,
-  outcomeText,
-  runLine,
-  standingOf,
-  type FightEvent,
-  type FightMark,
-} from '../tactics/suite-lines.ts';
-import { SUITE_STEPS, TEST_SEEDS, type SuiteTest } from '../tactics/tactical-ai-tests.ts';
+import { SUITE_STEPS, TEST_SEEDS, type SuiteTest } from '../../simulators/tactics/tactical-ai-tests.ts';
 import {
   suiteTestOf,
   verdictOf,
   type ConditionVerdict,
   type TestFight,
   type TestResult,
-} from '../tactics/test-fights.ts';
-import { fightsOf, resultIn, resultsIn, testJudges, type SuiteKnown } from '../tactics/test-judges.ts';
+} from '../../simulators/tactics/test-fights.ts';
+import { TEST_RUNS } from '../../simulators/tactics/test-run-files.ts';
+import type { TestRun } from '../../simulators/tactics/test-run.ts';
+import { variantLines } from '../../simulators/variants/variant.ts';
+import type { KeptShown } from '../recordings/kept-in-folder.ts';
+import { timeUnitsText } from '../tactical-combat/combat-model.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
+import { askForTestRunsFolder, testJudges } from '../tactics/kept-test-runs.ts';
+import { fightsOf, resultIn, resultsIn, type RunShown, type SuiteKnown } from '../tactics/suite-known.ts';
+import {
+  EVENT_SYMBOLS,
+  MARK_SYMBOLS,
+  STANDING_SYMBOLS,
+  changedText,
+  expectationsIn,
+  fightTooltip,
+  keptRunName,
+  keptRunText,
+  markOf,
+  outcomeText,
+  runEndText,
+  runLine,
+  standingOf,
+  type FightEvent,
+  type FightMark,
+} from '../tactics/suite-lines.ts';
 import { Button, letGo } from '../ui.tsx';
+import { FolderLine } from './FolderLine.tsx';
 
-/** VARIANT: says that a result is not one of the game as it is. */
-const WithVariant = ({ name }: { name: string | null }) =>
+/** VARIANT: says that a result is not one of the game as it is; pointing at it tells what is otherwise, where that is given. */
+const WithVariant = ({ name, lines }: { name: string | null; lines?: readonly string[] | undefined }) =>
   name === null ? null : (
-    <p className="combat-panel-line variant-named" data-testid="suite-variant">
+    <p className="combat-panel-line variant-named" data-testid="suite-variant" title={lines?.join('\n')}>
       With the Variant {name}
     </p>
   );
@@ -222,6 +232,37 @@ function ChosenTest(props: {
   );
 }
 
+const NONE_KEPT = 'No Test run is kept';
+const KEPT_BY = `${TEST_RUNS.madeBy} and the button here write each Test run that went to its end into the folder`;
+
+/** The kept Test runs, one of which can be shown in place of what the screen judges by itself. */
+const KeptRuns = (props: {
+  runs: readonly TestRun[];
+  shown: RunShown | null;
+  playing: boolean;
+  onRun: (name: string | null) => void;
+}) =>
+  props.runs.length === 0 ? null : (
+    <select
+      data-testid="suite-kept"
+      aria-label="Test run"
+      title={props.playing ? 'A Test run is under way' : 'What is judged here, or a Test run that is kept'}
+      value={props.shown?.run.head.id ?? ''}
+      disabled={props.playing}
+      onChange={(event) => {
+        props.onRun(event.target.value === '' ? null : event.target.value);
+        letGo(event);
+      }}
+    >
+      <option value="">Judged here</option>
+      {props.runs.map((run) => (
+        <option key={run.head.id} value={run.head.id}>
+          {keptRunName(run)}
+        </option>
+      ))}
+    </select>
+  );
+
 /**
  * TSUITE, Tests: the Combat mode and the Test run; every test, by its Test tier, with its fights by their seeds; and the
  * chosen test.
@@ -230,13 +271,21 @@ export const TestsTab = memo(function TestsTab(props: {
   /** The fight that is watched, whose test is the chosen one, and what that test shows. */
   watched: TestFight;
   about: string;
+  /** TSUITE, Kept Test runs: those of the folder, and the one that shows; null where the screen judges by itself. */
+  kept: KeptShown<TestRun>;
+  shown: RunShown | null;
+  /** The name of a Test run that was asked for and that the folder does not hold; null where there is none. */
+  missing: string | null;
+  onRun: (name: string | null) => void;
+  onMakeRun: () => void;
   onMode: (mode: CombatMode) => void;
   onChoose: (id: string) => void;
   onWatch: (fight: TestFight) => void;
 }) {
-  const { watched, onChoose } = props;
+  const { watched, kept, shown, onChoose } = props;
   const { mode } = watched;
-  const known = useSyncExternalStore(testJudges.subscribe, testJudges.now);
+  const judged = useSyncExternalStore(testJudges.subscribe, testJudges.now);
+  const known = shown?.known ?? judged;
   const chosenPart = useRef<HTMLElement>(null);
   const choose = useCallback(
     (id: string) => {
@@ -246,18 +295,32 @@ export const TestsTab = memo(function TestsTab(props: {
     },
     [onChoose],
   );
-  const run = known.run?.mode === mode ? known.run.state : null;
-  const playing = run === 'plays';
+  const playing = judged.run?.state === 'plays';
+  const run =
+    shown === null
+      ? judged.run?.mode === mode
+        ? judged.run.state
+        : null
+      : shown.run.passed
+        ? 'passed'
+        : 'failed';
   return (
     <div className="tsim-tab" data-testid="suite-tests">
       <section className="combat-panel-part suite-run" aria-label="Test run">
         <div className="combat-panel-buttons">
+          <KeptRuns runs={kept.runs} shown={shown} playing={playing} onRun={props.onRun} />
           <select
             data-testid="suite-mode"
             aria-label="Combat mode"
-            title={playing ? 'A Test run is under way in this Combat mode' : 'Combat mode'}
+            title={
+              playing
+                ? 'A Test run is under way in this Combat mode'
+                : shown === null
+                  ? 'Combat mode'
+                  : `${shown.name} was made in this Combat mode`
+            }
             value={mode}
-            disabled={playing}
+            disabled={playing || shown !== null}
             onChange={(event) => {
               props.onMode(event.target.value as CombatMode);
               letGo(event);
@@ -280,7 +343,7 @@ export const TestsTab = memo(function TestsTab(props: {
               if (playing) {
                 testJudges.stopRun();
               } else {
-                testJudges.makeRun(mode);
+                props.onMakeRun();
               }
             }}
           >
@@ -292,14 +355,40 @@ export const TestsTab = memo(function TestsTab(props: {
           data-testid="suite-run-line"
           data-state={run ?? 'none'}
         >
-          {runLine(known, mode)}
+          {shown === null ? runLine(judged, mode) : runEndText(shown.run)}
         </p>
-        <WithVariant name={known.variant?.name ?? null} />
-        {known.failure === null ? null : (
-          <p className="combat-panel-line tone-warning" data-testid="suite-failure">
-            {known.failure}
+        {shown === null ? null : (
+          <p className="combat-panel-line secondary" data-testid="suite-kept-made">
+            {keptRunText(shown.run)}
           </p>
         )}
+        <WithVariant
+          name={known.variant?.name ?? null}
+          lines={shown?.run.head.variant === undefined ? undefined : variantLines(shown.run.head.variant)}
+        />
+        {shown === null || shown.changed.length === 0 ? null : (
+          <p className="combat-panel-line tone-warning" data-testid="suite-kept-changed">
+            {changedText(shown.changed)}
+          </p>
+        )}
+        {props.missing === null ? null : (
+          <p className="combat-panel-line tone-warning" data-testid="suite-kept-missing">
+            The folder holds no Test run {props.missing}
+          </p>
+        )}
+        {judged.failure === null ? null : (
+          <p className="combat-panel-line tone-warning" data-testid="suite-failure">
+            {judged.failure}
+          </p>
+        )}
+        <FolderLine
+          part={TEST_RUNS.folder}
+          alone={NONE_KEPT}
+          tooltip={`${KEPT_BY}: into ${TEST_RUNS.folder} within the one chosen`}
+          failure={kept.failure}
+          testId="suite-folder"
+          onAsk={askForTestRunsFolder}
+        />
       </section>
       <section className="combat-panel-part suite-table" aria-label="Tests">
         <div className="suite-row suite-head" aria-hidden="true">
@@ -363,6 +452,8 @@ export function FightEvents(props: { events: readonly FightEvent[]; onEvent: (ev
 export const FightOutcome = memo(function FightOutcome(props: {
   /** What came of the fight; null while it is still played out. */
   result: TestResult | null;
+  /** What is said where it went otherwise in the kept Test run that shows; null where it did not, or where none shows. */
+  otherwise: string | null;
   /** VARIANT: the name of the one with which it was fought; null for the game as it is. */
   variant: string | null;
   /** What is said in place of the result while there is none. */
@@ -383,6 +474,11 @@ export const FightOutcome = memo(function FightOutcome(props: {
   return (
     <section className="combat-panel-part" aria-label="Combat outcome" data-testid="suite-outcome">
       <p className="combat-panel-phase">{outcomeText(result)}</p>
+      {props.otherwise === null ? null : (
+        <p className="combat-panel-line tone-warning" data-testid="suite-otherwise">
+          {props.otherwise}
+        </p>
+      )}
       <WithVariant name={props.variant} />
       <div>
         {expectationsIn(result).map(({ text, held }) => (

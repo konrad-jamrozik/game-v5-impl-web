@@ -34,6 +34,10 @@ export const SUITE_HELP_PARTS: readonly { readonly heading: string; readonly tex
     text: 'every Tactical AI test by its Test tier, then the Normal maps, each with its fights by their seeds. Pressing a fight plays it, and pressing the name of a test shows what it asks for. ✓: the fight held every Test expectation. !: it held them, with Nonsense in it. ✗: it did not hold one. ·: it is not judged yet. The mark before a name is for the whole test. Make a Test run plays every fight anew, in order, up to the first Test tier that is not passed.',
   },
   {
+    heading: 'Kept Test runs',
+    text: 'a whole Test run is kept in the folder under a name, e.g. t-k3f9, also one that Claude has made. The list over the tests shows what a kept one found in place of what is judged here, and its fights are played with the Variant that it was made with. Where a fight goes otherwise by now, the Fight tab says how it ended then.',
+  },
+  {
     heading: 'Fight',
     text: 'what came of the fight, who fell, and each Nonsense. Pressing one of these shows its moment.',
   },

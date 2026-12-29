@@ -14,8 +14,9 @@ import {
 import type { MatchUpRun } from '../../simulators/match-ups/match-up.ts';
 import { combatsToFightAgain, countingWith, endedAlike } from '../../simulators/match-ups/still-counts.ts';
 import { combatPool } from '../autopilot-runs/launching.ts';
+import type { KeptShown } from '../recordings/kept-in-folder.ts';
 import { useTried } from '../variants/tried.ts';
-import { useMatchUpRuns, type KeptMatchUps } from './kept-match-ups.ts';
+import { useMatchUpRuns } from './kept-match-ups.ts';
 import { goneLines } from './lines.ts';
 
 /* Another Game build */
@@ -73,7 +74,7 @@ function useFoughtAlike(run: MatchUpRun | null): boolean | null {
 /* What shows */
 
 export interface MatchUpsShown {
-  readonly kept: KeptMatchUps;
+  readonly kept: KeptShown<MatchUpRun>;
   /** The run that is chosen; null where there is none. */
   readonly run: MatchUpRun | null;
   readonly teams: readonly TeamCompared[];

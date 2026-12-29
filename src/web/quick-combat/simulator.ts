@@ -13,8 +13,6 @@ import {
   type Side,
 } from '../../engine/index.ts';
 import type { OddsSetup } from '../../simulators/odds.ts';
-import { isPlayedAlike } from '../../simulators/variants/variant.ts';
-import { newSeed } from '../tactical-combat/combat-model.ts';
 import {
   combatantsOfTeams,
   keptTeams,
@@ -23,7 +21,9 @@ import {
   setupContentOf,
   type SetupContent,
   type SideSetup,
-} from '../tactical-combat/team-rows.ts';
+} from '../../simulators/team-rows.ts';
+import { isPlayedAlike } from '../../simulators/variants/variant.ts';
+import { newSeed } from '../tactical-combat/combat-model.ts';
 import { OPENING_VIEW_OPTIONS, type ViewOptions } from '../tactical-combat/view-options.ts';
 import { teamsOfSetup } from '../recordings/fight-again.ts';
 

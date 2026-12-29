@@ -6,13 +6,19 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import type { CombatMap, TacticalCombatSetup, TacticalCombatState } from '../../engine/index.ts';
+import {
+  drillBeginInputs,
+  drillMap,
+  drillOf,
+  drillPlaceInputs,
+  drillSetup,
+} from '../../simulators/tactics/drills.ts';
 import type { OpenedRecording } from '../recordings/opening.ts';
 import { newSeed, seedAfter } from '../tactical-combat/combat-model.ts';
 import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { mapShown } from '../tactical-combat/map-model.ts';
 import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
 import type { ViewOptions } from '../tactical-combat/view-options.ts';
-import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
 import { TACTICS_HELP_PARTS } from '../tactics/help.ts';
 import { SETUP_TABS, TACTICS_TABS } from '../tactics/options.ts';
 import { useTried } from '../variants/tried.ts';

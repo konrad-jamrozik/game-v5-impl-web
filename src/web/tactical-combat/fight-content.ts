@@ -10,8 +10,8 @@ import {
   type PieceCatalog,
   type RulesVariant,
 } from '../../engine/index.ts';
+import { pieceCatalogOfTools } from '../../simulators/pieces.ts';
 import type { ShotOf } from './combat-model.ts';
-import { pieceCatalogOfTools } from './map-model.ts';
 
 export interface FightContent {
   /**

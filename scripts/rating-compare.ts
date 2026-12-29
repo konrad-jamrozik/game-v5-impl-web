@@ -16,7 +16,7 @@
 import './name-build.ts';
 import { parseArgs } from 'node:util';
 import { comparisonOf, goneOf, teamsCompared } from '../src/simulators/match-ups/comparing.ts';
-import { matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
+import { MATCH_UPS, matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
 import { countingWith } from '../src/simulators/match-ups/still-counts.ts';
 import { rulesVariantOf, variantLines } from '../src/simulators/variants/variant.ts';
 import {
@@ -30,7 +30,7 @@ import {
   type MatchUpTable,
 } from '../src/web/match-ups/lines.ts';
 import { isFoughtAlike } from './fought-alike.ts';
-import { matchUpRunNamed } from './match-up-files.ts';
+import { keptRunNamed } from './kept-files.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 import { columns, indented } from './text-columns.ts';
 import { gdrsWith, variantNamed } from './variant-file.ts';
@@ -41,7 +41,7 @@ const { values, positionals } = parseArgs({
 });
 
 const folder = recordingsFolder(values.folder);
-const run = matchUpRunNamed(folder, positionals[0]);
+const run = keptRunNamed(folder, MATCH_UPS, positionals[0]);
 const { head } = run;
 const name = matchUpRunName(head.id);
 const tried = values.variant === undefined ? head.variant : variantNamed(values.variant, folder);

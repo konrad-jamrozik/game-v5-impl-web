@@ -1,7 +1,7 @@
 /**
  * CSIM, Setup: what the Combat panel shows while no Tactical combat is under way: the Teams tab, which says who fights,
  * the Combatant archetypes tab, which the Tactics simulator has too, and under either the Combat mode, the seed, the
- * Plain view checkbox, and Place. What a row holds is decided in `tactical-combat/team-rows.ts`.
+ * Plain view checkbox, and Place. What a row holds is decided in `src/simulators/team-rows.ts`.
  */
 import type { ReactNode } from 'react';
 import {
@@ -13,10 +13,6 @@ import {
   type CombatMode,
   type Side,
 } from '../../engine/index.ts';
-import { groupOf } from '../../simulators/variants/values.ts';
-import { levelText } from '../attributes.ts';
-import { INVALID_MAP_LINE } from '../tactical-combat/combat-model.ts';
-import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import {
   MISSIONS_MOST,
   archetypeOfRow,
@@ -39,7 +35,11 @@ import {
   type SetupContent,
   type SideSetup,
   type TeamsSetup,
-} from '../tactical-combat/team-rows.ts';
+} from '../../simulators/team-rows.ts';
+import { groupOf } from '../../simulators/variants/values.ts';
+import { levelText } from '../attributes.ts';
+import { INVALID_MAP, INVALID_MAP_LINE } from '../tactical-combat/combat-model.ts';
+import { MAP_PALETTE } from '../tactical-combat/palette.ts';
 import { groupDigits } from '../format.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
@@ -543,7 +543,7 @@ export function CombatSetup(props: {
         onPlainView={props.onPlainView}
         // While the Combat map shown is not valid, its line stands above Place; otherwise the message of a rejection does.
         line={props.mapValid ? props.message : INVALID_MAP_LINE}
-        disabledReason={props.mapValid ? null : 'This Combat map is not valid'}
+        disabledReason={props.mapValid ? null : INVALID_MAP}
         onPlace={props.onPlace}
       />
     </>

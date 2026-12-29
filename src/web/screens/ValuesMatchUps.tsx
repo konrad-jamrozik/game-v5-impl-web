@@ -7,8 +7,8 @@
 import { useState } from 'react';
 import type { GdrCatalog } from '../../engine/index.ts';
 import type { Comparison } from '../../simulators/match-ups/comparing.ts';
+import { MATCH_UPS, matchUpRunName } from '../../simulators/match-ups/match-up-files.ts';
 import type { ChangedKind } from '../../simulators/match-ups/match-up.ts';
-import { MATCH_UPS_FOLDER, matchUpRunName } from '../../simulators/match-ups/match-up-files.ts';
 import { askForMatchUpsFolder } from '../match-ups/kept-match-ups.ts';
 import {
   FOLLOWS,
@@ -142,7 +142,7 @@ const GoneLines = ({ gone }: Pick<MatchUpsShown, 'gone'>) =>
   );
 
 const NO_RUN = 'No Match-up run is kept';
-const MADE_BY = 'npm run match-ups:fight has one fought and writes it into the folder';
+const MADE_BY = `${MATCH_UPS.madeBy} has one fought and writes it into the folder`;
 
 const FORETOLD = 'How well the winner is foretold';
 
@@ -218,9 +218,9 @@ function RunPane({
       <GoneLines gone={gone} />
       {run === null ? null : <Answers testId="match-ups-run-facts" lines={runFacts(run)} />}
       <FolderLine
-        part={MATCH_UPS_FOLDER}
+        part={MATCH_UPS.folder}
         alone={NO_RUN}
-        tooltip={`${MADE_BY}: into ${MATCH_UPS_FOLDER} within the one chosen, where the game finds it`}
+        tooltip={`${MADE_BY}: into ${MATCH_UPS.folder} within the one chosen, where the game finds it`}
         failure={kept.failure}
         testId="match-ups-folder"
         onAsk={askForMatchUpsFolder}

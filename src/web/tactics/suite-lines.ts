@@ -4,6 +4,7 @@
  */
 import {
   COMBAT_MODE_NAMES,
+  deepEqual,
   type CombatMode,
   type FightRecord,
   type NonsenseKind,
@@ -11,8 +12,7 @@ import {
   type Side,
   type TacticalCombatState,
 } from '../../engine/index.ts';
-import { SUITE_STEPS, TEST_SUITE, type SuiteTest } from './tactical-ai-tests.ts';
-import { fightsOf, resultIn, resultsIn, type SuiteKnown } from './test-judges.ts';
+import { SUITE_STEPS, TEST_SUITE, type SuiteTest } from '../../simulators/tactics/tactical-ai-tests.ts';
 import {
   isNormalMap,
   nonsenseAt,
@@ -22,7 +22,11 @@ import {
   type Arena,
   type TestFight,
   type TestResult,
-} from './test-fights.ts';
+} from '../../simulators/tactics/test-fights.ts';
+import { testRunName } from '../../simulators/tactics/test-run-files.ts';
+import type { TestRun } from '../../simulators/tactics/test-run.ts';
+import { whenText } from '../recordings/recording-lines.ts';
+import { fightsOf, resultIn, resultsIn, type RunShown, type SuiteKnown } from './suite-known.ts';
 
 /** How a fight of the suite is marked: it broke a Test expectation, or held them all, with Nonsense or without. */
 export type FightMark = 'unjudged' | 'held' | 'nonsense' | 'failed';
@@ -123,6 +127,46 @@ export function fightTooltip(fight: TestFight, result: TestResult | null): strin
   return [`${fightName(fight)}: ${outcomeText(result)}`, ...wrong, ...nonsense].join('\n');
 }
 
+/** What came of a Test run that went to its end, by the tests of its last step that it did not pass. */
+const endText = (mode: CombatMode, step: string, failed: readonly string[]): string =>
+  failed.length === 0
+    ? `Passed in the ${COMBAT_MODE_NAMES[mode]} Combat mode: every Test tier and every Normal map`
+    : `Not passed: ${failed.join(', ')}. ${step.replace(/:.*/, '')} has to be passed before anything after it is played`;
+
+/** What came of a kept Test run. */
+export const runEndText = ({ head, step, tests }: TestRun): string =>
+  endText(
+    head.mode,
+    step,
+    tests.flatMap(({ name, passed }) => (passed ? [] : [name])),
+  );
+
+/** When, by whom, and by which Game build a kept Test run was made, e.g. "2026-12-29 10:15, by Claude · Game build …". */
+export const keptRunText = ({ head: { begun, by, gameBuild } }: TestRun): string =>
+  `${whenText(begun)}, ${by === undefined ? 'in the game' : `by ${by}`} · Game build ${gameBuild}`;
+
+/** What a kept Test run is called in a list of them, e.g. "t-k3f9 · 2026-12-29 10:15 · Turn-based · not passed". */
+export const keptRunName = ({ head: { id, begun, mode, variant }, passed }: TestRun): string =>
+  [
+    testRunName(id),
+    whenText(begun),
+    COMBAT_MODE_NAMES[mode],
+    ...(variant === undefined ? [] : [variant.name]),
+    passed ? 'passed' : 'not passed',
+  ].join(' · ');
+
+/** What is said of the tests of a kept Test run that are gone or ask for something else by now. */
+export const changedText = (changed: readonly string[]): string =>
+  `Changed since, so what came of them no longer shows: ${changed.join(', ')}`;
+
+/** What is said where a fight of a kept Test run goes otherwise by now; null where it goes the same, or is none of it. */
+export function otherwiseText({ name, known }: RunShown, result: TestResult): string | null {
+  const then = resultIn(known, result);
+  return then === null || deepEqual(then, result)
+    ? null
+    : `This Game build fights it otherwise. In ${name}: ${outcomeText(then)}`;
+}
+
 /** How far a Test run has come, or what came of it; and before any, how many fights of the suite are judged. */
 export function runLine(known: SuiteKnown, mode: CombatMode): string {
   const { run } = known;
@@ -137,15 +181,16 @@ export function runLine(known: SuiteKnown, mode: CombatMode): string {
   if (run.state === 'plays') {
     return `${heading} · ${judged(tests)}`;
   }
-  if (run.state === 'passed') {
-    return `Passed in the ${COMBAT_MODE_NAMES[mode]} Combat mode: every Test tier and every Normal map`;
-  }
   if (run.state === 'stopped') {
     return `Stopped at ${heading} · ${judged(TEST_SUITE)}`;
   }
   const failed = tests.filter((test) => standingOf(known, test, mode) === 'failed');
-  const [step = heading] = heading.split(':');
-  return `Not passed: ${failed.map(({ name }) => name).join(', ')}. ${step} has to be passed before anything after it is played`;
+  const end = endText(
+    mode,
+    heading,
+    failed.map(({ name }) => name),
+  );
+  return run.name === null ? end : `${end} · kept as ${run.name}`;
 }
 
 /** Something that happened in a fight, to which its replay can be taken. */

@@ -11,13 +11,17 @@ import {
   type CombatMode,
   type TacticalCombatState,
 } from '../../engine/index.ts';
+import type { Drill } from '../../simulators/tactics/drill-ground.ts';
+import { DRILLS } from '../../simulators/tactics/drills.ts';
+import {
+  TEST_TIERS,
+  TACTICAL_AI_TESTS,
+  expectationText,
+} from '../../simulators/tactics/tactical-ai-tests.ts';
+import type { SetupContent } from '../../simulators/team-rows.ts';
 import { groupsInGame, type ValuePlace } from '../../simulators/variants/values.ts';
 import { MAP_PALETTE } from '../tactical-combat/palette.ts';
-import type { SetupContent } from '../tactical-combat/team-rows.ts';
-import { TEST_TIERS, TACTICAL_AI_TESTS, expectationText } from '../tactics/tactical-ai-tests.ts';
-import type { Drill } from '../tactics/drill-ground.ts';
-import { DRILLS, drillLines } from '../tactics/drills.ts';
-import { tacticianBlock, tacticianEntries, tacticianEntryLine } from '../tactics/lines.ts';
+import { drillLines, tacticianBlock, tacticianEntries, tacticianEntryLine } from '../tactics/lines.ts';
 import { VALUES_CHOICES } from '../tactics/value-notes.ts';
 import { letGo } from '../ui.tsx';
 import { useValueEditing } from '../variants/value-editing.ts';

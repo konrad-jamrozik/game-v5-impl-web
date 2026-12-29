@@ -13,9 +13,9 @@ import {
   type ViewOptions,
 } from '../tactical-combat/view-options.ts';
 import { COMBAT_MODES } from '../../engine/index.ts';
-import { OPENING_DRILL, drillOf } from './drills.ts';
-import { TEST_SEEDS, TEST_SUITE, isWatchedSeed } from './tactical-ai-tests.ts';
-import type { TestFight } from './test-fights.ts';
+import { OPENING_DRILL, drillOf } from '../../simulators/tactics/drills.ts';
+import { TEST_SEEDS, TEST_SUITE, isWatchedSeed } from '../../simulators/tactics/tactical-ai-tests.ts';
+import type { TestFight } from '../../simulators/tactics/test-fights.ts';
 import { VALUES_CHOICES } from './value-notes.ts';
 
 /** The Global configuration setting that holds the view options. */

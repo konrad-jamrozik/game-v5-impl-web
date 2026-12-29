@@ -12,6 +12,7 @@ import {
   mostHealthOf,
   personsCombatRating,
   type Attributes,
+  type CombatMap,
   type CombatMode,
   type GdrCatalog,
   type MissionSiteArchetypeGdr,
@@ -100,24 +101,46 @@ export const enemiesAt = (
         );
   });
 
+/** Two sides as a Tactical combat takes them. */
+interface SidesSetUp {
+  /** The identifier of the Combat map, or the whole of one that the Game build does not have. */
+  readonly map: string | CombatMap;
+  readonly agents: readonly TacticalCombatantSetup[];
+  readonly enemies: readonly TacticalCombatantSetup[];
+  readonly seed: string;
+  /** The Simultaneous mode, in which every Mission is fought, when absent. */
+  readonly mode?: CombatMode;
+  /** Off, as in every Mission, when absent. */
+  readonly plainView?: boolean;
+}
+
 /** The Tactical setup seed of a Tactical combat that is set up and auto-resolved as that of a Mission is. */
-export const setupSeedOf = (
-  sides: {
-    readonly map: string;
-    readonly agents: readonly TacticalCombatantSetup[];
-    readonly enemies: readonly TacticalCombatantSetup[];
-    readonly seed: string;
-    /** The Simultaneous mode, in which every Mission is fought, when absent. */
-    readonly mode?: CombatMode;
-  },
-  variant: RulesVariant | null,
-): string =>
+export const setupSeedOf = (sides: SidesSetUp, variant: RulesVariant | null): string =>
   encodeTacticalSetupSeed({
     gameBuild: GAME_BUILD,
     mode: 'simultaneous',
-    ...sides,
     plainView: false,
+    ...sides,
     ...(variant === null ? {} : { variant }),
     values: {},
     inputs: [{ time: 0, input: { kind: 'begin' } }],
   });
+
+/** Two sides who are to meet in Tactical combats as often as somebody asks for, each time with other luck. */
+export interface Pairing {
+  /** By which whoever asks knows them, e.g. the identifier of a Mission site. */
+  readonly id: string;
+  /** All on which their Combats depend, as one text: as long as it stays the same, each of them goes the same way. */
+  readonly key: string;
+  readonly people: number;
+  /** The Tactical setup seed of the Combat that has a number, counted from 1. */
+  readonly setupSeedOf: (n: number) => string;
+}
+
+/** CSIM, Many Tactical combats: two teams that are set up. The Combat that has a number has the same number as its seed. */
+export const pairingSetUp = (sides: Omit<SidesSetUp, 'seed'>, variant: RulesVariant | null): Pairing => ({
+  id: 'set up',
+  key: JSON.stringify([sides, variant]),
+  people: sides.agents.length + sides.enemies.length,
+  setupSeedOf: (n) => setupSeedOf({ ...sides, seed: String(n) }, variant),
+});

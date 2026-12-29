@@ -6,14 +6,6 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TICK, type PieceCatalog, type TacticalCombatState } from '../../engine/index.ts';
-import type { CameraState } from '../tactical-combat/camera.ts';
-import { selectionOf, type Selection } from '../tactical-combat/combat-model.ts';
-import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
-import type { SetupContent } from '../tactical-combat/team-rows.ts';
-import { setUpAgain, type FoughtAgain } from '../recordings/fight-again.ts';
-import { FightRecorder, flagged, type FlagSaw } from '../recordings/fight-recorder.ts';
-import { BEFORE_FLAG, type OpenedRecording } from '../recordings/opening.ts';
-import { eventsFound, momentText } from '../recordings/recording-lines.ts';
 import {
   cameraOf,
   inOrder,
@@ -22,6 +14,15 @@ import {
   type RecordedOn,
   type TacticalRecording,
 } from '../../simulators/recordings/recording.ts';
+import { seenAsOf } from '../../simulators/recordings/seen.ts';
+import type { SetupContent } from '../../simulators/team-rows.ts';
+import type { CameraState } from '../tactical-combat/camera.ts';
+import { selectionOf, type Selection } from '../tactical-combat/combat-model.ts';
+import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
+import { setUpAgain, type FoughtAgain } from '../recordings/fight-again.ts';
+import { FightRecorder, flagged, type FlagSaw } from '../recordings/fight-recorder.ts';
+import { BEFORE_FLAG, type OpenedRecording } from '../recordings/opening.ts';
+import { eventsFound, momentText } from '../recordings/recording-lines.ts';
 import {
   keepRecording,
   openRecordings,
@@ -29,7 +30,6 @@ import {
   restWhileFighting,
   useRecordings,
 } from '../recordings/recordings.ts';
-import { seenAsOf } from '../../simulators/recordings/seen.ts';
 import {
   NOT_WATCHED_YET,
   watchRecording,

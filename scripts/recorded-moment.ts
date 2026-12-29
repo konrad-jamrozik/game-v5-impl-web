@@ -13,7 +13,6 @@ import {
   type TacticalCombatState,
   type TacticalSetupSeed,
 } from '../src/engine/index.ts';
-import { playedOn } from '../src/web/tactical-combat/tactical-runner.ts';
 import type { Findings, TacticalRecording } from '../src/simulators/recordings/recording.ts';
 import {
   SEEN_EVERY,
@@ -22,9 +21,10 @@ import {
   seenOf,
   unpacked,
 } from '../src/simulators/recordings/seen.ts';
+import { answered, type Arena } from '../src/simulators/tactics/test-fights.ts';
+import { playedOn } from '../src/web/tactical-combat/tactical-runner.ts';
 import { inputsOfFight, statesSeen } from '../src/web/recordings/states-seen.ts';
 import { workedOut } from '../src/web/recordings/work-out.ts';
-import { answered, type Arena } from '../src/web/tactics/test-fights.ts';
 import type { NamedMoment } from './recordings-folder.ts';
 
 /** What is told of a moment of a Tactical recording. */

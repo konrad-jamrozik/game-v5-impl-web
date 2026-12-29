@@ -13,7 +13,6 @@ import { join } from 'node:path';
 import type { RulesVariant } from '../src/engine/index.ts';
 import { isRejection } from '../src/engine/result.ts';
 import { catalogFor } from '../src/engine/variants.ts';
-import { bootstrapGdrCatalog, type GdrCatalog } from '../src/gdr/index.ts';
 import {
   VARIANTS_FOLDER,
   isVariantFile,
@@ -22,6 +21,7 @@ import {
 } from '../src/simulators/variants/variant-files.ts';
 import { variantInText } from '../src/simulators/variants/variant-text.ts';
 import { refusalOf, rulesVariantOf, type Variant } from '../src/simulators/variants/variant.ts';
+import { bootstrapGdrCatalog, type GdrCatalog } from '../src/gdr/index.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 
 function variantInFile(path: string): Variant {
@@ -58,15 +58,17 @@ export function variantNamed(named: string, folder?: string): Variant {
   return variant;
 }
 
-/** What Combats read of the Variant that `--variant` names, for a command that plays nothing but Combats. */
-export function fightVariantNamed(named: string, folder?: string): RulesVariant {
-  const variant = variantNamed(named, folder);
+/** What Combats read of a Variant, for a command that plays nothing but Combats. */
+export function fightRulesOf(variant: Variant): RulesVariant {
   const rules = rulesVariantOf(variant);
   if (rules === undefined) {
     throw new Error(`The Variant ${variant.name} changes nothing by which a Combat is fought.`);
   }
   return rules;
 }
+
+export const fightVariantNamed = (named: string, folder?: string): RulesVariant =>
+  fightRulesOf(variantNamed(named, folder));
 
 /** The GDRs of the game, or those that it has with a Variant. */
 export function gdrsWith(variant: RulesVariant | undefined): GdrCatalog {

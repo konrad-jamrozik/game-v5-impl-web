@@ -18,6 +18,7 @@ import {
   type Flag,
   type TacticalRecording,
 } from '../src/simulators/recordings/recording.ts';
+import { suiteAskedBy } from '../src/simulators/tactics/test-address.ts';
 import { keptNamed, namesCombat, recordingOfCombat, seenKept } from './autopilot-files.ts';
 import { FOLDER_VARIABLE, folderHere } from './folder-here.ts';
 
@@ -124,6 +125,9 @@ type NamedRead = NamedMoment | (RecordingRead & { readonly time: null });
 
 /** What a name says, without what was seen of a Combat of the Autopilot simulator. */
 function readNamed(name: string, list: readonly RecordingRead[], folder: string | null): NamedRead {
+  if (suiteAskedBy(name) !== null) {
+    throw new Error('That is a fight of the Tactical AI tests. `npm run ai:look -- "<link>"` tells of it.');
+  }
   if (namesCombat(name) && folder !== null) {
     const [called = '', at] = name.includes('#') ? [name] : name.split('@');
     const { combat } = keptNamed(folder, called);

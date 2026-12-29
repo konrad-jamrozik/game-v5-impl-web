@@ -39,7 +39,7 @@ import {
   type Comparison,
   type TeamCompared,
 } from '../src/simulators/match-ups/comparing.ts';
-import { matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
+import { MATCH_UPS, matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
 import type { ChangedKind, MatchUpRun, MatchUpTeam } from '../src/simulators/match-ups/match-up.ts';
 import { countingWith } from '../src/simulators/match-ups/still-counts.ts';
 import {
@@ -60,7 +60,7 @@ import { countOption } from './count-option.ts';
 import { isFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
 import { FIRST_TURNS, earnedIn, valuesOfCase } from './limit-cases.ts';
-import { matchUpRunIds, matchUpRunIn } from './match-up-files.ts';
+import { keptIds, keptIn } from './kept-files.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 import {
@@ -201,8 +201,8 @@ const campaigns = (tier: ByCampaigns): readonly string[] => {
   return [...why(tier), '--runs', String(runs), '--turns', String(turns), '--combats', combats];
 };
 function matchUps(tier: Tier, change: readonly ChangedKind[]): readonly string[] {
-  const [last] = matchUpRunIds(folder);
-  const seed = last === undefined ? undefined : matchUpRunIn(folder, last)?.head.seed;
+  const [last] = keptIds(folder, MATCH_UPS);
+  const seed = last === undefined ? undefined : keptIn(folder, MATCH_UPS, last)?.head.seed;
   return [
     ...why(tier),
     ...['--change', change.join(','), '--fights', String(fights)],
@@ -363,7 +363,7 @@ interface Told {
   readonly gone: readonly string[];
 }
 
-const runs = matchUpRunIds(folder).flatMap((id) => matchUpRunIn(folder, id) ?? []);
+const runs = keptIds(folder, MATCH_UPS).flatMap((id) => keptIn(folder, MATCH_UPS, id) ?? []);
 const told = new Map<MatchUpRun, Told | null>();
 
 /** Null where none of the Combats of a run still counts. */

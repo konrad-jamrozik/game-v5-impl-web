@@ -17,7 +17,7 @@
  * the Speed 1×, 10 Time Units each.
  */
 import { TILE_VOXELS, edgePieceOn, hasEdge, turnedSize, type EdgePosition } from '../../engine/index.ts';
-import { hash } from '../shots.ts';
+import { hash } from '../../simulators/hash.ts';
 import type { FigureLimp, ScenePoint } from './combat-view.ts';
 import type { Mat3 } from './figure-kit.ts';
 import type { FigureBuild } from './figure-parts.ts';

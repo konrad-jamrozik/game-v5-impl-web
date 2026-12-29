@@ -28,11 +28,11 @@ import {
   type TacticalCombatantSetup,
   type TilePosition,
 } from '../../engine/index.ts';
+import { kindOfName } from '../../simulators/recordings/recording.ts';
+import { withAreasAround, type Drill, type DrillCombatant } from '../../simulators/tactics/drill-ground.ts';
+import type { SetupContent } from '../../simulators/team-rows.ts';
 import type { CameraState } from '../tactical-combat/camera.ts';
 import { ableToFight, timeUnitsText } from '../tactical-combat/combat-model.ts';
-import type { SetupContent } from '../tactical-combat/team-rows.ts';
-import { kindOfName } from '../../simulators/recordings/recording.ts';
-import { withAreasAround, type Drill, type DrillCombatant } from './drill-ground.ts';
 
 /** The identifier of the Drill that a Cut-out is, which no other Drill has. */
 const CUT_OUT_ID = 'cut_out';
