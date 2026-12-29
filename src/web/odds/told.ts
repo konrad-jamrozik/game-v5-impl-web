@@ -29,8 +29,18 @@ const TONES: readonly (readonly [from: number, tone: string])[] = [
   [60, 'tone-warning'],
 ];
 
+/** How many of a hundred Combats are Won. Only where none is Won is it 0, and only where all are Won is it 100. */
+export const wonPercent = (won: number, fought: number): number =>
+  won === 0 || won === fought
+    ? (100 * won) / fought
+    : Math.min(99, Math.max(1, Math.round((100 * won) / fought)));
+
+/** The colour in which such a percentage stands wherever it is shown. */
+export const wonTone = (percent: number): string =>
+  TONES.find(([from]) => percent >= from)?.[1] ?? 'tone-bad';
+
 interface ToldOdds {
-  /** The odds as a whole percentage. Only teams that won none are at 0, and only those that won all at 100. */
+  /** The odds as a whole percentage. */
   readonly percent: number;
   readonly label: string;
   readonly tone: string;
@@ -45,13 +55,12 @@ export function toldOdds({
   outcomes: { Won: won },
 }: Pick<QuickCombatTotals, 'fought' | 'outcomes'>): ToldOdds {
   const share = won / fought;
-  const percent =
-    won === 0 || won === fought ? 100 * share : Math.min(99, Math.max(1, Math.round(100 * share)));
+  const percent = wonPercent(won, fought);
   const apart = APART_MOST + 100 * ERRORS_OF_95 * Math.sqrt((share * (1 - share)) / fought);
   return {
     percent,
     label: LABELS.find(([from]) => percent >= from)?.[1] ?? HOPELESS,
-    tone: TONES.find(([from]) => percent >= from)?.[1] ?? 'tone-bad',
+    tone: wonTone(percent),
     least: Math.max(0, Math.round(100 * share - apart)),
     most: Math.min(100, Math.round(100 * share + apart)),
   };
