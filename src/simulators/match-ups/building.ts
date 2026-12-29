@@ -17,12 +17,9 @@ import {
 } from '../../engine/index.ts';
 import type { OddsSetup } from '../odds.ts';
 import { agentsOf, enemiesAt, sizeOf, type AlikeAgent, type AlikeAgents } from '../teams.ts';
-import { nextStep, type TeamSought, type TeamTried } from '../values/team-search.ts';
 import type { Change, ChangedKind, LeftOut, MatchUp, MatchUpTeam, QuickWins } from './match-up.ts';
 import { MOMENTS, WAYS, boughtBy, sitesBy, type Kit, type Moment, type Way } from './moments.ts';
-
-/** Fights the Quick combats by which the Odds of a Mission are told, for each of several setups. */
-export type FightForOdds = (setups: readonly OddsSetup[]) => Promise<readonly QuickWins[]>;
+import { sizesFound, type FightForOdds, type SizeSearch } from './team-sizes.ts';
 
 /** How many Agents of a team are a third of it. */
 export const thirdOf = (size: number): number => Math.max(1, Math.round(size / 3));
@@ -189,39 +186,22 @@ async function sizesOf(
   gdrs: GdrCatalog,
   fight: FightForOdds,
 ): Promise<readonly (number | null)[]> {
-  const searches = places.map((place) => {
-    const sought: TeamSought = {
+  const searches = places.map((place): SizeSearch => ({
+    sought: {
       most: mostAgents(place, gdrs),
       combats: ODDS_COMBATS,
       needed: (place.way.wins * ODDS_COMBATS) / 100,
       // It is only where the search begins, so a Combat rating is not needed for it.
       even: place.site.enemies.reduce((sum, [, count]) => sum + count, 0),
-    };
+    },
     // Fewer Agents than the least are no such team, so they count as one that has lost.
-    const tried: TeamTried[] = [{ agents: place.way.least - 1, fought: ODDS_COMBATS, won: 0, passes: false }];
-    return { place, sought, tried };
-  });
-  for (;;) {
-    const asked = searches.flatMap((search) => {
-      const step = nextStep(search.sought, search.tried);
-      return 'need' in step ? [] : step.tries.map((agents) => ({ search, agents }));
-    });
-    if (asked.length === 0) {
-      break;
-    }
-    const wins = await fight(
-      asked.map(({ search: { place }, agents }) => setupOf(place.site, usualTeam(place, agents, gdrs), gdrs)),
-    );
-    asked.forEach(({ search: { sought, tried }, agents }, at) => {
-      const { fought, won } = wins[at] as QuickWins;
-      tried.push({ agents, fought, won, passes: won >= sought.needed });
-    });
-  }
-  return searches.map(({ sought, tried }) => {
-    const step = nextStep(sought, tried);
-    const need = 'need' in step ? step.need : null;
+    tried: [{ agents: place.way.least - 1, fought: ODDS_COMBATS, won: 0, passes: false }],
+    setupOf: (agents) => setupOf(place.site, usualTeam(place, agents, gdrs), gdrs),
+  }));
+  const needs = await sizesFound(searches, fight);
+  return searches.map(({ sought, tried }, at) => {
     const most = tried.find(({ agents }) => agents === sought.most);
-    return need ?? (most !== undefined && most.won >= LEAST_WINS * most.fought ? most.agents : null);
+    return needs[at] ?? (most !== undefined && most.won >= LEAST_WINS * most.fought ? most.agents : null);
   });
 }
 

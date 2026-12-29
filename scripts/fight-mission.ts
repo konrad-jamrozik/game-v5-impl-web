@@ -74,5 +74,6 @@ export function foughtMission(job: MissionFightJob): MissionFightResult {
     ...lossesOfJob(job, result, gdrs),
     took,
     ...(course === undefined ? {} : { course }),
+    ...(job.withFates === true ? { fates: { agents: result.agents, enemies: result.enemies } } : {}),
   };
 }

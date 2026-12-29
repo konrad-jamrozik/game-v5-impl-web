@@ -13,7 +13,10 @@ import {
   type Side,
   type TacticalCombatantSetup,
 } from '../src/engine/index.ts';
-import type { CombatantResult } from '../src/engine/mechanics/tactical-combat/combat-result.ts';
+import type {
+  CombatantResult,
+  TacticalCombatResult,
+} from '../src/engine/mechanics/tactical-combat/combat-result.ts';
 import { must } from '../src/kernel/index.ts';
 import type { Losses } from '../src/simulators/match-ups/match-up.ts';
 import { agentsOf, enemiesAt, ratingOfTeam, setupSeedOf, type AlikeAgents } from '../src/simulators/teams.ts';
@@ -35,6 +38,8 @@ export interface MissionFightJob {
   readonly quick?: boolean;
   /** Whether to tell the course of the fight as well; not when absent. */
   readonly withCourse?: boolean;
+  /** Whether to tell what became of each Combatant as well; not when absent. */
+  readonly withFates?: boolean;
 }
 
 export interface MissionFightResult {
@@ -47,6 +52,8 @@ export interface MissionFightResult {
   readonly took: number;
   /** The course of the fight, where it was asked for. */
   readonly course?: FightCourse;
+  /** What became of each Combatant of both sides, where it was asked for. */
+  readonly fates?: Pick<TacticalCombatResult, 'agents' | 'enemies'>;
 }
 
 const siteOf = (site: string, gdrs: GdrCatalog): MissionSiteArchetypeGdr =>

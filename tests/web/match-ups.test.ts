@@ -14,7 +14,8 @@ import {
   type GdrCatalog,
   type ValueGroups,
 } from '../../src/engine/index.ts';
-import { builtMatchUps, measureOf, type FightForOdds } from '../../src/simulators/match-ups/building.ts';
+import { builtMatchUps, measureOf } from '../../src/simulators/match-ups/building.ts';
+import type { FightForOdds } from '../../src/simulators/match-ups/team-sizes.ts';
 import { chanceByShare, comparisonOf, teamsCompared } from '../../src/simulators/match-ups/comparing.ts';
 import { keptFileText, keptInText } from '../../src/simulators/kept-files.ts';
 import { MATCH_UPS } from '../../src/simulators/match-ups/match-up-files.ts';
