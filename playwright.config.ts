@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
@@ -7,10 +7,19 @@ import { FOLDER_VARIABLE } from './scripts/folder-here.ts';
 /**
  * The tests have a server of their own, at a port at which nobody opens the game. It gives the game a folder that is
  * empty at first in place of that of the Game designer, and only to a page at localhost. So a test that is not about the
- * folder never meets it. The processes of Playwright all read this file, and the first one makes the folder.
+ * folder never meets it. The processes of Playwright all read this file. The first one makes the folder, and removes it
+ * when it ends.
  */
 const PORT = 5177;
-const FOLDER = (process.env['GAME_V5_E2E_FOLDER'] ??= mkdtempSync(join(tmpdir(), 'game-v5-e2e-')));
+const FOLDER = (process.env['GAME_V5_E2E_FOLDER'] ??= madeFolder());
+
+function madeFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'game-v5-e2e-'));
+  process.once('exit', () => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+  return folder;
+}
 
 export default defineConfig({
   testDir: 'e2e',
