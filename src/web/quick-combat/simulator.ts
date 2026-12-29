@@ -1,10 +1,9 @@
 /**
- * QSIM: what the Quick combat simulator is filled from and what its Fight fights: the two teams as the rows of the setup
- * of the Combat simulator, the Combat map on whose ground they fight, and the seed. Nothing here reads a browser,
- * draws, or fights.
+ * QSIM: what the Quick combat simulator is filled from and what its Fight fights: the two teams, the Combat map on whose
+ * ground they fight, and the seed, which are those of the Combat simulator, whose view options keep them. Nothing here
+ * reads a browser, draws, or fights.
  */
 import {
-  SIDES,
   decodeTacticalSetupSeed,
   encodeTacticalSetupSeed,
   isTacticalSetupSeedText,
@@ -21,10 +20,10 @@ import {
   missionTeams,
   rowsOfTeam,
   setupContentOf,
-  teamsOf,
   type SetupContent,
   type SideSetup,
 } from '../tactical-combat/team-rows.ts';
+import { OPENING_VIEW_OPTIONS, type ViewOptions } from '../tactical-combat/view-options.ts';
 import { teamsOfSetup } from '../recordings/fight-again.ts';
 
 type Tools = Engine['session']['combatSimulator'];
@@ -39,7 +38,7 @@ export interface SimulatorContent {
   readonly mapOfTeam: ReadonlyMap<string, string>;
 }
 
-/** QSIM: what the Quick combat simulator holds, and keeps across Sessions. */
+/** QSIM, Teams: what the Quick combat simulator fights with. */
 export interface SimulatorSetup {
   /** The `id` of the Combat map. */
   readonly map: string;
@@ -51,8 +50,8 @@ export interface SimulatorSetup {
   readonly seed: string;
 }
 
-/** QSIM, Teams: the seed of the setup at which the Quick combat simulator opens first. */
-export const FIRST_SEED = '1';
+/** CSIM, Both kinds of Combat: what of the view options holds the setup. */
+type SetupOptions = Pick<ViewOptions, 'mapId' | 'teams' | 'seed' | 'quickSetupSeed'>;
 
 /** QSIM: what the Game build gives the Quick combat simulator; null where an operation that returns it is rejected. */
 export function simulatorContentOf(tools: Tools): SimulatorContent | null {
@@ -81,7 +80,7 @@ export function firstSetup({ setup, maps, mapOfTeam }: SimulatorContent): Simula
   return {
     map: mapOfTeam.get(enemies.team) ?? maps[0]?.id ?? '',
     teams: { agents: first('agents'), enemies },
-    seed: FIRST_SEED,
+    seed: OPENING_VIEW_OPTIONS.seed,
   };
 }
 
@@ -178,34 +177,29 @@ export function foughtOf(content: SimulatorContent, setup: SimulatorSetup): stri
     : { ...combatantsOfTeams(content.setup, setup.teams), map: setup.map, seed: setup.seed };
 }
 
-export const encodeSetup = (setup: SimulatorSetup): string => JSON.stringify(setup);
-
 /**
- * QSIM, Teams: the setup kept as the Global configuration setting, or the first one when nothing is kept or it no longer
- * holds, e.g. it names a Weapon that the Game build no longer has.
+ * CSIM, Both kinds of Combat: the setup that the view options hold. Where the Tactical combats are on a Combat map of no
+ * Mission, whose ground has no numbers for a Quick combat, it is that of the Mission whose Enemies were chosen, or of the
+ * first. Teams that name what the Game build no longer has give way to those at which it opens first.
  */
-export function keptSetup(content: SimulatorContent, kept: unknown): SimulatorSetup {
+export function setupOfOptions(content: SimulatorContent, held: SetupOptions): SimulatorSetup {
   const first = firstSetup(content);
-  if (typeof kept !== 'string' || kept === '') {
-    return first;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(kept);
-  } catch {
-    return first;
-  }
-  const { map, seed, teams: held } = (parsed ?? {}) as Record<string, unknown>;
-  const teams = keptTeams(content.setup, teamsOf(held));
-  if (teams === null || typeof seed !== 'string' || !content.maps.some(({ id }) => id === map)) {
-    return first;
-  }
-  // A team that the Game build no longer has leaves its rows, and the select shows the first of the side.
-  const sideOf = (side: Side): SideSetup => {
-    const { team, rows } = teams[side];
-    const known = content.setup.teams.some((each) => each.side === side && each.id === team);
-    return { team: known ? team : first.teams[side].team, rows };
+  const teams = keptTeams(content.setup, held.teams) ?? first.teams;
+  return {
+    map: content.maps.some(({ id }) => id === held.mapId)
+      ? held.mapId
+      : (content.mapOfTeam.get(teams.enemies.team) ?? first.map),
+    teams,
+    seed: held.quickSetupSeed === '' ? held.seed : held.quickSetupSeed,
   };
-  const [agents, enemies] = SIDES.map(sideOf) as [SideSetup, SideSetup];
-  return { map: map as string, teams: { agents, enemies }, seed };
+}
+
+/** What the view options hold from then on, once the setup is another one. */
+export function optionsOfSetup(was: SimulatorSetup, next: SimulatorSetup): Partial<SetupOptions> {
+  return {
+    teams: next.teams,
+    // A Combat map of no Mission stays that of the Tactical combats until another is chosen here.
+    ...(next.map === was.map ? {} : { mapId: next.map }),
+    ...(holdsSetupSeed(next) ? { quickSetupSeed: next.seed } : { quickSetupSeed: '', seed: next.seed }),
+  };
 }

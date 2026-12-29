@@ -348,8 +348,8 @@ export interface Armory {
   /** The kind of each Item, of the fallbacks, and of `NO_EXPLOSIVES`. */
   readonly kinds: ReadonlyMap<string, ItemKind>;
   /**
-   * How good each Weapon and each Armor is, the fallbacks among them: the `rating_factor` of a Weapon, in hundredths,
-   * and the `base_armor` of an Armor.
+   * How good each Weapon and each Armor is, the fallbacks among them: the `combat_rating` of a Weapon and the
+   * `base_armor` of an Armor.
    */
   readonly worth: ReadonlyMap<string, number>;
   /** The weight of each Item and of the fallbacks, in hundredths of a kilogram. */
@@ -373,7 +373,7 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
     [NO_EXPLOSIVES, 'explosive'],
   ]);
   const worth = new Map<string, number>([
-    [equipment.fallbackWeapon, equipment.fallbackWeaponRatingFactorHundredths],
+    [equipment.fallbackWeapon, equipment.fallbackWeaponCombatRating],
     [equipment.fallbackArmor, equipment.fallbackArmorValue],
   ]);
   const weights = new Map<string, number>([
@@ -384,7 +384,7 @@ export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): A
     if (item.kind !== 'ammo') {
       store.set(item.id, item.available);
       kinds.set(item.id, item.kind);
-      worth.set(item.id, (item.kind === 'armor' ? item.stat : item.ratingFactorHundredths) ?? 0);
+      worth.set(item.id, (item.kind === 'armor' ? item.stat : item.combatRating) ?? 0);
       weights.set(item.id, item.weightHundredths);
       prices.set(item.id, item.price);
     }
@@ -640,7 +640,7 @@ export type Fitted = Pick<AgentView, 'id' | 'averageLevel' | 'loadHundredths' | 
 
 /**
  * AVIEW, Equip table, Best kit: each of the Agents, from the highest Average level down and then by Instance ID, puts
- * on the Weapon of the highest `rating_factor`, i.e. the one that raises a Combat rating most, and then the Armor of
+ * on the Weapon of the highest `combat_rating`, i.e. the one that raises a Combat rating most, and then the Armor of
  * the highest `base_armor` that Storage holds or one of the `donors` wears, each only when it beats what they wear.
  * Then they take one more Explosive each in turn, until none is left or they carry as many as they may: one of the
  * kinds they have fewest of, the dearest of those first. Nothing brings a Load above the Carrying capacity. One plan

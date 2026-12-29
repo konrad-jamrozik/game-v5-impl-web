@@ -4,6 +4,7 @@
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
 import { COMBAT_MODES, type CombatMode } from '../../engine/index.ts';
+import { COMBAT_KINDS, type CombatKind } from '../../simulators/runs/run.ts';
 import {
   OPENING_PANEL_CHOICE,
   OPENING_SEED,
@@ -37,12 +38,19 @@ export const MISSION_VIEW_OPTIONS_SETTING = 'missionScreenViewOptions';
 export type SwitchValues = Pick<ViewOptions, SwitchId>;
 
 export interface ViewOptions {
+  /** Both kinds of Combat: the one that the screen is on. */
+  readonly combatKind: CombatKind;
   /** Layout, Combat map: the id of the Combat map shown; empty text for the first. */
   readonly mapId: string;
   /** Setup: the two teams, from the first change to a row on; null for the teams the setup opens with. */
   readonly teams: TeamsSetup | null;
   /** Setup: what the Seed field holds. */
   readonly seed: string;
+  /**
+   * QSIM, Seed: the Tactical setup seed that the Seed field of the Quick combats holds in place of the seed, since no rows
+   * can hold its teams; empty text for none.
+   */
+  readonly quickSetupSeed: string;
   /** Setup: whether the Tactical combat is started in Plain view. */
   readonly plainViewOn: boolean;
   /** Setup: the Combat mode in which the Tactical combat is started. */
@@ -124,9 +132,11 @@ export interface ViewOptions {
 
 /** The Game build default: what each control is said to open at. */
 export const OPENING_VIEW_OPTIONS: ViewOptions = {
+  combatKind: 'tactical',
   mapId: '',
   teams: null,
   seed: OPENING_SEED,
+  quickSetupSeed: '',
   plainViewOn: false,
   combatMode: 'simultaneous',
   logExpanded: false,
@@ -253,9 +263,11 @@ export function viewOptionsOf(value: unknown, opening: ViewOptions = OPENING_VIE
   const speed = held['speed'];
   const kept = held['switchesKept'];
   return {
+    combatKind: COMBAT_KINDS.find((kind) => kind === held['combatKind']) ?? opening.combatKind,
     mapId: textOr(held['mapId'], opening.mapId),
     teams: teamsOf(held['teams']),
     seed: textOr(held['seed'], opening.seed),
+    quickSetupSeed: textOr(held['quickSetupSeed'], opening.quickSetupSeed),
     plainViewOn: onOff(held['plainViewOn'], opening.plainViewOn),
     combatMode: COMBAT_MODES.find((mode) => mode === held['combatMode']) ?? opening.combatMode,
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),

@@ -37,7 +37,7 @@ import {
   type ShootingValues,
 } from '../shooting/options.ts';
 import { distanceText, percentText, spreadDegreesText } from '../shooting/shot.ts';
-import { ShootingChart, type ChartSeries } from './ShootingChart.tsx';
+import { SpanChart, type ChartSeries } from './SpanChart.tsx';
 
 const NO_COMBAT_MESSAGE = 'The shooter has no place to shoot from.';
 
@@ -231,7 +231,7 @@ export function ChartsTab(props: {
         <p className="warning-text">{combat?.ok === false ? combat.message : NO_COMBAT_MESSAGE}</p>
       ) : null}
       <div className="ssim-chart-grid">
-        <ShootingChart
+        <SpanChart
           title="Firing cone against the time of the Aim"
           testId="ssim-chart-spread"
           from={0}
@@ -244,7 +244,7 @@ export function ChartsTab(props: {
           hidden={hidden}
           onToggle={toggle}
         />
-        <ShootingChart
+        <SpanChart
           title="Hit chance against distance"
           testId="ssim-chart-hit-chance"
           from={CHART_DISTANCE_LEAST}
@@ -257,7 +257,7 @@ export function ChartsTab(props: {
           hidden={hidden}
           onToggle={toggle}
         />
-        <ShootingChart
+        <SpanChart
           title="Shot after shot"
           testId="ssim-chart-shot-after-shot"
           from={0}
@@ -317,7 +317,7 @@ export function ChartsTab(props: {
               </tbody>
             </table>
           )}
-        </ShootingChart>
+        </SpanChart>
         <figure className="chart ssim-chart ssim-chart-wide" data-testid="ssim-hits-expected">
           <figcaption>
             <h4>Hits expected in 400 Ticks</h4>

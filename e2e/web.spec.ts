@@ -265,21 +265,20 @@ test('CSCR, Status bar values: no value after the money moves when the money cha
   expect(after.x).toBe(before.x);
 });
 
-test('GUI, Settings panel: on the Main menu, the Quick combat simulator shown setting is set without Dev mode', async ({
+test('GUI, Settings panel: on the Main menu, a setting of the Player is set without Dev mode', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(id(page, 'new-campaign')).toBeVisible();
-  // QSIM, Opening the Quick combat simulator: an ordinary setting, on by default, which Dev mode does not gate. MENU,
-  // Layout: while the Simulators dialog offers it, the Simulators button stands.
-  await expect(id(page, 'open-simulators')).toBeVisible();
+  // MENU, Simulators: only the Game designer who has asked for the simulators sees a way to them.
+  await expect(id(page, 'open-simulators')).toHaveCount(0);
   await id(page, 'open-settings').click();
-  await expect(id(page, 'setting-combatSimulatorShown')).toBeChecked();
-  await id(page, 'setting-combatSimulatorShown').click();
-  await expect(id(page, 'setting-combatSimulatorShown')).not.toBeChecked();
+  await expect(id(page, 'setting-autopilotControlsShown')).toBeChecked();
+  await id(page, 'setting-autopilotControlsShown').click();
+  await expect(id(page, 'setting-autopilotControlsShown')).not.toBeChecked();
   // VIS, Inputs: a row whose input is one checkbox names its setting only by the checkbox's label.
-  const row = page.locator('.settings-row', { has: id(page, 'setting-combatSimulatorShown') });
-  await expect(row).toHaveText('Show Quick combat simulator on the Main menu');
+  const row = page.locator('.settings-row', { has: id(page, 'setting-autopilotControlsShown') });
+  await expect(row).toHaveText('Show Autopilot controls');
   // GUI, Settings panel, Other settings: the rows of settings that are on or off come before those with a number.
   const shapes = await page
     .locator('.settings-row')
@@ -297,9 +296,6 @@ test('GUI, Settings panel: on the Main menu, the Quick combat simulator shown se
   expect(shapes.indexOf('number')).toBeGreaterThan(shapes.lastIndexOf('checkbox'));
   // GUI, Settings panel, Tools: the developer tools wait for a Current campaign.
   await expect(id(page, 'open-developer')).toBeDisabled();
-  await id(page, 'close-settings').click();
-  // The dialog offers no screen now, so the Simulators button is gone.
-  await expect(id(page, 'open-simulators')).toHaveCount(0);
 });
 
 test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, and only Delete Campaign is enabled', async ({
@@ -1271,9 +1267,8 @@ test('CSIM, Opening the Combat simulator: the developer tools show its button on
   const close = await id(page, 'menu-close').boundingBox();
   expect(close!.y).toBe(simulators!.y);
   expect(simulators!.y).toBeLessThan(title!.y + title!.height);
-  // MENU, Simulators: the Simulators dialog offers the Combat simulator after the Quick combat simulator.
+  // MENU, Simulators: the Simulators dialog offers the Combat simulator.
   await id(page, 'open-simulators').click();
-  await expect(id(page, 'open-quick-combat-simulator')).toBeVisible();
   await expect(id(page, 'open-combat-simulator')).toHaveText('Combat simulator');
   await id(page, 'open-combat-simulator').click();
   await expect(id(page, 'combat-simulator')).toBeVisible();

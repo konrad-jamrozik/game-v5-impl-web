@@ -6,16 +6,15 @@ import {
   type Engine,
   type QuickSetup,
 } from '../../src/engine/index.ts';
-import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import { rowsOfTeam, withRowValue, type SideSetup } from '../../src/web/tactical-combat/team-rows.ts';
+import { OPENING_VIEW_OPTIONS } from '../../src/web/tactical-combat/view-options.ts';
 import {
-  FIRST_SEED,
-  encodeSetup,
   firstSetup,
   foughtOf,
   heldBySeed,
   holdsSetupSeed,
-  keptSetup,
+  optionsOfSetup,
+  setupOfOptions,
   simulatorContentOf,
   withNewSeed,
   withSeed,
@@ -67,7 +66,7 @@ describe('QSIM: Teams', () => {
       mission!.enemies.flatMap(({ archetype, count }) => Array.from({ length: count }, () => archetype)),
     );
     expect(first.map).toBe(mission!.combatMap);
-    expect(first.seed).toBe(FIRST_SEED);
+    expect(setupOfOptions(content, OPENING_VIEW_OPTIONS)).toEqual(first);
   });
 
   it('brings the Combat map of a Mission along with its Enemies, and otherwise keeps the one chosen', () => {
@@ -80,32 +79,30 @@ describe('QSIM: Teams', () => {
     expect(withSide(content, elsewhere, 'agents', teamOf(agents.id)).map).toBe('motel');
   });
 
-  it('keeps the setup as it was left, and opens as at first where it no longer holds', () => {
-    const inConfiguration = SETTINGS.find(({ setting }) => setting === 'combatSimulatorSetup')!;
+  it('CSIM, Both kinds of Combat: has the teams, the Combat map, and the seed of the Combat simulator', () => {
     const [agent, ...others] = first.teams.agents.rows;
     const changed = withRowValue(content.setup, agent!, 'weapon', 'laser_rifle');
-    const left = {
-      ...withSide(content, against('raid_outpost'), 'agents', {
-        ...first.teams.agents,
-        rows: [changed, ...others],
-      }),
-      seed: '4711',
-    };
-    expect(inConfiguration.isPermitted(encodeSetup(left))).toBe(true);
-    expect(keptSetup(content, encodeSetup(left))).toEqual(left);
+    const agents = { ...first.teams.agents, rows: [changed, ...others] };
+    const left = { ...withSide(content, against('raid_outpost'), 'agents', agents), seed: '4711' };
+    const options = { ...OPENING_VIEW_OPTIONS, ...optionsOfSetup(first, left) };
+    expect(options).toMatchObject({ mapId: left.map, teams: left.teams, seed: left.seed });
+    expect(setupOfOptions(content, options)).toEqual(left);
 
+    // Teams that name what the Game build no longer has give way to those at which it opens first.
     const gone = withRowValue(content.setup, agent!, 'weapon', 'no_such_weapon');
-    const withGone = withSide(content, left, 'agents', { ...first.teams.agents, rows: [gone] });
-    for (const kept of [
-      '',
-      '{not json',
-      'null',
-      encodeSetup(withGone),
-      encodeSetup({ ...left, map: 'gone' }),
-    ]) {
-      expect(keptSetup(content, kept)).toEqual(first);
-    }
-    expect(inConfiguration.isPermitted('{not json')).toBe(false);
+    const teams = { ...left.teams, agents: { ...first.teams.agents, rows: [gone] } };
+    expect(setupOfOptions(content, { ...options, teams }).teams).toEqual(first.teams);
+  });
+
+  it('takes the Combat map of a Mission where the Tactical combats are on that of none, and leaves them theirs', () => {
+    const { teams } = against('raid_outpost');
+    const options = { ...OPENING_VIEW_OPTIONS, mapId: 'compound', teams };
+    const setup = setupOfOptions(content, options);
+    expect(setup.map).toBe('forest_outpost');
+    expect(setupOfOptions(content, { ...options, teams: null }).map).toBe(first.map);
+    // Another seed leaves the Tactical combats their Combat map; another Combat map is then the one of both.
+    expect(optionsOfSetup(setup, { ...setup, seed: '2' }).mapId).toBeUndefined();
+    expect(optionsOfSetup(setup, { ...setup, map: 'motel' }).mapId).toBe('motel');
   });
 });
 
@@ -123,6 +120,10 @@ describe('QSIM: Seed', () => {
     const held = withSeed(content, first, text, null);
     expect(held).toEqual({ ...first, seed: text });
     expect(holdsSetupSeed(held)).toBe(true);
+    // The Tactical combats keep their seed, since the text is none.
+    const kept = { ...OPENING_VIEW_OPTIONS, ...optionsOfSetup(first, held) };
+    expect(kept.seed).toBe(first.seed);
+    expect(setupOfOptions(content, kept)).toEqual(held);
     expect(heldBySeed(held.seed)).toEqual({
       agents: first.teams.agents.rows.length,
       enemies: against('raid_outpost').teams.enemies.rows.length,
@@ -169,7 +170,7 @@ describe('QSIM: Seed', () => {
 describe('QSIM: Fighting', () => {
   it('fights the teams on the Combat map with the seed, and rejects a field that holds no number', () => {
     const fought = foughtOf(content, first) as QuickSetup;
-    expect(fought).toMatchObject({ map: first.map, seed: FIRST_SEED });
+    expect(fought).toMatchObject({ map: first.map, seed: first.seed });
     const report = ok(tools.fightQuickCombat(fought));
     expect(report.map).toBe(first.map);
     expect(report.combatants.map(({ side }) => side)).toEqual([

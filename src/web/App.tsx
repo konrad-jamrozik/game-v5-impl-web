@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { simulatorAt, type Simulator } from '../simulators/addresses.ts';
+import { opensQuickCombats, simulatorAt, type Simulator } from '../simulators/addresses.ts';
 import { namedByAddress } from '../simulators/runs/addresses.ts';
 import { musicControlShownAt, musicPlaysAt } from './combat-simulator.ts';
 import { useConfirmation } from './confirm.ts';
@@ -8,10 +8,10 @@ import { AutopilotSimulator } from './screens/AutopilotSimulator.tsx';
 import { Campaign } from './screens/Campaign.tsx';
 import { CombatSimulator } from './screens/CombatSimulator.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
-import { QuickCombatSimulator } from './screens/QuickCombatSimulator.tsx';
 import { ShootingSimulator } from './screens/ShootingSimulator.tsx';
 import { TacticsSimulator } from './screens/TacticsSimulator.tsx';
 import { TestSuiteScreen } from './screens/TestSuiteScreen.tsx';
+import { ValuesScreen } from './screens/ValuesScreen.tsx';
 import { musicSettings } from './screens/MusicControl.tsx';
 import { useBlockedKeys, useWindowCheck, WindowCheckDialog } from './screens/WindowCheck.tsx';
 import { music } from './music-player.ts';
@@ -29,6 +29,8 @@ export function App() {
   // MENU, Simulators: the screen of the Simulators dialog shown in place of the Main menu, or none. The game opens at
   // the one that the address names, so that a test reaches each with none of the settings its button waits for.
   const [simulator, setSimulator] = useState<Simulator | null>(() => simulatorAt(window.location.search));
+  // QSIM, Opening the Quick combat simulator: whether the address asks for Quick combats.
+  const [opensQuick, setOpensQuick] = useState(() => opensQuickCombats(window.location.search));
   // TSUITE, Opening: the fight that the address names, which the Test suite screen shows until it is closed.
   const [openingFight, setOpeningFight] = useState(() => testFightOfAddress(window.location.search));
   // TREC: what of a Tactical recording a simulator shows, from the list, from a link, or from another simulator. Each such
@@ -75,6 +77,7 @@ export function App() {
   const [simulatorsOpen, setSimulatorsOpen] = useState(false);
   const closeSimulator = () => {
     setSimulator(null);
+    setOpensQuick(false);
     setOpeningFight(null);
     setOpeningRun(null);
     setOpened(({ number }) => ({ number, what: null }));
@@ -102,8 +105,8 @@ export function App() {
 
   // VIS, Screen limit: one area for every screen, set before the screen is painted.
   const limited = screenLimitOn(snapshot.configuration.settings);
-  // ASIM, Layout: the Autopilot simulator is made for a wide screen, so that no limit makes it smaller.
-  const limits = limited && simulator !== 'autopilotSimulator';
+  // ASIM, Layout, and VALUES: both screens are made for a wide screen, so that no limit makes them smaller.
+  const limits = limited && simulator !== 'autopilotSimulator' && simulator !== 'valuesScreen';
   useLayoutEffect(() => {
     applyScreenLimit(limits);
   }, [limits]);
@@ -130,6 +133,7 @@ export function App() {
         ) : simulator === 'combatSimulator' ? (
           <CombatSimulator
             key={opened.number}
+            opensQuick={opensQuick}
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
             opened={opened.what}
@@ -151,8 +155,8 @@ export function App() {
           />
         ) : simulator === 'shootingSimulator' ? (
           <ShootingSimulator onClose={closeSimulator} />
-        ) : simulator === 'quickCombatSimulator' ? (
-          <QuickCombatSimulator onClose={closeSimulator} />
+        ) : simulator === 'valuesScreen' ? (
+          <ValuesScreen onClose={closeSimulator} />
         ) : (
           <MainMenu
             snapshot={snapshot}

@@ -216,6 +216,7 @@ export {
   LEVEL_DEFAULT,
   LEVEL_MAX,
   allAt,
+  levelAfter,
   levelAfterMissions,
   levelWord,
   mostHealthOf,
@@ -230,6 +231,41 @@ export type {
   TacticalCombatTeamGdr,
   TacticalCombatTeamRowGdr,
 } from '../gdr/index.ts';
+// VALUES, What follows from the values: the GDRs, and the rules that the Values screen asks, each the one that play runs.
+export { RATING_FORMS } from '../gdr/index.ts';
+export type { FactionActivityLevelGdr, GdrCatalog, LeadGdr, MissionSiteArchetypeGdr } from '../gdr/index.ts';
+export {
+  applyWorkExhaustion,
+  isFitForWork,
+  pointsAt,
+  workCapacity,
+  workContribution,
+} from './mechanics/agents/agents.ts';
+export { damageBounds } from './mechanics/combat/combat.ts';
+export { exactRatingOf, ratingOfArmor, ratingRulesOf } from './mechanics/combat/combat-rating.ts';
+export {
+  agencyCaps,
+  contractingCap,
+  contractingWork,
+  income,
+  upgradedRates,
+  upkeep,
+} from './mechanics/economy/economy.ts';
+export { applyPendingPanicChange } from './mechanics/endings/endings.ts';
+export {
+  progressGain,
+  progressOf,
+  reachesActualRequiredProgress,
+  requiredProgressRange,
+} from './mechanics/investigations/investigations.ts';
+export { initiativeOperationLevels, leadCreditedToInvestigation } from './mechanics/leads/leads.ts';
+export {
+  archetypeEnemiesCombatRating,
+  createdEnemyCombatRating,
+  missionExhaustion,
+  personsCombatRating,
+} from './mechanics/missions/missions.ts';
+export { recoverAgent, recoveryTurnsRemaining } from './mechanics/recovery/recovery.ts';
 export type { TacticalStrain } from './mechanics/tactical-combat/strain.ts';
 // PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
 export {
@@ -1109,6 +1145,13 @@ export const createCombatTools = (variant: RulesVariant | null): Result<CombatTo
       answered(gdrs.variant, () => answerCombatTool(gdrs, tool, detach(args))),
     ),
   );
+
+/**
+ * VALUES: the GDRs with the values of a Variant in place of those of the game, or for null as they are in the game; or why
+ * the game cannot be played with that Variant.
+ */
+export const gdrsOfVariant = (variant: RulesVariant | null): Result<GdrCatalog> =>
+  answered(variant, (gdrs) => gdrs);
 
 /**
  * TAITEST, Test run: plays a Tactical combat of the Game build from `begun`, its state right after Begin, until it ends

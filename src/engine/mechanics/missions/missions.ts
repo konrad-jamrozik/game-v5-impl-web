@@ -229,6 +229,10 @@ export function createArchetypeEnemies(
 export const enemyCombatRating = (enemy: Pick<Enemy, 'archetype' | 'state'>, gdrs: EnemyRatingGdrs): number =>
   personsCombatRating([personOfEnemy(enemy, gdrs)], gdrs);
 
+/** MISSION, Mission site creation: the Combat rating of an Enemy of an EnemyArchetype as created. */
+export const createdEnemyCombatRating = (archetype: EnemyArchetypeGdr, gdrs: EnemyRatingGdrs): number =>
+  enemyCombatRating(createEnemy('rated', 'rated', archetype), gdrs);
+
 /**
  * REUSE, Combat ratings of Enemies: the Combat rating of the Enemies of a Mission site of the MissionSiteArchetype
  * taken as one side, on their ground.

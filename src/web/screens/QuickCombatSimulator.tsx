@@ -1,7 +1,6 @@
 /**
- * QSIM: the Quick combat simulator. Two teams, given as the rows of the Combat simulator, fight on the ground of a
- * Combat map: one Quick combat, which its replay then shows on the whole screen, or a hundred, whose odds it tells. It
- * has no Campaign and keeps nothing but its setup, in Global configuration.
+ * QSIM: the Quick combat simulator, which the Combat simulator shows for Quick combats. Its two teams fight on the ground of
+ * a Combat map: one Quick combat, which its replay then shows on the whole screen, or a hundred, whose odds it tells.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -15,12 +14,11 @@ import {
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { groupDigits } from '../format.ts';
 import {
-  encodeSetup,
-  firstSetup,
   foughtOf,
   heldBySeed,
   holdsSetupSeed,
-  keptSetup,
+  optionsOfSetup,
+  setupOfOptions,
   simulatorContentOf,
   withNewSeed,
   withSeed,
@@ -32,11 +30,13 @@ import {
 import { ratingsRatioText } from '../quick-combat/replay.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { setSetting, settingValue, useSnapshot } from '../store.ts';
 import { fightContentOf, type FightContent } from '../tactical-combat/fight-content.ts';
+import { VIEW_OPTIONS_SETTING, type ViewOptions } from '../tactical-combat/view-options.ts';
 import { Button, CloseControl, letGo, typingIn } from '../ui.tsx';
 import { useTried } from '../variants/tried.ts';
+import { CombatKindSwitch } from './CombatKindSwitch.tsx';
 import { TeamSide } from './CombatSetup.tsx';
+import { useViewOptions } from './fight/use-view-options.ts';
 import { QuickCombatOnScreen } from './QuickCombatReplay.tsx';
 import { VariantChoice } from './VariantChoice.tsx';
 
@@ -100,17 +100,23 @@ function heldText(held: HeldBySeed, map: string, tried: RulesVariant | null): st
     : `${who} They fight as it says, with ${variant === null ? 'the game as it is' : `the Variant ${variant.name}`}.`;
 }
 
-export function QuickCombatSimulator({ onClose }: { onClose: () => void }) {
+interface OnScreen {
+  /** Switches to Tactical combats of what is set up here. */
+  readonly onTactical: (shared: Partial<ViewOptions>) => void;
+  readonly onClose: () => void;
+}
+
+export function QuickCombatSimulator(on: OnScreen) {
   const { rules } = useTried();
   const { tools } = fightContentOf(rules);
   const content = useMemo(() => simulatorContentOf(tools), [tools]);
   return content === null ? (
     <main className="simulator">
-      <CloseControl testId="simulator-close" onClose={onClose} />
+      <CloseControl testId="combat-simulator-close" escape={false} onClose={on.onClose} />
       <p className="warning-text">The Quick combat simulator could not read the Game build.</p>
     </main>
   ) : (
-    <Simulator tools={tools} rules={rules} content={content} onClose={onClose} />
+    <Simulator tools={tools} rules={rules} content={content} {...on} />
   );
 }
 
@@ -118,53 +124,45 @@ function Simulator({
   tools,
   rules,
   content,
+  onTactical,
   onClose,
-}: {
+}: OnScreen & {
   tools: FightContent['tools'];
   /** VARIANT: what is tried, whose the tools and the content are; null for the game as it is. */
   rules: RulesVariant | null;
   content: SimulatorContent;
-  onClose: () => void;
 }) {
-  // QSIM, Teams: it opens with its setup as the Player last left it.
-  const configuration = useSnapshot().configuration;
-  const [setup, setSetup] = useState<SimulatorSetup>(() =>
-    keptSetup(content, settingValue(configuration, 'combatSimulatorSetup')),
-  );
-  const encoded = encodeSetup(setup);
-  const [kept, setKept] = useState(encoded);
-  useEffect(() => {
-    if (encoded !== kept) {
-      setKept(encoded);
-      void setSetting('combatSimulatorSetup', encoded === encodeSetup(firstSetup(content)) ? '' : encoded);
-    }
-  }, [content, encoded, kept]);
+  // QSIM, Teams: the setup is that of the Combat simulator, which opens as it was last left.
+  const { options, setOptions } = useViewOptions(VIEW_OPTIONS_SETTING);
+  const setup = useMemo(() => setupOfOptions(content, options), [content, options]);
+  const setSetup = (next: SimulatorSetup) => {
+    setOptions(optionsOfSetup(setup, next));
+  };
 
   const [fought, setFought] = useState<{ number: number; report: QuickCombatReport } | null>(null);
   const [replayShown, setReplayShown] = useState(false);
   // What the setup and the Variant were when the odds were told or a Fight was rejected: neither says anything of others.
-  const asked = `${encoded} ${JSON.stringify(rules)}`;
+  const asked = JSON.stringify([setup, rules]);
   const [odds, setOdds] = useState<{ of: string; totals: QuickCombatTotals } | null>(null);
   const [problem, setProblem] = useState<{ of: string; message: string } | null>(null);
 
-  // QSIM, Opening the Quick combat simulator: the Escape key closes the replay, or else the simulator.
+  // QSIM, Layout, and CSIM, Opening the Combat simulator: the Escape key closes the replay, and never the screen.
   useEffect(() => {
+    if (!replayShown) {
+      return undefined;
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !typingIn(event.target)) {
         event.preventDefault();
         playSound(SOUND.back);
-        if (replayShown) {
-          setReplayShown(false);
-        } else {
-          onClose();
-        }
+        setReplayShown(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose, replayShown]);
+  }, [replayShown]);
 
   const inForce = useMemo(() => foughtOf(content, setup), [content, setup]);
   const rated = useMemo(() => tools.rateSides(inForce), [tools, inForce]);
@@ -209,11 +207,30 @@ function Simulator({
 
   return (
     <main className="simulator quick-simulator" data-testid="quick-combat-simulator">
-      <CloseControl testId="simulator-close" title="Back to the Main menu" onClose={onClose} />
-      <header className="simulator-head">
-        <h1>Quick combat simulator</h1>
+      {/* The same row of controls as over the Map view, so that the switch stays where it was pressed. */}
+      <div className="sim2-bar">
+        <div className="sim2-stack">
+          <h1>Combat simulator</h1>
+          <CombatKindSwitch
+            shown="quick"
+            onOther={() => {
+              // A Combat map that was chosen for the Tactical combats stays theirs, also where no Mission is fought on it.
+              onTactical({ teams: setup.teams, ...(options.mapId === '' ? { mapId: setup.map } : {}) });
+            }}
+          />
+        </div>
         <VariantChoice />
-      </header>
+        <div className="sim2-stack sim2-stack-right">
+          <div className="sim2-stack-row sim2-corner">
+            <CloseControl
+              testId="combat-simulator-close"
+              title="Back to the Main menu"
+              escape={false}
+              onClose={onClose}
+            />
+          </div>
+        </div>
+      </div>
       <div className="quick-simulator-columns">
         <section className="pane quick-simulator-teams" aria-label="Teams">
           {holdsSetupSeed(setup) ? (
@@ -230,7 +247,7 @@ function Simulator({
                 side={side}
                 setup={setup.teams[side]}
                 onSetup={(next) => {
-                  setSetup((was) => withSide(content, was, side, next));
+                  setSetup(withSide(content, setup, side, next));
                 }}
               />
             ))
@@ -246,9 +263,8 @@ function Simulator({
                 data-testid="sim-map"
                 value={setup.map}
                 onChange={(event) => {
-                  const map = event.target.value;
                   playSound(SOUND.select);
-                  setSetup((was) => ({ ...was, map }));
+                  setSetup({ ...setup, map: event.target.value });
                   letGo(event);
                 }}
               >
@@ -268,8 +284,7 @@ function Simulator({
               data-testid="sim-seed"
               value={setup.seed}
               onChange={(event) => {
-                const text = event.target.value;
-                setSetup((was) => withSeed(content, was, text, rules));
+                setSetup(withSeed(content, setup, event.target.value, rules));
               }}
             />
           </label>
@@ -281,7 +296,7 @@ function Simulator({
               testId="sim-new-seed"
               tooltip="Puts another seed into the Seed field, chosen at random"
               onClick={() => {
-                setSetup((was) => withNewSeed(was, Math.random()));
+                setSetup(withNewSeed(setup, Math.random()));
               }}
             >
               New seed

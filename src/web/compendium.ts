@@ -588,7 +588,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           ammo === undefined ? [{ text: 'None' }] : [reference('AmmoType', ammo.id, ammo.name)],
         ]);
         // COMP, Formulas in full: each value of a Weapon that a formula of a Mechanics article names.
-        rows.push(['Rating factor', [figure(factorText(weapon.ratingFactorHundredths))]]);
+        rows.push(['Combat rating', [figure(weapon.combatRating)]]);
         const shooting = weapon.handling?.shooting ?? null;
         if (shooting !== null) {
           const degrees = (hundredths: number) => figure(`${factorText(hundredths)}°`);
@@ -664,7 +664,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           rows.push(['Range', [figure(explosive.range), { text: ' Tiles' }]]);
         }
         rows.push(['Weight', [figure(weightText(explosive.weightHundredths)), { text: ' kg' }]]);
-        rows.push(['Rating factor', [figure(factorText(explosive.ratingFactorHundredths))]]);
+        rows.push(['Combat rating', [figure(explosive.combatRating)]]);
         if (explosive.price !== null) {
           rows.push(['Price', [figure(explosive.price), { text: ' money' }]]);
         }
@@ -681,6 +681,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
       const armor = gameData.armors.find((item) => item.id === subject);
       if (armor !== undefined) {
         rows.push(['Armor', [figure(armor.armor)]]);
+        rows.push(['Combat rating', [figure(armor.combatRating)]]);
         rows.push([
           'Worn by',
           listed(['AgentArchetype', 'EnemyArchetype'], (id) =>

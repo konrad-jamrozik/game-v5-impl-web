@@ -2,12 +2,15 @@
  * BASICAI: the values the Basic Autopilot AI derives again on every Player action from Player-visible information,
  * i.e. the Threat, the Next rungs, the Strike goal and the Strike team, and the Leads worth investigating.
  */
-import type {
-  AgentView,
-  CurrentLiveWorldStateView,
-  CurrentRetiredWorldStateView,
-  GameDataView,
-  LeadView,
+import {
+  exactRatingOf,
+  type AgentView,
+  type CurrentLiveWorldStateView,
+  type CurrentRetiredWorldStateView,
+  type GameDataView,
+  type LeadView,
+  type RatedPerson,
+  type RatingRules,
 } from '../../engine/player-api.ts';
 import {
   armorOf,
@@ -18,14 +21,7 @@ import {
   type EquipmentPlan,
   type ExplosivesPlan,
 } from './equipping.ts';
-import {
-  kitOn,
-  memberOf,
-  ratingOf,
-  ratingParameters,
-  type RatedMember,
-  type RatingParameters,
-} from './rating.ts';
+import { kitOn, memberOf, ratingRulesIn } from './rating.ts';
 import {
   agentsNeeded,
   meetsRequiredShare,
@@ -140,7 +136,7 @@ export function nextRungs(
 /** An Eligible Agent, rested and in the kit of the Equipping plan, and their Rested rating. */
 export interface Eligible {
   readonly agent: AgentView;
-  readonly member: RatedMember;
+  readonly member: RatedPerson;
   readonly rating: number;
 }
 
@@ -157,7 +153,7 @@ export interface Plan {
   readonly storage: EquipmentPlan;
   readonly buying: EquipmentPlan;
   readonly unlimited: EquipmentPlan;
-  readonly rating: RatingParameters;
+  readonly rating: RatingRules;
   readonly threat: Opposition | null;
   readonly rungs: ReadonlyMap<string, Opposition>;
   readonly won: ReadonlyMap<string, ReadonlySet<string>>;
@@ -187,7 +183,7 @@ function plannedMember(
   plan: EquipmentPlan,
   explosives: ExplosivesPlan,
   live: CurrentLiveWorldStateView,
-): RatedMember {
+): RatedPerson {
   const kit = plan.kit.get(agent.id);
   return memberOf(
     agent,
@@ -196,7 +192,7 @@ function plannedMember(
       ? kitOn(agent)
       : {
           weapon: kit.weapon,
-          armor: armorOf(live.agency.equipment, kit.armor),
+          armorPoints: armorOf(live.agency.equipment, kit.armor),
           explosives: explosives.get(agent.id) ?? {},
         },
   );
@@ -214,7 +210,7 @@ export function makePlan(
   const kitOrder = byDeployedFirst;
   const explosives = planExplosives(order, equipment, data.explosives, t.explosivesEach, kitOrder);
   const storage = planEquipment(order, equipment, 'storage', explosives, kitOrder);
-  const rating = ratingParameters(data);
+  const rating = ratingRulesIn(data);
   const found = threat(live, retired, data, t.threatWindowTurns, t.threatLevelsAhead);
   const won = wonAgainst(retired);
   const rungs = nextRungs(live, data, won);
@@ -234,7 +230,7 @@ export function makePlan(
     .filter((agent) => agent.assignment?.kind !== 'Investigation')
     .map((agent): Eligible => {
       const member = plannedMember(agent, storage, explosives, live);
-      return { agent, member, rating: ratingOf(member, rating) };
+      return { agent, member, rating: exactRatingOf(member, rating) };
     });
   // BASICAI, Glossary, Strike team: the first Eligible Agents, as few as reach the Strike goal, at most as many as may
   // go together, by the Transport cap and the Team limit; the Strike team size is that many, or as many as may go when

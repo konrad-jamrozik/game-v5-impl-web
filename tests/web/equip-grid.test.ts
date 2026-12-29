@@ -58,15 +58,15 @@ function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
     {
       ammoType = null,
       price = 1,
-      factor = null,
-    }: { ammoType?: string | null; price?: number; factor?: number | null } = {},
+      combatRating = null,
+    }: { ammoType?: string | null; price?: number; combatRating?: number | null } = {},
   ) => ({
     id,
     kind,
     name: id,
     price,
     stat,
-    ratingFactorHundredths: factor,
+    combatRating,
     effects: null,
     ammoType,
     magazine: 0,
@@ -81,9 +81,9 @@ function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
   });
   return {
     items: [
-      item(PISTOL, 'weapon', 10, 100, { ammoType: 'ammo-x', factor: 90 }),
-      item(RIFLE, 'weapon', 14, 400, { factor: 100 }),
-      item(LASER, 'weapon', 28, 600, { factor: 130 }),
+      item(PISTOL, 'weapon', 10, 100, { ammoType: 'ammo-x', combatRating: 90 }),
+      item(RIFLE, 'weapon', 14, 400, { combatRating: 100 }),
+      item(LASER, 'weapon', 28, 600, { combatRating: 130 }),
       item(VEST, 'armor', 20, 1000),
       item(FRAG, 'explosive', 40, 40, { price: 10 }),
       item(STUN, 'explosive', 0, 30, { price: 8 }),
@@ -100,7 +100,7 @@ function equipmentOf(store: Readonly<Record<string, number>>): EquipmentView {
     fallbackArmorName: 'Uniform',
     fallbackWeaponDamage: 5,
     fallbackArmorValue: 0,
-    fallbackWeaponRatingFactorHundredths: 20,
+    fallbackWeaponCombatRating: 20,
     fallbackWeaponWeightHundredths: 50,
     fallbackArmorWeightHundredths: 0,
   };

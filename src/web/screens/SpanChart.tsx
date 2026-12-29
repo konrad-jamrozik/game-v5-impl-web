@@ -1,6 +1,6 @@
 /**
- * SSIM, Charts: a chart of the Charts tab of the Shooting simulator, in SVG and styled under VIS, Charts, with Ticks or
- * Tiles on the horizontal axis in place of Turns: one line per series, each in its series colour, or one line in Text
+ * SSIM, Charts, and VALUES, Agents: a chart in SVG, styled under VIS, Charts, with a span of something else than Turns on
+ * the horizontal axis, e.g. of Ticks or of Tiles: one line per series, each in its series colour, or one line in Text
  * colour where it has one series; dots at given points; dashed lines at given places of the horizontal axis; and a
  * legend whose entries hide and show a series. While the pointer rests on the chart, the line below it reads each
  * series' value there; the line keeps its height meanwhile.
@@ -31,7 +31,7 @@ function roundUp(value: number): number {
   return factor * power;
 }
 
-export function ShootingChart(props: {
+export function SpanChart(props: {
   title: string;
   testId: string;
   /** The first and the last place of the horizontal axis, and its unit, e.g. "Ticks". */

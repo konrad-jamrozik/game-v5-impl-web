@@ -26,9 +26,11 @@ describe('CSIM: View options', () => {
     expect(setting?.name).toBe('Combat simulator view options');
     expect(viewOptionsOf(setting?.gameBuildDefault)).toEqual(OPENING_VIEW_OPTIONS);
     expect(OPENING_VIEW_OPTIONS).toEqual({
+      combatKind: 'tactical',
       mapId: '',
       teams: null,
       seed: '1',
+      quickSetupSeed: '',
       plainViewOn: false,
       combatMode: 'simultaneous',
       logExpanded: false,
@@ -79,8 +81,10 @@ describe('CSIM: View options', () => {
   it('the setting holds what each control was last set to, and permits it', () => {
     const left = {
       ...OPENING_VIEW_OPTIONS,
+      combatKind: 'quick' as const,
       mapId: 'depot',
       seed: '17',
+      quickSetupSeed: 'a Tactical setup seed',
       logExpanded: true,
       teams: {
         agents: {

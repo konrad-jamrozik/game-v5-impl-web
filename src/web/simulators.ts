@@ -20,14 +20,10 @@ const SIMULATORS: readonly OfferedSimulator[] = [
       'Autopilot plays whole Campaigns, up to 50 at once, and each Combat in them is watched and tried again.',
   },
   {
-    simulator: 'quickCombatSimulator',
-    name: 'Quick combat simulator',
-    purpose: 'Two teams fight a Quick combat, watched in its replay, or a hundred at once to see the odds.',
-  },
-  {
     simulator: 'combatSimulator',
     name: 'Combat simulator',
-    purpose: 'A Combat map in three dimensions, on which a Tactical combat is built and tried.',
+    purpose:
+      'Two teams fight a Tactical combat on a Combat map in three dimensions, or a hundred Quick combats at once.',
   },
   {
     simulator: 'shootingSimulator',
@@ -44,26 +40,19 @@ const SIMULATORS: readonly OfferedSimulator[] = [
     name: 'Tactical AI test suite',
     purpose: 'Every fight by which the Tactical AI is judged, watched just as the Test run plays it.',
   },
+  {
+    simulator: 'valuesScreen',
+    name: 'Values',
+    purpose: 'Every value of the game, what follows from it, and other values tried.',
+  },
 ];
 
 const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
   configuration.settings.find((item) => item.setting === setting)?.effectiveValue === true;
 
 /**
- * CSIM, Opening the Combat simulator; SSIM, Opening the Shooting simulator; TSIM, Opening the Tactics simulator; TSUITE,
- * Opening the Test suite screen; ASIM, Opening the Autopilot simulator: one pair of settings shows them all, Simulators
- * shown and Dev mode on.
+ * MENU, Simulators: the screens the Simulators dialog offers, which one pair of settings shows, Simulators shown and Dev
+ * mode on. The Main menu shows the Simulators button while there is any.
  */
-export const simulatorsShown = (configuration: GlobalConfigurationReport): boolean =>
-  settingOn(configuration, 'simulatorsShown') && settingOn(configuration, 'devModeOn');
-
-/**
- * MENU, Simulators: the screens the Simulators dialog offers, in the order of `SIMULATORS`, each while it is shown. The
- * Main menu shows the Simulators button while this is not empty. QSIM, Opening the Quick combat simulator: that one has
- * a setting of its own.
- */
-export function offeredSimulators(configuration: GlobalConfigurationReport): readonly OfferedSimulator[] {
-  const shown = simulatorsShown(configuration);
-  const quickShown = settingOn(configuration, 'combatSimulatorShown');
-  return SIMULATORS.filter(({ simulator }) => (simulator === 'quickCombatSimulator' ? quickShown : shown));
-}
+export const offeredSimulators = (configuration: GlobalConfigurationReport): readonly OfferedSimulator[] =>
+  settingOn(configuration, 'simulatorsShown') && settingOn(configuration, 'devModeOn') ? SIMULATORS : [];

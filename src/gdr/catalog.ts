@@ -28,6 +28,7 @@ import {
   SHOT_TYPES,
   SHOT_TYPE_KEYS,
   TILE_OBJECT_SITES,
+  RATING_FORMS,
   WEAPON_SHOTS,
 } from './types.ts';
 import type {
@@ -379,8 +380,7 @@ const schemas = {
       type: z.literal('Weapon'),
       name,
       base_weapon_damage: whole(1),
-      // COMBAT, Combat rating: a factor is more than 0, i.e. at least 0.01.
-      rating_factor: hundredths(1),
+      combat_rating: whole(1),
       shot: z.enum(WEAPON_SHOTS),
       price: whole(1).optional(),
       ammo_type: id.optional(),
@@ -398,7 +398,7 @@ const schemas = {
       price: g.price ?? null,
       ammoType: g.ammo_type ?? null,
       unlockedBy: g.unlocked_by ?? null,
-      ratingFactor: g.rating_factor,
+      combatRating: g.combat_rating,
     })),
   // COMBAT, Armor: base_armor is a whole number of at least 0.
   Armor: z
@@ -504,6 +504,8 @@ const schemas = {
       level_growth: mapping(
         Object.fromEntries(ATTRIBUTES.map((attribute) => [authoredName(attribute), hundredths(100)])),
       ),
+      level_form: z.enum(RATING_FORMS),
+      item_form: z.enum(RATING_FORMS),
       exhaustion_free_points: whole(0),
       exhaustion_span: whole(1),
     })
@@ -516,6 +518,8 @@ const schemas = {
       levelGrowth: Object.fromEntries(
         ATTRIBUTES.map((attribute) => [attribute, g.level_growth[authoredName(attribute)]]),
       ) as Record<Attribute, number>,
+      levelForm: g.level_form,
+      itemForm: g.item_form,
       exhaustionFreePoints: g.exhaustion_free_points,
       exhaustionSpan: g.exhaustion_span,
     })),
@@ -893,7 +897,7 @@ const schemas = {
         return z.NEVER;
       }
       if (g.enemies.length === 0) {
-        context.addIssue({ code: 'custom', message: 'Enemies are valid' });
+        context.addIssue({ code: 'custom', message: 'enemies must hold at least one Enemy' });
         return z.NEVER;
       }
       return {
@@ -1249,7 +1253,7 @@ const schemas = {
       burn_radius: hundredths(1).optional(),
       burn_time: whole(1).optional(),
       blast: z.enum(BLAST_LOOKS),
-      rating_factor: hundredths(1),
+      combat_rating: whole(1),
       price: whole(1).optional(),
       unlocked_by: z.array(id).min(1).optional(),
     })
@@ -1271,7 +1275,7 @@ const schemas = {
       burnRadius: g.burn_radius ?? null,
       burnTime: g.burn_time ?? null,
       blast: g.blast,
-      ratingFactor: g.rating_factor,
+      combatRating: g.combat_rating,
       price: g.price ?? null,
       unlockedBy: g.unlocked_by ?? null,
     })),
@@ -3253,7 +3257,9 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
   for (const archetype of factionArchetypes) {
     const pair = archetype.initialLastsTurns;
     if (!(pair[0] >= 0 && pair[0] <= pair[1])) {
-      problems.push(`FactionArchetype ${archetype.id}: Ranges are valid`);
+      problems.push(
+        `FactionArchetype ${archetype.id}: the first number of initial_lasts_turns must be from 0 to the second`,
+      );
     }
   }
   const operationLevelNumbers = factionOperationLevels.map((level) => level.level);
@@ -3264,11 +3270,15 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     // FactionActivityLevel: an Operation interval is at least 1; a Level duration may be 0, which skips the level.
     const interval = level.operationEveryTurns;
     if (interval !== null && !(interval[0] >= 1 && interval[0] <= interval[1])) {
-      problems.push(`FactionActivityLevel ${level.id}: Ranges are valid`);
+      problems.push(
+        `FactionActivityLevel ${level.id}: the first number of operation_every_turns must be from 1 to the second`,
+      );
     }
     const lasts = level.lastsTurns;
     if (lasts !== null && lasts !== 'per_faction' && !(lasts[0] >= 0 && lasts[0] <= lasts[1])) {
-      problems.push(`FactionActivityLevel ${level.id}: Ranges are valid`);
+      problems.push(
+        `FactionActivityLevel ${level.id}: the first number of lasts_turns must be from 0 to the second`,
+      );
     }
     if ((level.lastsTurns === null) !== (level.next === null)) {
       problems.push(`FactionActivityLevel ${level.id}: Final levels agree`);
@@ -3293,11 +3303,15 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     // FACTION, FactionActivityLevel: at least one key for a level with operations, and none for a level
     // without them.
     if ((level.operationLevelWeights.length === 0) !== (level.operationEveryTurns === null)) {
-      problems.push(`FactionActivityLevel ${level.id}: Weights are valid`);
+      problems.push(
+        `FactionActivityLevel ${level.id}: operation_level_weights must hold a weight exactly when operation_every_turns is set`,
+      );
     }
     for (const [key, weight] of level.operationLevelWeights) {
       if (!operationLevelNumbers.includes(key) || weight < 1) {
-        problems.push(`FactionActivityLevel ${level.id}: Weights are valid`);
+        problems.push(
+          `FactionActivityLevel ${level.id}: each of operation_level_weights must be at least 1 and for a Faction operation level`,
+        );
       }
       // MISSION, MissionSiteArchetype: every `level` that `operation_level_weights` names is served.
       if (!missionSiteArchetypes.some((site) => site.kind === 'response' && site.operationLevel === key)) {
@@ -3357,7 +3371,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     }
     const keys = site.enemies.map(([key]) => key);
     if (keys.some((key) => !enemyArchetypes.has(key)) || new Set(keys).size !== keys.length) {
-      problems.push(`MissionSiteArchetype ${site.id}: Enemies are valid`);
+      problems.push(`MissionSiteArchetype ${site.id}: enemies must name only EnemyArchetypes, each once`);
     }
     if (site.operationLevel !== null && !operationLevelNumbers.includes(site.operationLevel)) {
       problems.push(`MissionSiteArchetype ${site.id}: Operation level only for Response`);

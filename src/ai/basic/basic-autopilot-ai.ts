@@ -6,29 +6,25 @@
  * make, it requests Advance turn, which the engine withholds under the Autopilot limits `singleAction` and
  * `turnActions`.
  */
-import type {
-  AgentView,
-  AutopilotAi,
-  CommitOutcome,
-  CurrentLiveWorldStateView,
-  GameDataView,
-  EquipChangeView,
-  ItemEntryView,
-  MissionSiteView,
-  PlayerApi,
-  Result,
-  WorldStateChanges,
+import {
+  exactRatingOf,
+  type AgentView,
+  type AutopilotAi,
+  type CommitOutcome,
+  type CurrentLiveWorldStateView,
+  type GameDataView,
+  type EquipChangeView,
+  type ItemEntryView,
+  type MissionSiteView,
+  type PlayerApi,
+  type RatedPerson,
+  type RatingRules,
+  type Result,
+  type WorldStateChanges,
 } from '../../engine/player-api.ts';
 import { applyWorldStateChanges, type WorldStateViews } from '../world-state-changes.ts';
 import { byBestWeapon, explosivesToBuy, roomForArmor, roundsFor } from './equipping.ts';
-import {
-  kitOn,
-  memberOf,
-  ratingOf,
-  ratingParameters,
-  type RatedMember,
-  type RatingParameters,
-} from './rating.ts';
+import { kitOn, memberOf, ratingRulesIn } from './rating.ts';
 import { leadsToInvestigate, makePlan, teamRating, type Eligible, type Plan } from './strategy.ts';
 import {
   agentsNeeded,
@@ -89,7 +85,7 @@ class Turn {
   private readonly data: GameDataView;
   /** Player actions that were rejected this turn; they are not retried. */
   private readonly rejected = new Set<string>();
-  private readonly rating: RatingParameters;
+  private readonly rating: RatingRules;
   /** Whether a purchase due did not fit this Turn, so that nothing else is bought. */
   private saving = false;
   /** Whether a health recovery Upgrade was bought this Turn. */
@@ -101,7 +97,7 @@ class Turn {
     this.player = player;
     this.t = thresholds;
     this.data = this.unwrap(player.queries.getGameData());
-    this.rating = ratingParameters(this.data);
+    this.rating = ratingRulesIn(this.data);
   }
 
   private unwrap<T>(result: Result<T>): T {
@@ -231,7 +227,7 @@ class Turn {
 
   /** COMBAT, Combat rating: that of an Agent once they are unhurt and at an exhaustion, with what they have on them. */
   private ratingAt(agent: AgentView, exhaustion: number): number {
-    return ratingOf(memberOf(agent, exhaustion, kitOn(agent)), this.rating);
+    return exactRatingOf(memberOf(agent, exhaustion, kitOn(agent)), this.rating);
   }
 
   /** MISSION, Glossary, Team limit, within what the Transport cap leaves: how many Agents may go to a Mission site. */
@@ -891,15 +887,14 @@ class Turn {
       const { id, kind, stat, price } = item;
       const gains = members
         .map(({ agent, member, rating }) => {
-          const { kit } = member;
           const fits =
             kind === 'weapon' ||
-            item.weightHundredths <= roomForArmor(agent, kit.weapon, kit.explosives, equipment);
-          const better: RatedMember = {
+            item.weightHundredths <= roomForArmor(agent, member.weapon, member.explosives, equipment);
+          const better: RatedPerson = {
             ...member,
-            kit: kind === 'weapon' ? { ...kit, weapon: id } : { ...kit, armor: stat },
+            ...(kind === 'weapon' ? { weapon: id } : { armorPoints: stat }),
           };
-          return fits ? ratingOf(better, plan.rating) - rating : 0;
+          return fits ? exactRatingOf(better, plan.rating) - rating : 0;
         })
         .filter((gain) => gain > 0);
       if (gains.length === 0) {
@@ -934,10 +929,25 @@ class Turn {
 
   /** COMBAT, Combat rating: that of a newly hired Agent once they have a sidearm. */
   private rookieRating(state: CurrentLiveWorldStateView): number {
-    const { fallbackWeapon } = state.agency.equipment;
-    const { weapon, combatRating } = this.data.agentArchetype;
-    const factorOf = (id: string) => this.rating.factors.get(id) ?? 1;
-    return (combatRating * factorOf(this.sidearm(state)?.id ?? fallbackWeapon)) / factorOf(weapon);
+    const { agentArchetype: hired, armors, combatRatingParameters } = this.data;
+    const attributes = Object.fromEntries(
+      Object.keys(combatRatingParameters.levelGrowth).map((attribute) => [attribute, hired.level]),
+    ) as RatedPerson['attributes'];
+    const ratedWith = (weapon: string): number =>
+      exactRatingOf(
+        {
+          attributes,
+          healthHundredths: hired.mostHealthHundredths,
+          armorPoints: armors.find((armor) => armor.id === hired.armor)?.armor ?? 0,
+          exactExhaustionHundredths: 0,
+          weapon,
+          explosives: {},
+        },
+        this.rating,
+      );
+    const asHired = ratedWith(hired.weapon);
+    const armed = ratedWith(this.sidearm(state)?.id ?? state.agency.equipment.fallbackWeapon);
+    return asHired === 0 ? armed : (hired.combatRating * armed) / asHired;
   }
 
   // ---- Step 7: sell -------------------------------------------------------------------------------

@@ -37,7 +37,11 @@ export function recoveryTurnsRemaining(
  * The recovery of one Agent in the Agent recovery step. The Current assignment that decides eligibility is the one
  * at the start of the step, so an Agent that leaves Recovery recovers exhaustion exactly once.
  */
-export function recoverAgent(agent: AgentState, rates: RecoveryRates, mostHealthHundredths: number): void {
+export function recoverAgent(
+  agent: Pick<AgentState, 'assignment' | 'status' | 'healthLostHundredths' | 'exactExhaustionHundredths'>,
+  rates: RecoveryRates,
+  mostHealthHundredths: number,
+): void {
   const onRecovery = agent.assignment?.kind === 'Recovery';
   if (onRecovery) {
     // AGENT, Health: the Health recovery rate takes from the Health lost, which stops at 0. No rounding occurs: every

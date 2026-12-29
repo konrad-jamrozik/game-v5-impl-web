@@ -183,3 +183,80 @@ export const valueText = (value: GroupValue | undefined): string =>
     : typeof value === 'object'
       ? JSON.stringify(value)
       : String(value);
+
+/**
+ * Which part of a list a field shows: its place there, or the name of the one value that a part of the list holds, e.g.
+ * `money` in `[{ money: 50 }, { funding: 5 }]`.
+ */
+export type ListPart = number | string;
+
+/** The parts of the list that a line of text has as JSON; none where it has no list. */
+function partsOf(list: string): readonly GroupValue[] {
+  try {
+    const value: unknown = JSON.parse(list);
+    return Array.isArray(value) ? (value as readonly GroupValue[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+const placeOfPart = (parts: readonly GroupValue[], part: ListPart): number =>
+  typeof part === 'number' ? part : parts.findIndex((each) => holdsValues(each) && Object.hasOwn(each, part));
+
+/** The text of a part of a list that a line of text has as JSON; empty where the list has no such part. */
+export function textOfPart(list: string, part: ListPart): string {
+  const parts = partsOf(list);
+  const own = parts[placeOfPart(parts, part)];
+  const value = typeof part === 'string' && holdsValues(own) ? own[part] : own;
+  return value === undefined || value === null ? '' : valueText(value);
+}
+
+/**
+ * The same list with what somebody types for a part of it. An empty text takes a part that has a name out of the list, and
+ * one that is not there yet comes last.
+ */
+export function withPart(list: string, part: ListPart, text: string): string {
+  const parts = partsOf(list);
+  const own = placeOfPart(parts, part);
+  const typed = valueOfText(text, undefined);
+  const next = typeof part === 'number' ? typed : { [part]: typed };
+  return JSON.stringify(
+    own < 0 || own >= parts.length
+      ? typed === null
+        ? parts
+        : [...parts, next]
+      : typeof part === 'string' && typed === null
+        ? parts.filter((_, at) => at !== own)
+        : parts.map((each, at) => (at === own ? next : each)),
+  );
+}
+
+/**
+ * A number some steps up, or down where they are below 0, each step 1 at the last decimal place that it or `was`, the
+ * number of the game, has; null for a text that is no number.
+ */
+export function stepped(text: string, was: string, steps: number): string | null {
+  const number = Number(text);
+  if (text.trim() === '' || !Number.isFinite(number)) {
+    return null;
+  }
+  const places = Math.max(...[text, was].map((each) => each.split('.')[1]?.length ?? 0));
+  return String(Number((number + steps / 10 ** places).toFixed(places)));
+}
+
+/** Every value that a group of the game holds, and every list, each at its place. */
+export function valuesOf(group: string): readonly ValuePlace[] {
+  const within = (path: readonly string[], value: GroupValue): readonly ValuePlace[] =>
+    holdsValues(value)
+      ? Object.entries(value).flatMap(([name, each]) => within([...path, name], each))
+      : [{ group, path }];
+  return within([], groupsInGame()[group] ?? {});
+}
+
+const holdsNumber = (value: GroupValue | undefined): boolean =>
+  typeof value === 'number' ||
+  (typeof value === 'object' && value !== null && Object.values(value).some(holdsNumber));
+
+/** The same without the values that are no numbers and hold none. */
+export const numbersOf = (group: string): readonly ValuePlace[] =>
+  valuesOf(group).filter((place) => holdsNumber(valueAt(groupsInGame(), place)));

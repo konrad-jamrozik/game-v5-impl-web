@@ -364,6 +364,13 @@ export function drawAgentName(input: {
   return { firstName, lastName };
 }
 
+/**
+ * ATTR, Attribute points: those of somebody who has one level in each of the twelve Attributes: whole numbers, so that a
+ * level between two whole ones is no lower than it was asked for.
+ */
+export const pointsAt = (costs: AttributeParametersGdr, level: number): AttributePoints =>
+  allAt(Math.ceil(pointsOfLevel(costs, level)));
+
 /** AGENT, Agent creation: the initial values of a new Agent. */
 export function createAgent(input: {
   id: string;
@@ -376,8 +383,6 @@ export function createAgent(input: {
   armor: ArmorGdr;
   name: { firstName: string; lastName: string };
 }): Agent {
-  // ATTR, Attribute points: whole numbers, so that a level between two whole ones is no lower than the archetype's.
-  const points = Math.ceil(pointsOfLevel(input.attributeParameters, input.archetype.level));
   return {
     id: input.id,
     archetype: input.archetype.id,
@@ -388,7 +393,7 @@ export function createAgent(input: {
       lastName: input.name.lastName,
     },
     state: {
-      attributePoints: allAt(points),
+      attributePoints: pointsAt(input.attributeParameters, input.archetype.level),
       healthLostHundredths: 0,
       exactExhaustionHundredths: 0,
       weapon: input.weapon.id,

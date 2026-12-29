@@ -3,7 +3,7 @@
  * `SeriesChart` draws: stacked bars, one per Turn and 70% as wide as a Turn's share of the plot, stacked outward from the
  * baseline in legend order, and lines with their latest point marked by a dot, on a left axis and optionally a right one.
  */
-import type { Bar, LineSeries, Series } from './agency-charts.ts';
+import { turnsOf, type AgencyChart } from './agency-charts.ts';
 import { groupDigits } from './format.ts';
 
 /** VIS, Charts: how many of the last Turns a chart shows while its Last 100 Turns checkbox is checked. */
@@ -24,11 +24,7 @@ export function lastTurnsFrom(turns: readonly number[], on: boolean): number {
 export const LINE_OVER_BARS_OPACITY = 0.7;
 
 /** What a chart with several series draws. */
-interface SeriesChartData {
-  readonly barSeries: readonly Series[];
-  readonly bars: readonly Bar[];
-  readonly lines: readonly LineSeries[];
-}
+type SeriesChartData = Pick<AgencyChart, 'barSeries' | 'bars' | 'lines' | 'turnsEach' | 'marks'>;
 
 /** The chart with only the Turns from `from` on. */
 function chartFrom<T extends SeriesChartData>(chart: T, from: number): T {
@@ -106,10 +102,19 @@ interface ChartScene {
   }[];
   readonly rects: readonly SceneRect[];
   readonly lines: readonly SceneLine[];
+  /** A line from the top to the bottom of the plot at each marked Turn, with a name beside it that no other one covers. */
+  readonly marks: readonly {
+    readonly x: number;
+    readonly name: string;
+    readonly text: { readonly x: number; readonly y: number; readonly anchor: 'start' | 'end' };
+  }[];
 }
 
-/** The space around the plot for the axis labels, in viewBox units. */
+/** The least space around the plot for the axis labels, in viewBox units, and the width of a letter of theirs. */
 const PAD = { left: 48, right: 40, top: 10, bottom: 22 };
+const LETTER = 6.7;
+/** The height that the name of a mark takes. */
+const MARK_LINE = 14;
 
 function roundUp(value: number): number {
   if (value <= 0) {
@@ -124,15 +129,13 @@ const sum = (values: readonly number[]) => values.reduce((total, value) => total
 
 /** VIS, Charts: the shapes of `chart` in a `width` × `height` viewBox; none while it has no Turn. */
 export function seriesChartScene(chart: SeriesChartData, width: number, height: number): ChartScene | null {
-  const { bars, lines, barSeries } = chart;
+  const { bars, lines, barSeries, turnsEach = 1 } = chart;
   const turns = [...bars.map((bar) => bar.turn), ...lines.flatMap((line) => line.points.map((p) => p.turn))];
   if (turns.length === 0) {
     return null;
   }
   const first = Math.min(...turns);
   const last = Math.max(...turns);
-  const slot = (width - PAD.left - PAD.right) / (last - first + 1);
-  const cx = (turn: number) => PAD.left + slot * (turn - first + 0.5);
   const leftLines = lines.filter((line) => line.axis !== 'right');
   const rightLines = lines.filter((line) => line.axis === 'right');
   const top = roundUp(
@@ -152,8 +155,13 @@ export function seriesChartScene(chart: SeriesChartData, width: number, height: 
   const plot = height - PAD.top - PAD.bottom;
   const y = (value: number) => PAD.top + ((top - value) / (top - bottom)) * plot;
   const yRight = (value: number) => PAD.top + ((rightTop - value) / rightTop) * plot;
-  const x1 = PAD.left;
-  const x2 = width - PAD.right;
+  // Long labels, e.g. of large sums of money, push the plot in.
+  const room = (values: readonly number[]) =>
+    Math.ceil(LETTER * Math.max(...values.map((value) => groupDigits(value).length))) + 10;
+  const x1 = Math.max(PAD.left, room([top, bottom]));
+  const x2 = width - (rightLines.length === 0 ? PAD.right : Math.max(PAD.right, room([rightTop])));
+  const slot = (x2 - x1) / (last - first + 1);
+  const cx = (turn: number) => x1 + slot * (turn - first + 0.5);
 
   const grid = [
     { x1, x2, y: y(top), base: false },
@@ -161,7 +169,7 @@ export function seriesChartScene(chart: SeriesChartData, width: number, height: 
     { x1, x2, y: y(0), base: true },
   ];
   const left = (value: number) => ({
-    x: PAD.left - 6,
+    x: x1 - 6,
     y: y(value) + 4,
     text: groupDigits(value),
     anchor: 'end' as const,
@@ -173,17 +181,42 @@ export function seriesChartScene(chart: SeriesChartData, width: number, height: 
     ...(rightLines.length > 0
       ? [
           {
-            x: width - PAD.right + 6,
+            x: x2 + 6,
             y: yRight(rightTop) + 4,
             text: groupDigits(rightTop),
             anchor: 'start' as const,
           },
-          { x: width - PAD.right + 6, y: yRight(0) + 4, text: '0', anchor: 'start' as const },
+          { x: x2 + 6, y: yRight(0) + 4, text: '0', anchor: 'start' as const },
         ]
       : []),
-    { x: cx(first), y: height - 6, text: `T${groupDigits(first)}`, anchor: 'middle' as const },
-    { x: cx(last), y: height - 6, text: `T${groupDigits(last)}`, anchor: 'middle' as const },
+    {
+      x: cx(first),
+      y: height - 6,
+      text: `T${groupDigits(turnsOf(first, turnsEach)[0])}`,
+      anchor: 'middle' as const,
+    },
+    {
+      x: cx(last),
+      y: height - 6,
+      text: `T${groupDigits(turnsOf(last, turnsEach)[1])}`,
+      anchor: 'middle' as const,
+    },
   ];
+  const marks = (chart.marks ?? [])
+    .map(({ turn, name }) => ({ name, x: x1 + slot * ((turn - 0.5) / turnsEach - (first - 1)) }))
+    .filter(({ x }) => x >= x1 && x <= x2)
+    .map(({ name, x }, at) => {
+      const isLeft = x < (x1 + x2) / 2;
+      return {
+        x,
+        name,
+        text: {
+          x: isLeft ? x + 4 : x - 4,
+          y: PAD.top + MARK_LINE * (at + 1),
+          anchor: isLeft ? ('start' as const) : ('end' as const),
+        },
+      };
+    });
 
   const barWidth = slot * 0.7;
   const aboveCount = bars[0]?.above.length ?? 0;
@@ -249,13 +282,14 @@ export function seriesChartScene(chart: SeriesChartData, width: number, height: 
     first,
     last,
     slot,
-    plotLeft: PAD.left,
+    plotLeft: x1,
     plotTop: PAD.top,
     plotHeight: plot,
     grid,
     ticks,
     rects,
     lines: sceneLines,
+    marks,
   };
 }
 

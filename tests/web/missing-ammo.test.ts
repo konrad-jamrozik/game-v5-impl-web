@@ -10,7 +10,7 @@ function ammo(id: string, fields: Partial<EquipmentItemView>): EquipmentItemView
     name: id,
     price: 20,
     stat: null,
-    ratingFactorHundredths: null,
+    combatRating: null,
     effects: null,
     ammoType: null,
     magazine: 0,

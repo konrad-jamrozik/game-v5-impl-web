@@ -20,10 +20,14 @@ import type { Changes } from '../../simulators/variants/variant.ts';
 import { notify } from '../store.ts';
 import { tryChanges, triedNow, useTried } from './tried.ts';
 
-/** A text that stands in a field although the game cannot have it, with why. */
-interface Refused {
+/** What somebody enters for a value. */
+interface Entered {
   readonly place: ValuePlace;
   readonly text: string;
+}
+
+/** A text that stands in a field although the game cannot have it, with why. */
+interface Refused extends Entered {
   readonly why: string;
 }
 
@@ -49,9 +53,12 @@ export interface ValueEditing {
   readonly isChanged: (place: ValuePlace) => boolean;
   /** How many values are otherwise than in the game, of all that some places hold. */
   readonly countOf: (places: readonly ValuePlace[]) => number;
+  /** Where a value is otherwise than in the game, or a text stands that is not applied. */
+  readonly changed: readonly ValuePlace[];
   /** The last text that was refused and still is not applied; null while there is none. */
   readonly refusal: string | null;
-  readonly enter: (place: ValuePlace, text: string) => void;
+  /** Takes what was entered, for several values all at once. */
+  readonly enter: (entered: readonly Entered[]) => void;
   /** Gives every value that some places hold the one that it has in the game. */
   readonly reset: (places: readonly ValuePlace[]) => void;
 }
@@ -62,7 +69,8 @@ export function useValueEditing(): ValueEditing {
   // Once another Variant is chosen, nobody waits for what was entered beside the last one.
   const refused = held.beside === (chosen?.name ?? null) ? held.refused : NOTHING_HELD.refused;
   const values = chosen?.values ?? {};
-  const changed = changesIn(values).map(placeText);
+  const changes = changesIn(values);
+  const changed = changes.map(placeText);
   const hold = (next: ReadonlyMap<string, Refused>) => {
     setHeld({ beside: triedNow().chosen?.name ?? null, refused: next });
   };
@@ -71,7 +79,7 @@ export function useValueEditing(): ValueEditing {
     ...(chosen?.cheats === undefined ? {} : { cheats: chosen.cheats }),
   });
   /** Tries some texts together, and tells why the game cannot have them. */
-  const tryTexts = (texts: readonly { readonly place: ValuePlace; readonly text: string }[]): string | null =>
+  const tryTexts = (texts: readonly Entered[]): string | null =>
     tryChanges(
       changesTo(
         texts.reduce(
@@ -92,16 +100,27 @@ export function useValueEditing(): ValueEditing {
     refusalAt: (place) => refused.get(placeText(place))?.why ?? null,
     isChanged: (place) => changesWithin([place]).length > 0,
     countOf: (places) => changesWithin(places).length,
+    changed: [
+      ...changes.map(({ group, path }) => ({ group, path })),
+      ...[...refused].flatMap(([place, held]) => (changed.includes(place) ? [] : [held.place])),
+    ],
     refusal: [...refused.values()].at(-1)?.why ?? null,
-    enter: (place, text) => {
-      const own = placeText(place);
-      const others = new Map([...refused].filter(([each]) => each !== own));
-      if (others.size > 0 && tryTexts([...others.values(), { place, text }]) === null) {
+    enter: (entered) => {
+      const own = new Set(entered.map(({ place }) => placeText(place)));
+      const others = new Map([...refused].filter(([each]) => !own.has(each)));
+      if (others.size > 0 && tryTexts([...others.values(), ...entered]) === null) {
         hold(new Map());
         return;
       }
-      const why = tryTexts([{ place, text }]);
-      hold(why === null ? others : new Map([...others, [own, { place, text, why }]]));
+      const why = tryTexts(entered);
+      hold(
+        why === null
+          ? others
+          : new Map([
+              ...others,
+              ...entered.map((each) => [placeText(each.place), { ...each, why }] as const),
+            ]),
+      );
     },
     reset: (places) => {
       const outer = places.map(placeText);

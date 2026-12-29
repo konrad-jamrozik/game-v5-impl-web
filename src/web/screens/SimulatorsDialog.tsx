@@ -14,20 +14,18 @@ import { RecordingsList } from './RecordingsList.tsx';
 
 const TEST_IDS: Readonly<Record<Simulator, string>> = {
   autopilotSimulator: 'open-autopilot-simulator',
-  quickCombatSimulator: 'open-quick-combat-simulator',
   combatSimulator: 'open-combat-simulator',
   shootingSimulator: 'open-shooting-simulator',
   tacticsSimulator: 'open-tactics-simulator',
   testSuite: 'open-test-suite',
+  valuesScreen: 'open-values',
 };
 
 export function SimulatorsDialog(props: {
   simulators: readonly OfferedSimulator[];
   onOpen: (simulator: Simulator) => void;
-  /**
-   * TREC, Coming back to a fight: opens a Tactical recording; null while the simulators that make them are not offered.
-   */
-  onOpenRecording: ((opened: OpenedRecording) => void) | null;
+  /** TREC, Coming back to a fight: opens a Tactical recording. */
+  onOpenRecording: (opened: OpenedRecording) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
@@ -70,7 +68,7 @@ export function SimulatorsDialog(props: {
               <p className="secondary">{item.purpose}</p>
             </div>
           ))}
-          {props.onOpenRecording === null ? null : <RecordingsList onOpen={props.onOpenRecording} />}
+          <RecordingsList onOpen={props.onOpenRecording} />
         </div>
       </div>
     </div>

@@ -8,7 +8,7 @@ import type { StateSummary, TurnSeriesValue } from '../engine/index.ts';
 import type { BandRank, ChartEntry, ChartOpenEntry, ChartSite } from '../simulators/runs/turn-entry.ts';
 import { groupDigits } from './format.ts';
 
-export interface Series {
+interface Series {
   readonly name: string;
   readonly color: string;
   /** A bar series that the "Total" of the readout leaves out, e.g. Killed, which counts Agents no longer Serving. */
@@ -16,7 +16,7 @@ export interface Series {
 }
 
 /** One Turn of a stacked bar chart: the values stacked above the baseline and those stacked below it. */
-export interface Bar {
+interface Bar {
   readonly turn: number;
   readonly above: readonly number[];
   readonly below: readonly number[];
@@ -47,7 +47,17 @@ export interface AgencyChart {
   readonly lines: readonly LineSeries[];
   /** VIS, Charts: the stacked bars all count one quantity above the baseline, so the readout starts with "Total". */
   readonly total: boolean;
+  /** How many Turns each bar and each point stands for, whose `turn` then counts these groups of Turns; 1 without it. */
+  readonly turnsEach?: number;
+  /** The Turns in which something begins or is over, each marked by a line with what that is. */
+  readonly marks?: readonly { readonly turn: number; readonly name: string }[];
 }
+
+/** The first and the last of the Turns that a bar or a point stands for. */
+export const turnsOf = (turn: number, turnsEach = 1): readonly [from: number, to: number] => [
+  (turn - 1) * turnsEach + 1,
+  turn * turnsEach,
+];
 
 /** Everything the five Agency charts are read from. */
 interface AgencyChartsInput {
@@ -194,9 +204,14 @@ function readout(input: {
       ? [
           {
             name: 'Total',
-            value: bar.above.reduce(
-              (sum, value, index) => (input.barSeries[index]?.outsideTotal === true ? sum : sum + value),
-              0,
+            // Rounded, since a sum of numbers with decimals, e.g. 0.1 and 0.2, has many more of them than they have.
+            value: Number(
+              bar.above
+                .reduce(
+                  (sum, value, index) => (input.barSeries[index]?.outsideTotal === true ? sum : sum + value),
+                  0,
+                )
+                .toFixed(2),
             ),
             color: null,
             line: false,
@@ -208,10 +223,11 @@ function readout(input: {
 
 /**
  * VIS, Charts: the line below a chart with a legend that reads the hovered Turn's values: "Turn" and its number, then
- * the values of `readout`, e.g. "Turn 94: Total 40 · Standby 8", or "Turn 94: k3f9 12 (9–15)" with a range. A single
- * space while no Turn is hovered, so that the line keeps its height.
+ * the values of `readout`, e.g. "Turn 94: Total 40 · Standby 8", or "Turn 94: k3f9 12 (9–15)" with a range, and
+ * "Turns 91–100: …" where a bar stands for ten of them. A single space while no Turn is hovered, so that the line keeps
+ * its height.
  */
-export function readoutText(input: Parameters<typeof readout>[0]): string {
+export function readoutText(input: Parameters<typeof readout>[0] & Pick<AgencyChart, 'turnsEach'>): string {
   const items = readout(input);
   if (items === null || input.turn === null) {
     return ' ';
@@ -225,7 +241,9 @@ export function readoutText(input: Parameters<typeof readout>[0]): string {
       ].join(' '),
     )
     .join(' · ');
-  return `Turn ${groupDigits(input.turn)}:${text === '' ? '' : ` ${text}`}`;
+  const [from, to] = turnsOf(input.turn, input.turnsEach);
+  const turns = from === to ? `Turn ${groupDigits(from)}` : `Turns ${groupDigits(from)}–${groupDigits(to)}`;
+  return `${turns}:${text === '' ? '' : ` ${text}`}`;
 }
 
 /** The Turn-end part of every ended Turn, then the Current world state for the current Turn. */

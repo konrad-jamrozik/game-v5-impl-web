@@ -4230,6 +4230,18 @@ summary {
   stroke-width: 1;
 }
 
+/* A Turn in which something begins or is over, and what that is. */
+.chart-mark line {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.chart-mark text {
+  fill: var(--text-secondary);
+  font: 11px var(--font-body);
+}
+
 /* CVIEW, Agency charts: full-width charts with several series and a legend in place of a current value. */
 .chart-wide figcaption {
   flex-wrap: wrap;
@@ -6764,6 +6776,21 @@ label:has(> input[type='checkbox']:disabled) {
 
 .sim2-stack > .btn {
   justify-content: center;
+}
+
+/* CSIM, Both kinds of Combat: the switch between them. */
+.combat-kind {
+  display: flex;
+}
+
+.combat-kind .btn + .btn {
+  margin-left: -1px;
+}
+
+.combat-kind .btn[aria-pressed='true'] {
+  z-index: 1;
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .sim2-stack-row {
@@ -11318,8 +11345,7 @@ input.ssim-seed {
 /* A property is called as its GDR calls it; over a narrow column its name takes a line for each of its parts. */
 .values-table .value-name {
   color: var(--text-muted);
-  font: 11px var(--font-figure);
-  word-spacing: normal;
+  font: 13px var(--font-heading);
   text-align: right;
   vertical-align: bottom;
 }
@@ -11374,6 +11400,383 @@ input.value-refused {
 /* What the game has is as wide in every list, so that the lists under one another are in line. */
 .values-list .muted {
   min-width: 112px;
+}
+
+select.value-field {
+  height: 26px;
+  max-width: 150px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+select.value-changed {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+select.value-refused {
+  border-color: var(--danger);
+}
+
+/* What follows from the values of a row stands right of them, in figures. */
+.values-table .value-made {
+  padding: 2px 6px;
+  color: var(--text);
+  font: 12px var(--font-figure);
+  word-spacing: normal;
+  text-align: right;
+}
+
+/* As narrow as the figures under it: the name of the column takes a line for each of its words where it has to. */
+.values-table .value-made-name {
+  width: 1px;
+  padding: 2px 6px;
+  color: var(--text-secondary);
+  font: 13px var(--font-heading);
+  text-align: right;
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.values-table .value-made .btn {
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+/* VALUES: the Values screen. The tab that shows takes the width that the changed values leave, and each scrolls alone. */
+.values-screen {
+  --close-inset-top: 10px;
+  --close-inset-right: 16px;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.values-screen .simulator-head {
+  align-items: center;
+}
+
+.values-screen .simulator-head h1 {
+  font-size: 26px;
+}
+
+.values-columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  min-height: 0;
+  gap: 10px;
+}
+
+.values-tab {
+  min-height: 0;
+  overflow: auto;
+}
+
+.values-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.values-row > *,
+.values-stack {
+  flex: none;
+}
+
+.values-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* What follows from the values takes the width that they leave. */
+.values-row > .values-made,
+.values-tab-combat > .values-stack:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.values-pane {
+  padding: 8px 10px;
+  background: var(--surface);
+}
+
+.values-pane h2 {
+  font-size: 15px;
+}
+
+.values-pane h2.values-named {
+  font: 13px var(--font-figure);
+  letter-spacing: 0;
+  text-transform: none;
+  word-spacing: normal;
+}
+
+.values-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 28px;
+  gap: 4px 14px;
+}
+
+.values-pane .btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+/* A number that the Game designer sets beside the values. */
+.values-options,
+.values-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 4px 0;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+
+.values-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.values-option input[type='number'] {
+  width: 62px;
+  height: 26px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.values-option select {
+  height: 26px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.values-seeks {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.values-fact {
+  color: var(--text-secondary);
+}
+
+.values-fact b {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.values-state {
+  min-width: 230px;
+  font-size: 13px;
+}
+
+/* Where many columns stand beside each other, their fields are only as wide as their numbers. */
+.values-tab-combat input.value-field {
+  width: 42px;
+}
+
+.values-tab-factions input.value-field {
+  width: 56px;
+}
+
+/* As wide as either of the button and the result that takes its place, so that no column moves. */
+.values-fought,
+.values-table .value-made .values-fight {
+  display: inline-block;
+  min-width: 74px;
+}
+
+/* Fields of different widths, e.g. those of lists, end in one line under the name of their column. */
+.values-table:not(.values-list) td {
+  text-align: right;
+}
+
+.values-tab-combat .values-pane {
+  padding: 6px 10px;
+}
+
+.values-tab-combat .values-pane-head {
+  min-height: 24px;
+}
+
+/* The heads of two columns are 8 px apart, as any two texts on one line. */
+.values-tab-combat .values-table th {
+  padding: 1px 4px;
+}
+
+.values-tab-combat .values-table td {
+  padding: 1px 2px;
+}
+
+.values-tab-combat .values-table .value-made {
+  padding: 1px 4px;
+}
+
+.values-tab-combat select.value-field {
+  width: 126px;
+}
+
+.values-tab-combat .values-option input[type='number'] {
+  width: 48px;
+}
+
+.values-tab-combat .values-option select {
+  width: 132px;
+}
+
+.values-tab-combat .values-options {
+  gap: 4px 11px;
+}
+
+.values-tab-combat .values-list input.value-field {
+  width: 56px;
+}
+
+.values-users {
+  display: block;
+  color: var(--text-muted);
+  font: 11px var(--font-body);
+  text-align: left;
+}
+
+.values-site {
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+}
+
+.values-made-table td {
+  height: 22px;
+}
+
+.values-formula {
+  margin: 6px 0;
+  user-select: text;
+}
+
+.values-table.values-formula-parts td {
+  text-align: left;
+  white-space: normal;
+}
+
+.values-answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  margin: 0;
+  gap: 0 24px;
+  font-size: 13px;
+}
+
+.values-answers > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: 24px;
+  gap: 12px;
+  border-bottom: 1px solid var(--raised);
+}
+
+.values-answers dt {
+  color: var(--text-secondary);
+}
+
+.values-answers dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.auto-charts.values-charts {
+  margin: 8px 0;
+  overflow: visible;
+}
+
+.values-charts .chart-fitted .chart-plot {
+  min-height: 210px;
+}
+
+/* Two lines at any time, so that the charts keep their places while the pointer moves over one. */
+.values-charts .chart-details {
+  min-height: 2.8em;
+}
+
+.values-kinds {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  width: 270px;
+  gap: 0;
+}
+
+.values-kinds input {
+  height: 30px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.values-kinds .btn {
+  height: 24px;
+  justify-content: space-between;
+  border-color: transparent;
+  background: none;
+  font: 12px var(--font-figure);
+  letter-spacing: 0;
+  text-transform: none;
+  word-spacing: normal;
+}
+
+.values-kinds .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* All that is changed: the name of each value over its field, what the game has, and Reset. */
+.values-changed {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+  overflow: auto;
+}
+
+.values-changed .values-list,
+.values-changed .values-list tbody {
+  display: block;
+}
+
+.values-changed .values-list tr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 4px 0;
+  gap: 2px 6px;
+  border-bottom: 1px solid var(--raised);
+}
+
+.values-changed .values-list th,
+.values-changed .values-list td {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.values-changed .values-list th {
+  grid-column: 1 / -1;
+}
+
+.values-changed .values-list input.value-field {
+  width: 76px;
+  max-width: 130px;
 }
 
 /* The run that is selected. */

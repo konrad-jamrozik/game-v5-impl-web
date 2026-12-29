@@ -46,8 +46,8 @@ export interface WeaponGdr {
   readonly ammoType: string | null;
   /** EQUIP, Unlocked Items: the Leads of which any one, once completed, unlocks it; null when Unlocked from the start. */
   readonly unlockedBy: readonly string[] | null;
-  /** COMBAT, Combat rating: what it multiplies the Combat rating of who has it by, in hundredths. */
-  readonly ratingFactor: number;
+  /** COMBAT, Combat rating of a Weapon: that of the Standard Agent when they have it. */
+  readonly combatRating: number;
 }
 
 /** COMBAT, Weapon; CRPLAY, Shots: the values of `shot`: a blade, the kinetic shots, and the energy shots. */
@@ -136,6 +136,10 @@ export interface CombatParametersGdr {
   readonly fallbackWeapon: string;
 }
 
+/** COMBAT, How the parts are put together: whether several of them multiply with each other or add up. */
+export const RATING_FORMS = ['multiply', 'add'] as const;
+export type RatingForm = (typeof RATING_FORMS)[number];
+
 /**
  * COMBAT, CombatRatingParameters: the values of the Combat rating that are not those of one Weapon, one Explosive, or
  * the ground of one MissionSiteArchetype.
@@ -143,14 +147,17 @@ export interface CombatParametersGdr {
 export interface CombatRatingParametersGdr {
   readonly type: 'CombatRatingParameters';
   readonly id: string;
-  /** The Combat rating of whoever is at both bases, rested, without Explosives, and with a Weapon of factor 1. */
+  /** That of the Standard Agent, against whom each Weapon and each Explosive is rated. */
   readonly baseRating: number;
   /** An Attribute level, in hundredths. */
   readonly baseLevel: number;
   /** The points of Health and of armor, taken together. */
   readonly baseHealth: number;
-  /** What each further level of an Attribute multiplies a Combat rating by, in hundredths. */
+  /** How many times as high the first level of an Attribute above `baseLevel` makes a Combat rating, in hundredths. */
   readonly levelGrowth: Readonly<Record<Attribute, number>>;
+  /** How several levels count together, and how the things do that somebody carries. */
+  readonly levelForm: RatingForm;
+  readonly itemForm: RatingForm;
   /** The exhaustion up to which a Combat rating is whole, and the points beyond it over which it falls to 0. */
   readonly exhaustionFreePoints: number;
   readonly exhaustionSpan: number;
@@ -992,8 +999,8 @@ export interface ExplosiveGdr {
   /** How long those Tiles burn; null exactly when `burnRadius` is. */
   readonly burnTime: number | null;
   readonly blast: BlastLook;
-  /** COMBAT, Combat rating: what each of them multiplies the Combat rating of who carries it by, in hundredths. */
-  readonly ratingFactor: number;
+  /** COMBAT, Combat rating of a Weapon: that of the Standard Agent when they carry one of these too. */
+  readonly combatRating: number;
   /** EQUIP, Item: the money one costs; null for an Explosive that is no Item. */
   readonly price: number | null;
   /** EQUIP, Unlocked Items: as for a Weapon. */

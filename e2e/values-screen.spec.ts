@@ -1,0 +1,82 @@
+/**
+ * Browser tests of VALUES, the Values screen: that a value is changed where it is read, that what follows from it changes
+ * with it, and that it stands beside every tab until it is taken back; and that the Test team fights at every kind of
+ * Mission site. How what follows is worked out, and where the Test team fights again, is tested in
+ * `tests/web/values-screen.test.ts`, and that a Variant holds for every simulator in `e2e/variants.spec.ts`.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { DESIGNER_WINDOW } from './windows.ts';
+
+test.use({ viewport: DESIGNER_WINDOW });
+
+const id = (page: Page, testId: string) => page.getByTestId(testId);
+
+/** Changes a value where a tab has it. */
+async function enter(page: Page, value: string, text: string): Promise<void> {
+  const field = id(page, 'values-tab').getByTestId(`value-${value}`);
+  await field.fill(text);
+  await field.press('Enter');
+}
+
+test('VALUES, Layout: a value is changed where it is read, shows what follows from it, and is taken back beside any tab', async ({
+  page,
+}) => {
+  await page.goto('/?values');
+  const changed = id(page, 'values-changed');
+  await id(page, 'values-tab-money').click();
+  const price = 'economy_parameters.hire_cost';
+  const field = id(page, 'values-tab').getByTestId(`value-${price}`);
+  const follows = () => id(page, 'values-money').textContent();
+  const own = await field.inputValue();
+  const before = await follows();
+  await enter(page, price, String(2 * Number(own)));
+  await expect.poll(follows).not.toBe(before);
+
+  // One part of a list is changed, and the list keeps the others.
+  await id(page, 'values-tab-factions').click();
+  await enter(page, 'faction_operation_levels.operation_level_2.on_win.funding', '77');
+  await expect(changed.getByTestId('value-faction_operation_levels.operation_level_2.on_win')).toHaveValue(
+    /"money":\d+.*"funding":77/,
+  );
+
+  // A Lead that each Faction has takes one number for all of them, or one for each.
+  await id(page, 'values-tab-leads').click();
+  const ofNext = changed.getByTestId('value-leads.locate_exalt_member.required_progress');
+  await enter(page, 'leads.locate_red_dawn_member.required_progress', '71');
+  await expect(ofNext).toHaveValue('71');
+  await enter(page, 'leads.locate_red_dawn_member.required_progress', '71, 72, 73');
+  await expect(ofNext).toHaveValue('72');
+
+  await changed.getByTestId(`value-reset-${price}`).click();
+  await id(page, 'values-tab-money').click();
+  await expect(field).toHaveValue(own);
+  await expect.poll(follows).toBe(before);
+});
+
+test('VALUES, The Test team: fights Quick combats at every kind of Mission site, again once a value changes, and Tactical combats on request', async ({
+  page,
+}) => {
+  await page.goto('/?values');
+  const won = page.locator('[data-testid^="made-mission_site_archetypes."][data-testid$=".wins"]');
+  await expect(won).not.toHaveCount(0);
+  await expect(won.filter({ hasText: '%' })).toHaveCount(await won.count());
+
+  const cell = id(page, 'made-mission_site_archetypes.apprehend_member.wins');
+  const before = await cell.innerText();
+  await enter(page, 'enemy_archetypes.initiate.level', '12');
+  await expect
+    .poll(async () => {
+      const now = await cell.innerText();
+      return now.includes('%') && now !== before;
+    })
+    .toBe(true);
+  await id(page, 'values-reset-all').click();
+  await expect(cell).toHaveText(before);
+
+  await id(page, 'values-tactical-combats').fill('1');
+  await id(page, 'values-tactical-combats').press('Enter');
+  await id(page, 'values-fight-apprehend_member').click();
+  await expect(id(page, 'made-mission_site_archetypes.apprehend_member.tactical-wins')).toHaveText(/%/, {
+    timeout: 60_000,
+  });
+});

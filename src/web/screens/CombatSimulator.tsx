@@ -1,14 +1,16 @@
 /**
- * CSIM: the Combat simulator. One row of controls over the Map view, which draws the Combat map selected. It has no
- * Campaign. A Tactical combat is set up, placed, run, steered, and watched again here. What shows of it, and what the
- * pointer and the keys do to it, are the parts in `fight/`, of which every screen is made on which one shows; the setup is
- * in `CombatSetup.tsx`.
+ * CSIM: the Combat simulator, on which two teams are tried in a Tactical combat or, as `QuickCombatSimulator.tsx` shows, in
+ * Quick combats. It has no Campaign. For Tactical combats there is one row of controls over the Map view, which draws the
+ * Combat map selected. One is set up, placed, run, steered, and watched again here. What shows of it, and what the pointer
+ * and the keys do to it, are the parts in `fight/`, of which every screen is made on which one shows; the setup is in
+ * `CombatSetup.tsx`.
  *
  * MAPED and PCAT: the Map editor, in `use-map-editor.tsx`, and the Piece catalogue, in `PieceCatalogue.tsx`, are two more
  * ways of using this screen. The panel of the one that is open stands in the place of the Combat panel.
  */
 import { useMemo, useRef, useState } from 'react';
 import type { Explosive, TacticalCombatState } from '../../engine/index.ts';
+import type { CombatKind } from '../../simulators/runs/run.ts';
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import {
   CATALOGUE_KEY,
@@ -31,6 +33,7 @@ import { keptTeams, openingTeams, rowsOfTeam, tacticalSetupOf } from '../tactica
 import { VIEW_OPTIONS_SETTING, type ViewOptions } from '../tactical-combat/view-options.ts';
 import { Button } from '../ui.tsx';
 import { useTried } from '../variants/tried.ts';
+import { CombatKindSwitch } from './CombatKindSwitch.tsx';
 import { CombatMapSelection } from './CombatMapSelection.tsx';
 import { CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } from './CombatSetup.tsx';
 import { begunAgain } from './fight/fight.ts';
@@ -43,24 +46,65 @@ import { useFightView } from './fight/use-fight-view.ts';
 import { useFight } from './fight/use-fight.ts';
 import { useViewOptions } from './fight/use-view-options.ts';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
+import { QuickCombatSimulator } from './QuickCombatSimulator.tsx';
 import { RestartButtons, SimulatorBar, endCombat } from './SimulatorBar.tsx';
 import { EDITOR_HELP_PARTS, useCustomMaps, useMapEditor } from './use-map-editor.tsx';
 import { useBuiltInMaps, useSetupContent } from './use-setup-content.ts';
 
 /**
- * `musicShown`: whether the Music control on the Map view is shown. `opened`: TREC, what of a Tactical recording the
- * screen opens with; `onOpen` opens a screen with another such thing.
+ * CSIM, Both kinds of Combat: the screen shows the kind that it was left with. `opensQuick` opens it with Quick combats, and
+ * `opened`, TREC, with what of a Tactical recording it is to show; `onOpen` opens a screen with another such thing.
+ * `musicShown`: whether the Music control on the Map view is shown.
  */
 export function CombatSimulator({
+  opensQuick,
   musicShown,
   onClose,
-  opened = null,
+  opened,
   onOpen,
+}: {
+  opensQuick: boolean;
+  musicShown: boolean;
+  onClose: () => void;
+  opened: OpenedRecording | null;
+  onOpen: (opened: OpenedRecording) => void;
+}) {
+  const { options, setOptions } = useViewOptions(VIEW_OPTIONS_SETTING);
+  /** The kind that the screen was opened with, whichever it was left with; null once the Game designer has switched. */
+  const [asked, setAsked] = useState<CombatKind | null>(
+    opened !== null ? 'tactical' : opensQuick ? 'quick' : null,
+  );
+  /** Switches to a kind, with what the other shows of that which both share. */
+  const switchTo = (combatKind: CombatKind) => (shared: Partial<ViewOptions>) => {
+    setAsked(null);
+    setOptions({ ...shared, combatKind });
+  };
+  return (asked ?? options.combatKind) === 'quick' ? (
+    <QuickCombatSimulator onTactical={switchTo('tactical')} onClose={onClose} />
+  ) : (
+    <TacticalCombats
+      musicShown={musicShown}
+      onClose={onClose}
+      opened={asked === null ? null : opened}
+      onOpen={onOpen}
+      onQuick={switchTo('quick')}
+    />
+  );
+}
+
+/** `onQuick` switches to Quick combats of what is set up here. */
+function TacticalCombats({
+  musicShown,
+  onClose,
+  opened,
+  onOpen,
+  onQuick,
 }: {
   musicShown: boolean;
   onClose: () => void;
-  opened?: OpenedRecording | null;
+  opened: OpenedRecording | null;
   onOpen: (opened: OpenedRecording) => void;
+  onQuick: (shared: Partial<ViewOptions>) => void;
 }) {
   const { rules } = useTried();
   /** What the next Tactical combat is set up and fought with. One under way has its own; see `held.content`. */
@@ -299,6 +343,17 @@ export function CombatSimulator({
     <main className="simulator tactical-screen" data-testid="combat-simulator">
       <SimulatorBar
         title="Combat simulator"
+        under={
+          <CombatKindSwitch
+            shown="tactical"
+            onOther={() => {
+              onQuick({
+                ...(map === null ? {} : { mapId: map.id }),
+                ...(shownTeams === null ? {} : { teams: shownTeams }),
+              });
+            }}
+          />
+        }
         held={held}
         view={view}
         options={options}

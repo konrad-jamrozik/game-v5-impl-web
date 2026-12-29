@@ -6,13 +6,13 @@
  *
  * - `<file>...`: the files of the samples.
  * - `--free ground,weapon`: which values are measured, by group: `level` for the `level_growth` of each Attribute,
- *   `weapon` and `explosive` for the `rating_factor` of each, `ground` for the `ground_factor` of each
+ *   `weapon` and `explosive` for the `combat_rating` of each, `ground` for the `ground_factor` of each
  *   MissionSiteArchetype, and `exhaustion`; all of them without the option. The others stay as the Game build has them,
  *   e.g. to measure the grounds once more after the levels were rounded.
- * - `--reference rifle`: the Weapon whose `rating_factor` stays, because fights only tell what a Weapon is worth beside
+ * - `--reference rifle`: the Weapon whose `combat_rating` stays, because fights only tell what a Weapon is worth beside
  *   another one.
  * - `--variant <name or file>`: judges the values of a Variant in place of those of the game, e.g. for a sample that was
- *   fought with it; `variant-file.ts` says how one is named.
+ *   fought with it, or to measure the values for another form of the formula; `variant-file.ts` says how one is named.
  *
  * It takes a team whose Combat rating is the share s of the Enemies' to win with the probability 1 ÷ (1 + s^−k), and
  * looks for the k and the values that make what became of the fights most likely. Each value is held near the one of the
@@ -26,7 +26,7 @@
  * - Each measured value beside the one of the Game build, with the bounds of one standard error.
  */
 import { parseArgs } from 'node:util';
-import { ATTRIBUTES } from '../src/gdr/index.ts';
+import { ATTRIBUTES, type RatingForm } from '../src/gdr/index.ts';
 import { personOfEnemy, type Person } from '../src/engine/mechanics/agents/agents.ts';
 import {
   exactRatingOf,
@@ -116,6 +116,10 @@ interface Value {
 const factorText = (power: number): string => (2 ** power).toFixed(3);
 const plainText = (value: number): string => value.toFixed(1);
 const powerOf = (hundredths: number): number => Math.log2(hundredths / 100);
+const { baseRating, levelForm, itemForm } = now.parameters;
+/** How many times as high a part makes a Combat rating that a Combat rating holds in this way, as `heldAs` says. */
+const timesOf = (form: RatingForm, held: number): number => (form === 'multiply' ? 2 ** held : 1 + held);
+const heldOfItem = (id: string): number => must(now.ofItem.get(id), `The Combat rating of ${id}`);
 const VALUES: readonly Value[] = [
   {
     group: 'slope',
@@ -135,30 +139,20 @@ const VALUES: readonly Value[] = [
     put: (trial, value) => {
       trial.ofLevel[attribute] = value;
     },
-    text: factorText,
+    text: (value) => timesOf(levelForm, value).toFixed(3),
   })),
   ...[
-    ...[...gdrs.weapons.values()].map(({ id, ratingFactor }) => ({
-      group: 'weapon' as const,
-      id,
-      ratingFactor,
-      spread: 0.6,
-    })),
-    ...gdrs.explosives.map(({ id, ratingFactor }) => ({
-      group: 'explosive' as const,
-      id,
-      ratingFactor,
-      spread: 0.2,
-    })),
+    ...[...gdrs.weapons.values()].map(({ id }) => ({ group: 'weapon' as const, id, spread: 0.6 })),
+    ...gdrs.explosives.map(({ id }) => ({ group: 'explosive' as const, id, spread: 0.2 })),
   ]
     .filter(({ id }) => id !== options.reference)
-    .map(({ group, id, ratingFactor, spread }): Value => ({
+    .map(({ group, id, spread }): Value => ({
       group,
       name: id,
-      now: powerOf(ratingFactor),
+      now: heldOfItem(id),
       spread,
       put: (trial, value) => trial.ofItem.set(id, value),
-      text: factorText,
+      text: (value) => (baseRating * timesOf(itemForm, value)).toFixed(1),
     })),
   ...sites.map(({ id, groundFactor }): Value => ({
     group: 'ground',
@@ -187,12 +181,7 @@ const trialOf = (measured: readonly Value[], at: Vector): Trial => {
     slope: 0,
     parameters: { ...now.parameters },
     ofLevel: { ...now.ofLevel },
-    ofItem: new Map(
-      [...gdrs.weapons.values(), ...gdrs.explosives].map(({ id, ratingFactor }) => [
-        id,
-        powerOf(ratingFactor),
-      ]),
-    ),
+    ofItem: new Map([...gdrs.weapons.values(), ...gdrs.explosives].map(({ id }) => [id, heldOfItem(id)])),
     ofGround: new Map(sites.map(({ id, groundFactor }) => [id, powerOf(groundFactor)])),
   };
   measured.forEach((value, place) => value.put(trial, at[place] as number));

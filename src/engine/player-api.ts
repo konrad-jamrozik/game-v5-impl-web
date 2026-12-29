@@ -2,8 +2,12 @@
  * Player API, as types. This is everything an Autopilot AI may see of the engine: every
  * value here is Player-visible information, and no Type has a property for a hidden value, e.g. the Campaign seed
  * or a Faction's countdowns; see PAPI, Player-visible information.
+ *
+ * Beside the types it has one rule of the game, how somebody is rated, so that an Autopilot AI weighs an Agent as they
+ * would be, e.g. with another Weapon, exactly as the game would rate them (REUSE).
  */
 import type { Attribute, QuickCombatGroundGdr, QuickShooting, WeaponShot } from '../gdr/types.ts';
+import type { RatingParameters } from './mechanics/combat/combat-rating.ts';
 import type { Attributes } from './mechanics/tactical-combat/attributes.ts';
 import type { Result } from './result.ts';
 import type { CommitOutcome } from './session/core.ts';
@@ -26,6 +30,8 @@ import type {
 } from './state/types.ts';
 
 export type { Result, CommitOutcome, TurnReport, HistoryEntry, OpenHistoryEntry };
+export { exactRatingOf, ratingRulesFrom } from './mechanics/combat/combat-rating.ts';
+export type { RatedPerson, RatingRules } from './mechanics/combat/combat-rating.ts';
 
 export interface AgentView {
   readonly id: string;
@@ -437,8 +443,8 @@ export interface EquipmentItemView {
   readonly price: number;
   /** The `base_weapon_damage` of a Weapon, the `base_armor` of an Armor, or the `damage` of an Explosive; else null. */
   readonly stat: number | null;
-  /** COMBAT, Combat rating: the `rating_factor` of a Weapon or an Explosive, in hundredths; else null. */
-  readonly ratingFactorHundredths: number | null;
+  /** COMBAT, Combat rating of a Weapon: that of a Weapon or an Explosive; else null. */
+  readonly combatRating: number | null;
   /** What an Explosive does beside its damage; null otherwise. */
   readonly effects: ExplosiveEffectsView | null;
   /** The AmmoType of the rounds that a Weapon shoots; null otherwise. */
@@ -479,8 +485,8 @@ export interface EquipmentView {
   /** The `base_weapon_damage` of the Fallback Weapon and the `base_armor` of the Fallback Armor. */
   readonly fallbackWeaponDamage: number;
   readonly fallbackArmorValue: number;
-  /** COMBAT, Combat rating: the `rating_factor` of the Fallback Weapon, in hundredths. */
-  readonly fallbackWeaponRatingFactorHundredths: number;
+  /** COMBAT, Combat rating of a Weapon: that of the Fallback Weapon. */
+  readonly fallbackWeaponCombatRating: number;
   /** What each of the two adds to a Load, in hundredths of a kilogram. */
   readonly fallbackWeaponWeightHundredths: number;
   readonly fallbackArmorWeightHundredths: number;
@@ -578,14 +584,7 @@ export interface GameDataView {
   readonly agentParameters: Readonly<Record<string, number>>;
   readonly combatParameters: Readonly<Record<string, string>>;
   /** COMBAT, CombatRatingParameters: `baseLevel` and each `levelGrowth` are in hundredths. */
-  readonly combatRatingParameters: {
-    readonly baseRating: number;
-    readonly baseLevel: number;
-    readonly baseHealth: number;
-    readonly levelGrowth: Readonly<Record<Attribute, number>>;
-    readonly exhaustionFreePoints: number;
-    readonly exhaustionSpan: number;
-  };
+  readonly combatRatingParameters: RatingParameters;
   /** TSTRAIN, Exhaustion of a fight: nobody of this exhaustion or more is Able to fight. */
   readonly collapseExhaustion: number;
   readonly recoveryParameters: Readonly<Record<string, number>>;
@@ -609,8 +608,8 @@ export interface GameDataView {
     readonly ammoType: string | null;
     /** Display content: how an attack with it looks and sounds, which the Quick combat replay draws. */
     readonly shot: WeaponShot;
-    /** COMBAT, Combat rating: its `rating_factor`, in hundredths. */
-    readonly ratingFactorHundredths: number;
+    /** COMBAT, Combat rating of a Weapon. */
+    readonly combatRating: number;
     /** TCOMBAT, WeaponHandling: what the formulas of the Mechanics articles read of it; null for a Weapon without one. */
     readonly handling: {
       /** In hundredths of a kilogram. */
@@ -636,6 +635,8 @@ export interface GameDataView {
     readonly id: string;
     readonly name: string;
     readonly armor: number;
+    /** COMBAT, Combat rating of a Weapon: that of an Armor. */
+    readonly combatRating: number;
     readonly price: number | null;
   }[];
   /** COMBAT, AmmoType: every AmmoType GDR. */
@@ -655,8 +656,8 @@ export interface GameDataView {
     /** The greatest distance of the Tile it is sent to, in Tiles; null for one that is set down. */
     readonly range: number | null;
     readonly price: number | null;
-    /** COMBAT, Combat rating: its `rating_factor`, in hundredths. */
-    readonly ratingFactorHundredths: number;
+    /** COMBAT, Combat rating of a Weapon. */
+    readonly combatRating: number;
   })[];
   readonly enemyArchetypes: readonly {
     readonly id: string;

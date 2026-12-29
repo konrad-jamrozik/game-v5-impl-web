@@ -4,7 +4,7 @@
  * its height while no Turn is hovered.
  */
 import { useState } from 'react';
-import { readoutText, type AgencyChart } from '../agency-charts.ts';
+import { readoutText, turnsOf, type AgencyChart } from '../agency-charts.ts';
 import { hoverRect, legendOf, sceneTurnAt, seriesChartScene, shownChart } from '../series-chart-scene.ts';
 import { useLastTurns } from '../chart-range.ts';
 import { groupDigits } from '../format.ts';
@@ -91,7 +91,7 @@ export function SeriesChart(props: { chart: AgencyChart; fitted?: boolean; allTu
         <svg
           viewBox={`0 0 ${scene.width} ${scene.height}`}
           role="img"
-          aria-label={`${chart.title}, Turn ${groupDigits(scene.first)} to Turn ${groupDigits(scene.last)}`}
+          aria-label={`${chart.title}, Turn ${groupDigits(turnsOf(scene.first, chart.turnsEach)[0])} to Turn ${groupDigits(turnsOf(scene.last, chart.turnsEach)[1])}`}
           onMouseLeave={() => {
             setHover(null);
           }}
@@ -145,6 +145,14 @@ export function SeriesChart(props: { chart: AgencyChart; fitted?: boolean; allTu
               {line.outline ? <path className="chart-series-outline" d={line.d} /> : null}
               <path className="chart-series-line" d={line.d} style={{ stroke: line.color }} />
               <ChartDot x={line.dot.x} y={line.dot.y} color={line.color} />
+            </g>
+          ))}
+          {scene.marks.map(({ x, name, text }) => (
+            <g key={name} className="chart-mark">
+              <line x1={x} x2={x} y1={scene.plotTop} y2={scene.plotTop + scene.plotHeight} />
+              <text x={text.x} y={text.y} textAnchor={text.anchor}>
+                {name}
+              </text>
             </g>
           ))}
         </svg>

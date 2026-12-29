@@ -4,7 +4,7 @@
  * consistency. No view reads a hidden value.
  */
 import { deepFreeze, detach, must } from '../../kernel/index.ts';
-import type { EnemyArchetypeGdr, ExplosiveGdr, GdrCatalog } from '../../gdr/index.ts';
+import type { ExplosiveGdr, GdrCatalog } from '../../gdr/index.ts';
 import { GAME_BUILD } from '../game-build.ts';
 import { checkGameAction } from '../actions/actions.ts';
 import {
@@ -27,6 +27,7 @@ import {
 import { allAt, mostHealthOf } from '../mechanics/tactical-combat/attributes.ts';
 import { carryingCapacityOf } from '../mechanics/tactical-combat/stats.ts';
 import { damageBounds } from '../mechanics/combat/combat.ts';
+import { ratingOfArmor, ratingRulesOf } from '../mechanics/combat/combat-rating.ts';
 
 import {
   agencyCaps,
@@ -64,7 +65,7 @@ import {
   agentsCombatRating,
   archetypeEnemiesCombatRating,
   consequencesOf,
-  createEnemy,
+  createdEnemyCombatRating,
   enemyCombatRating,
   isDeployableAgent,
   personsCombatRating,
@@ -179,7 +180,7 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
     price: number,
     stat: number | null,
     ammoType: string | null,
-    ratingFactor: number | null,
+    combatRating: number | null,
   ): EquipmentItemView => {
     const available = storageCount(world, id);
     const used = equipped.get(id) ?? 0;
@@ -190,7 +191,7 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
       name,
       price,
       stat,
-      ratingFactorHundredths: ratingFactor,
+      combatRating,
       effects: null,
       ammoType,
       magazine: kind === 'weapon' ? magazineOf(id, gdrs) : 0,
@@ -205,9 +206,9 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
     };
   };
   const items: EquipmentItemView[] = [];
-  for (const { id, name, price, damage, ammoType, ratingFactor } of gdrs.weapons.values()) {
+  for (const { id, name, price, damage, ammoType, combatRating } of gdrs.weapons.values()) {
     if (price !== null) {
-      items.push(row(id, 'weapon', name, price, damage, ammoType, ratingFactor));
+      items.push(row(id, 'weapon', name, price, damage, ammoType, combatRating));
     }
   }
   for (const armor of gdrs.armors.values()) {
@@ -216,10 +217,10 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
     }
   }
   for (const explosive of gdrs.explosives) {
-    const { id, name, price, damage, ratingFactor } = explosive;
+    const { id, name, price, damage, combatRating } = explosive;
     if (price !== null) {
       items.push({
-        ...row(id, 'explosive', name, price, damage, null, ratingFactor),
+        ...row(id, 'explosive', name, price, damage, null, combatRating),
         effects: effectsOf(explosive),
       });
     }
@@ -242,8 +243,7 @@ function equipmentView(world: CurrentWorldState, gdrs: GdrCatalog): EquipmentVie
     fallbackWeaponName: gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.name ?? '',
     fallbackArmorName: gdrs.armors.get(gdrs.equipment.fallbackArmor)?.name ?? '',
     fallbackWeaponDamage: gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.damage ?? 0,
-    fallbackWeaponRatingFactorHundredths:
-      gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.ratingFactor ?? 0,
+    fallbackWeaponCombatRating: gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)?.combatRating ?? 0,
     fallbackArmorValue: gdrs.armors.get(gdrs.equipment.fallbackArmor)?.armor ?? 0,
     fallbackWeaponWeightHundredths: weightOf('weapon', gdrs.combatParameters.fallbackWeapon, gdrs),
     fallbackArmorWeightHundredths: weightOf('armor', gdrs.equipment.fallbackArmor, gdrs),
@@ -1233,10 +1233,6 @@ export function compendiumArticlesView(
   return view;
 }
 
-/** MISSION, Mission site creation: the Combat rating of an Enemy of an EnemyArchetype as created. */
-const createdEnemyCombatRating = (enemy: EnemyArchetypeGdr, gdrs: GdrCatalog): number =>
-  enemyCombatRating(createEnemy('rated', 'rated', enemy), gdrs);
-
 /** COMBAT, Combat rating: that of a newly hired Agent with the `weapon` and the `armor` of the AgentArchetype. */
 function recruitCombatRating(gdrs: GdrCatalog): number {
   const { level, weapon, armor } = gdrs.agentArchetype;
@@ -1453,6 +1449,8 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         baseLevel: gdrs.combatRatingParameters.baseLevel,
         baseHealth: gdrs.combatRatingParameters.baseHealth,
         levelGrowth: { ...gdrs.combatRatingParameters.levelGrowth },
+        levelForm: gdrs.combatRatingParameters.levelForm,
+        itemForm: gdrs.combatRatingParameters.itemForm,
         exhaustionFreePoints: gdrs.combatRatingParameters.exhaustionFreePoints,
         exhaustionSpan: gdrs.combatRatingParameters.exhaustionSpan,
       },
@@ -1476,7 +1474,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
           price: weapon.price,
           ammoType: weapon.ammoType,
           shot: weapon.shot,
-          ratingFactorHundredths: weapon.ratingFactor,
+          combatRating: weapon.combatRating,
           handling: handlingView(weapon.id, gdrs),
           quickCombat: gdrs.quickCombatModel.weapons[weapon.id] ?? null,
         };
@@ -1485,6 +1483,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         id: armor.id,
         name: armor.name,
         armor: armor.armor,
+        combatRating: ratingOfArmor(armor.armor, ratingRulesOf(gdrs)),
         price: armor.price,
       })),
       ammoTypes: [...gdrs.ammoTypes.values()].map((ammo) => ({
@@ -1500,7 +1499,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         weightHundredths: explosive.weight,
         range: explosive.range,
         price: explosive.price,
-        ratingFactorHundredths: explosive.ratingFactor,
+        combatRating: explosive.combatRating,
       })),
       enemyArchetypes: [...gdrs.enemyArchetypes.values()].map((enemy) => ({
         id: enemy.id,

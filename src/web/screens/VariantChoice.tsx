@@ -83,7 +83,7 @@ export function VariantChoice({
             setOpen(true);
           }}
         >
-          Values
+          Variant
         </Button>
         {refused === null ? null : (
           <span className="tone-bad" title={refused} data-testid="variant-refused">

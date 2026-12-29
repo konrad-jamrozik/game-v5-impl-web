@@ -748,7 +748,7 @@ describe('COMPV: Subject data sheets', () => {
     const rows = (id: string) => rowsOf(revealedSheetOf(newCampaign(), id));
     const rifle = gdrs.weaponHandlings.find((handling) => handling.weapon === 'rifle')!;
     expect(rows('rifle')).toMatchObject({
-      'Rating factor': String(gdrs.weapons.get('rifle')!.ratingFactor / 100),
+      'Combat rating': String(gdrs.weapons.get('rifle')!.combatRating),
       'Full magazine': `${rifle.magazine} rounds`,
       'Spread before an Aim': `${rifle.startSpread / 100}°`,
       'Best Spread': `${rifle.bestSpread / 100}°`,
@@ -764,7 +764,7 @@ describe('COMPV: Subject data sheets', () => {
     );
     // Nobody shoots with a Knife, so it has none of the values of a shot.
     const knife = rows('knife');
-    expect(knife['Rating factor']).toBe(String(gdrs.weapons.get('knife')!.ratingFactor / 100));
+    expect(knife['Combat rating']).toBe(String(gdrs.weapons.get('knife')!.combatRating));
     expect(knife['Weight']).toMatch(/ kg$/);
     expect(knife['Best Spread']).toBeUndefined();
     expect(knife['Full magazine']).toBeUndefined();
@@ -785,16 +785,17 @@ describe('COMPV: Subject data sheets', () => {
     expect(rows('incendiary_grenade')['Radius of its flames']).toMatch(/^\d+(\.\d)? Tiles$/);
     expect(rows('stun_grenade')['Damage']).toBe('None');
     // What the formulas of the Mechanics articles read of it.
-    const { range, ratingFactor } = gdrs.explosives.find((item) => item.id === 'frag_grenade')!;
-    expect(frag).toMatchObject({ Range: `${range} Tiles`, 'Rating factor': String(ratingFactor / 100) });
+    const { range, combatRating } = gdrs.explosives.find((item) => item.id === 'frag_grenade')!;
+    expect(frag).toMatchObject({ Range: `${range} Tiles`, 'Combat rating': String(combatRating) });
   });
 
-  it('Armor data sheet: its armor and who wears it', () => {
+  it('Armor data sheet: its armor, its Combat rating, and who wears it', () => {
     const armor = gdrs.armors.get(gdrs.agentArchetype.armor)!;
     const sheet = sheetOf(newCampaign(), armor.id);
     expect(sheet?.heading).toBe('Armor');
     expect(rowsOf(sheet)).toEqual({
       Armor: String(armor.armor),
+      'Combat rating': String(gameDataView(gdrs).armors.find(({ id }) => id === armor.id)!.combatRating),
       'Worn by': `[${gdrs.agentArchetype.name}]`,
     });
   });

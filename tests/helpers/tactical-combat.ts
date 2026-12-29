@@ -611,7 +611,7 @@ const TEST_WEAPONS: readonly WeaponGdr[] = [TEST_RIFLE, TEST_CARBINE, TEST_SHOTG
     price: null,
     ammoType: null,
     unlockedBy: null,
-    ratingFactor: 100,
+    combatRating: 100,
   }),
 );
 

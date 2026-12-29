@@ -4,9 +4,9 @@
  */
 
 /**
- * The key of each. QSIM, Opening the Quick combat simulator; CSIM, Opening the Combat simulator; SSIM, Opening the Shooting
- * simulator; TSIM, Opening the Tactics simulator; TSUITE, Opening the Test suite screen, beside whose key the query may
- * name a fight, see `src/web/tactics/test-address.ts`; and ASIM, Opening the Autopilot simulator.
+ * The key of each. CSIM, Opening the Combat simulator; SSIM, Opening the Shooting simulator; TSIM, Opening the Tactics
+ * simulator; TSUITE, Opening the Test suite screen, beside whose key the query may name a fight, see
+ * `src/web/tactics/test-address.ts`; and ASIM, Opening the Autopilot simulator.
  */
 export const SIMULATOR_QUERIES = {
   autopilotSimulator: 'autopilot-simulator',
@@ -14,7 +14,7 @@ export const SIMULATOR_QUERIES = {
   shootingSimulator: 'shooting-simulator',
   tacticsSimulator: 'tactics-simulator',
   testSuite: 'tactical-ai-tests',
-  quickCombatSimulator: 'quick-combat-simulator',
+  valuesScreen: 'values',
 } as const;
 
 /** A screen on which the Game designer tries the game. */
@@ -25,11 +25,20 @@ const SIMULATORS = Object.keys(SIMULATOR_QUERIES) as readonly Simulator[];
 /** The key that the Combat simulator had before 2026-12-28, which a kept link still has. */
 const FORMER_COMBAT_SIMULATOR_QUERY = 'combat-simulator-v2';
 
+/** QSIM, Opening the Quick combat simulator: the key that opens the Combat simulator with Quick combats. */
+const QUICK_COMBATS_QUERY = 'quick-combat-simulator';
+
 /** The simulator at which `search`, the query of an address with its question mark, opens the game; null for none. */
 export function simulatorAt(search: string): Simulator | null {
   const query = new URLSearchParams(search);
   return (
     SIMULATORS.find((simulator) => query.has(SIMULATOR_QUERIES[simulator])) ??
-    (query.has(FORMER_COMBAT_SIMULATOR_QUERY) ? 'combatSimulator' : null)
+    ([FORMER_COMBAT_SIMULATOR_QUERY, QUICK_COMBATS_QUERY].some((key) => query.has(key))
+      ? 'combatSimulator'
+      : null)
   );
 }
+
+/** Whether such a query opens the Combat simulator with Quick combats, whichever kind it was left with. */
+export const opensQuickCombats = (search: string): boolean =>
+  new URLSearchParams(search).has(QUICK_COMBATS_QUERY);

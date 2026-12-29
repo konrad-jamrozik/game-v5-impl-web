@@ -1,7 +1,7 @@
 /**
  * COMBAT, Combat rating: what one person counts for in a fight, and what a side of them comes to. It is the one
- * implementation that the Campaign, a Tactical combat, and the tool that measures its values (`npm run rating:fit`)
- * read, so that the values fit the formula of the game.
+ * implementation that the Campaign, both kinds of Combat, an Autopilot AI, the Values screen, and the tool that measures
+ * its values (`npm run rating:fit`) read, so that all of them rate by the same formula.
  */
 import { exp2, log2, must } from '../../../kernel/index.ts';
 import {
@@ -9,6 +9,7 @@ import {
   type Attribute,
   type CombatRatingParametersGdr,
   type GdrCatalog,
+  type RatingForm,
 } from '../../../gdr/index.ts';
 
 /** COMBAT, Combat rating: what is read of a person who is Able to fight, as they are. */
@@ -24,16 +25,40 @@ export interface RatedPerson {
   readonly explosives: Readonly<Record<string, number>>;
 }
 
-/**
- * The values that a Combat rating reads. What multiplies a Combat rating is held as a power of two, so that it can be
- * added up.
- */
+/** The values of a Combat rating that belong to no single Weapon and no single Explosive. */
+export type RatingParameters = Omit<CombatRatingParametersGdr, 'type' | 'id'>;
+
+/** The values that a Combat rating reads, each part of it held as `heldAs` says. */
 export interface RatingRules {
-  readonly parameters: Omit<CombatRatingParametersGdr, 'type' | 'id' | 'levelGrowth'>;
-  /** The power of two that each further level of an Attribute multiplies by. */
+  readonly parameters: Omit<RatingParameters, 'levelGrowth'>;
+  /** What each further level of an Attribute counts for. */
   readonly ofLevel: Readonly<Record<Attribute, number>>;
-  /** The power of two that a Weapon, or one of an Explosive, multiplies by, by its identifier. */
+  /** What a Weapon, or one of an Explosive, counts for, by its identifier. */
   readonly ofItem: Pick<ReadonlyMap<string, number>, 'get'>;
+}
+
+/**
+ * COMBAT, How the parts are put together: how a part is held that alone makes a Combat rating so many times as high.
+ * One that multiplies is held as a power of two, so that several of them are added up, and one that adds as the share
+ * of `baseRating` that it adds.
+ */
+const heldAs = (form: RatingForm, times: number): number => (form === 'multiply' ? log2(times) : times - 1);
+
+/** The values of a Combat rating, from its parameters and the Combat rating of each Weapon and each Explosive. */
+export function ratingRulesFrom(
+  { levelGrowth, ...parameters }: RatingParameters,
+  items: Iterable<{ readonly id: string; readonly combatRating: number }>,
+): RatingRules {
+  const { baseRating, levelForm, itemForm } = parameters;
+  return {
+    parameters,
+    ofLevel: Object.fromEntries(
+      ATTRIBUTES.map((attribute) => [attribute, heldAs(levelForm, levelGrowth[attribute] / 100)]),
+    ) as Record<Attribute, number>,
+    ofItem: new Map(
+      [...items].map(({ id, combatRating }) => [id, heldAs(itemForm, combatRating / baseRating)]),
+    ),
+  };
 }
 
 /** The GDRs that hold the values of a Combat rating. */
@@ -47,17 +72,8 @@ export function ratingRulesOf(gdrs: RatingRulesGdrs): RatingRules {
   if (held !== undefined) {
     return held;
   }
-  const { combatRatingParameters: parameters, weapons, explosives } = gdrs;
-  const powerOf = (hundredths: number): number => log2(hundredths / 100);
-  const rules: RatingRules = {
-    parameters,
-    ofLevel: Object.fromEntries(
-      ATTRIBUTES.map((attribute) => [attribute, powerOf(parameters.levelGrowth[attribute])]),
-    ) as Record<Attribute, number>,
-    ofItem: new Map(
-      [...weapons.values(), ...explosives].map(({ id, ratingFactor }) => [id, powerOf(ratingFactor)]),
-    ),
-  };
+  const { type: _type, id: _id, ...parameters } = gdrs.combatRatingParameters;
+  const rules = ratingRulesFrom(parameters, [...gdrs.weapons.values(), ...gdrs.explosives]);
   known.set(gdrs, rules);
   return rules;
 }
@@ -70,17 +86,33 @@ export function worthOf(
   attributes: RatedPerson['attributes'],
   weapon: string,
   explosives: readonly (readonly [string, number])[],
-  { parameters, ofLevel, ofItem }: RatingRules,
+  { parameters: { baseRating, baseLevel, levelForm, itemForm }, ofLevel, ofItem }: RatingRules,
 ): number {
-  const powerOf = (item: string): number => must(ofItem.get(item), `The rating factor of ${item}`);
-  let power = powerOf(weapon);
+  // What multiplies, as a power of two, and what is added: to the levels, and to all that somebody is.
+  let power = 0;
+  let levels = 1;
+  let added = 0;
+  const carry = (item: string, count: number): void => {
+    const worth = count * must(ofItem.get(item), `The Combat rating of ${item}`);
+    if (itemForm === 'multiply') {
+      power += worth;
+    } else {
+      added += worth;
+    }
+  };
+  carry(weapon, 1);
   for (const attribute of ATTRIBUTES) {
-    power += (ofLevel[attribute] * (attributes[attribute] - parameters.baseLevel)) / 100;
+    const worth = (ofLevel[attribute] * (attributes[attribute] - baseLevel)) / 100;
+    if (levelForm === 'multiply') {
+      power += worth;
+    } else {
+      levels += worth;
+    }
   }
   for (const [explosive, count] of explosives) {
-    power += count * powerOf(explosive);
+    carry(explosive, count);
   }
-  return parameters.baseRating * exp2(power);
+  return baseRating * Math.max(0, Math.max(0, levels) * exp2(power) + added);
 }
 
 /** COMBAT, Combat rating: what one person counts for by their worth, before it is rounded to a whole number. */
@@ -113,3 +145,9 @@ export const ratingOfPerson = (person: RatedPerson, rules: RatingRules): number 
 /** COMBAT, Combat rating: that of a side, the sum of those of its members who are Able to fight, given here. */
 export const ratingOfSide = (members: readonly RatedPerson[], rules: RatingRules): number =>
   members.reduce((sum, member) => sum + ratingOfPerson(member, rules), 0);
+
+/** COMBAT, Combat rating of a Weapon: that of an Armor, i.e. of the Standard Agent when they wear it. */
+export const ratingOfArmor = (armorPoints: number, rules: RatingRules): number =>
+  Math.round(
+    ratingOfWorth(rules.parameters.baseRating, 100 * rules.parameters.baseHealth, armorPoints, 0, rules),
+  );

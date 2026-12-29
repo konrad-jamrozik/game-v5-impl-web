@@ -83,6 +83,7 @@ export function endCombat({ setRun, drop }: FightOnScreen): void {
 
 export function SimulatorBar({
   title,
+  under,
   held,
   view,
   options,
@@ -96,6 +97,8 @@ export function SimulatorBar({
   onClose,
 }: OptionsHeld & {
   title: string;
+  /** What stands under the title until a Tactical combat is set up, whose time stands there from then on. */
+  under?: ReactNode;
   held: FightOnScreen;
   view: FightView;
   scene: { readonly current: MapSceneHandle | null };
@@ -121,7 +124,7 @@ export function SimulatorBar({
       <div className="sim2-stack">
         <h1>{title}</h1>
         {/* Run controls, Time line: under the title. */}
-        <RunTime held={held} view={view} />
+        {tactical === null ? under : <RunTime held={held} view={view} />}
       </div>
       <VariantChoice fight={tactical === null ? undefined : (tactical.variant ?? null)} />
       {/* Run controls: shown while the Combat panel shows the fight or its end. */}

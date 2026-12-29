@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { TUNING_PARAMETERS, type TuningParameter } from '../../ai/index.ts';
-import { BASIC_AI, changesIn, nameOfPlace, placeOfTuning } from '../../simulators/variants/values.ts';
+import { placeOfTuning } from '../../simulators/variants/values.ts';
 import { VARIANTS_FOLDER } from '../../simulators/variants/variant-files.ts';
 import { diceOf, variantName, type Cheats } from '../../simulators/variants/variant.ts';
 import { within } from '../autopilot-runs/choices.ts';
@@ -20,7 +20,7 @@ import { isKept } from '../variants/tried-variant.ts';
 import { deleteTried, keepTried, tryChanges, useTried } from '../variants/tried.ts';
 import { useValueEditing } from '../variants/value-editing.ts';
 import { FolderLine } from './FolderLine.tsx';
-import { ValueList } from './ValueFields.tsx';
+import { ChangedValues, ValueList, changedPlaces } from './ValueFields.tsx';
 
 const SUBJECTS: readonly TuningParameter['about'][] = ['Missions', 'Research', 'Purchases'];
 
@@ -58,7 +58,6 @@ export function VariantDialog({ onClose }: { onClose: () => void }) {
   const kept = isKept(tried);
 
   const values = chosen?.values ?? {};
-  const changes = changesIn(values).filter(({ group }) => group !== BASIC_AI);
   const dice = diceOf(chosen ?? undefined);
   const setCheats = ({
     always_hit: side,
@@ -173,15 +172,9 @@ export function VariantDialog({ onClose }: { onClose: () => void }) {
         </header>
         <CloseControl testId="variant-close" onClose={onClose} />
         <div className="dialog-body variant-body">
-          {changes.length === 0 ? null : (
+          {changedPlaces(editing).length === 0 ? null : (
             <Part title="Changed values">
-              <ValueList
-                editing={editing}
-                lines={changes.map(({ group, path }) => {
-                  const place = { group, path };
-                  return { place, name: nameOfPlace(place), label: nameOfPlace(place) };
-                })}
-              />
+              <ChangedValues editing={editing} places={changedPlaces(editing)} />
             </Part>
           )}
           <Part title="Cheats">

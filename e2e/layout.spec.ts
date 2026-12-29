@@ -489,6 +489,12 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await expectEveryTabFits(page, 'tsim', 'the Tactics simulator in a fight');
   });
 
+  test('the Values screen', async ({ page }) => {
+    await page.goto('/?values');
+    await expect(id(page, 'values-screen')).toBeVisible();
+    await expectEveryTabFits(page, 'values', 'the Values screen');
+  });
+
   test('the Test suite screen', async ({ page }) => {
     await page.goto('/?tactical-ai-tests');
     await expect(id(page, 'test-suite')).toBeVisible();

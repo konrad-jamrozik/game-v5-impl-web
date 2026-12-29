@@ -75,6 +75,31 @@ test('CSIM, View options: the screen opens again with the Combat map and the see
   await expect(id(page, 'combat-seed')).toHaveValue('41');
 });
 
+test('CSIM, Both kinds of Combat: both have the same teams, Combat map, and seed, and the screen opens again with the kind it was left with', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator');
+  await selectCombatMap(page, 'Motel');
+  await id(page, 'combat-seed').fill('41');
+  await id(page, 'combat-kind-quick').click();
+  await expect(id(page, 'sim-map')).toHaveValue('motel');
+  await expect(id(page, 'sim-seed')).toHaveValue('41');
+  await id(page, 'combat-team-enemies').selectOption('raid_outpost');
+  await expect(id(page, 'sim-map')).toHaveValue('forest_outpost');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"combatKind\\":\\"quick\\"');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"mapId\\":\\"forest_outpost\\"');
+  await page.reload();
+  await expect(id(page, 'quick-combat-simulator')).toBeVisible();
+  await id(page, 'combat-kind-tactical').click();
+  await expect(id(page, 'sim2-map-name')).toHaveText('Forest outpost');
+  await expect(id(page, 'combat-team-enemies')).toHaveValue('raid_outpost');
+  await expect(id(page, 'combat-seed')).toHaveValue('41');
+  // While a Tactical combat is set up there is no way to the other kind.
+  await id(page, 'combat-place').click();
+  await expect(id(page, 'combat-begin')).toBeVisible();
+  await expect(id(page, 'combat-kind-quick')).toHaveCount(0);
+});
+
 test('CSIM, Map selection: a Combat map is used alone or with the Enemies of its Mission, and going back changes nothing', async ({
   page,
 }) => {

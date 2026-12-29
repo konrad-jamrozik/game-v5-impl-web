@@ -153,26 +153,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
-  // QSIM, Opening the Quick combat simulator: whether the Main menu shows the Quick combat simulator button.
-  {
-    setting: 'combatSimulatorShown',
-    name: 'Quick combat simulator shown',
-    gameBuildDefault: true,
-    permitted: 'true or false',
-    isPermitted: (value): value is SettingValue => typeof value === 'boolean',
-  },
-  // QSIM, Teams: the setup of the Quick combat simulator, or empty text for the Game build default. Whether its rows name
-  // only what the Game build has is checked where the setup is read.
-  {
-    setting: 'combatSimulatorSetup',
-    name: 'Quick combat simulator setup',
-    gameBuildDefault: '',
-    permitted:
-      'A JSON object of the teams, the Combat map, and the seed, or empty text for the Game build default',
-    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
-  },
-  // CSIM, Opening the Combat simulator: whether the Simulators dialog offers it and the other simulators but for the
-  // Quick combat simulator, while the setting Dev mode on is on.
+  // MENU, Simulators: whether the Main menu offers the simulators, while the setting Dev mode on is on.
   {
     setting: 'simulatorsShown',
     name: 'Simulators shown',
@@ -222,6 +203,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
   {
     setting: 'autopilotSimulatorSetup',
     name: 'Autopilot simulator setup',
+    gameBuildDefault: '',
+    permitted: 'A JSON object of the controls, or empty text for the Game build default',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
+  },
+  // VALUES: what the controls of the Values screen were last set to, as a JSON object, or empty text for the Game build
+  // default. What each may be is checked where they are read.
+  {
+    setting: 'valuesScreenOptions',
+    name: 'Values screen options',
     gameBuildDefault: '',
     permitted: 'A JSON object of the controls, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),

@@ -47,14 +47,6 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
   autopilotQuickCombats: { name: 'Autopilot Quick combats', words: onOff },
   devModeOn: { name: 'Dev mode', words: onOff },
   revealHiddenContentOn: { name: 'Reveal hidden content', words: onOff },
-  combatSimulatorShown: {
-    name: 'Quick combat simulator',
-    words: (value) => (value === true ? 'shown' : 'hidden'),
-  },
-  combatSimulatorSetup: {
-    name: 'Quick combat simulator setup',
-    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
-  },
   simulatorsShown: {
     name: 'Simulators',
     words: (value) => (value === true ? 'shown' : 'hidden'),
@@ -77,6 +69,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
   },
   autopilotSimulatorSetup: {
     name: 'Autopilot simulator setup',
+    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
+  },
+  valuesScreenOptions: {
+    name: 'Values screen options',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
   triedVariant: {

@@ -13,7 +13,7 @@ import { isCrown, mapBoxes, mapShown, type DrawOptions } from '../../src/web/tac
 import { oneKindGround } from '../../src/web/tactical-combat/piece-catalogue.ts';
 import { boxPart, piecesWith } from '../helpers/tactical-combat.ts';
 import { GlobalConfiguration, SETTINGS } from '../../src/engine/session/global-configuration.ts';
-import { simulatorAt } from '../../src/simulators/addresses.ts';
+import { opensQuickCombats, simulatorAt } from '../../src/simulators/addresses.ts';
 import { musicControlShownAt, musicPlaysAt } from '../../src/web/combat-simulator.ts';
 import { offeredSimulators } from '../../src/web/simulators.ts';
 import {
@@ -50,20 +50,25 @@ function configuration(values: Readonly<Record<string, boolean>>): GlobalConfigu
 }
 
 describe('CSIM: Opening the Combat simulator', () => {
-  it('is offered only while its setting, which is off by default, and the setting Dev mode on are both on', () => {
-    const offered = (values: Readonly<Record<string, boolean>>): boolean =>
-      offeredSimulators(configuration(values)).some(({ simulator }) => simulator === 'combatSimulator');
-    expect(offered({})).toBe(false);
-    expect(offered({ simulatorsShown: true })).toBe(false);
-    expect(offered({ devModeOn: true })).toBe(false);
-    expect(offered({ simulatorsShown: true, devModeOn: true })).toBe(true);
+  it('MENU, Simulators: none is offered but while their setting, which is off by default, and Dev mode are both on', () => {
+    const offered = (values: Readonly<Record<string, boolean>>): number =>
+      offeredSimulators(configuration(values)).length;
+    expect(offered({})).toBe(0);
+    expect(offered({ simulatorsShown: true })).toBe(0);
+    expect(offered({ devModeOn: true })).toBe(0);
+    expect(offered({ simulatorsShown: true, devModeOn: true })).toBeGreaterThan(1);
   });
 
   it('opens at the screen for an address whose query holds combat-simulator, and for no other', () => {
     expect(simulatorAt('?combat-simulator')).toBe('combatSimulator');
     expect(simulatorAt('?seed=1&combat-simulator')).toBe('combatSimulator');
-    expect(simulatorAt('?quick-combat-simulator')).toBe('quickCombatSimulator');
+    expect(opensQuickCombats('?combat-simulator')).toBe(false);
     expect(simulatorAt('')).toBeNull();
+  });
+
+  it('QSIM: opens at the same screen with Quick combats for quick-combat-simulator', () => {
+    expect(simulatorAt('?quick-combat-simulator')).toBe('combatSimulator');
+    expect(opensQuickCombats('?quick-combat-simulator')).toBe(true);
   });
 
   it('keeps what was set, and opens a kept link, from before the screen had its name of today', () => {
@@ -86,7 +91,7 @@ describe('MUSIC: Playback', () => {
     expect(musicPlaysAt('?combat-simulator', false)).toBe(false);
     // Every other address follows Music on.
     expect(musicPlaysAt('', true)).toBe(true);
-    expect(musicPlaysAt('?quick-combat-simulator', true)).toBe(true);
+    expect(musicPlaysAt('?shooting-simulator', true)).toBe(true);
     expect(musicPlaysAt('', false)).toBe(false);
   });
 

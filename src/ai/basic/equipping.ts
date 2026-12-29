@@ -42,9 +42,9 @@ export const byDeployedFirst = (a: AgentView, b: AgentView): number =>
 /** How many of which Explosives each Agent is to carry, by Agent ID. */
 export type ExplosivesPlan = ReadonlyMap<string, Readonly<Record<string, number>>>;
 
-/** BASICAI, Equipping: the best Weapon first, i.e. the highest `rating_factor` first, then the highest `base_weapon_damage`. */
+/** BASICAI, Equipping: the best Weapon first, i.e. the highest `combat_rating` first, then the highest `base_weapon_damage`. */
 export const byBestWeapon = (a: EquipmentItemView, b: EquipmentItemView): number =>
-  (b.ratingFactorHundredths ?? 0) - (a.ratingFactorHundredths ?? 0) || (b.stat ?? 0) - (a.stat ?? 0);
+  (b.combatRating ?? 0) - (a.combatRating ?? 0) || (b.stat ?? 0) - (a.stat ?? 0);
 
 /** What an Item weighs, or the Fallback Weapon or Fallback Armor, in hundredths of a kilogram. */
 function weightOf(equipment: EquipmentView, id: string): number {

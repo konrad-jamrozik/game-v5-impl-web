@@ -2,9 +2,11 @@
  * Tests of BASICAI: the Required rating share; the Equipping plan, which gives a Weapon only while Storage has rounds
  * for it; the Next rung and the Strike team; and one Turn routine of a new Campaign, which keeps the Strike team in
  * base, investigates the Lead that unlocks Contracting first, sends everybody who is free on the first Mission, and
- * sells surplus Items. Every Tuning parameter a test depends on is read from BASIC_AI_THRESHOLDS.
+ * sells surplus Items; and that it rates Agents as the game does (REUSE). Every Tuning parameter a test depends on is
+ * read from BASIC_AI_THRESHOLDS.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import { kitOn, memberOf, ratingRulesIn } from '../../src/ai/basic/rating.ts';
 import { nextRungs } from '../../src/ai/basic/strategy.ts';
 import { meetsRequiredShare, requiredRatingSharePct } from '../../src/ai/basic/tuning.ts';
 import { BASIC_AI_THRESHOLDS, createBasicAutopilotAi, makePlan } from '../../src/ai/index.ts';
@@ -14,13 +16,17 @@ import {
   planExplosives,
   planEquipment,
 } from '../../src/ai/basic/equipping.ts';
-import type {
-  AgentView,
-  CurrentLiveWorldStateView,
-  EquipmentView,
-  PlayerApi,
+import {
+  RATING_FORMS,
+  exactRatingOf,
+  type AgentView,
+  type CurrentLiveWorldStateView,
+  type EquipmentView,
+  type PlayerApi,
 } from '../../src/engine/index.ts';
+import { currentLiveWorldStateView, gameDataView } from '../../src/engine/views/views.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
+import { catalogWith, newCampaign as campaignWith, setLevel, tweak } from '../helpers/game.ts';
 
 describe('BASICAI: Required rating share', () => {
   it('rises by the Loss margin step for each Lost Mission at a Mission site of the same MissionSiteArchetype', () => {
@@ -55,6 +61,34 @@ describe('BASICAI: Required rating share', () => {
   });
 });
 
+describe('BASICAI: Combat ratings', () => {
+  it.each(RATING_FORMS)(
+    'are those of the game for whoever is in a team, in a formula of the form %s',
+    (form) => {
+      const catalog = catalogWith((raw) => {
+        Object.assign(raw.get('combat_rating_parameters'), { level_form: form, item_form: form });
+      });
+      const { exhaustionFreePoints, exhaustionSpan } = catalog.combatRatingParameters;
+      const state = tweak(campaignWith({ catalog }), (world) => {
+        Object.values(world.agents).forEach(({ state: agent }, at) => {
+          setLevel(agent, 5 + at, catalog);
+          agent.weapon = 'rifle';
+          agent.armor = 'ballistic_vest';
+          agent.explosives = { frag_grenade: at };
+          agent.exactExhaustionHundredths = 100 * (exhaustionFreePoints + Math.floor(exhaustionSpan / 2));
+        });
+      });
+      const rules = ratingRulesIn(gameDataView(catalog));
+      const { agents } = currentLiveWorldStateView(state, catalog);
+      const rated = agents.map((agent) =>
+        Math.round(exactRatingOf(memberOf(agent, agent.exhaustion, kitOn(agent)), rules)),
+      );
+      expect(new Set(rated).size).toBe(agents.length);
+      expect(rated).toEqual(agents.map(({ combatRating }) => combatRating));
+    },
+  );
+});
+
 /** A new Campaign and its Current world state. */
 async function newCampaign(seed: string) {
   const { engine } = await startEngine();
@@ -69,13 +103,13 @@ describe('BASICAI: Equipping', () => {
     const { live } = await newCampaign('equipping');
     const equipment = live.agency.equipment;
     const pistol = live.agents[0]?.weapon;
-    const factorOf = (id: string | null | undefined): number =>
-      equipment.items.find((item) => item.id === id)?.ratingFactorHundredths ?? 0;
+    const ratingOf = (id: string | null | undefined): number =>
+      equipment.items.find((item) => item.id === id)?.combatRating ?? 0;
     // A better Weapon whose Ammo is not Unlocked yet, e.g. one taken as Spoils of war.
     const looted = equipment.items.find(
       (item) =>
         item.kind === 'weapon' &&
-        factorOf(item.id) > factorOf(pistol) &&
+        ratingOf(item.id) > ratingOf(pistol) &&
         equipment.items.some((ammo) => ammo.id === item.ammoType && !ammo.unlocked),
     );
     if (looted === undefined) {

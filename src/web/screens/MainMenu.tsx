@@ -11,7 +11,7 @@ import { buildCommitUrl, buildLabel } from '../build-label.ts';
 import { newCampaignName } from '../campaign-name.ts';
 import type { Simulator } from '../../simulators/addresses.ts';
 import type { OpenedRecording } from '../recordings/opening.ts';
-import { offeredSimulators, simulatorsShown } from '../simulators.ts';
+import { offeredSimulators } from '../simulators.ts';
 import { groupDigits } from '../format.ts';
 import { orderSaveRows } from '../save-rows.ts';
 
@@ -604,7 +604,7 @@ export function MainMenu({
         <SimulatorsDialog
           simulators={simulators}
           onOpen={onOpenSimulator}
-          onOpenRecording={simulatorsShown(snapshot.configuration) ? onOpenRecording : null}
+          onOpenRecording={onOpenRecording}
           onClose={() => {
             setSimulatorsOpen(false);
           }}
