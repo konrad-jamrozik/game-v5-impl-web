@@ -7,7 +7,7 @@
  *
  * - `--won 90`: how many of a hundred Missions the Player wins, of those on which they go. What is in brackets is for one
  *   who wins 10 more, and for one who wins 10 fewer. Several shares, e.g. `--won 70,80,90`, give a table for each.
- * - `--assume team=40,margin=100`: whatever else is assumed in place of the usual; `--assume` with a name that does not
+ * - `--assume team=40,margin=80`: whatever else is assumed in place of the usual; `--assume` with a name that does not
  *   exist lists them.
  * - `--turns 400`: for how many Turns, unless the Campaign ends before.
  * - `--variant <name or file>`: with a Variant, and then the game as it is; `variant-file.ts` says how one is named.

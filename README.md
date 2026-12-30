@@ -317,7 +317,7 @@ screen shows the same as lines, which move as soon as a value is changed. The Sp
 ```sh
 npm run balance:estimate                                             # a Player who wins 90% of their Missions
 npm run balance:estimate -- --won 70,80,90 --turns 200               # three Players, for 200 Turns
-npm run balance:estimate -- --assume team=40,margin=100              # with fewer Agents on each Mission, and bolder
+npm run balance:estimate -- --assume team=40,margin=80               # with more Agents on each Mission, and bolder
 npm run balance:estimate -- --variant lasers-cost-more               # with the values of a Variant, beside the game
 ```
 
