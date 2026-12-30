@@ -127,7 +127,7 @@ interface Rung {
   readonly site: MissionSiteArchetypeGdr;
   /** Its Initiative operation level. */
   readonly level: number;
-  /** The Combat rating of its Enemies on their ground. */
+  /** The Combat rating of its Enemies. */
   readonly rating: number;
   /** The Investigation progress that leads to it from the one before it, on average over the Factions. */
   readonly progress: number;

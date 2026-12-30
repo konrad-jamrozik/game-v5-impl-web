@@ -11,6 +11,7 @@
  */
 import { availableParallelism, constants, setPriority } from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { writeDown, type WorkKind } from './journal.ts';
 import { myTurn } from './one-at-a-time.ts';
 
 /** The most threads that a command plays with: a core, which has two of them, is left to the Game designer. */
@@ -30,13 +31,27 @@ type Reply<R> =
   | { readonly index: number; readonly result: R }
   | { readonly index: number; readonly error: string };
 
+/** BPASS, The report: what is written down of some jobs: what they are, and how each is called, where it has a name. */
+interface Told {
+  readonly kind: WorkKind;
+  readonly nameOf?: (index: number) => string;
+}
+
+/** So many of the jobs that took longest are written down. */
+const SLOWEST = 10;
+
 /** Worker threads that serve one lot of jobs after another. */
 export interface Threads<R> {
   /**
    * Runs each job and returns the results in the order of the jobs. `done` is called with each result as soon as it and
-   * every result before it have come back, so that a script prints them in order while the rest still run.
+   * every result before it have come back, so that a script prints them in order while the rest still run. With `told`, a
+   * Balance pass learns how long they took; a job whose result is null was not done.
    */
-  readonly run: (jobs: readonly unknown[], done?: (result: R, index: number) => void) => Promise<R[]>;
+  readonly run: (
+    jobs: readonly unknown[],
+    done?: (result: R, index: number) => void,
+    told?: Told,
+  ) => Promise<R[]>;
   /** Lets the threads end, once nothing runs any more. */
   readonly close: () => Promise<void>;
 }
@@ -57,16 +72,21 @@ export function openThreads<R>(worker: URL, count = MOST_THREADS): Threads<R> {
     return { threads, ends };
   });
   return {
-    run: async (jobs, done) => {
+    run: async (jobs, done, told) => {
       const { threads } = await opened;
       const results: (R | undefined)[] = Array.from({ length: jobs.length });
       const finished: boolean[] = jobs.map(() => false);
+      const began = Date.now();
+      /** How long each job took, and when each thread found none any more. */
+      const times: number[] = [];
+      const idleSince: number[] = [];
       let next = 0;
       let reported = 0;
       const serve = async (thread: Worker): Promise<void> => {
         while (next < jobs.length) {
           const index = next;
           next += 1;
+          const from = Date.now();
           results[index] = await new Promise<R>((resolve, reject) => {
             thread.once('error', reject);
             thread.once('message', (reply: Reply<R>) => {
@@ -80,17 +100,42 @@ export function openThreads<R>(worker: URL, count = MOST_THREADS): Threads<R> {
             thread.postMessage({ index, job: jobs[index] } satisfies Request);
           });
           finished[index] = true;
+          times[index] = Date.now() - from;
           while (reported < jobs.length && finished[reported] === true) {
             done?.(results[reported] as R, reported);
             reported += 1;
           }
         }
+        idleSince.push(Date.now());
       };
       try {
         await Promise.all(threads.map(serve));
       } catch (error) {
         await Promise.all(threads.map((thread) => thread.terminate()));
         throw error;
+      }
+      if (told !== undefined) {
+        const { kind, nameOf } = told;
+        const over = Date.now();
+        const real = times.flatMap((took, index) => (results[index] === null ? [] : [{ took, index }]));
+        writeDown({
+          work: {
+            kind,
+            began: new Date(began).toISOString(),
+            took: over - began,
+            threads: threads.length,
+            jobs: real.length,
+            busy: times.reduce((sum, took) => sum + took, 0),
+            idle: idleSince.reduce((sum, since) => sum + over - since, 0),
+            slowest:
+              nameOf === undefined
+                ? []
+                : real
+                    .sort((a, b) => b.took - a.took)
+                    .slice(0, SLOWEST)
+                    .map(({ took, index }) => ({ name: nameOf(index), took })),
+          },
+        });
       }
       return results as R[];
     },
@@ -113,12 +158,13 @@ export async function sideBySide<R>(
   jobs: readonly unknown[],
   done?: (result: R, index: number) => void,
   threads = MOST_THREADS,
+  told?: Told,
 ): Promise<R[]> {
   if (jobs.length === 0) {
     return [];
   }
   const opened = openThreads<R>(worker, Math.min(threads, jobs.length));
-  const results = await opened.run(jobs, done);
+  const results = await opened.run(jobs, done, told);
   await opened.close();
   return results;
 }

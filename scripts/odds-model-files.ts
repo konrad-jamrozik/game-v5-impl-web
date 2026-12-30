@@ -4,15 +4,7 @@
  */
 import type { AftermathNumbers, GdrCatalog, OddsNumbers, SideFares } from '../src/gdr/index.ts';
 import { must } from '../src/kernel/index.ts';
-
-/** Whether an Agent of a Campaign can come by a Weapon or an Explosive. */
-export const isSold = ({
-  price,
-  unlockedBy,
-}: {
-  readonly price: number | null;
-  readonly unlockedBy: readonly string[] | null;
-}): boolean => price !== null && unlockedBy?.length !== 0;
+import { isSold } from '../src/simulators/match-ups/moments.ts';
 
 /** A number as a GDR holds it, i.e. never with an exponent. */
 const text = (value: number): string =>

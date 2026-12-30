@@ -22,6 +22,8 @@
  * - `--counted 12`: in how many Campaigns of 100 Turns the Tactical combats are fought. With 0, everything that needs them
  *   is left out: the second table, and the cases with losses.
  * - `--counted-in <launch>`: takes the Tactical combats of a launch that the folder holds, e.g. `k3f9`, in place of them.
+ * - `--losses-of <launch>`: takes the usual losses from the dice of a launch that the folder holds, so that nothing is
+ *   fought for them. The second table is left out then.
  * - `--variant <name or file>`: the Limit cases of a Variant in place of those of the game; `variant-file.ts` says how
  *   one is named.
  * - `--seed <seed>`: that of all Campaigns; without it, it is the last letters of the identifier of the first launch.
@@ -51,6 +53,7 @@ import {
 } from '../src/simulators/runs/run.ts';
 import { digestOf, lossShareOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import {
+  diceOf,
   rulesVariantOf,
   variantName,
   type MissionsByDice,
@@ -81,6 +84,7 @@ const { values } = parseArgs({
     turns: { type: 'string', default: '500' },
     counted: { type: 'string', default: '12' },
     'counted-in': { type: 'string' },
+    'losses-of': { type: 'string' },
     variant: { type: 'string' },
     seed: { type: 'string' },
     minutes: { type: 'string', default: '30' },
@@ -279,6 +283,7 @@ async function foughtThrice(read: readonly ReadRun[]): Promise<readonly FoughtTh
     jobs,
     undefined,
     FIGHT_THREADS,
+    { kind: 'tacticalCombats' },
   );
   return combats.flatMap((combat, place) => {
     const results = done
@@ -376,12 +381,26 @@ async function lossesIn(fought: readonly FoughtThrice[]): Promise<Omit<MissionsB
   return usual;
 }
 
-const countedIn = await countedLaunch();
+/** What the Agents usually lose, by the dice of a launch that was played with it. */
+function lossesOf(named: string): Omit<MissionsByDice, 'won'> {
+  const { kept } = keptNamed(folder, named);
+  const dice = kept.kind === 'launch' ? diceOf(kept.head.variant) : undefined;
+  if (dice?.losses === undefined) {
+    throw new Error(
+      `--losses-of takes a Limit case that was played with the usual losses, and ${named} is none.`,
+    );
+  }
+  const { won: _won, ...usual } = dice;
+  return usual;
+}
+
+const givenLosses = values['losses-of'] === undefined ? null : lossesOf(values['losses-of']);
+const countedIn = givenLosses === null ? await countedLaunch() : null;
 const fought = countedIn === null ? [] : await foughtThrice(countedIn.read);
 if (fought.length > 0) {
   tellAlwaysHit(fought);
 }
-const losses = await lossesIn(fought);
+const losses = givenLosses ?? (await lossesIn(fought));
 
 /* The Campaigns that dice decide */
 

@@ -24,7 +24,7 @@ import {
   type MatchUpRun,
   type MatchUpTeam,
 } from './match-up.ts';
-import { MOMENTS, WAYS } from './moments.ts';
+import { MOMENTS, WAYS, isSold } from './moments.ts';
 
 /** The numbers that foretell who wins. */
 const FORECASTS = ['rating', 'quick'] as const;
@@ -355,14 +355,16 @@ function ratingWith(kind: ChangedKind, what: string, times: number, gdrs: GdrCat
   }
 }
 
-/** The things of a kind that are Items, by their prices; none for a kind that has no price. */
+/** The things of a kind that are Items which a Campaign offers, by their prices; none for a kind that has no price. */
 const pricesOf = (kind: ChangedKind, gdrs: GdrCatalog): ReadonlyMap<string, number> =>
   new Map(
     [
       ...(kind === 'weapons' ? gdrs.weapons.values() : []),
       ...(kind === 'armors' ? gdrs.armors.values() : []),
       ...(kind === 'explosives' ? gdrs.explosives : []),
-    ].flatMap(({ id, price }) => (price === null ? [] : [[id, price] as const])),
+    ]
+      .filter(isSold)
+      .map(({ id, price }) => [id, price ?? 0] as const),
   );
 
 /** The teams that show a change, each beside the team of the same Match-up that shows another one. */

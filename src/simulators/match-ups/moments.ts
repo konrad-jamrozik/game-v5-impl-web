@@ -132,6 +132,9 @@ export interface ForSale {
   readonly unlockedBy: readonly string[] | null;
 }
 
+/** Whether an Agent of a Campaign can come by a Weapon, an Armor, or an Explosive at all. */
+export const isSold = ({ price, unlockedBy }: ForSale): boolean => price !== null && unlockedBy?.length !== 0;
+
 /** Of some Weapons, Armors, or Explosives, those that can be bought by a moment, the cheapest first. */
 export function boughtBy<T extends ForSale>(
   items: Iterable<T>,

@@ -10,8 +10,10 @@ import { join } from 'node:path';
 import { packed } from '../src/simulators/recordings/seen.ts';
 import { RUNS_FOLDER, fileNameOf, fileTextOf } from '../src/simulators/runs/run-files.ts';
 import {
+  decidedBy,
   playedWith,
   seedOfRun,
+  shortRunId,
   type LaunchHead,
   type PlayedWith,
   type RunHead,
@@ -20,6 +22,7 @@ import { isSeenFile, seenToDrop } from '../src/simulators/runs/seen-file.ts';
 import type { RunDone, RunJob } from './autopilot-run-thread.ts';
 import { writeWhole } from './folder-here.ts';
 import { headNow } from './head-now.ts';
+import { writeDown, type WorkKind } from './journal.ts';
 import { FIGHT_THREADS, openThreads, type Threads } from './side-by-side.ts';
 
 /** Runs that a command launches: with what, how many, and what they are to show. */
@@ -65,6 +68,14 @@ interface Launched {
   readonly elapsed: number;
 }
 
+/** BPASS, The report: what the runs are, by what decides their Missions. */
+const WORK_BY = {
+  tactical: 'foughtCampaigns',
+  settled: 'settledCampaigns',
+  quick: 'settledCampaigns',
+  dice: 'diceCampaigns',
+} as const satisfies Readonly<Record<ReturnType<typeof decidedBy>, WorkKind>>;
+
 /** Plays the runs of a launch. Its head is written before the first of them, and each run as soon as it is over. */
 export async function playLaunch(
   launch: LaunchHead,
@@ -85,12 +96,17 @@ export async function playLaunch(
     setup: { seed: seedOfRun(seed, index + 1, runs), ...playedWith(launch) },
     until,
   }));
+  writeDown({ kept: shortRunId(launch.id) });
   const began = performance.now();
-  const done = await threads.run(jobs, (head) => {
-    if (head !== null) {
-      tell?.(head);
-    }
-  });
+  const done = await threads.run(
+    jobs,
+    (head) => {
+      if (head !== null) {
+        tell?.(head);
+      }
+    },
+    { kind: WORK_BY[decidedBy(launch)] },
+  );
   const elapsed = performance.now() - began;
   const atOnce = threadsFor(runs);
   await keep({

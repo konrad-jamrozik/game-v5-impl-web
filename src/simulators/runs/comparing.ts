@@ -120,6 +120,18 @@ export function spreadOf(values: readonly number[]): Spread | null {
 
 /* Whether two kinds differ */
 
+/** Numbers from 0 to 1 as if by chance, but always the same ones. */
+function dealer(): () => number {
+  let state = 0x9e3779b9;
+  return () => {
+    // xorshift32
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 2 ** 32;
+  };
+}
+
 /**
  * How often chance alone sets the means of two groups as far apart as they are, from 0 to 1: the values of both are dealt
  * out anew many times, `shuffles`, into two groups as large as they were. Null where a group is too small to tell. The
@@ -135,14 +147,7 @@ export function chanceOfGap(a: readonly number[], b: readonly number[], shuffles
     Math.abs(sumOfFirst / a.length - (total - sumOfFirst) / b.length);
   // A little less than the gap itself, so that no rounding loses one that is as large.
   const gap = gapOf(a.reduce((sum, value) => sum + value, 0)) * (1 - 1e-9);
-  let state = 0x9e3779b9;
-  const next = (): number => {
-    // xorshift32
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    return (state >>> 0) / 2 ** 32;
-  };
+  const next = dealer();
   let asFar = 0;
   for (let shuffle = 0; shuffle < shuffles; shuffle += 1) {
     let sum = 0;
@@ -158,6 +163,22 @@ export function chanceOfGap(a: readonly number[], b: readonly number[], shuffles
     }
   }
   return asFar / shuffles;
+}
+
+/**
+ * The same for two groups whose values belong together in pairs, by the gap within each pair: how often chance alone brings
+ * the gaps together as far to that side as they are, when a coin decides the sign of each. It is 1 where all gaps are 0.
+ */
+export function chanceOfSigns(gaps: readonly number[], flips = 4_000): number {
+  const far = Math.abs(gaps.reduce((sum, gap) => sum + gap, 0)) * (1 - 1e-9);
+  const next = dealer();
+  let asFar = 0;
+  for (let flip = 0; flip < flips; flip += 1) {
+    if (gaps.reduce((sum, gap) => sum + (next() < 0.5 ? gap : -gap), 0) >= far) {
+      asFar += 1;
+    }
+  }
+  return asFar / flips;
 }
 
 /** What `chanceOfGap` means for the two kinds: they differ, they probably do, or nothing shows that they do. */

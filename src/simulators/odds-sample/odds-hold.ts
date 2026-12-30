@@ -13,10 +13,11 @@ import { rulesVariantOf, type Variant } from '../variants/variant.ts';
  * Whether no Tactical combat of a Campaign goes otherwise with a Variant than in the game, or whether the Variant has numbers
  * of its own for the Odds model.
  */
-export function doOddsHold(variant: Variant): boolean {
-  if (changesIn(variant.values).some(({ group }) => group === 'odds_model')) {
-    return true;
-  }
+export const doOddsHold = (variant: Variant): boolean =>
+  changesIn(variant.values).some(({ group }) => group === 'odds_model') || isFoughtAsInGame(variant);
+
+/** Whether no Tactical combat of a Campaign goes otherwise with a Variant than in the game. */
+export function isFoughtAsInGame(variant: Variant): boolean {
   const loaded = gdrsOfVariant(rulesVariantOf(variant) ?? null);
   if (!loaded.ok) {
     // Whoever plays it is told why it cannot be played.

@@ -58,6 +58,17 @@ export function variantNamed(named: string, folder?: string): Variant {
   return variant;
 }
 
+/** The Variant that is named, for a command that measures the game by its Balance targets. */
+export function variantWithoutCheat(named: string, folder?: string): Variant {
+  const variant = variantNamed(named, folder);
+  if (variant.cheats !== undefined) {
+    throw new Error(
+      `The Balance targets hold for the game without a Cheat, and the Variant ${variant.name} has one.`,
+    );
+  }
+  return variant;
+}
+
 /** What Combats read of a Variant, for a command that plays nothing but Combats. */
 export function fightRulesOf(variant: Variant): RulesVariant {
   const rules = rulesVariantOf(variant);

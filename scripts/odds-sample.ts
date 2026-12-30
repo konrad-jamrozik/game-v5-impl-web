@@ -37,6 +37,7 @@ import { durationText, several, shareText } from '../src/web/autopilot-runs/run-
 import { groupDigits } from '../src/web/format.ts';
 import { countOption } from './count-option.ts';
 import { headNow } from './head-now.ts';
+import { writeDown } from './journal.ts';
 import { keepRun, keptRunNamed } from './kept-files.ts';
 import type { MatchUpDone, RateJob, TacticalJob } from './match-ups-fight.ts';
 import type { MissionFightResult } from './mission-fight-setup.ts';
@@ -120,6 +121,8 @@ if (fights.length < wanted) {
       async (setups) =>
         (await threads.run(
           setups.map((setup): RateJob => ({ setup, variant: rules ?? null })),
+          undefined,
+          { kind: 'quickCombats' },
         )) as readonly QuickWins[],
     );
     for (const { teams, ...of } of drawn) {
@@ -217,6 +220,7 @@ function take(result: MatchUpDone, index: number): void {
   }
 }
 
+writeDown({ kept: name });
 say(
   `${name}: ${several(jobs.length, 'Tactical combat')} on ${several(FIGHT_THREADS, 'thread')} for at most ` +
     `${several(minutes, 'minute')}, written into ${join(folder, ODDS_SAMPLES.folder)}`,
@@ -227,6 +231,10 @@ await threads.run(
     until,
   })),
   take,
+  {
+    kind: 'tacticalCombats',
+    nameOf: (at) => `${name}, fight ${jobs[at]?.fight.n ?? 0} at ${jobs[at]?.fight.site ?? ''}`,
+  },
 );
 await threads.close();
 spent.push({

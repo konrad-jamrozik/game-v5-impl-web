@@ -7,6 +7,7 @@
 import { luckOf, luckOfWorst } from '../src/simulators/match-ups/comparing.ts';
 import { quantile } from '../src/simulators/runs/comparing.ts';
 import { lossShareOf, type RunDigest } from '../src/simulators/runs/summary.ts';
+import { FIRST_TURNS } from './limit-cases.ts';
 
 /** BPASS: the Limit cases, which come before the Balance tiers, and the four of these. */
 export type Tier = 'limits' | '1' | '2' | '3' | '4';
@@ -18,34 +19,93 @@ export const TIERS: Readonly<Record<Tier, string>> = {
   4: '4. Whole Campaigns',
 };
 
+/** The tiers that an option of a command names, with commas between them. */
+export const tiersGiven = (option: string, given: string): readonly Tier[] =>
+  given.split(',').map((each) => {
+    const tier = (Object.keys(TIERS) as Tier[]).find((known) => known === each.trim());
+    if (tier === undefined) {
+      throw new Error(`--${option} takes limits, 1, 2, 3, and 4, with commas, not ${given}.`);
+    }
+    return tier;
+  });
+
 /** From which value on the game reaches it, and up to which. */
 export interface Target {
   readonly least?: number;
   readonly most?: number;
 }
 
-export const TARGETS = {
-  /** In percent of the Missions. */
-  leastWon: { most: 70 },
-  /** Pairs of Items. */
-  winsLess: { most: 0 },
-  ratedNoHigher: { most: 0 },
-  /** Of a hundred Combats. */
-  ratingOff: { most: 10 },
-  /** ODDS, How exact the odds are. */
-  oddsOff: { most: 5 },
-  /** In percent. */
-  panic: { most: 20 },
-  responsesWon: { least: 50 },
-  armored: { least: 50 },
-  /** AIEXPECT, Expectations: in percent of the Campaigns, and at least one Victory with many Missions not Won. */
-  victories: { least: 80 },
-  victoryTurn: { least: 250, most: 350 },
-  throughLosses: { least: 1 },
-} as const satisfies Readonly<Record<string, Target>>;
+interface BalanceTarget {
+  readonly tier: Tier;
+  readonly what: string;
+  readonly target: Target;
+  readonly unit?: '%';
+}
 
+/** The Faction operation level of the first Response Mission sites that cost much Panic. */
+const EARLY_LEVEL = 3;
 /** AIEXPECT, Expectations: with such a Loss share, in percent, a Campaign still has to be won. */
-export const MANY_LOSSES = 30;
+const MANY_LOSSES = 30;
+
+/** Of the pairs of Items of a kind of which one costs more. */
+const winsLess = (kind: string) =>
+  ({ tier: '1', what: `${kind}: costs more, but wins less`, target: { most: 0 } }) as const;
+const ratedNoHigher = (kind: string) =>
+  ({
+    tier: '1',
+    what: `${kind}: costs more, but its Combat rating is not higher`,
+    target: { most: 0 },
+  }) as const;
+
+/** Every Balance target, by the name by which a command is told of it. The last three are the Expectations of AIEXPECT. */
+export const TARGETS = {
+  'least-won': {
+    tier: 'limits',
+    what: 'Fewest Missions Won with which a Campaign can end in Victory',
+    target: { most: 70 },
+    unit: '%',
+  },
+  'weapons-win-less': winsLess('Weapons'),
+  'armors-win-less': winsLess('Armors'),
+  'explosives-win-less': winsLess('Explosives'),
+  'weapons-rated-lower': ratedNoHigher('Weapons'),
+  'armors-rated-lower': ratedNoHigher('Armors'),
+  'explosives-rated-lower': ratedNoHigher('Explosives'),
+  'rating-off': {
+    tier: '2',
+    what: 'Combat rating off the most, in wins of 100 Combats',
+    target: { most: 10 },
+  },
+  'odds-off': {
+    tier: '2',
+    what: 'Odds of a Mission off the most, in wins of 100 Combats',
+    target: { most: 5 },
+  },
+  panic: { tier: '3', what: `Panic after Turn ${FIRST_TURNS}`, target: { most: 20 }, unit: '%' },
+  'responses-won': {
+    tier: '3',
+    what: `Response Mission sites of operation level ${EARLY_LEVEL} whose Mission is Won`,
+    target: { least: 50 },
+    unit: '%',
+  },
+  armored: {
+    tier: '3',
+    what: `Agents who wear Armor after Turn ${FIRST_TURNS}`,
+    target: { least: 50 },
+    unit: '%',
+  },
+  victories: { tier: '4', what: 'Campaigns won', target: { least: 80 }, unit: '%' },
+  'victory-turn': { tier: '4', what: 'Turn of the Victory', target: { least: 250, most: 350 } },
+  'through-losses': {
+    tier: '4',
+    what: `Campaigns won with at most ${100 - MANY_LOSSES}% of the Missions Won`,
+    target: { least: 1 },
+  },
+} as const satisfies Readonly<Record<string, BalanceTarget>>;
+export type TargetId = keyof typeof TARGETS;
+
+/** A Balance target by its name, as all of them are alike. */
+export const targetOf = (id: TargetId): BalanceTarget => TARGETS[id];
 
 /** What was measured, and between which values the true one lies in 95 of 100 cases. */
 export interface Measured {
@@ -145,7 +205,7 @@ export function leastWonOf(cases: readonly CampaignsByDice[]): Measured | null {
 export const middleAfter = (
   campaigns: readonly Pick<RunDigest, 'overTime'>[],
   measure: string,
-  turn: number,
+  turn: number = FIRST_TURNS,
 ): Measured | null =>
   middleOf(
     campaigns.flatMap(({ overTime }) => {
@@ -155,15 +215,11 @@ export const middleAfter = (
     }),
   );
 
-/** How many of the Response Mission sites of an operation level that came up to a Turn had their Mission Won. */
-export function responsesWon(
-  campaigns: readonly Pick<RunDigest, 'sites'>[],
-  level: number,
-  turn: number,
-): Measured | null {
+/** How many of the first Response Mission sites that cost much Panic had their Mission Won. */
+export function responsesWon(campaigns: readonly Pick<RunDigest, 'sites'>[]): Measured | null {
   const sites = campaigns
     .flatMap((campaign) => campaign.sites)
-    .filter((site) => site.kind === 'Response' && site.level === level && site.created <= turn);
+    .filter((site) => site.kind === 'Response' && site.level === EARLY_LEVEL && site.created <= FIRST_TURNS);
   return shareOf(sites.filter(({ result }) => result === 'Won').length, sites.length);
 }
 

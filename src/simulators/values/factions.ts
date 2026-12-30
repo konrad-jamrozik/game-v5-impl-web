@@ -119,7 +119,7 @@ export function operationsByTurn(gdrs: GdrCatalog): (turn: number) => readonly n
 interface ResponseSite {
   readonly site: MissionSiteArchetypeGdr;
   readonly level: number;
-  /** The Combat rating of its Enemies on their ground. */
+  /** The Combat rating of its Enemies. */
   readonly rating: number;
 }
 

@@ -14,6 +14,7 @@
  *   MissionSiteArchetypes.
  * - `--fights 4`: how many Tactical combats each team fights; with 0, the Match-ups are only built.
  * - `--minutes 120`: how long the Tactical combats are fought at most. What has been fought by then is kept.
+ * - `--most 1000`: how many Tactical combats are fought at most.
  * - `--seed <seed>`: by which the luck of its Tactical combats differs from that of another run. Without it, it is the last
  *   letters of the identifier of the run.
  * - `--go-on <name>`: goes on with a run that the folder holds, until each team has fought as often as `--fights` says. What
@@ -49,6 +50,7 @@ import { countOption } from './count-option.ts';
 import type { FightCourse } from './fight-course.ts';
 import { isFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
+import { writeDown } from './journal.ts';
 import { keepRun, keptRunNamed } from './kept-files.ts';
 import { courseKey, keepCourses } from './match-up-files.ts';
 import type { MatchUpDone, RateJob, TacticalJob } from './match-ups-fight.ts';
@@ -66,6 +68,7 @@ const { values } = parseArgs({
     sites: { type: 'string' },
     fights: { type: 'string', default: '4' },
     minutes: { type: 'string', default: '120' },
+    most: { type: 'string' },
     seed: { type: 'string' },
     'go-on': { type: 'string' },
     'take-over': { type: 'string' },
@@ -78,6 +81,7 @@ const { values } = parseArgs({
 
 const fights = countOption('fights', values.fights, 0);
 const minutes = countOption('minutes', values.minutes);
+const most = values.most === undefined ? Infinity : countOption('most', values.most, 0);
 const folder = recordingsFolder(values.folder);
 const held = values['go-on'] === undefined ? null : keptRunNamed(folder, MATCH_UPS, values['go-on']);
 const earlier =
@@ -140,6 +144,8 @@ async function built(): Promise<MatchUpRun> {
     async (setups) =>
       (await threads.run(
         setups.map((setup): RateJob => ({ setup, variant: rules ?? null })),
+        undefined,
+        { kind: 'quickCombats' },
       )) as readonly QuickWins[],
   );
   const run: MatchUpRun = {
@@ -211,11 +217,12 @@ const runNow = (): MatchUpRun => ({
 
 /* The Tactical combats */
 
-const jobs = Array.from({ length: fights }, (_, at) => at + 1).flatMap((n) =>
+const missing = Array.from({ length: fights }, (_, at) => at + 1).flatMap((n) =>
   begun.matchUps.flatMap(({ n: matchUp, site, teams }) =>
     teams.flatMap((team, place) => (n <= combatsOf(team).length ? [] : [{ n, matchUp, site, team, place }])),
   ),
 );
+const jobs = missing.slice(0, most);
 const EVERY = 60_000;
 const until = Date.now() + minutes * 60_000;
 const beganAt = performance.now();
@@ -260,10 +267,16 @@ function take(result: MatchUpDone, at: number): void {
   }
 }
 
+writeDown({ kept: name });
 say(
   `${name}: ${several(jobs.length, 'Tactical combat')} on ${several(FIGHT_THREADS, 'thread')} for at most ` +
     `${several(minutes, 'minute')}, written into ${join(folder, MATCH_UPS.folder)}`,
 );
+/** How a Combat of the run is told apart from the others. */
+const nameOf = (at: number): string => {
+  const job = jobs[at];
+  return job === undefined ? name : `${name}, Match-up ${job.matchUp} at ${job.site}, Combat ${job.n}`;
+};
 await threads.run(
   jobs.map(({ n, site, team: { team } }): TacticalJob => ({
     fight: {
@@ -276,6 +289,7 @@ await threads.run(
     until,
   })),
   take,
+  { kind: 'tacticalCombats', nameOf },
 );
 await threads.close();
 keepCoursesNow();
@@ -283,9 +297,9 @@ await writing;
 const run = runNow();
 await keepRun(folder, MATCH_UPS, run);
 say(
-  ...(done < jobs.length
+  ...(done < missing.length
     ? [
-        `The time was up after ${several(minutes, 'minute')}. npm run match-ups:fight -- --go-on ${name} goes on with it.`,
+        `${done < jobs.length ? `The time was up after ${several(minutes, 'minute')}` : `No more than ${several(most, 'Tactical combat')} were asked for`}. npm run match-ups:fight -- --go-on ${name} goes on with it.`,
       ]
     : []),
   `Over in ${durationText(performance.now() - beganAt)}: ${runCounts(run)}. See what came of it with ` +

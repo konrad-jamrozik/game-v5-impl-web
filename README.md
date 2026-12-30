@@ -417,6 +417,34 @@ npm run balance:targets -- --play limits,3,4 --minutes 40                     # 
 npm run balance:targets -- --play 1,2                                         # first the Match-ups and an Odds sample
 ```
 
+## Balance pass
+
+`npm run balance:pass` takes an agent through a
+[Balance pass](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/balance-pass.md#the-command-of-a-balance-pass).
+It begins with a file that holds the Balancing request as the Game designer has approved it:
+
+```yaml
+why: Whether cheaper Armor brings Agents to wear some
+approved: 'yes, go ahead'
+levels: { prices: 2, equipment: 1 } # every other Balance category stays at level 0
+variants: 4
+runs: { tactical_combats: 2000, fought_campaigns: 60, settled_campaigns: 1000 }
+minutes: 180
+```
+
+Each step plays what it needs and keeps it in the folder. Whatever goes beyond the request is refused, before anything is
+played for it. The beginning of `scripts/balance-pass.ts` tells of every step.
+
+```sh
+npm run balance:pass -- begin request.yaml
+npm run balance:pass -- trial                                                 # how much it helps to play side by side
+npm run balance:pass -- measure --tiers 3,4 --expect "Panic near 40%"         # the game as it is
+npm run balance:pass -- try --variant cheaper-armor --for armored --expect "Half of the Agents wear some"
+npm run balance:pass -- confirm --variant cheaper-armor --expect "The same with other seeds"
+npm run balance:pass                                                          # how far it is, and where the time went
+npm run balance:pass -- end
+```
+
 ## The terminal CLI
 
 One command per line; `help` lists them. The CLI follows Command-Line Interface, and the code settles what that

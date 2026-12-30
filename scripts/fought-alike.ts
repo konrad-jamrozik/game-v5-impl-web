@@ -16,6 +16,9 @@ import type { MatchUpDone, TacticalJob } from './match-ups-fight.ts';
 import { fightsToFightAgain, missionFightOf } from './odds-fights.ts';
 import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
 
+/** What was found out of each run and of each sample, since the code of this checkout stays the same meanwhile. */
+const known = new Map<string, boolean>();
+
 const sayAgain = (name: string, gameBuild: string): void => {
   console.log(
     `${name} is of the Game build ${gameBuild}. A few of its Tactical combats are fought again, for up to a minute, to see whether they still end alike.\n`,
@@ -23,6 +26,13 @@ const sayAgain = (name: string, gameBuild: string): void => {
 };
 
 export function isFoughtAlike(run: MatchUpRun): boolean {
+  const { id } = run.head;
+  const alike = known.get(id) ?? isRunFoughtAlike(run);
+  known.set(id, alike);
+  return alike;
+}
+
+function isRunFoughtAlike(run: MatchUpRun): boolean {
   const { id, gameBuild } = run.head;
   if (changedSince(gameBuild)?.length === 0) {
     return true;
@@ -37,15 +47,21 @@ export function isFoughtAlike(run: MatchUpRun): boolean {
 
 export async function isSampleFoughtAlike(sample: OddsSample): Promise<boolean> {
   const { id, gameBuild } = sample.head;
-  if (changedSince(gameBuild)?.length === 0) {
-    return true;
-  }
+  const alike = known.get(id) ?? (changedSince(gameBuild)?.length === 0 || (await areFightsAlike(sample)));
+  known.set(id, alike);
+  return alike;
+}
+
+async function areFightsAlike(sample: OddsSample): Promise<boolean> {
+  const { id, gameBuild } = sample.head;
   sayAgain(oddsSampleName(id), gameBuild);
   const again = fightsToFightAgain(sample);
   const threads = openThreads<MatchUpDone>(new URL('./match-ups-fight.ts', import.meta.url), FIGHT_THREADS);
   try {
     const ended = await threads.run(
       again.map((fight): TacticalJob => ({ fight: missionFightOf(sample.head, fight), until: Infinity })),
+      undefined,
+      { kind: 'foughtAgain' },
     );
     return ended.every((now, at) => {
       const was = again[at]?.combat;

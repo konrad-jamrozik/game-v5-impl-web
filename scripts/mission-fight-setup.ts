@@ -68,7 +68,7 @@ const siteOf = (site: string, gdrs: GdrCatalog): MissionSiteArchetypeGdr =>
     `MissionSiteArchetype ${site}`,
   );
 
-/** COMBAT, Combat rating: those of a team and of the Enemies of a MissionSiteArchetype on their ground. */
+/** COMBAT, Combat rating: those of a team and of the Enemies of a MissionSiteArchetype. */
 export const ratingsOf = (
   site: string,
   team: readonly AlikeAgents[],

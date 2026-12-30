@@ -47,7 +47,7 @@ export interface SiteFigures {
   /** Its Initiative operation level, or the Faction operation level of a Response Mission site; null where it has none. */
   readonly level: number | null;
   readonly enemies: number;
-  /** The Combat rating of its Enemies on their ground. */
+  /** The Combat rating of its Enemies. */
   readonly rating: number;
   /** How many of the Test team come: all of them, or as many as its Team limit lets come. */
   readonly agents: number;
