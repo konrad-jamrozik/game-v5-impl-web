@@ -262,6 +262,7 @@ export function refusalsOf(
 export function warningOf(variant: Variant): string | null {
   const categories = new Set(
     changesIn(variant.values)
+      .filter(({ group }) => !LEARNED.includes(group))
       .flatMap(categoriesOf)
       .filter((each) => typeof each === 'string'),
   );

@@ -19,6 +19,7 @@ export const CATEGORIES = {
   maps_and_team_limits: 'Combat maps and Team limits',
   combat: 'How a Combat works',
   combat_rating: 'The formula of the Combat rating',
+  odds_of_a_mission: 'The Odds of a Mission',
   quick_combat: 'The logic of Quick combat',
   tactical_ai: 'The Tactical AI',
   autopilot_ai: 'The Basic Autopilot AI',
@@ -26,8 +27,8 @@ export const CATEGORIES = {
 export type Category = keyof typeof CATEGORIES;
 
 /**
- * The groups whose numbers `npm run odds:fit` finds in Tactical combats. Nobody chooses them, so they belong to no Balance
- * category, and a Variant may have those that were found in Combats that were fought with it.
+ * The groups whose numbers `npm run odds:fit` finds in Tactical combats. Nobody chooses them. So whatever the level of their
+ * Balance category is, a Variant may have those that were found in Combats that were fought with it, and no others.
  */
 export const LEARNED: readonly string[] = ['odds_model', 'aftermath_model'];
 
@@ -60,7 +61,7 @@ const BY_KIND: Readonly<Record<string, Sorted | Readonly<Record<string, Sorted |
     exhaustion_work_limit: 'recovery_and_research',
     training_points_per_turn: 'attribute_points',
   },
-  aftermath_model: null,
+  aftermath_model: 'odds_of_a_mission',
   ammo_types: { name: null, price: 'prices' },
   armors: { name: null, price: 'prices', unlocked_by: 'recovery_and_research', base_armor: 'equipment' },
   attribute_parameters: 'attribute_points',
@@ -173,7 +174,7 @@ const BY_KIND: Readonly<Record<string, Sorted | Readonly<Record<string, Sorted |
     on_win: CONSEQUENCES,
   },
   name_lists: null,
-  odds_model: null,
+  odds_model: 'odds_of_a_mission',
   piece_kinds: 'maps_and_team_limits',
   piece_materials: 'maps_and_team_limits',
   quick_combat_grounds: 'quick_combat',

@@ -17,6 +17,7 @@ import {
   reasonsToStop,
   refusalsOf,
   requestInText,
+  warningOf,
   type BalancePass,
   type PassStep,
 } from '../../scripts/pass.ts';
@@ -142,6 +143,14 @@ describe('BALANCE: a Variant that is tried', () => {
   ])('%s', (_what, tried, refusals) => {
     expect(refusalsOf(tried, { levels }, wasFoughtWith)).toEqual(
       refusals.map((refusal) => expect.stringMatching(refusal)),
+    );
+  });
+
+  it('is told of when it changes several Balance categories, but for what the Odds model has learned with it', () => {
+    const stronger = { 'weapons.rifle': { base_weapon_damage: 99 } };
+    expect(warningOf(variant({ ...stronger, odds_model: { learned_from: 'o-k3f9' } }))).toBeNull();
+    expect(warningOf(variant({ ...stronger, 'weapons.knife': { combat_rating: 9 } }))).toMatch(
+      /2 Balance categories at once/,
     );
   });
 });
