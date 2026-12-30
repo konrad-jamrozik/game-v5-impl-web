@@ -89,7 +89,7 @@ const QUICK_FORMAT = 1;
 export const foughtQuickly = (setupSeed: string): QuickCombatReport => value(fightQuickCombat(setupSeed));
 
 /** All of a Quick combat as it is kept. */
-export const quickPacked = (report: QuickCombatReport): Promise<Uint8Array<ArrayBuffer>> =>
+const quickPacked = (report: QuickCombatReport): Promise<Uint8Array<ArrayBuffer>> =>
   packed(JSON.stringify({ format: QUICK_FORMAT, report }));
 
 /** The report of a Quick combat as it was fought; null where it is damaged, or where this Game build cannot read it. */

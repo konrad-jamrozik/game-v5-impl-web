@@ -312,22 +312,28 @@ describe('BASICAI: one Turn routine', () => {
   it('sends everybody who is free along with a Winning team, as many as may go there', async () => {
     const { engine, data } = await newCampaign('filling');
     const now = () => ok(engine.player.queries.getCurrentLiveWorldState());
-    const active = () => now().missionSites.find((item) => item.lifecycle === 'Active');
-    for (let turn = 1; turn < 20 && active() === undefined; turn += 1) {
+    const freeNow = () => now().agents.filter((agent) => agent.deployable && agent.fitForWork);
+    const rules = oddsRulesOf(data);
+    // The test shows something only when a Winning team of fewer Agents could be formed as well.
+    const easy = () => {
+      const strengths = freeNow()
+        .map((agent) => oddsStrengthOf(agent, rules))
+        .sort((a, b) => b - a);
+      const fewer = strengths.slice(0, -1).reduce((sum, strength) => sum + strength, 0);
+      return now().missionSites.find(
+        ({ lifecycle, archetype }) =>
+          lifecycle === 'Active' &&
+          100 * oddsOfStrength(archetype, fewer, rules) > BASIC_AI_THRESHOLDS.leastOddsPct,
+      );
+    };
+    for (let turn = 1; turn < 30 && easy() === undefined; turn += 1) {
       await createBasicAutopilotAi().step({ player: engine.player });
     }
-    const site = active();
+    const site = easy();
     if (site === undefined) {
-      throw new Error('No Mission site appeared.');
+      throw new Error('No Mission site appeared that fewer Agents than all would win.');
     }
-    const free = now().agents.filter((agent) => agent.deployable && agent.fitForWork);
-    const rules = oddsRulesOf(data);
-    const strengths = free.map((agent) => oddsStrengthOf(agent, rules)).sort((a, b) => b - a);
-    const fewer = strengths.slice(0, -1).reduce((sum, strength) => sum + strength, 0);
-    // The test shows something only when a Winning team of fewer Agents could be formed as well.
-    expect(100 * oddsOfStrength(site.archetype, fewer, rules)).toBeGreaterThan(
-      BASIC_AI_THRESHOLDS.leastOddsPct,
-    );
+    const free = freeNow();
     const places = Math.min(site.teamLimit, now().agency.transportCap);
     const after = await routine(engine);
     const deployed = after.agents.filter((agent) => agent.assignment?.kind === 'Deployed');

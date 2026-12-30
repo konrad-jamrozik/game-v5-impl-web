@@ -6,13 +6,7 @@
  * Beside the types it has one rule of the game, how the odds of a team are worked out, so that an Autopilot AI weighs an
  * Agent as they would be, e.g. with another Weapon, exactly as the game would (REUSE).
  */
-import type {
-  Attribute,
-  OddsModelGdr,
-  QuickCombatGroundGdr,
-  QuickShooting,
-  WeaponShot,
-} from '../gdr/types.ts';
+import type { AftermathModelGdr, Attribute, OddsModelGdr, WeaponShot } from '../gdr/types.ts';
 import type { RatingParameters } from './mechanics/combat/combat-rating.ts';
 import type { Attributes } from './mechanics/tactical-combat/attributes.ts';
 import type { Result } from './result.ts';
@@ -599,6 +593,8 @@ export interface GameDataView {
   readonly combatRatingParameters: RatingParameters;
   /** ODDS, OddsModel. */
   readonly oddsModel: OddsModelGdr;
+  /** ODDS, AftermathModel. */
+  readonly aftermathModel: AftermathModelGdr;
   /** TSTRAIN, Exhaustion of a fight: nobody of this exhaustion or more is Able to fight. */
   readonly collapseExhaustion: number;
   readonly recoveryParameters: Readonly<Record<string, number>>;
@@ -641,8 +637,6 @@ export interface GameDataView {
         readonly magazine: number;
       } | null;
     } | null;
-    /** QCOMBAT, QuickCombatModel: how somebody shoots with it in a Quick combat; null where nobody shoots with it. */
-    readonly quickCombat: QuickShooting | null;
   }[];
   /** COMBAT, Armor: every Armor GDR, with its `base_armor` as `armor`. */
   readonly armors: readonly {
@@ -698,11 +692,7 @@ export interface GameDataView {
     readonly expiresInTurns: number;
     readonly combatMap: string;
     readonly teamLimit: number;
-    /** QCOMBAT, QuickCombatGround: the numbers for its Combat map; null for one on which no Quick combat can be fought. */
-    readonly quickCombat: Pick<
-      QuickCombatGroundGdr,
-      'people' | 'distance' | 'cover' | 'room' | 'first' | 'retreatRounds'
-    > | null;
+
     readonly enemies: readonly { readonly enemyArchetype: string; readonly count: number }[];
     readonly enemiesCombatRating: number;
     readonly onWin: ConsequenceView | null;
@@ -974,11 +964,21 @@ export interface PlayerApi {
     ): Promise<Result<ActionOutcome>>;
     deployAgents(missionSite: string, agents: readonly string[]): Promise<Result<ActionOutcome>>;
     /**
-     * MISSION, Mission resolution: resolves every Deployed Mission, those in `played` as somebody has played them, and
-     * every other by auto-resolving it. Returns no changes; see PAPI, Action results.
+     * MISSION, Mission resolution: resolves every Deployed Mission, those in `decided` as somebody has played them or by
+     * settling them quickly, and every other by auto-resolving it. Returns no changes; see PAPI, Action results.
      */
-    advanceTurn(played?: readonly PlayedMission[]): Promise<Result<CommitOutcome>>;
+    advanceTurn(decided?: readonly DecidedMission[]): Promise<Result<CommitOutcome>>;
   };
+}
+
+/** MISSION, Mission resolution: a Mission that is not auto-resolved. */
+export type DecidedMission = PlayedMission | SettledMission;
+
+/** MISSION, Settling a Mission quickly: a Mission that nobody is to fight. */
+interface SettledMission {
+  /** The Instance ID of the Mission. */
+  readonly mission: string;
+  readonly settled: true;
 }
 
 /** MISSION, Playing a Mission: a Mission whose Tactical combat somebody has played. */

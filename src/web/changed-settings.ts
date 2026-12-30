@@ -44,7 +44,7 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     words: (value) => (value === true ? 'expanded' : 'collapsed'),
   },
   autopilotAi: { name: 'Autopilot AI', words: (value) => (value === '' ? 'first available' : String(value)) },
-  autopilotQuickCombats: { name: 'Autopilot Quick combats', words: onOff },
+  autopilotSettlesQuickly: { name: 'Autopilot settles quickly', words: onOff },
   devModeOn: { name: 'Dev mode', words: onOff },
   revealHiddenContentOn: { name: 'Reveal hidden content', words: onOff },
   simulatorsShown: {

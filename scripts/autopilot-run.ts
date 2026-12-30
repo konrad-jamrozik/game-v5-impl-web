@@ -7,8 +7,10 @@
  *
  * - `--why "<what for>"`: what the runs are to show, in a few words, for whoever finds them in the list.
  * - `--runs 10`: how many Autopilot runs are played, by default 1, and at most 500.
- * - `--combats tactical`: which kind of Combat each of their Missions is fought as, `quick` without it. Where dice
- *   decide the Missions, by a Cheat of the Variant, nobody fights.
+ * - `--combats tactical`: the Tactical combat of each of their Missions is fought. Without it, or with `settled`, each is
+ *   settled quickly, which takes no time. Where dice decide the Missions, by a Cheat of the Variant, nobody fights either.
+ *   A Variant with which a fight would go otherwise, e.g. by another damage of a Weapon, needs `tactical`, since the odds
+ *   know nothing of it. One that brings its own numbers of the Odds model, as `odds_model`, does not.
  * - `--seed <seed>`: the seed of the only run; several have it with their numbers, as in the simulator, so that two
  *   launches with one seed play the same Campaigns. Without it, it is the last letters of the identifier of the launch.
  * - `--turns 100`: each run is stopped after so many Turns; without it, each goes on until its Campaign ending.
@@ -28,15 +30,16 @@ import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { addressOf } from '../src/simulators/runs/addresses.ts';
 import { RUNS_FOLDER } from '../src/simulators/runs/run-files.ts';
 import {
-  COMBAT_KINDS,
   DECIDED_BY_NAMES,
+  RESOLVED_BY,
   decidedBy,
   isPlayedToItsLimit,
   shortRunId,
   type PlayedWith,
   type RunHead,
 } from '../src/simulators/runs/run.ts';
-import { MOST_RUNS } from '../src/web/autopilot-runs/choices.ts';
+import { diceOf } from '../src/simulators/variants/variant.ts';
+import { MOST_RUNS, resolvedWith } from '../src/web/autopilot-runs/choices.ts';
 import {
   durationText,
   endsText,
@@ -56,7 +59,7 @@ const { values } = parseArgs({
   options: {
     why: { type: 'string' },
     runs: { type: 'string', default: '1' },
-    combats: { type: 'string', default: 'quick' },
+    combats: { type: 'string', default: 'settled' },
     seed: { type: 'string' },
     turns: { type: 'string' },
     variant: { type: 'string' },
@@ -72,9 +75,9 @@ if (why === '') {
     'Say what the runs are to show, e.g. --why "Whether Autopilot still plays after a change".',
   );
 }
-const combats = COMBAT_KINDS.find((kind) => kind === values.combats);
+const combats = RESOLVED_BY.find((each) => each === values.combats);
 if (combats === undefined) {
-  throw new Error(`--combats takes ${COMBAT_KINDS.join(' or ')}, not ${values.combats}.`);
+  throw new Error(`--combats takes ${RESOLVED_BY.join(' or ')}, not ${values.combats}.`);
 }
 const runs = countOption('runs', values.runs);
 if (runs > MOST_RUNS) {
@@ -88,6 +91,18 @@ const played: PlayedWith = {
   ...(values.variant === undefined ? {} : { variant: variantNamed(values.variant, values.folder) }),
 };
 const folder = recordingsFolder(values.folder);
+const { variant } = played;
+if (
+  variant !== undefined &&
+  diceOf(variant) === undefined &&
+  resolvedWith({ combats }, variant) !== combats
+) {
+  throw new Error(
+    `The odds know nothing of what the Variant ${variant.name} changes in a fight, so Missions that are settled quickly ` +
+      'would not show it. Have them fought with --combats tactical, or give the Variant the numbers of an Odds model that ' +
+      'has learned with it, as odds_model.',
+  );
+}
 
 await myTurn();
 const until = Date.now() + minutes * 60_000;

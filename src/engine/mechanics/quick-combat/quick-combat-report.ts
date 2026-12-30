@@ -4,19 +4,16 @@
  * odds of the Agents. None of them keeps anything.
  */
 import { isPermittedSeed } from '../../../kernel/index.ts';
-import type { GdrCatalog } from '../../../gdr/index.ts';
 import { GAME_BUILD } from '../../game-build.ts';
 import { isRejection, reject, type Rejection } from '../../result.ts';
 import type { CombatOutcome } from '../../state/types.ts';
-import { ratingOfPerson, type RatedPerson } from '../combat/combat-rating.ts';
+import { ratingOfSide } from '../combat/combat-rating.ts';
 import { averageLevel, type Attributes } from '../tactical-combat/attributes.ts';
 import type { CombatantResult, TacticalCombatResult } from '../tactical-combat/combat-result.ts';
 import type { Side } from '../tactical-combat/map.ts';
 import { decodeTacticalSetupSeed, encodeTacticalSetupSeed } from '../tactical-combat/setup-seed.ts';
-import { suppliedOf } from '../tactical-combat/tactical-combat.ts';
+import { ratedOf, suppliedSidesOf } from '../tactical-combat/supplied-sides.ts';
 import { isRecord } from '../tactical-combat/tactical-state.ts';
-import { oddsOfTeam, oddsRulesOf } from '../missions/mission-odds.ts';
-import { archetypeEnemiesCombatRating } from '../missions/missions.ts';
 import {
   foughtQuickly,
   mapOfQuickSetup,
@@ -107,25 +104,9 @@ const setupSeedOf = ({ content: { variant } }: QuickBuild, setup: QuickSetup): s
     inputs: BEGIN_ALONE,
   });
 
-/** Everybody of both sides, as a Quick combat starts with them. */
-function everybodyOf({ content }: QuickBuild, setup: QuickSetup) {
-  const { rules } = content;
-  const agents = suppliedOf(setup.agents, 'agents', Infinity, content.handlings, content, {
-    rules,
-    mode: 'simultaneous',
-  });
-  const enemies = isRejection(agents)
-    ? agents
-    : suppliedOf(setup.enemies, 'enemies', Infinity, content.handlings, content, {
-        rules,
-        mode: 'simultaneous',
-      });
-  return isRejection(agents) ? agents : isRejection(enemies) ? enemies : { agents, enemies };
-}
-
 /** Fights one Quick combat, and tells all that a replay of it shows. */
 export function quickCombatReportOf(build: QuickBuild, setup: QuickSetup): QuickCombatReport | Rejection {
-  const everybody = everybodyOf(build, setup);
+  const everybody = suppliedSidesOf(build.content, setup);
   if (isRejection(everybody)) {
     return everybody;
   }
@@ -201,66 +182,18 @@ export function quickCombatTotalsOf(
   return { fought: count, outcomes, fallen };
 }
 
-/** Somebody of a side that is set up, as the Combat rating and the odds read them. */
-const ratedOf = ({
-  attributes,
-  weapon,
-  explosives,
-  healthHundredths,
-  effectiveArmor,
-  exhaustionHundredths,
-}: Exclude<ReturnType<typeof everybodyOf>, Rejection>[Side][number]): RatedPerson => ({
-  attributes,
-  weapon,
-  explosives,
-  healthHundredths,
-  armorPoints: effectiveArmor,
-  exactExhaustionHundredths: exhaustionHundredths,
-});
-
-/** COMBAT, Combat rating: that of some people of a side. */
-const ratingOf = (people: readonly Parameters<typeof ratedOf>[0][], { content }: QuickBuild): number =>
-  people.reduce((sum, person) => sum + ratingOfPerson(ratedOf(person), content.rating), 0);
-
 /** COMBAT, Combat rating: that of each side before a Quick combat. */
 export function quickCombatRatingsOf(
   build: QuickBuild,
   setup: QuickSetup,
 ): Readonly<Record<Side, number>> | Rejection {
-  const everybody = everybodyOf(build, setup);
+  const everybody = suppliedSidesOf(build.content, setup);
   if (isRejection(everybody)) {
     return everybody;
   }
-  return { agents: ratingOf(everybody.agents, build), enemies: ratingOf(everybody.enemies, build) };
-}
-
-/**
- * ODDS, Odds of a Mission: those of the Agents of a setup at the Mission site on whose Combat map they fight; null where it
- * is that of no Mission site, or where other Enemies wait there, i.e. not as many or not as strong.
- */
-export function oddsOfSetup(
-  build: QuickBuild,
-  gdrs: GdrCatalog,
-  setup: QuickSetup,
-): number | null | Rejection {
-  const everybody = everybodyOf(build, setup);
-  if (isRejection(everybody)) {
-    return everybody;
-  }
-  const { agents, enemies } = everybody;
-  const map = mapOfQuickSetup(setup);
-  const site = gdrs.missionSiteArchetypes.find(({ combatMap }) => combatMap === map);
-  const { fallbackWeapon } = gdrs.combatParameters;
-  return site === undefined ||
-    enemies.length !== site.enemies.reduce((sum, [, count]) => sum + count, 0) ||
-    ratingOf(enemies, build) !== archetypeEnemiesCombatRating(site, gdrs)
-    ? null
-    : oddsOfTeam(
-        site.id,
-        agents.map((agent) => ({
-          ...ratedOf(agent),
-          weapon: agent.rounds === 0 ? fallbackWeapon : agent.weapon,
-        })),
-        oddsRulesOf(gdrs),
-      );
+  const { rating } = build.content;
+  return {
+    agents: ratingOfSide(everybody.agents.map(ratedOf), rating),
+    enemies: ratingOfSide(everybody.enemies.map(ratedOf), rating),
+  };
 }

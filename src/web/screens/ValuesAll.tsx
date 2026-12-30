@@ -14,7 +14,7 @@ import { ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
 /** A table of a kind has at most so many columns; a kind with more names shows as lists. */
 const MOST_COLUMNS = 20;
 /** So many lines a list has before the next one begins beside it, and so many the search shows. */
-const LINES_EACH = 26;
+const LINES_EACH = 27;
 const MOST_FOUND = 4 * LINES_EACH;
 
 function Lists({ editing, lines }: { editing: ValueEditing; lines: readonly ValueLine[] }) {

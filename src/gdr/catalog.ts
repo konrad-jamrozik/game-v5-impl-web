@@ -54,6 +54,7 @@ import type {
   TacticalStrainParametersGdr,
   WeaponHandlingGdr,
   QuickCombatGroundGdr,
+  AftermathModelGdr,
   OddsModelGdr,
   QuickCombatModelGdr,
   CombatParametersGdr,
@@ -178,6 +179,26 @@ const measure = z
 const amount = (least: number, most = Infinity) => measure.refine((value) => value >= least && value <= most);
 /** ODDS, OddsModel: nothing makes an Agent worth nothing at all, so that every number of them has a logarithm. */
 const LEAST_FACTOR = 0.01;
+/** ODDS, AftermathModel: how many times as much of something, with a logarithm for the same reason. */
+const factor = measure.refine((value) => value > 0);
+/** ODDS, AftermathModel: a part of something, from none of it to all of it. */
+const part = amount(0, 1);
+/** ODDS, AftermathModel: what makes a side fare better or worse. */
+const fareFactors = { strength: factor, alone: factor, toughness: factor, harshness: amount(0) };
+/** ODDS, AftermathModel: how one side fares in the fights that end in one way; whoever is dead is out of the fight too. */
+const sideFares = mapping({ hurt: part, out: part, dead: part, ...fareFactors, alone_hurt: factor })
+  .refine(
+    ({ hurt, out, dead }) => hurt >= out && out >= dead,
+    'hurt must be at least out, and out at least dead',
+  )
+  .transform(({ alone_hurt: aloneHurt, ...fares }) => ({ ...fares, aloneHurt }));
+/** ODDS, AftermathModel: the same of a side that is beaten, so that all of it is out of the fight. */
+const beatenFares = mapping({ dead: part, ...fareFactors }).transform((fares) => ({
+  ...fares,
+  hurt: 1,
+  out: 1,
+  aloneHurt: 1,
+}));
 /** The same amount of each side. */
 const ofSides = (value: ReturnType<typeof amount>) => mapping({ agents: value, enemies: value });
 /**
@@ -620,7 +641,7 @@ const schemas = {
       exhaustion: amount(LEAST_FACTOR, 1),
       exhaustion_free_points: whole(0),
       weapons: entries(amount(LEAST_FACTOR)),
-      explosives: entries(mapping({ first: amount(1), further: amount(1) })),
+      explosives: entries(mapping({ first: amount(0), further: amount(0) })),
       mission_sites: entries(mapping({ even: amount(LEAST_FACTOR), slope: amount(LEAST_FACTOR) })),
     })
     .transform((g) => ({
@@ -636,6 +657,42 @@ const schemas = {
       weapons: Object.fromEntries(g.weapons),
       explosives: Object.fromEntries(g.explosives),
       missionSites: Object.fromEntries(g.mission_sites),
+    })),
+  // ODDS, AftermathModel: measured amounts too.
+  AftermathModel: z
+    .strictObject({
+      id,
+      type: z.literal('AftermathModel'),
+      learned_from: z.string().regex(/^o-[a-z\d]+$/, 'must be the name of an Odds sample'),
+      wiped: part,
+      agents_won: sideFares,
+      agents_retreated: sideFares,
+      agents_wiped: beatenFares,
+      enemies_won: beatenFares,
+      enemies_retreated: sideFares,
+      enemies_wiped: sideFares,
+      health_left: part,
+      exhaustion: mapping({
+        strength: factor,
+        lost: amount(0),
+        out: amount(0),
+        spread: amount(0),
+        mission_sites: entries(amount(0)),
+      }),
+      rounds: mapping({ alone: factor, lost: amount(0), weapons: entries(amount(0)) }),
+      explosives: mapping({ agents: amount(0), enemies: part }),
+    })
+    .transform(({ exhaustion: { mission_sites: missionSites, ...exhaustion }, rounds, ...g }) => ({
+      type: g.type,
+      id: g.id,
+      learnedFrom: g.learned_from,
+      wiped: g.wiped,
+      agents: { won: g.agents_won, retreated: g.agents_retreated, wiped: g.agents_wiped },
+      enemies: { won: g.enemies_won, retreated: g.enemies_retreated, wiped: g.enemies_wiped },
+      healthLeft: g.health_left,
+      exhaustion: { ...exhaustion, missionSites: Object.fromEntries(missionSites) },
+      rounds: { ...rounds, weapons: Object.fromEntries(rounds.weapons) },
+      explosives: g.explosives,
     })),
   RecoveryParameters: z
     .strictObject({
@@ -3056,6 +3113,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
   const combatParameters = single<GdrCatalog['combatParameters']>('CombatParameters');
   const combatRatingParameters = single<GdrCatalog['combatRatingParameters']>('CombatRatingParameters');
   const oddsModel = single<GdrCatalog['oddsModel']>('OddsModel');
+  const aftermathModel = single<GdrCatalog['aftermathModel']>('AftermathModel');
   const quickCombatModel = single<GdrCatalog['quickCombatModel']>('QuickCombatModel');
   const quickCombatGrounds = all<QuickCombatGroundGdr>('QuickCombatGround');
   const tacticalCombatParameters = single<GdrCatalog['tacticalCombatParameters']>('TacticalCombatParameters');
@@ -3196,10 +3254,12 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     }),
   );
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
+  const readByOdds = { weapons: [...weapons.values()], explosives, missionSiteArchetypes };
   if (oddsModel) {
-    problems.push(
-      ...oddsModelProblems(oddsModel, { weapons: [...weapons.values()], explosives, missionSiteArchetypes }),
-    );
+    problems.push(...oddsModelProblems(oddsModel, readByOdds, combatParameters?.fallbackWeapon));
+  }
+  if (aftermathModel) {
+    problems.push(...aftermathModelProblems(aftermathModel, readByOdds));
   }
   if (quickCombatModel) {
     problems.push(
@@ -3460,6 +3520,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     !combatParameters ||
     !combatRatingParameters ||
     !oddsModel ||
+    !aftermathModel ||
     !quickCombatModel ||
     !tacticalCombatParameters ||
     !tacticalAiParameters ||
@@ -3485,6 +3546,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
     combatParameters,
     combatRatingParameters,
     oddsModel,
+    aftermathModel,
     quickCombatModel,
     quickCombatGrounds: new Map(quickCombatGrounds.map((ground) => [ground.combatMap, ground])),
     recoveryParameters,
@@ -3569,31 +3631,67 @@ function quickCombatProblems(
   return problems;
 }
 
+/** ODDS: what the numbers that were found in Tactical combats are of. */
+interface ReadByOdds {
+  readonly weapons: readonly WeaponGdr[];
+  readonly explosives: readonly ExplosiveGdr[];
+  readonly missionSiteArchetypes: readonly MissionSiteArchetypeGdr[];
+}
+
+/** EQUIP, Unlocked Items: a list of Leads that names none is of something that nobody can ever buy. */
+const canBeHad = ({ unlockedBy }: Pick<WeaponGdr, 'unlockedBy'>): boolean => unlockedBy?.length !== 0;
+
+/** What a property of a GDR with a number for each of some things lacks, or has beside what the Game build has. */
+const unnamed = (
+  property: string,
+  numbers: Readonly<Record<string, unknown>>,
+  there: readonly { readonly id: string }[],
+  needed: readonly { readonly id: string }[],
+): string[] => [
+  ...needed.filter(({ id }) => !(id in numbers)).map(({ id }) => `${property} must name ${id}`),
+  ...Object.keys(numbers)
+    .filter((id) => !there.some((each) => each.id === id))
+    .map((id) => `${property} names ${id}, which the Game build does not have`),
+];
+
 /**
  * ODDS, OddsModel: it has a number for every Weapon and every Explosive that an Agent can have in a Campaign, for every
- * MissionSiteArchetype, and for nothing else that the Game build does not have.
+ * MissionSiteArchetype, and for nothing else that the Game build does not have. No Weapon counts for less than the Fallback
+ * Weapon, because that is what is left to whoever has no rounds.
  */
-function oddsModelProblems(
-  model: OddsModelGdr,
-  read: {
-    readonly weapons: readonly WeaponGdr[];
-    readonly explosives: readonly ExplosiveGdr[];
-    readonly missionSiteArchetypes: readonly MissionSiteArchetypeGdr[];
-  },
-): string[] {
-  // EQUIP, Unlocked Items: a list of Leads that names none is of something that nobody can ever buy.
-  const canBeHad = ({ unlockedBy }: Pick<WeaponGdr, 'unlockedBy'>): boolean => unlockedBy?.length !== 0;
-  return [
-    ['weapons', model.weapons, read.weapons, read.weapons.filter(canBeHad)] as const,
-    ['explosives', model.explosives, read.explosives, read.explosives.filter(canBeHad)] as const,
-    ['mission_sites', model.missionSites, read.missionSiteArchetypes, read.missionSiteArchetypes] as const,
-  ].flatMap(([property, numbers, there, needed]) => [
-    ...needed.filter(({ id }) => !(id in numbers)).map(({ id }) => `OddsModel: ${property} must name ${id}`),
-    ...Object.keys(numbers)
-      .filter((id) => !there.some((each) => each.id === id))
-      .map((id) => `OddsModel: ${property} names ${id}, which the Game build does not have`),
-  ]);
-}
+const oddsModelProblems = (
+  { weapons, explosives, missionSites }: OddsModelGdr,
+  read: ReadByOdds,
+  fallbackWeapon = '',
+): string[] => [
+  ...Object.entries(weapons)
+    .filter(([, times]) => times < (weapons[fallbackWeapon] ?? 0))
+    .map(([id]) => `OddsModel: weapons: ${id} counts for less than ${fallbackWeapon}`),
+  ...unnamed('OddsModel: weapons', weapons, read.weapons, read.weapons.filter(canBeHad)),
+  ...unnamed('OddsModel: explosives', explosives, read.explosives, read.explosives.filter(canBeHad)),
+  ...unnamed(
+    'OddsModel: mission_sites',
+    missionSites,
+    read.missionSiteArchetypes,
+    read.missionSiteArchetypes,
+  ),
+];
+
+/** ODDS, AftermathModel: the same of what it names, where a Weapon needs a number only if it shoots rounds. */
+const aftermathModelProblems = ({ rounds, exhaustion }: AftermathModelGdr, read: ReadByOdds): string[] => [
+  ...unnamed(
+    'AftermathModel: weapons',
+    rounds.weapons,
+    read.weapons,
+    read.weapons.filter((weapon) => canBeHad(weapon) && weapon.ammoType !== null),
+  ),
+  ...unnamed(
+    'AftermathModel: mission_sites',
+    exhaustion.missionSites,
+    read.missionSiteArchetypes,
+    read.missionSiteArchetypes,
+  ),
+];
 
 /** AGENT, NameList: the longest an Agent name may be, in Unicode code points. */
 const AGENT_NAME_MAX_LENGTH = 30;

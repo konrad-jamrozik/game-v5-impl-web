@@ -13,7 +13,7 @@ import {
 import { TIME_UNITS_A_SECOND } from '../tactical-combat/combat-model.ts';
 import { groupDigits } from '../format.ts';
 import { missionSiteTitle, type MissionSiteTitle } from '../mission-gains.ts';
-import { outOfTheFight, type FightLook } from './fight-look.ts';
+import { outOfTheFight, type Standing } from './fight-look.ts';
 
 /** A Mission whose Tactical combat is still to be fought, or can be fought anew. */
 export interface MissionAhead extends MissionCombat {
@@ -22,12 +22,18 @@ export interface MissionAhead extends MissionCombat {
   readonly map: string;
   /** Who fights on each side, by name, in the order of the Tactical setup seed. */
   readonly names: Readonly<Record<Side, readonly string[]>>;
+  /** ODDS, Odds of a Mission: from 0 to 1; null where they cannot be told. */
+  readonly odds: number | null;
 }
 
-/** Every Mission of `combats`, in their order; `titleOf` gives the Mission site title of one by its Instance ID. */
+/**
+ * Every Mission of `combats`, in their order; `titleOf` gives the Mission site title of one by its Instance ID, and `oddsOf`
+ * the odds of one by its Tactical setup seed.
+ */
 export function missionsAhead(
   combats: readonly MissionCombat[],
   titleOf: (mission: string) => MissionSiteTitle,
+  oddsOf: (setupSeed: string) => number | null,
 ): readonly MissionAhead[] {
   return combats.flatMap((combat) => {
     const held = decodeTacticalSetupSeed(combat.setupSeed);
@@ -41,6 +47,7 @@ export function missionsAhead(
         title: titleOf(combat.mission),
         map: typeof map === 'string' ? map : map.id,
         names: { agents: agents.map(({ name }) => name), enemies: enemies.map(({ name }) => name) },
+        odds: oddsOf(combat.setupSeed),
       },
     ];
   });
@@ -71,8 +78,8 @@ export const sidesText = ({ agents, enemies }: MissionAhead['names']): string =>
   `${agentsText(agents.length)} against ${enemiesText(enemies.length)}`;
 
 /** How a Tactical combat stands: "3 of 7 Enemies are out of the fight. 7 of 8 Agents are Able to fight." */
-export function standingText({ agents, enemies }: MissionAhead['names'], look: FightLook | null): string {
-  const out = look === null ? { agents: 0, enemies: 0 } : outOfTheFight(look);
+export function standingText({ agents, enemies }: MissionAhead['names'], standing: Standing | null): string {
+  const out = outOfTheFight(standing);
   const able = agents.length - out.agents;
   return (
     `${groupDigits(out.enemies)} of ${enemiesText(enemies.length)} ${are(out.enemies)} out of the fight. ` +

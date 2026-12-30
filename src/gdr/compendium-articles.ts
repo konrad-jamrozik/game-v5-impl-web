@@ -406,7 +406,7 @@ const PLACEHOLDER_SOURCES: Readonly<
     subjectOnly: false,
   },
   OddsModel: { properties: 'every', subjectOnly: false },
-  QuickCombatModel: { properties: 'every', subjectOnly: false },
+  AftermathModel: { properties: 'every', subjectOnly: false },
   EconomyParameters: { properties: 'every', subjectOnly: false },
   Upgrade: { properties: 'every', subjectOnly: false },
   InvestigationParameters: { properties: 'every', subjectOnly: false },

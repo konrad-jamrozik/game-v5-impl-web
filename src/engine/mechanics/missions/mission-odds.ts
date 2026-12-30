@@ -12,53 +12,67 @@ import type { RatedPerson } from '../combat/combat-rating.ts';
 import { averageLevel } from '../tactical-combat/attributes.ts';
 
 /**
- * ODDS, What the Odds model reads: one of its numbers, by its name in the OddsModel, and how many times it makes an Agent
- * stronger. So `['level', 2]` is an Agent two levels above the Standard Agent.
+ * ODDS, How strong the team is: one of the numbers of the Odds model, by its name in the OddsModel, and how many times it
+ * counts for an Agent. So `['level', 1]` is an Agent of twice the level of the Standard Agent.
  */
-type OddsPart = readonly [number: string, times: number];
+export type OddsPart = readonly [number: string, times: number];
+
+/** ODDS, How strong the team is: all that the Odds model reads of one Agent. */
+interface OddsParts {
+  /** What makes them so many times as strong. */
+  readonly multiplied: readonly OddsPart[];
+  /** What adds to that, as much for a weak Agent as for a strong one. */
+  readonly added: readonly OddsPart[];
+}
 
 /** What the numbers of the Odds model are measured against. */
 export type OddsBase = Pick<OddsNumbers, 'baseLevel' | 'baseHealth' | 'exhaustionFreePoints'>;
 
-/** ODDS, What the Odds model reads: all that it reads of one Agent. */
+/** ODDS, How strong the team is: what counts of one Agent, but for whatever counts for nothing. */
 export function oddsPartsOf(
   { attributes, healthHundredths, armorPoints, exactExhaustionHundredths, weapon, explosives }: RatedPerson,
   { baseLevel, baseHealth, exhaustionFreePoints }: OddsBase,
-): readonly OddsPart[] {
-  return [
-    ['level', averageLevel(attributes) / 100 - baseLevel],
-    ['health', log2((healthHundredths / 100 + armorPoints) / baseHealth)],
-    ['exhaustion', Math.max(0, exactExhaustionHundredths / 100 - exhaustionFreePoints) / 10],
-    [`weapons.${weapon}`, 1],
-    ...Object.entries(explosives).flatMap(([id, count]): readonly OddsPart[] => [
-      [`explosives.${id}.first`, Math.min(1, count)],
-      [`explosives.${id}.further`, Math.max(0, count - 1)],
+): OddsParts {
+  const counted = (parts: readonly OddsPart[]) => parts.filter(([, times]) => times !== 0);
+  return {
+    multiplied: counted([
+      ['level', log2(averageLevel(attributes) / 100 / baseLevel)],
+      ['health', log2((healthHundredths / 100 + armorPoints) / baseHealth)],
+      ['exhaustion', Math.max(0, exactExhaustionHundredths / 100 - exhaustionFreePoints) / 10],
+      [`weapons.${weapon}`, 1],
     ]),
-  ];
+    added: counted(
+      Object.entries(explosives).flatMap(([id, count]): readonly OddsPart[] => [
+        [`explosives.${id}.first`, Math.min(1, count)],
+        [`explosives.${id}.further`, Math.max(0, count - 1)],
+      ]),
+    ),
+  };
 }
 
-/** The numbers of the Odds model as they are worked with: each by its name, as a power of two. */
+/** The numbers of the Odds model as they are worked with. */
 export interface OddsRules {
   readonly base: OddsBase;
+  /** Each number by its name: one that multiplies as a power of two, and one that adds as it is. */
   readonly ofPart: Pick<ReadonlyMap<string, number>, 'get'>;
   readonly ofSite: ReadonlyMap<string, { readonly even: number; readonly slope: number }>;
 }
 
 export function oddsRulesFrom(model: OddsNumbers): OddsRules {
   const { baseLevel, baseHealth, exhaustionFreePoints, level, health, exhaustion } = model;
-  const factors: readonly OddsPart[] = [
-    ['level', level],
-    ['health', health],
-    ['exhaustion', exhaustion],
-    ...Object.entries(model.weapons).map(([id, times]): OddsPart => [`weapons.${id}`, times]),
-    ...Object.entries(model.explosives).flatMap(([id, { first, further }]): readonly OddsPart[] => [
-      [`explosives.${id}.first`, first],
-      [`explosives.${id}.further`, further],
-    ]),
-  ];
+  const multiplied: Readonly<Record<string, number>> = {
+    ...{ level, health, exhaustion },
+    ...Object.fromEntries(Object.entries(model.weapons).map(([id, times]) => [`weapons.${id}`, times])),
+  };
   return {
     base: { baseLevel, baseHealth, exhaustionFreePoints },
-    ofPart: new Map(factors.map(([name, times]) => [name, log2(times)])),
+    ofPart: new Map([
+      ...Object.entries(multiplied).map(([name, times]) => [name, log2(times)] as const),
+      ...Object.entries(model.explosives).flatMap(([id, { first, further }]) => [
+        [`explosives.${id}.first`, first] as const,
+        [`explosives.${id}.further`, further] as const,
+      ]),
+    ]),
     ofSite: new Map(
       Object.entries(model.missionSites).map(([id, { even, slope }]) => [id, { even: log2(even), slope }]),
     ),
@@ -75,14 +89,15 @@ export function oddsRulesOf({ oddsModel }: Pick<GdrCatalog, 'oddsModel'>): OddsR
 }
 
 /** ODDS, Odds strength: for how many Standard Agents one Agent counts. */
-export const oddsStrengthOf = (person: RatedPerson, { base, ofPart }: OddsRules): number =>
-  exp2(
-    oddsPartsOf(person, base).reduce(
-      (power, [name, times]) =>
-        times === 0 ? power : power + times * must(ofPart.get(name), `The Odds model on ${name}`),
+export function oddsStrengthOf(person: RatedPerson, { base, ofPart }: OddsRules): number {
+  const { multiplied, added } = oddsPartsOf(person, base);
+  const summed = (parts: readonly OddsPart[]): number =>
+    parts.reduce(
+      (sum, [name, times]) => sum + times * must(ofPart.get(name), `The Odds model on ${name}`),
       0,
-    ),
-  );
+    );
+  return exp2(summed(multiplied)) + summed(added);
+}
 
 /** ODDS, Odds of a Mission: those of a team of so much Odds strength at a Mission site of one kind, from 0 to 1. */
 export function oddsOfStrength(site: string, strength: number, { ofSite }: OddsRules): number {

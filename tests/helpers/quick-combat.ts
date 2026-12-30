@@ -117,7 +117,6 @@ export const SOURCE: ReplaySource = {
       shot: 'rifle',
       combatRating: 100,
       handling: null,
-      quickCombat: null,
     },
     {
       id: 'burst',
@@ -129,7 +128,6 @@ export const SOURCE: ReplaySource = {
       shot: 'machine_gun',
       combatRating: 100,
       handling: null,
-      quickCombat: null,
     },
   ],
   armors: [{ id: 'vest', name: 'Vest', armor: 20, combatRating: 118, price: 10 }],

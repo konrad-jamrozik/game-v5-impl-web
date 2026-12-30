@@ -2,8 +2,16 @@
  * ASIM, Launch and Keeping: the left column of the Autopilot simulator: what the next runs are launched with, and what is
  * kept: the launches with their runs, and the What-ifs, those of this Session among them.
  */
+import { useMemo } from 'react';
 import { shortNameOf } from '../../simulators/runs/addresses.ts';
-import { MOST_AT_ONCE, MOST_RUNS, turnLimit, within, type Choices } from '../autopilot-runs/choices.ts';
+import {
+  MOST_AT_ONCE,
+  MOST_RUNS,
+  resolvedWith,
+  turnLimit,
+  within,
+  type Choices,
+} from '../autopilot-runs/choices.ts';
 import { askForRunsFolder, useKept, type KeptLaunch } from '../autopilot-runs/kept-runs.ts';
 import type { Launch } from '../autopilot-runs/launching.ts';
 import { playedWithFacts, several, sizeText, speedUpText } from '../autopilot-runs/run-lines.ts';
@@ -11,6 +19,7 @@ import {
   COMBAT_KINDS,
   COMBAT_KIND_NAMES,
   DECIDED_BY_NAMES,
+  RESOLVED_BY,
   decidedBy,
   gainOf,
   shortRunId,
@@ -31,7 +40,7 @@ const QUICK_COUNTS = [1, 10, 50, 200, MOST_RUNS] as const;
 /** After how many Turns runs are often stopped; null for the Campaign ending. */
 const QUICK_TURNS = [100, 200, null] as const;
 
-/** ASIM, Launch: how many runs, for how many Turns, with which kind of Combat, from which seed. */
+/** ASIM, Launch: how many runs, for how many Turns, whether their Missions are fought, and from which seed. */
 export function LaunchForm(props: {
   choices: Choices;
   onChoices: (choices: Choices) => void;
@@ -44,7 +53,10 @@ export function LaunchForm(props: {
   onStop: () => void;
 }) {
   const { choices, onChoices, seed, goesOn } = props;
-  const dice = diceOf(useTried().chosen ?? undefined);
+  const { chosen } = useTried();
+  const dice = diceOf(chosen ?? undefined);
+  /** Whether the Missions can be settled quickly, i.e. whether the odds hold with the Variant that is tried. */
+  const canSettle = useMemo(() => resolvedWith({ combats: 'settled' }, chosen) === 'settled', [chosen]);
   const typed = seed.trim();
   return (
     <section className="pane auto-launch" aria-label="Launch">
@@ -109,22 +121,28 @@ export function LaunchForm(props: {
         </div>
       </div>
       <div className="field">
-        <span title="How each Mission is fought: as a full Tactical combat, so that a run takes minutes, or as a Quick combat, so that it takes seconds">
-          Missions fought as
+        <span title="What each Mission comes to: its Tactical combat is fought, so that a run takes minutes, or it is settled quickly, i.e. nobody fights it and one draw against its odds tells whether it is Won, so that a run takes seconds">
+          Missions
         </span>
         <div className="auto-field-row">
-          {COMBAT_KINDS.map((combats) => (
+          {RESOLVED_BY.map((combats) => (
             <Button
               key={combats}
               testId={`auto-combats-${combats}`}
               sound="select"
-              pressed={dice === undefined && choices.combats === combats}
-              disabledReason={dice === undefined ? null : 'Dice decide the Missions of this Variant'}
+              pressed={dice === undefined && (canSettle ? choices.combats : 'tactical') === combats}
+              disabledReason={
+                dice !== undefined
+                  ? 'Dice decide the Missions of this Variant'
+                  : combats === 'settled' && !canSettle
+                    ? 'The odds know nothing of what this Variant changes in a fight'
+                    : null
+              }
               onClick={() => {
                 onChoices({ ...choices, combats });
               }}
             >
-              {COMBAT_KIND_NAMES[combats]}
+              {DECIDED_BY_NAMES[combats]}
             </Button>
           ))}
         </div>

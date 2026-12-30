@@ -62,19 +62,19 @@ export interface MissionCombat {
 }
 
 /**
- * MISSION, Playing a Mission: a Mission whose Tactical combat somebody has played, with the Tactical inputs of whoever led
- * the Agents in its Tactical setup seed.
+ * MISSION, Mission resolution: how a Mission is resolved. Its Tactical setup seed has the Tactical inputs of whoever led the
+ * Agents, where somebody has played it.
  */
-export interface PlayedMissionCombat extends MissionCombat {
-  /** MISSION, Redoing a Mission: whether it can still be redone, i.e. it was auto-resolved before it was played. */
+export interface DecidedMissionCombat extends MissionCombat {
+  /** MISSION, Redoing a Mission: whether it can still be redone, i.e. the Player did not play it from the start. */
   readonly redoable: boolean;
+  /** MISSION, Settling a Mission quickly: present where nobody fights it. */
+  readonly settled?: true;
 }
 
-/** The Tactical combat of a Mission once it has been fought. */
-export interface FoughtMissionCombat extends PlayedMissionCombat {
+/** The same once it has been fought, or settled quickly. */
+export interface FoughtMissionCombat extends DecidedMissionCombat {
   readonly result: TacticalCombatResult;
-  /** MISSION, Quick combat of a Mission: present where the Mission was fought as a Quick combat. */
-  readonly quick?: true;
 }
 
 export interface GameRules<S extends ShellState> {
@@ -115,8 +115,8 @@ export interface GameRules<S extends ShellState> {
   checkPlayedCombat(setupSeed: string, played: string): Rejection | null;
   /** Fights the Tactical combat of a Tactical setup seed to its end; it reads only the Game build. */
   fightTacticalCombat(setupSeed: string): TacticalCombatResult;
-  /** QCOMBAT: fights a Quick combat from the same Tactical setup seed; it reads only the Game build. */
-  fightQuickCombat(setupSeed: string): TacticalCombatResult;
+  /** MISSION, Settling a Mission quickly: what that of a Tactical setup seed comes to; it reads only the Game build. */
+  settleQuickly(setupSeed: string): TacticalCombatResult;
   /** Applies Advance turn atomically, with every Tactical combat of `missionCombats` fought. */
   advanceTurn(state: S, fought: readonly FoughtMissionCombat[]): S | Rejection;
   /** Every violated invariant of a World state; empty when the state is valid. */

@@ -30,6 +30,7 @@ import {
 import {
   COMBAT_KINDS,
   COMBAT_KIND_NAMES,
+  isFought,
   setupOf,
   shortRunId,
   withSeed,
@@ -161,10 +162,10 @@ type Today =
 /**
  * ASIM, Watching a Combat: has the present Game build fight a Combat that another one fought, to tell whether it goes
  * otherwise now. Where the game is changed as it runs, i.e. by the development server, the name of its Game build says
- * nothing, so every Combat is fought there. One that dice decided was never fought, so there is nothing to compare.
+ * nothing, so every Combat is fought there. Of one that nobody fought there is nothing to compare.
  */
 function useToday({ combat: { run, n, kind, end }, setupSeed, gameBuild }: Asked): Today {
-  const asks = kind !== 'dice' && (gameBuild !== GAME_BUILD || import.meta.env.DEV);
+  const asks = isFought(kind) && (gameBuild !== GAME_BUILD || import.meta.env.DEV);
   const [today, setToday] = useState<Today>({ state: asks ? 'fought' : 'notAsked' });
   useEffect(() => {
     if (!asks) {
@@ -220,7 +221,8 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
   const today = useToday(props.asked);
   const roundTime = useRoundTime();
   const own = useMemo(() => setupOf(setupSeed)?.seed ?? '', [setupSeed]);
-  const [kind, setKind] = useState<CombatKind>(combat.kind === 'dice' ? 'quick' : combat.kind);
+  const wasFought = isFought(combat.kind);
+  const [kind, setKind] = useState<CombatKind>(isFought(combat.kind) ? combat.kind : 'tactical');
   const [seed, setSeed] = useState(own);
   const typed = seed.trim();
   const again = typed === own && kind === combat.kind;
@@ -238,9 +240,9 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
         onSeed={setSeed}
         testId="auto-watch-seed"
         tooltip={
-          combat.kind === 'dice'
-            ? 'Another seed gives another fight between the same two teams'
-            : 'With the seed that it had in the run, and as the kind of Combat that it was, it goes exactly as it did'
+          wasFought
+            ? 'With the seed that it had in the run, and as the kind of Combat that it was, it goes exactly as it did'
+            : 'Another seed gives another fight between the same two teams'
         }
       >
         <Button
@@ -260,9 +262,9 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
         tooltip={
           again
             ? 'It goes exactly as it did in the run'
-            : combat.kind === 'dice'
-              ? 'The two teams fight each other, which they did not in the run'
-              : 'It goes otherwise than it did in the run'
+            : wasFought
+              ? 'It goes otherwise than it did in the run'
+              : 'The two teams fight each other, which they did not in the run'
         }
         disabledReason={props.watching ? 'It is being fought' : typed === '' ? 'A Combat needs a seed' : null}
         onClick={() => {
@@ -276,7 +278,7 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
       </Button>
       <p className="auto-today" data-testid="auto-today" data-state={today.state}>
         <TodayLine today={today} roundTime={roundTime} />
-        {today.state === 'otherwise' && combat.kind !== 'dice' ? (
+        {today.state === 'otherwise' && wasFought ? (
           <Button
             testId="auto-watch-today"
             tooltip="The same Combat, fought by the rules of the present Game build"

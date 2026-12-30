@@ -28,7 +28,7 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
   });
   await page.goto('/?autopilot-simulator');
   await id(page, 'auto-runs-count').fill('2');
-  await id(page, 'auto-combats-quick').click();
+  await id(page, 'auto-combats-settled').click();
   await id(page, 'auto-seed').fill('browser');
   await id(page, 'auto-launch').click();
   for (const run of ['auto-run-1', 'auto-run-2']) {
@@ -44,9 +44,8 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
   await expect(id(page, 'auto-run-1')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });
   expect(await id(page, 'auto-combats').innerText()).toBe(combats);
 
-  // Watching a Combat
-  await id(page, 'auto-watch-1').click();
-  await id(page, 'sim-replay-close').click();
+  // Watching a Combat: nobody fought those of the run, so there is something to see of the What-if alone.
+  await expect(id(page, 'auto-watch-1')).toBeDisabled();
 
   // What-if
   await id(page, 'auto-what-if-1').click();
@@ -54,6 +53,8 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
   await id(page, 'auto-count-quick').fill('3');
   await id(page, 'auto-what-if').click();
   await expect(id(page, 'auto-results')).toHaveAttribute('data-state', 'over', { timeout: 60_000 });
+  await id(page, 'auto-watch-Q1').click();
+  await id(page, 'sim-replay-close').click();
   await id(page, 'auto-persist').click();
   await expect(id(page, 'auto-on-disk')).toBeVisible();
   const fought = await id(page, 'auto-what-if-combats').innerText();
@@ -74,10 +75,10 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
     }
     return names;
   });
-  // What was seen of the Combats of the two runs and of the What-if has a file of its own each.
+  // What was seen of the Combats of the What-if has a file of its own.
   expect(files.map((name) => name.split('_')[0]).toSorted()).toEqual([
     ...['launch', 'run', 'run'],
-    ...['seen', 'seen', 'seen', 'what-if'],
+    ...['seen', 'what-if'],
   ]);
 });
 
@@ -89,14 +90,12 @@ test('TREC, ASIM: on the computer that holds the folder, the game shows a run of
   await page.goto(`${withFolder(baseURL)}/?autopilot-simulator`);
   await expect(id(page, 'auto-launch-why')).toHaveText('For a browser test');
   await expect(id(page, 'auto-run-seed')).toHaveText('command');
-  await id(page, 'auto-watch-1').click();
-  await id(page, 'sim-replay-close').click();
   // One seed gives the same Campaign on the screen and by a command.
   await id(page, 'auto-replay').click();
   await expect(id(page, 'auto-replay-line')).toContainText('went exactly the same', { timeout: 60_000 });
 
   await id(page, 'auto-runs-count').fill('1');
-  await id(page, 'auto-combats-quick').click();
+  await id(page, 'auto-combats-settled').click();
   await id(page, 'auto-seed').fill('game');
   await id(page, 'auto-launch').click();
   await expect(id(page, 'auto-run-1')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });

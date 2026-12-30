@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ATTRIBUTES } from '../src/engine/index.ts';
 import { campaignWithMission } from './campaigns.ts';
 import { autoResolveMission } from './missions-dialog.ts';
-import { openView, showStatusBar } from './open-view.ts';
+import { openView } from './open-view.ts';
 import { DESIGNER_WINDOW, REFERENCE_WINDOW } from './windows.ts';
 
 test.use({ viewport: REFERENCE_WINDOW });
@@ -291,21 +291,18 @@ test('the Main menu fits the Reference window', async ({ page }) => {
   await expectFits(page, 'the Main menu with its Advanced options unfolded');
 });
 
-test('the Quick combat replay of a Mission fits the Reference window', async ({ page }) => {
-  await campaignWithMission(page, 'layout-quick');
-  await showStatusBar(page);
-  await id(page, 'autopilot-toggle').click();
-  await id(page, 'autopilot-quick-combats').click();
-  await id(page, 'autopilot-turns').fill('1');
-  await id(page, 'autopilot-many').click();
-  await id(page, 'turn-summary-report').click({ timeout: 60_000 });
+test('a Mission that is settled quickly fits the Reference window, in the Missions dialog and in its report', async ({
+  page,
+}) => {
+  await campaignWithMission(page, 'layout-settled');
+  await id(page, 'advance-turn').click();
+  await id(page, 'mission-settle').click();
+  await expect(id(page, 'missions-dialog')).toHaveAttribute('data-stage', 'done');
+  await expectFits(page, 'the Missions dialog with a Mission that is settled quickly');
+  await id(page, 'missions-continue').click();
+  await id(page, 'turn-summary-report').click();
   await page.locator('[data-testid^="combat-mission-"]').click();
-  await id(page, 'watch-shown-mission').click();
-  // CRPLAY, Attack being played: the title row gives the Combat outcome.
-  await expect(id(page, 'sim-replay-outcome')).toHaveText(/\S/);
-  await expectFits(page, 'the Quick combat replay');
-  await id(page, 'replay-options').click();
-  await expectFits(page, 'the Quick combat replay with its options shown');
+  await expectFits(page, 'the Tactical combat report of a Mission that was settled quickly');
 });
 
 /** The box of an element, in whole px of the window. */
@@ -506,7 +503,7 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await expect(id(page, 'auto-launch')).toBeVisible();
     await expectFits(page, 'the Autopilot simulator before its first Launch');
     await id(page, 'auto-runs-count').fill('2');
-    await id(page, 'auto-combats-quick').click();
+    await id(page, 'auto-combats-settled').click();
     await id(page, 'auto-seed').fill('layout');
     await id(page, 'auto-launch').click();
     await expect(id(page, 'auto-run-1')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });

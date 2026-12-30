@@ -281,19 +281,6 @@ function handlingView(weapon: string, gdrs: GdrCatalog): GameDataView['weapons']
   };
 }
 
-/** QCOMBAT, QuickCombatGround: what Game data tells of the numbers for a Combat map, or null for one without them. */
-function quickGroundView(
-  combatMap: string,
-  gdrs: GdrCatalog,
-): GameDataView['missionSiteArchetypes'][number]['quickCombat'] {
-  const ground = gdrs.quickCombatGrounds.get(combatMap);
-  if (ground === undefined) {
-    return null;
-  }
-  const { people, distance, cover, room, first, retreatRounds } = ground;
-  return { people, distance, cover, room, first, retreatRounds };
-}
-
 /** The damage of a Weapon and the points of an Armor, with their names. */
 function equippedOf(
   worn: Pick<Agent['state'], 'weapon' | 'armor'>,
@@ -1462,6 +1449,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         exhaustionSpan: gdrs.combatRatingParameters.exhaustionSpan,
       },
       oddsModel: gdrs.oddsModel,
+      aftermathModel: gdrs.aftermathModel,
       collapseExhaustion: gdrs.tacticalStrainParameters.collapseExhaustion,
       recoveryParameters: numbers(gdrs.recoveryParameters),
       investigationParameters: {
@@ -1484,7 +1472,6 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
           shot: weapon.shot,
           combatRating: weapon.combatRating,
           handling: handlingView(weapon.id, gdrs),
-          quickCombat: gdrs.quickCombatModel.weapons[weapon.id] ?? null,
         };
       }),
       armors: [...gdrs.armors.values()].map((armor) => ({
@@ -1529,7 +1516,7 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         expiresInTurns: archetype.expiresInTurns,
         combatMap: archetype.combatMap,
         teamLimit: archetype.teamLimit,
-        quickCombat: quickGroundView(archetype.combatMap, gdrs),
+
         enemies: archetype.enemies.map(([enemyArchetype, count]) => ({ enemyArchetype, count })),
         enemiesCombatRating: archetypeEnemiesCombatRating(archetype, gdrs),
         onWin:

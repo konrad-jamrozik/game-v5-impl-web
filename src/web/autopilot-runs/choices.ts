@@ -3,7 +3,14 @@
  * keeps. Nothing here reads a browser.
  */
 import { MOST_COMBATS } from '../../simulators/runs/what-if.ts';
-import { COMBAT_KINDS, type CombatKind, type PlayedWith } from '../../simulators/runs/run.ts';
+import {
+  RESOLVED_BY,
+  resolvedToday,
+  type CombatKind,
+  type PlayedWith,
+  type ResolvedBy,
+} from '../../simulators/runs/run.ts';
+import { doOddsHold } from '../../simulators/odds-sample/odds-hold.ts';
 import type { Variant } from '../../simulators/variants/variant.ts';
 
 /** The most Autopilot runs of a launch, and how many of them go on at once: as many as show below each other. */
@@ -19,7 +26,7 @@ export interface Choices {
   readonly runs: number;
   /** After how many Turns they are stopped; null where they go on until their Campaign endings. */
   readonly turns: number | null;
-  readonly combats: CombatKind;
+  readonly combats: ResolvedBy;
   /** How many Combats of each kind a What-if has. */
   readonly whatIf: Readonly<Record<CombatKind, number>>;
 }
@@ -45,24 +52,24 @@ export function countsWith(counts: Choices['whatIf'], kind: CombatKind, count: n
   return { [kind]: own, [other]: Math.min(counts[other], MOST_COMBATS - own) } as Choices['whatIf'];
 }
 
+/** How the Missions are resolved by what was chosen: fought in any case where the odds know nothing of the Variant tried. */
+export const resolvedWith = ({ combats }: Pick<Choices, 'combats'>, variant: Variant | null): ResolvedBy =>
+  variant === null || doOddsHold(variant) ? combats : 'tactical';
+
 /** With what the runs of a launch are played by what was chosen: `ai` is the Autopilot AI, and `variant` the one tried. */
-export const chosenToPlay = (
-  { combats, turns }: Choices,
-  ai: string,
-  variant: Variant | null,
-): PlayedWith => ({
-  combats,
+export const chosenToPlay = (choices: Choices, ai: string, variant: Variant | null): PlayedWith => ({
+  combats: resolvedWith(choices, variant),
   ai,
-  ...(turns === null ? {} : { turns }),
+  ...(choices.turns === null ? {} : { turns: choices.turns }),
   ...(variant === null ? {} : { variant }),
 });
 
 /** The choices by which as many runs are played with the same as those of a launch, or as one run of it. */
-export const choicesOfPlayed = (choices: Choices, { combats, turns }: PlayedWith, runs: number): Choices => ({
+export const choicesOfPlayed = (choices: Choices, played: PlayedWith, runs: number): Choices => ({
   ...choices,
   runs: within(runs, 1, MOST_RUNS, choices.runs),
-  turns: turns ?? null,
-  combats,
+  turns: played.turns ?? null,
+  combats: resolvedToday(played),
 });
 
 /** After how many Turns runs are stopped, by what was typed or stored; null for none, i.e. until their Campaign endings. */
@@ -88,7 +95,10 @@ export function choicesOf(stored: unknown): Choices {
   return {
     runs: within(held.runs, 1, MOST_RUNS, FIRST.runs),
     turns: turnLimit(held.turns),
-    combats: COMBAT_KINDS.find((kind) => kind === held.combats) ?? FIRST.combats,
+    combats:
+      held.combats === 'quick'
+        ? 'settled'
+        : (RESOLVED_BY.find((resolved) => resolved === held.combats) ?? FIRST.combats),
     whatIf: {
       tactical,
       quick: within(

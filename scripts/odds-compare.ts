@@ -1,11 +1,11 @@
 /**
  * ODDS, How exact the odds are: judges the Odds model of the game by the Tactical combats of an Odds sample, beside the Combat
- * rating and the Quick combats. Of the sample from which it learned, only the fights to test by are read.
+ * rating and the Quick combats, and the Aftermath model by what they left behind. Of the sample from which both learned, only
+ * the fights to test by are read.
  *
  * Usage: npm run odds:compare -- [name] [options]
  *
  * - `[name]`: the Odds sample, e.g. `o-k3f9`, by default the one that was begun last.
-
  * - `--variant <name or file>`: judges the numbers of a Variant; `variant-file.ts` says how one is named. It is that of the
  *   sample without the option.
  * - `--folder <folder>`: another folder; `folder-here.ts` says which it is without it.
@@ -20,6 +20,8 @@ import { ODDS_SAMPLES, oddsSampleName } from '../src/simulators/odds-sample/odds
 import { rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { several } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
+import { fightsWithEnds } from './aftermath-fitting.ts';
+import { aftermathLines } from './aftermath-gaps.ts';
 import { isSampleFoughtAlike } from './fought-alike.ts';
 import { keptRunNamed } from './kept-files.ts';
 import { fightsThatCount, oddsFightsOf, partToTestBy } from './odds-fights.ts';
@@ -65,5 +67,6 @@ console.log(
     ]),
     '',
     ...gapLines(foretoldOf(fights, oddsByModel(fights, gdrs.oddsModel), gdrs), gdrs),
+    ...aftermathLines(fightsWithEnds(sample, fights, gdrs.oddsModel, gdrs), gdrs.aftermathModel, gdrs),
   ].join('\n'),
 );

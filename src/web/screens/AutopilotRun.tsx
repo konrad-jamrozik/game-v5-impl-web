@@ -28,6 +28,7 @@ import {
   DECIDED_BY_NAMES,
   decidedBy,
   goesOnAfter,
+  isFought,
   playedWith,
   setupOf,
   shortRunId,
@@ -137,7 +138,7 @@ const CombatRow = memo(function CombatRow(props: {
   parted: boolean;
   /** Whether the computer's work on it is told, which only a run with Tactical combats measures. */
   timed: boolean;
-  /** Whether it was fought at all, and not decided by dice. */
+  /** Whether it was fought at all, and neither settled quickly nor decided by dice. */
   fought: boolean;
   onSelect: (n: number) => void;
   onWatch: (combat: RunCombat) => void;
@@ -206,7 +207,7 @@ const CombatRow = memo(function CombatRow(props: {
         <Button
           testId={`auto-watch-${n}`}
           tooltip="Watch the Combat just as it was fought"
-          disabledReason={props.fought ? null : 'Dice decided it, so there is nothing to watch'}
+          disabledReason={props.fought ? null : 'Nobody fought it, so there is nothing to watch'}
           onClick={() => {
             props.onWatch(combat);
           }}
@@ -312,7 +313,7 @@ function Combats(props: {
               selected={combat.n === props.selected}
               parted={combat.n === parted}
               timed={timed}
-              fought={decided !== 'dice'}
+              fought={isFought(decided)}
               onSelect={props.onSelect}
               onWatch={props.onWatch}
               onWhatIf={props.onWhatIf}

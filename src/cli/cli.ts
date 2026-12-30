@@ -4,7 +4,7 @@
  * the CLI. Each result is printed in one of the two Output forms of CLI, readable text or one line of JSON, and both
  * carry the whole value the operation returned.
  */
-import type { AutopilotLimit, Engine, QuickSetup, Result } from '../engine/index.ts';
+import type { AutopilotLimit, DecidedMission, Engine, QuickSetup, Result } from '../engine/index.ts';
 
 interface CliOutput {
   /** Whether to print each result as one line of JSON, for scripts and LLM players. */
@@ -91,13 +91,13 @@ const HELP = `Commands
              preview <site> <agent...>
   Act        assign <Standby|Contracting|Training> <agent...> | hire [count] | dismiss <agent...> | buy <upgrade>
              investigate <lead> <agent...> | join <investigation> <agent...> | deploy <site> <agent...>
-             next [<mission> <setup seed>]...
+             next [<mission> <setup seed>|settled]...
   Missions   combats | redoable | redomission <mission> <setup seed>; a Tactical setup seed holds how a Mission was
-             played, and next auto-resolves every Mission without one
+             played, settled has a Mission settled quickly, and next auto-resolves every Mission without either
   Timeline   timeline | undo | redo | undoall | redoall | autosaves | back | forward
-  Autopilot  ais | auto <ai> <limit> [quick] | engage <ai> <limit> [quick] | autostatus <engagement>
+  Autopilot  ais | auto <ai> <limit> [settled] | engage <ai> <limit> [settled] | autostatus <engagement>
              disengage <engagement> | wait <engagement>; <limit> is single (one action), turn (this Turn's actions),
-             or turns <count>; quick has every Mission fought as a Quick combat; auto engages and waits
+             or turns <count>; settled has every Mission settled quickly; auto engages and waits
   Fights     fight <setup> | fights <count> <setup>; fights one Quick combat, or many, from a Tactical setup seed or
              from the JSON of its agents, enemies, map, and seed
   Developer  dev on | dev off | inspect | levels | revealed | revealedleads | addmoney <amount> | addagents <count>
@@ -132,8 +132,9 @@ function parseLimit(words: readonly string[]): AutopilotLimit | null {
   }
 }
 
-/** Whether the words after an Autopilot limit ask for Quick combats. */
-const asksForQuickCombats = (words: readonly string[]): boolean => words.at(-1) === 'quick';
+/** What has a Mission settled quickly, in place of its Tactical setup seed or after an Autopilot limit. */
+const SETTLED = 'settled';
+const settlesQuickly = (words: readonly string[]): boolean => words.at(-1) === SETTLED;
 
 /** What a Quick combat is fought from, out of the text of a command; null for a text that is neither of the two forms. */
 function parseQuickSetup(text: string): string | QuickSetup | null {
@@ -183,7 +184,7 @@ export function createCli(engine: Engine, out: CliOutput) {
   const autopilotUsage = (command: string) =>
     usage(
       command,
-      `usage: ${command} <ai> single | ${command} <ai> turn | ${command} <ai> turns <count>, each with or without quick`,
+      `usage: ${command} <ai> single | ${command} <ai> turn | ${command} <ai> turns <count>, each with or without ${SETTLED}`,
     );
 
   async function execute(line: string): Promise<Result<unknown> | null> {
@@ -329,17 +330,20 @@ export function createCli(engine: Engine, out: CliOutput) {
       case 'deploy':
         return print(command, await player.actions.deployAgents(first, rest));
       case 'next':
-        // `next [<mission> <setup seed>]...`: the Missions that somebody has played.
+        // `next [<mission> <setup seed>|settled]...`: the Missions that are not auto-resolved.
         return args.length % 2 === 0
           ? print(
               command,
               await player.actions.advanceTurn(
-                args.flatMap((mission, index) =>
-                  index % 2 === 0 ? [{ mission, setupSeed: args[index + 1] ?? '' }] : [],
-                ),
+                args.flatMap((mission, index): DecidedMission[] => {
+                  const how = args[index + 1] ?? '';
+                  return index % 2 === 1
+                    ? []
+                    : [how === SETTLED ? { mission, settled: true } : { mission, setupSeed: how }];
+                }),
               ),
             )
-          : usage(command, 'usage: next [<mission> <setup seed>]...');
+          : usage(command, `usage: next [<mission> <setup seed>|${SETTLED}]...`);
 
       case 'combats':
         return print(command, session.missions.getTacticalCombats());
@@ -373,7 +377,7 @@ export function createCli(engine: Engine, out: CliOutput) {
           ? autopilotUsage(command)
           : print(
               command,
-              await session.autopilot.engage(first, limit, { quickCombats: asksForQuickCombats(rest) }),
+              await session.autopilot.engage(first, limit, { settlesQuickly: settlesQuickly(rest) }),
             );
       }
       case 'auto': {
@@ -382,7 +386,7 @@ export function createCli(engine: Engine, out: CliOutput) {
           return autopilotUsage(command);
         }
         const engaged = await session.autopilot.engage(first, limit, {
-          quickCombats: asksForQuickCombats(rest),
+          settlesQuickly: settlesQuickly(rest),
         });
         if (!engaged.ok) {
           return print(command, engaged);

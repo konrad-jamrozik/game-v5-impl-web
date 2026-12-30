@@ -16,10 +16,10 @@ import type { TacticalCombatResult } from '../mechanics/tactical-combat/combat-r
 import { probeEnd, probeStart, probing } from '../mechanics/tactical-combat/probes.ts';
 import type {
   ActionRecord,
+  DecidedMissionCombat,
   FoughtMissionCombat,
   GameRules,
   MissionCombat,
-  PlayedMissionCombat,
   ShellState,
 } from '../rules.ts';
 import {
@@ -135,8 +135,8 @@ interface Engagement {
   readonly id: string;
   readonly ai: AutopilotAiRunner;
   readonly limit: AutopilotLimit;
-  /** MISSION, Quick combat of a Mission: whether the Missions of the Turns that it ends are Quick combats. */
-  readonly quickCombats: boolean;
+  /** MISSION, Settling a Mission quickly: whether the Missions of the Turns that it ends are settled so. */
+  readonly settlesQuickly: boolean;
   playerActions: number;
   turnAdvancements: number;
   /** The Player actions committed since this Autopilot engagement began or last advanced the Turn. */
@@ -287,6 +287,15 @@ function isPlayedCombat(value: unknown): value is MissionCombat & { readonly red
     typeof setupSeed === 'string' &&
     (redoable === undefined || typeof redoable === 'boolean')
   );
+}
+
+/** MISSION, Settling a Mission quickly: whether a value names a Mission that nobody is to fight. */
+function isToSettle(value: unknown): value is { readonly mission: string; readonly settled: true } {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const { mission, settled, setupSeed } = value as Record<string, unknown>;
+  return typeof mission === 'string' && settled === true && setupSeed === undefined;
 }
 
 function autosaveKindOf(kind: SaveKind): SaveListEntry['autosaveKind'] {
@@ -1822,10 +1831,10 @@ export class EngineCore<S extends ShellState> {
   }
 
   /**
-   * Commits Advance turn: one Player action that the Timeline does not record. `played` holds the Missions that somebody
-   * has played; every other Deployed Mission is auto-resolved.
+   * Commits Advance turn: one Player action that the Timeline does not record. `decided` holds the Missions that somebody
+   * has played and those that are settled quickly; every other Deployed Mission is auto-resolved.
    */
-  advanceTurn(principal: Principal, played: unknown = []): Promise<Result<CommitOutcome>> {
+  advanceTurn(principal: Principal, decided: unknown = []): Promise<Result<CommitOutcome>> {
     return this.runExclusive(async () => {
       const denied = this.checkPlayer(principal, true);
       if (denied) {
@@ -1837,7 +1846,7 @@ export class EngineCore<S extends ShellState> {
       if (rejection !== null) {
         return fail(rejection.code, rejection.message, rejection.reason);
       }
-      const combats = this.combatsWith(state, played);
+      const combats = this.combatsWith(state, decided);
       if ('ok' in combats) {
         return combats;
       }
@@ -1854,7 +1863,7 @@ export class EngineCore<S extends ShellState> {
       }
       let next: S | Rejection;
       try {
-        next = this.turnAfter(state, await this.foughtOut(combats, engagement?.quickCombats));
+        next = this.turnAfter(state, await this.foughtOut(combats, engagement?.settlesQuickly));
       } catch (error) {
         return this.defectResult(error);
       }
@@ -1903,25 +1912,31 @@ export class EngineCore<S extends ShellState> {
 
   /**
    * MISSION, Mission resolution: the Tactical combats that Advance turn needs, each with the Tactical inputs of whoever
-   * has played it, where somebody has; or why what was played cannot count.
+   * has played it, where somebody has, and marked where it is to be settled quickly; or why what was decided cannot count.
    */
-  private combatsWith(state: S, played: unknown): Result<never> | ReadonlyMap<string, PlayedMissionCombat> {
+  private combatsWith(state: S, decided: unknown): Result<never> | ReadonlyMap<string, DecidedMissionCombat> {
     const combats = new Map(
       this.rules
         .missionCombats(state)
-        .map((combat): [string, PlayedMissionCombat] => [combat.mission, { ...combat, redoable: true }]),
+        .map((combat): [string, DecidedMissionCombat] => [combat.mission, { ...combat, redoable: true }]),
     );
-    if (!Array.isArray(played) || !played.every(isPlayedCombat)) {
+    if (!Array.isArray(decided) || !decided.every((each) => isPlayedCombat(each) || isToSettle(each))) {
       return fail(
         'invalid_input',
-        'Each played Mission is named by its Instance ID, with its Tactical setup seed.',
+        'Each Mission is named by its Instance ID, with the Tactical setup seed that it was played from or as settled.',
       );
     }
-    for (const { mission, setupSeed, redoable = false } of played) {
+    for (const each of decided) {
+      const { mission } = each;
       const combat = combats.get(mission);
       if (combat === undefined) {
         return fail('rejected', `There is no Deployed Mission ${mission}.`, 'unknown_mission');
       }
+      if (isToSettle(each)) {
+        combats.set(mission, { ...combat, settled: true });
+        continue;
+      }
+      const { setupSeed, redoable = false } = each;
       const rejection = this.rules.checkPlayedCombat(combat.setupSeed, setupSeed);
       if (rejection !== null) {
         return fail(rejection.code, rejection.message, rejection.reason);
@@ -1934,31 +1949,29 @@ export class EngineCore<S extends ShellState> {
   /**
    * MISSION, Mission resolution: the same, each fought to its end, by the host where it can, e.g. in Web Workers, and
    * otherwise here, one after the other. The World state cannot change meanwhile, because every operation that changes
-   * it waits for this one. `quickly` has a Quick combat fought in place of each (MISSION, Quick combat of a Mission),
-   * which takes too little time for a Web Worker to be worth it.
+   * it waits for this one. Those that are to be settled quickly, with `settlesAll` every one, nobody fights.
    */
   private async foughtOut(
-    needed: ReadonlyMap<string, PlayedMissionCombat>,
-    quickly = false,
+    needed: ReadonlyMap<string, DecidedMissionCombat>,
+    settlesAll = false,
   ): Promise<readonly FoughtMissionCombat[]> {
-    const combats = [...needed.values()];
-    if (combats.length === 0) {
-      return [];
-    }
-    if (quickly) {
-      return combats.map((combat) => ({
-        ...combat,
-        result: this.rules.fightQuickCombat(combat.setupSeed),
-        quick: true,
-      }));
-    }
-    const setupSeeds = combats.map((combat) => combat.setupSeed);
+    const combats = [...needed.values()].map((combat) =>
+      settlesAll ? { ...combat, settled: true as const } : combat,
+    );
+    const setupSeeds = combats.flatMap(({ setupSeed, settled }) => (settled === true ? [] : [setupSeed]));
     const results =
-      this.env.fightTacticalCombats === undefined
-        ? setupSeeds.map((setupSeed) => this.rules.fightTacticalCombat(setupSeed))
-        : await this.env.fightTacticalCombats(setupSeeds);
-    return combats.map((combat, index) => {
-      const result = results[index];
+      setupSeeds.length === 0
+        ? []
+        : this.env.fightTacticalCombats === undefined
+          ? setupSeeds.map((setupSeed) => this.rules.fightTacticalCombat(setupSeed))
+          : await this.env.fightTacticalCombats(setupSeeds);
+    let fought = 0;
+    return combats.map((combat) => {
+      if (combat.settled === true) {
+        return { ...combat, result: this.rules.settleQuickly(combat.setupSeed) };
+      }
+      const result = results[fought];
+      fought += 1;
       if (result === undefined) {
         throw new EngineDefect(`The Tactical combat of ${combat.mission} was not fought`);
       }
@@ -2110,12 +2123,12 @@ export class EngineCore<S extends ShellState> {
     return null;
   }
 
-  /** MISSION, Quick combat of a Mission: `options.quickCombats` has those of the Turns that it ends fought so. */
+  /** MISSION, Settling a Mission quickly: `options.settlesQuickly` has those of the Turns that it ends settled so. */
   engage(
     principal: Principal,
     autopilotAiId: string,
     limit: unknown,
-    options: { readonly quickCombats?: boolean } = {},
+    options: { readonly settlesQuickly?: boolean } = {},
   ): Promise<Result<{ engagementId: string }>> {
     return this.runExclusive(async () => {
       const denied = this.checkSession(principal, { needsCampaign: true, duringAutopilot: false });
@@ -2148,7 +2161,7 @@ export class EngineCore<S extends ShellState> {
         id: this.env.newId(),
         ai,
         limit: parsed,
-        quickCombats: options.quickCombats === true,
+        settlesQuickly: options.settlesQuickly === true,
         playerActions: 0,
         turnAdvancements: 0,
         actionsThisTurn: 0,

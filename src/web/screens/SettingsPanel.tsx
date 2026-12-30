@@ -32,7 +32,7 @@ const SET_ELSEWHERE = new Set([
   'autopilotTurns',
   'autopilotControlsExpanded',
   'autopilotAi',
-  'autopilotQuickCombats',
+  'autopilotSettlesQuickly',
   'devModeOn',
   'revealHiddenContentOn',
   'simulatorsShown',

@@ -271,7 +271,7 @@ export interface CombatantReport {
 export interface TacticalCombatReport {
   readonly mission: string;
   readonly outcome: CombatOutcome;
-  /** How long it took, in Ticks. */
+  /** How long it took, in Ticks; 0 where nobody fought it. */
   readonly time: number;
   /** The Agents and then the Enemies, each side in the order in which it fought. */
   readonly combatants: readonly CombatantReport[];
@@ -288,8 +288,11 @@ export interface TacticalCombatReport {
    * stands.
    */
   readonly redoable: boolean;
-  /** MISSION, Quick combat of a Mission: present where the Mission was fought as a Quick combat from `setupSeed`. */
-  readonly quick?: true;
+  /**
+   * MISSION, Settling a Mission quickly: present where nobody fought it. `setupSeed` is then what its Tactical combat would
+   * have been fought from.
+   */
+  readonly settled?: true;
 }
 
 // ---- Campaign-wide values (ENDING, LEAD, TURN) ---------------------------------------------------

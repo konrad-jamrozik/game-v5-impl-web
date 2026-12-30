@@ -18,6 +18,7 @@ interface Fighters {
 
 /** The kinds of values that no Combat reads, or only through who fights and where, which its setup tells anyway. */
 const NOT_READ: ReadonlySet<string> = new Set([
+  'aftermath_model',
   'agency_archetypes',
   'agent_archetypes',
   'agent_parameters',

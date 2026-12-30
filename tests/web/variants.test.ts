@@ -158,10 +158,10 @@ describe('VARIANT: What a Variant changes', () => {
     });
     const { over } = playRun(
       'one-turn',
-      { seed: 'variant', combats: 'quick', ai: AUTOPILOT_AIS[0]!.id, turns: 1, variant },
+      { seed: 'variant', combats: 'settled', ai: AUTOPILOT_AIS[0]!.id, turns: 1, variant },
       {
         whole: false,
-        fight: () => Promise.reject(new Error('Its Missions are Quick combats.')),
+        fight: () => Promise.reject(new Error('Nobody fights its Missions.')),
         hear: (news) => {
           body = withNews(body, news);
         },

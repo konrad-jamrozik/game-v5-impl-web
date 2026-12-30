@@ -64,4 +64,16 @@ test('the Articles pane keeps its width whichever article is shown', async ({ pa
   await id(page, 'compendium-category-Mechanics').click();
   await id(page, 'compendium-articles').getByRole('button', { name: 'Panic', exact: true }).click();
   await expect(id(page, 'article-category-button')).toHaveCount(0);
+
+  // An article starts at its top, also in the place of one that was read to its end.
+  await id(page, 'compendium-category-Combat').click();
+  await id(page, 'article-mechanics_settling_quickly').click();
+  const parts = page.locator('.article-scroll');
+  const scrolled = () => parts.evaluate((each) => each.scrollTop);
+  await parts.evaluate((each) => {
+    each.scrollTop = each.scrollHeight;
+  });
+  expect(await scrolled()).toBeGreaterThan(0);
+  await id(page, 'article-mechanics_odds').click();
+  expect(await scrolled()).toBe(0);
 });

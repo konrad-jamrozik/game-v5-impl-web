@@ -2601,10 +2601,31 @@ th.check.sortable {
   margin: 0;
 }
 
+/* The odds before a fight stand where its time does, and their bar where that of the Enemies does, so that nothing moves as
+   the fight begins. */
 .missions-time {
   display: flex;
   align-items: baseline;
   gap: 12px;
+  height: 40px;
+}
+
+.missions-odds .odds {
+  display: grid;
+  grid-template-rows: 40px 8px;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.missions-odds .odds-text {
+  font-size: 24px;
+  line-height: 36px;
+}
+
+.missions-odds .odds-bar {
+  width: auto;
+  border-radius: 0;
 }
 
 .missions-units {
@@ -11493,6 +11514,17 @@ input.value-refused {
   white-space: normal;
 }
 
+/* A long name breaks after one of its words where the lists beside one another have too little room. */
+.values-list .value-name-part {
+  display: inline-block;
+}
+
+.values-tab-all > .values-stack,
+.values-tab-all .values-row > .values-list {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 /* In the dialog, several lists stand under one another, and their fields are in line at its right edge. */
 .variant-dialog .values-list,
 .variant-dialog .values-list th {
@@ -11899,7 +11931,7 @@ select.value-refused {
 }
 
 .values-kinds .btn {
-  height: 24px;
+  height: 22px;
   justify-content: space-between;
   border-color: transparent;
   background: none;

@@ -175,7 +175,8 @@ function articleVisible(
     // `session.combatSimulator.getBiomes()` returns them.
     // Nor the TacticalCombatParameters, the TacticalAiParameters, the TacticalDetectionParameters, the
     // TacticalStrainParameters, a TacticalCombatTeam, a WeaponHandling, a PieceKind, or a PieceMaterial:
-    // `session.combatSimulator` returns them. Nor the OddsModel, the QuickCombatModel, or a QuickCombatGround.
+    // `session.combatSimulator` returns them. Nor the OddsModel, the AftermathModel, the QuickCombatModel, or a
+    // QuickCombatGround.
     case 'CombatMap':
     case 'Biome':
     case 'WeaponHandling':
@@ -187,6 +188,7 @@ function articleVisible(
     case 'TacticalStrainParameters':
     case 'TacticalCombatTeam':
     case 'OddsModel':
+    case 'AftermathModel':
     case 'QuickCombatModel':
     case 'QuickCombatGround':
     case 'FactionActivityLevel':

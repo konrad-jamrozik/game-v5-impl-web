@@ -8,7 +8,7 @@
  */
 import { must } from '../src/kernel/index.ts';
 import type { GdrCatalog, OddsNumbers } from '../src/gdr/index.ts';
-import { oddsPartsOf, type OddsBase } from '../src/engine/mechanics/missions/mission-odds.ts';
+import { oddsPartsOf, type OddsBase, type OddsPart } from '../src/engine/mechanics/missions/mission-odds.ts';
 import { errorsOf, solved } from './equations.ts';
 import type { OddsFight } from './odds-fights.ts';
 
@@ -17,8 +17,13 @@ const BASE: OddsBase = { baseLevel: 5, baseHealth: 50, exhaustionFreePoints: 30 
 const MEASURE = 'rifle';
 /** The number of Enemies at which the slope of a Mission site is that of all of them. */
 const USUAL_ENEMIES = 20;
+/**
+ * To which power of its Combat rating a Weapon should make an Agent stronger: less than all of it, because the odds rise
+ * faster with the Odds strength than with the Combat rating.
+ */
+const RATING_POWER = 0.55;
 
-/** Something that the fit looks for, as a natural logarithm where it is a factor. */
+/** Something that the fit looks for, as a natural logarithm. */
 interface Unknown {
   readonly name: string;
   /** What one would guess, and how far off that may well be: one standard deviation. */
@@ -28,28 +33,33 @@ interface Unknown {
   readonly sign?: 1 | -1;
 }
 
-const partUnknowns = ({ weapons, explosives }: GdrCatalog): readonly Unknown[] => [
-  { name: 'level', guess: 0.3, spread: 0.3, sign: 1 },
+const partUnknowns = ({ weapons, explosives, combatRatingParameters }: GdrCatalog): readonly Unknown[] => [
+  { name: 'level', guess: 1, spread: 0.7, sign: 1 },
   { name: 'health', guess: 0.5, spread: 0.35, sign: 1 },
   { name: 'exhaustion', guess: -0.05, spread: 0.1, sign: -1 },
+  // Hardly any team goes with Knives alone, so what the Combat rating says of a Weapon has to count until fights tell more.
   ...[...weapons.values()]
     .filter(({ id }) => id !== MEASURE)
-    .map(({ id }): Unknown => ({ name: `weapons.${id}`, guess: 0, spread: 0.7 })),
+    .map(({ id, combatRating }): Unknown => ({
+      name: `weapons.${id}`,
+      guess: RATING_POWER * Math.log(combatRating / combatRatingParameters.baseRating),
+      spread: 0.25,
+    })),
   ...explosives.flatMap(({ id }): readonly Unknown[] => [
-    { name: `explosives.${id}.first`, guess: 0.2, spread: 0.3, sign: 1 },
-    { name: `explosives.${id}.further`, guess: 0.1, spread: 0.2, sign: 1 },
+    { name: `explosives.${id}.first`, guess: Math.log(0.15), spread: 0.8 },
+    { name: `explosives.${id}.further`, guess: Math.log(0.08), spread: 0.8 },
   ]),
 ];
+
+/** What is read of an Agent, by the place of its number. */
+type Parts = readonly (readonly [place: number, times: number])[];
 
 /** A fight as the fit reads it. */
 interface Row {
   readonly site: number;
   readonly won: number;
-  /** The Agents who are alike: how many, as a logarithm, and what is read of each of them, by the place of its number. */
-  readonly team: readonly {
-    readonly count: number;
-    readonly parts: readonly (readonly [place: number, times: number])[];
-  }[];
+  /** The Agents who are alike: how many, and what makes each of them stronger. */
+  readonly team: readonly { readonly count: number; readonly multiplied: Parts; readonly added: Parts }[];
 }
 
 /** All that the fit looks for: what a team needs at each Mission site, the slope, and what counts of an Agent. */
@@ -70,8 +80,9 @@ function formOf(gdrs: GdrCatalog): Form {
     sizes: sites.map(({ enemies }) => Math.log(enemies / USUAL_ENEMIES)),
     unknowns: [
       ...sites.map(({ id, enemies }): Unknown => ({ name: id, guess: Math.log(enemies), spread: 1.5 })),
-      { name: 'slope', guess: 4, spread: 2 },
-      { name: 'slope by size', guess: 0, spread: 2 },
+      // The slope is a factor, so that it never turns negative, and grows with a power of the number of Enemies.
+      { name: 'slope', guess: Math.log(5), spread: 0.7 },
+      { name: 'slope by size', guess: 0.2, spread: 0.4 },
       ...partUnknowns(gdrs),
     ],
   };
@@ -79,15 +90,17 @@ function formOf(gdrs: GdrCatalog): Form {
 
 function rowsOf(fights: readonly OddsFight[], { unknowns }: Form): readonly Row[] {
   const placeOf = new Map(unknowns.map(({ name }, place) => [name, place]));
+  const placed = (parts: readonly OddsPart[]): Parts =>
+    parts
+      .filter(([name]) => name !== `weapons.${MEASURE}`)
+      .map(([name, times]) => [must(placeOf.get(name), name), times] as const);
   return fights.map(({ of, won, team }) => ({
     site: must(placeOf.get(of.site), of.site),
     won: Number(won),
-    team: team.map(({ count, person }) => ({
-      count: Math.log(count),
-      parts: oddsPartsOf(person, BASE)
-        .filter(([name, times]) => times !== 0 && name !== `weapons.${MEASURE}`)
-        .map(([name, times]) => [must(placeOf.get(name), name), times] as const),
-    })),
+    team: team.map(({ count, person }) => {
+      const { multiplied, added } = oddsPartsOf(person, BASE);
+      return { count, multiplied: placed(multiplied), added: placed(added) };
+    }),
   }));
 }
 
@@ -95,23 +108,32 @@ function rowsOf(fights: readonly OddsFight[], { unknowns }: Form): readonly Row[
 function logitOf({ site, team }: Row, at: readonly number[], { sizes }: Form, moves?: Float64Array): number {
   const slopeAt = sizes.length;
   const size = sizes[site]!;
-  const slope = at[slopeAt]! + at[slopeAt + 1]! * size;
-  const powers = team.map(({ count, parts }) =>
-    parts.reduce((sum, [place, times]) => sum + times * at[place]!, count),
+  const slope = Math.exp(at[slopeAt]! + at[slopeAt + 1]! * size);
+  /** The strength of all who are alike, before anything is added to it. */
+  const strengths = team.map(
+    ({ count, multiplied }) =>
+      count * Math.exp(multiplied.reduce((sum, [place, times]) => sum + times * at[place]!, 0)),
   );
-  const top = Math.max(...powers);
-  const shares = powers.map((power) => Math.exp(power - top));
-  const all = shares.reduce((sum, share) => sum + share, 0);
-  const above = top + Math.log(all) - at[site]!;
+  const all = team.reduce(
+    (sum, { count, added }, index) =>
+      added.reduce(
+        (more, [place, times]) => more + count * times * Math.exp(at[place]!),
+        sum + strengths[index]!,
+      ),
+    0,
+  );
+  const above = Math.log(all) - at[site]!;
   if (moves !== undefined) {
     moves.fill(0);
     moves[site] = -slope;
-    moves[slopeAt] = above;
-    moves[slopeAt + 1] = above * size;
-    team.forEach(({ parts }, index) => {
-      const part = (slope * shares[index]!) / all;
-      for (const [place, times] of parts) {
-        moves[place]! += part * times;
+    moves[slopeAt] = slope * above;
+    moves[slopeAt + 1] = slope * above * size;
+    team.forEach(({ count, multiplied, added }, index) => {
+      for (const [place, times] of multiplied) {
+        moves[place]! += (slope * strengths[index]! * times) / all;
+      }
+      for (const [place, times] of added) {
+        moves[place]! += (slope * count * times * Math.exp(at[place]!)) / all;
       }
     });
   }
@@ -127,11 +149,14 @@ interface Found {
   /** How the likelihood bends there, from which the errors follow. */
   readonly bend: readonly (readonly number[])[];
 }
-const STEPS_MOST = 60;
+const STEPS_MOST = 200;
 /** As good as fixed. */
 const HELD = 1e-6;
 
-/** The numbers that make what became of the fights most likely, by Newton's method. */
+/**
+ * The numbers that make what became of the fights most likely, by the method of Levenberg and Marquardt: each step is made
+ * the shorter the less the last ones helped. Newton's method alone goes astray with some sets of fights.
+ */
 function found(rows: readonly Row[], form: Form, held: ReadonlySet<number> = new Set()): Found {
   const unknowns = form.unknowns.map((unknown, place) =>
     held.has(place) ? { ...unknown, guess: 0, spread: HELD } : unknown,
@@ -144,6 +169,7 @@ function found(rows: readonly Row[], form: Form, held: ReadonlySet<number> = new
   let at: readonly number[] = unknowns.map(({ guess }) => guess);
   let worth = worthOf(at);
   let bend: number[][] = [];
+  let damping = 1;
   const moves = new Float64Array(unknowns.length);
   for (let step = 0; step < STEPS_MOST; step += 1) {
     const slopes = unknowns.map(({ guess, spread }, place) => (guess - at[place]!) / spread ** 2);
@@ -161,20 +187,31 @@ function found(rows: readonly Row[], form: Form, held: ReadonlySet<number> = new
         }
       }
     }
-    const direction = solved(bend, slopes);
-    let length = 1;
-    let next = at;
-    let better = -Infinity;
-    while (length > 1e-5 && !(better > worth)) {
-      next = at.map((value, place) => value + length * direction[place]!);
+    const stepWith = (much: number): readonly number[] => {
+      const direction = solved(
+        bend.map((row, place) => row.map((value, other) => (place === other ? value * (1 + much) : value))),
+        slopes,
+      );
+      return at.map((value, place) => value + direction[place]!);
+    };
+    let next = stepWith(damping);
+    let better = worthOf(next);
+    while (!(better > worth) && damping < 1e9) {
+      damping *= 4;
+      next = stepWith(damping);
       better = worthOf(next);
-      length /= 2;
     }
-    if (!(better > worth + 1e-7)) {
+    if (!(better > worth)) {
       break;
     }
+    const gain = better - worth;
+    const wasDamped = damping > 0.01;
     at = next;
     worth = better;
+    damping /= 8;
+    if (gain < 1e-7 && !wasDamped) {
+      break;
+    }
   }
   // Whatever would make more of something good a loss is no more than luck: it counts for nothing then.
   const wrong = unknowns.flatMap(({ sign }, place) =>
@@ -192,14 +229,19 @@ function modelOf({ at }: Found, { unknowns, sizes, gdrs }: Form): OddsNumbers {
   const factorOf = (name: string): number => rounded(Math.exp(must(valueOf.get(name), name)));
   const slope = must(valueOf.get('slope'), 'slope');
   const bySize = must(valueOf.get('slope by size'), 'slope by size');
+  const weapons = [...gdrs.weapons.keys()].map(
+    (id) => [id, id === MEASURE ? 1 : factorOf(`weapons.${id}`)] as const,
+  );
   return {
     ...BASE,
     level: factorOf('level'),
     health: factorOf('health'),
     exhaustion: factorOf('exhaustion'),
-    weapons: Object.fromEntries(
-      [...gdrs.weapons.keys()].map((id) => [id, id === MEASURE ? 1 : factorOf(`weapons.${id}`)]),
-    ),
+    weapons: {
+      ...Object.fromEntries(weapons),
+      // It is left to whoever has no rounds, so that no Weapon may count for less, however few fights tell of it.
+      [gdrs.combatParameters.fallbackWeapon]: Math.min(...weapons.map(([, times]) => times)),
+    },
     explosives: Object.fromEntries(
       gdrs.explosives.map(({ id }) => [
         id,
@@ -209,7 +251,7 @@ function modelOf({ at }: Found, { unknowns, sizes, gdrs }: Form): OddsNumbers {
     missionSites: Object.fromEntries(
       gdrs.missionSiteArchetypes.map(({ id }, place) => [
         id,
-        { even: factorOf(id), slope: rounded(slope + bySize * sizes[place]!) },
+        { even: factorOf(id), slope: rounded(Math.exp(slope + bySize * sizes[place]!)) },
       ]),
     ),
   };
@@ -231,13 +273,12 @@ export function oddsModelFrom(
   const form = formOf(gdrs);
   const best = found(rowsOf(fights, form), form);
   const errors = errorsOf(best.bend);
-  const isSlope = (name: string): boolean => name.startsWith('slope');
   return {
     model: modelOf(best, form),
     numbers: form.unknowns.map(({ name }, place) => {
       const value = best.at[place]!;
       const [low, middle, high] = [value - errors[place]!, value, value + errors[place]!].map((each) =>
-        isSlope(name) ? each : Math.exp(each),
+        Math.exp(each),
       ) as [number, number, number];
       return { name, value: middle, from: low, to: high };
     }),

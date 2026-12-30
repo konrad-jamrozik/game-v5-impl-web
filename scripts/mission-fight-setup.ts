@@ -78,28 +78,31 @@ export const ratingsOf = (
   enemies: archetypeEnemiesCombatRating(siteOf(site, gdrs), gdrs),
 });
 
-/** The Tactical setup seed of such a fight. */
-export function setupSeedOfJob(
-  { site, team, mode, seed, enemiesWithoutExplosives = false, withRounds = false }: MissionFightJob,
+/** Who meets where in such a fight, and with which luck. */
+export function meetingOf(
+  { site, team, seed, enemiesWithoutExplosives = false, withRounds = false }: MissionFightJob,
   gdrs: GdrCatalog,
-): string {
+) {
   const archetype = siteOf(site, gdrs);
   const enemies = enemiesAt(archetype, gdrs);
   const withTheirRounds = (agent: TacticalCombatantSetup): TacticalCombatantSetup => {
     const rounds = withRounds ? mostRoundsOf(agent.weapon, gdrs) : 0;
     return rounds === 0 ? agent : { ...agent, rounds };
   };
-  return setupSeedOf(
-    {
-      map: archetype.combatMap,
-      agents: agentsOf(team).map(withTheirRounds),
-      enemies: enemiesWithoutExplosives ? enemies.map((enemy) => ({ ...enemy, explosives: {} })) : enemies,
-      seed,
-      ...(mode === undefined ? {} : { mode }),
-    },
+  return {
+    map: archetype.combatMap,
+    agents: agentsOf(team).map(withTheirRounds),
+    enemies: enemiesWithoutExplosives ? enemies.map((enemy) => ({ ...enemy, explosives: {} })) : enemies,
+    seed,
+  };
+}
+
+/** The Tactical setup seed of such a fight. */
+export const setupSeedOfJob = (job: MissionFightJob, gdrs: GdrCatalog): string =>
+  setupSeedOf(
+    { ...meetingOf(job, gdrs), ...(job.mode === undefined ? {} : { mode: job.mode }) },
     gdrs.variant ?? null,
   );
-}
 
 /** Of which kind each Combatant is: which part of the team an Agent belongs to, and the EnemyArchetype of an Enemy. */
 export function kindsOf(

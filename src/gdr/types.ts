@@ -258,7 +258,8 @@ interface OddsAtSite {
 
 /**
  * ODDS, OddsModel: the numbers of the Odds model. `npm run odds:fit` finds all of them in the Tactical combats of an Odds
- * sample. Each number of an Agent says how many times as strong something makes them.
+ * sample. Each number of an Agent says how many times as strong something makes them, but for the Explosives, which add to
+ * their Odds strength.
  */
 export interface OddsModelGdr extends OddsNumbers {
   readonly type: 'OddsModel';
@@ -272,7 +273,7 @@ export interface OddsNumbers {
   /** The Standard Agent: their level in each Attribute, and their points of Health and of armor together. */
   readonly baseLevel: number;
   readonly baseHealth: number;
-  /** One more level in each Attribute. */
+  /** Twice the level in each Attribute. */
   readonly level: number;
   /** Twice as many points of Health and of armor together. */
   readonly health: number;
@@ -281,10 +282,95 @@ export interface OddsNumbers {
   readonly exhaustionFreePoints: number;
   /** By the `id` of a Weapon: every one that an Agent can have in a Campaign. */
   readonly weapons: Readonly<Record<string, number>>;
-  /** By the `id` of an Explosive: the first one that an Agent carries, and each further one. */
+  /** By the `id` of an Explosive: how much the first one that an Agent carries adds, and how much each further one. */
   readonly explosives: Readonly<Record<string, { readonly first: number; readonly further: number }>>;
   /** By the `id` of a MissionSiteArchetype: every one. */
   readonly missionSites: Readonly<Record<string, OddsAtSite>>;
+}
+
+/** ODDS, AftermathModel: how the two sides of a fight fare that ends in a Combat outcome. */
+export type FightEnd = 'won' | 'retreated' | 'wiped';
+
+/**
+ * ODDS, AftermathModel: how one side fares in the fights that end in one way. The first three say it of a very large team
+ * that wins every second Mission there, in a fight that is neither harsher nor milder than most: which part of the side is at
+ * least hurt, which is out of the fight, i.e. Incapacitated or dead, and which is dead, from 0 to 1. The others say by how
+ * many times the odds of all three go up or down.
+ */
+export interface SideFares {
+  readonly hurt: number;
+  readonly out: number;
+  readonly dead: number;
+  /** Where the team is twice as strong. */
+  readonly strength: number;
+  /**
+   * Where the team is a single Agent; one of so many Agents has as much of it as 1 ÷ their square root. A small team is Won
+   * with only while hardly anybody is out of the fight, but its Agents are hurt nearly as often as others. So the first
+   * number is for being out of the fight or dead, and the second one for being hurt.
+   */
+  readonly alone: number;
+  readonly aloneHurt: number;
+  /** For somebody with twice as much Health and armor as others of their side. */
+  readonly toughness: number;
+  /**
+   * To which power the odds of the one draw count by which a fight is harsh or mild for the whole side: 0 has chance decide
+   * about everybody alone.
+   */
+  readonly harshness: number;
+}
+
+/**
+ * ODDS, AftermathModel: the numbers by which it is drawn what a Mission comes to that nobody fights. `npm run odds:fit`
+ * finds all of them in the same Tactical combats as those of the OddsModel.
+ */
+export interface AftermathModelGdr extends AftermathNumbers {
+  readonly type: 'AftermathModel';
+  readonly id: string;
+  /** The name of the Odds sample in which the numbers were found, e.g. `o-k3f9`. */
+  readonly learnedFrom: string;
+}
+
+/** ODDS, AftermathModel: all by which it is drawn how both sides fare. */
+export interface AftermathNumbers {
+  /** Which part of the Lost fights of a large team ends Wiped, from 0 to 1; more of those of a small one do. */
+  readonly wiped: number;
+  readonly agents: Readonly<Record<FightEnd, SideFares>>;
+  readonly enemies: Readonly<Record<FightEnd, SideFares>>;
+  /**
+   * Which part of the Health that keeps them in the fight somebody has left on average who is only hurt, from 0 to 1, i.e. of
+   * all above that with which they would be Incapacitated.
+   */
+  readonly healthLeft: number;
+  /** ODDS, AftermathModel: how much exhaustion a fight brings. */
+  readonly exhaustion: {
+    /**
+     * What a Won fight brings a team that wins every second Mission there, in points, by the `id` of every
+     * MissionSiteArchetype.
+     */
+    readonly missionSites: Readonly<Record<string, number>>;
+    /**
+     * How many times as much where the team is twice as strong, where the fight is Lost, and for somebody who does not fight
+     * to the end.
+     */
+    readonly strength: number;
+    readonly lost: number;
+    readonly out: number;
+    /** To which power the odds of the one draw count by which a fight is long or short. */
+    readonly spread: number;
+  };
+  /** ODDS, AftermathModel: how many rounds somebody shoots. */
+  readonly rounds: {
+    /** In a Won fight in a very large team on average, by the `id` of their Weapon. */
+    readonly weapons: Readonly<Record<string, number>>;
+    /** How many times as many a single Agent shoots, in between as for the losses, and how many times as many in a Lost fight. */
+    readonly alone: number;
+    readonly lost: number;
+  };
+  /**
+   * For how many Explosives a single Agent has a use who has plenty, a larger team for as many times as many as the square
+   * root of its Agents; and which part of theirs the Enemies use, from 0 to 1.
+   */
+  readonly explosives: { readonly agents: number; readonly enemies: number };
 }
 
 export interface RecoveryParametersGdr {
@@ -958,6 +1044,7 @@ export type AnyGdr =
   | CombatParametersGdr
   | CombatRatingParametersGdr
   | OddsModelGdr
+  | AftermathModelGdr
   | QuickCombatModelGdr
   | QuickCombatGroundGdr
   | RecoveryParametersGdr
@@ -1491,6 +1578,7 @@ export interface GdrCatalog {
   readonly combatParameters: CombatParametersGdr;
   readonly combatRatingParameters: CombatRatingParametersGdr;
   readonly oddsModel: OddsModelGdr;
+  readonly aftermathModel: AftermathModelGdr;
   readonly quickCombatModel: QuickCombatModelGdr;
   /** QCOMBAT, QuickCombatGround: by the `id` of their Combat map. */
   readonly quickCombatGrounds: ReadonlyMap<string, QuickCombatGroundGdr>;

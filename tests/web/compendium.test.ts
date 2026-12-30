@@ -438,20 +438,23 @@ describe('COMPV: Article sections', () => {
   it('Combat: Overview for the articles on how each kind of Combat is fought, then Combat mechanics', () => {
     const list = [
       article('mechanics_retreat', 'Retreat', { category: 'mechanics', listedUnder: 'combat' }),
-      article('mechanics_quick_combat', 'Quick combat', { category: 'mechanics', listedUnder: 'combat' }),
+      article('mechanics_settling_quickly', 'Settling a Mission quickly', {
+        category: 'mechanics',
+        listedUnder: 'combat',
+      }),
       article('mechanics_combat', 'Tactical combat', { category: 'mechanics', listedUnder: 'combat' }),
       article('mechanics_damage', 'Damage', { category: 'mechanics', listedUnder: 'combat' }),
     ];
     // The Tactical combat comes first whatever the titles are, since it decides nearly every Mission.
     expect(shownSections(list, 'Combat')).toEqual([
-      ['Overview', ['Tactical combat', 'Quick combat']],
+      ['Overview', ['Tactical combat', 'Settling a Mission quickly']],
       ['Combat mechanics', ['Damage', 'Retreat']],
     ]);
     // The Game build has these articles too, so its Overview is never left out.
     const build = sectionsOf(revealedCompendiumView(newCampaign(), gdrs).articles, 'Combat', plain);
     expect(build[0]).toMatchObject({
       name: 'Overview',
-      articles: [{ id: 'mechanics_combat' }, { id: 'mechanics_quick_combat' }],
+      articles: [{ id: 'mechanics_combat' }, { id: 'mechanics_settling_quickly' }],
     });
     expect(build[1]!.name).toBe('Combat mechanics');
   });
@@ -758,17 +761,18 @@ describe('COMPV: Subject data sheets', () => {
       'Aim half-time': `${rifle.aimHalfTime} Ticks`,
       Weight: `${rifle.weight / 100} kg`,
     });
-    const quick = gdrs.quickCombatModel.weapons['rifle']!;
-    expect(rows('rifle')['In a Quick combat']).toBe(
-      `odds ${quick.often} · ${quick.fires} shots in a Phase · Spread ${quick.spread}°`,
-    );
+    // ODDS: the numbers that the articles on the odds and on settling a Mission quickly read of it.
+    expect(rows('rifle')).toMatchObject({
+      'In the odds': `× ${gdrs.oddsModel.weapons['rifle']}`,
+      'When settled quickly': `${gdrs.aftermathModel.rounds.weapons['rifle']} rounds`,
+    });
     // Nobody shoots with a Knife, so it has none of the values of a shot.
     const knife = rows('knife');
     expect(knife['Combat rating']).toBe(String(gdrs.weapons.get('knife')!.combatRating));
     expect(knife['Weight']).toMatch(/ kg$/);
     expect(knife['Best Spread']).toBeUndefined();
     expect(knife['Full magazine']).toBeUndefined();
-    expect(knife['In a Quick combat']).toBeUndefined();
+    expect(knife['When settled quickly']).toBeUndefined();
   });
 
   it('Explosive data sheet: what it does, how far, and which Enemies carry it', () => {
@@ -903,18 +907,11 @@ describe('COMPV: Subject data sheets', () => {
     expect(rows['Expires in']).toBe(expiresText(site.expiresInTurns));
     // MISSION: the most Agents that a Mission there can have.
     expect(rows['Team limit']).toBe(`${site.teamLimit} Agents`);
-    // QCOMBAT, QuickCombatGround: the numbers that the formulas of the article Quick combat read of its Combat map.
-    const ground = gdrs.quickCombatGrounds.get(site.combatMap)!;
-    const percent = (share: number) => `${Math.round(1000 * share) / 10}%`;
-    expect(rows['In a Quick combat']).toBe(
-      `measured for sides of ${ground.people} · distance ${ground.distance} Tiles · your team is first ` +
-        `${percent(ground.first)} of the time · ${ground.retreatRounds} Phases of the Enemies during a retreat`,
-    );
-    expect(rows['Room in a Quick combat']).toBe(
-      `${ground.room.agents} for Agents · ${ground.room.enemies} for Enemies`,
-    );
-    expect(rows['Cover in a Quick combat']).toBe(
-      `${percent(ground.cover.agents)} for Agents · ${percent(ground.cover.enemies)} for Enemies`,
+    // ODDS: the numbers that the articles on the odds and on settling a Mission quickly read of it.
+    const { even, slope } = gdrs.oddsModel.missionSites[site.id]!;
+    expect(rows['In the odds']).toBe(`even at an Odds strength of ${even} · d ${slope}`);
+    expect(rows['When settled quickly']).toBe(
+      `${gdrs.aftermathModel.exhaustion.missionSites[site.id]} exhaustion`,
     );
     // COMPV, Subject order: by the Combat rating of an Enemy of each EnemyArchetype as created, ties in the
     // EnemyArchetype order.

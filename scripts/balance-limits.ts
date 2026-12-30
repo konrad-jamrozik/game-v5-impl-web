@@ -410,7 +410,7 @@ for (const each of cases) {
   for (const lost of losses === null ? [null] : [null, losses]) {
     const name = `${each.name}, ${lost === null ? 'no losses' : 'usual losses'}`;
     const launch = launchFor(
-      { combats: 'quick', turns, variant: variantOf(each, lost) },
+      { combats: 'settled', turns, variant: variantOf(each, lost) },
       runs,
       `Limit case: ${name}`,
     );

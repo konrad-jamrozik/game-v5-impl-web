@@ -54,6 +54,7 @@ import {
   decidedBy,
   endOfResult,
   gainOf,
+  isFought,
   sameEnd,
   setupOf,
   shortRunId,
@@ -544,7 +545,7 @@ async function tellCombat(folder: string, { kept }: FoundKept, combat: KeptComba
     ofRun === null
       ? `Of the What-if ${shortRunId(kept.head.id)}, which fights ${shortRunId(asked?.run ?? '')}/${asked?.n ?? 0} of Turn ${asked?.turn ?? 0} again`
       : `${missionDetails(ofRun)} · the Mission was ${ofRun.result}`,
-    `${endLine(end, roundsOf(end, roundTime))}${kind === 'dice' ? '' : `, after ${end.time / TIME_UNIT} TU`}`,
+    `${endLine(end, roundsOf(end, roundTime))}${isFought(kind) ? `, after ${end.time / TIME_UNIT} TU` : ''}`,
     ...(ofRun === null
       ? []
       : [
@@ -560,8 +561,8 @@ async function tellCombat(folder: string, { kept }: FoundKept, combat: KeptComba
     `Seed ${setup?.seed ?? '?'} · fought by the Game build ${gameBuild}`,
     `Tactical setup seed: ${setupSeed}`,
   );
-  if (kind === 'dice') {
-    say('', 'Dice decided it, so nothing went on in it.');
+  if (!isFought(kind)) {
+    say('', `${kind === 'dice' ? 'Dice decided it' : 'It was settled quickly'}, so nothing went on in it.`);
     return;
   }
   if (values.log) {

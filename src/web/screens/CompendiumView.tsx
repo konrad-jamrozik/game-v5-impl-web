@@ -6,7 +6,7 @@
  * content is on, the snapshot holds the Revealed Compendium instead, so every article counts as Player-visible here,
  * and turning it off removes each article that is not, as No longer Player-visible does.
  */
-import { Fragment, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import {
   allAt,
   levelWord,
@@ -402,6 +402,13 @@ export function CompendiumView(props: {
     setHistory(history);
   }
   const article = all.find((item) => item.id === currentArticle(history)) ?? null;
+  // Every article starts at its top, also in the place of one that was read to its end.
+  const parts = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (parts.current !== null) {
+      parts.current.scrollTop = 0;
+    }
+  }, [article?.id]);
   // COMPV, Article pane: every article has Article art, the placeholder of its category.
   const artCategory = article === null ? null : categoryOf(article);
 
@@ -557,7 +564,7 @@ export function CompendiumView(props: {
             <ArticleArt category={artCategory} attribute={article?.attribute ?? null} />
           )}
           {article === null ? null : (
-            <div className="article-scroll">
+            <div className="article-scroll" ref={parts}>
               <div className="article-head">
                 <h4 className="pane-title" data-testid="article-title">
                   {article.title}

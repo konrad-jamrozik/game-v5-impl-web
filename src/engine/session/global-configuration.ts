@@ -130,10 +130,10 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'The ID of an Autopilot AI, or empty text for none',
     isPermitted: (value): value is SettingValue => typeof value === 'string',
   },
-  // CSCR, Autopilot settings: whether the Missions of the Turns that Autopilot ends are fought as Quick combats.
+  // CSCR, Autopilot settings: whether the Missions of the Turns that Autopilot ends are settled quickly.
   {
-    setting: 'autopilotQuickCombats',
-    name: 'Autopilot Quick combats',
+    setting: 'autopilotSettlesQuickly',
+    name: 'Autopilot settles quickly',
     gameBuildDefault: false,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
@@ -339,6 +339,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
  * with its name today, so that what somebody has set outlasts the renaming of its setting.
  */
 const FORMER_NAMES: Readonly<Record<string, string>> = {
+  autopilotQuickCombats: 'autopilotSettlesQuickly',
   combatSimulatorV2Shown: 'simulatorsShown',
   combatSimulatorV2ViewOptions: 'combatSimulatorViewOptions',
 };

@@ -9,17 +9,13 @@ import { nearLimitColor } from '../condition-scale.ts';
 import type {
   AutosaveStatus,
   CurrentLiveWorldStateView,
+  DecidedMission,
   MissionCombat,
-  PlayedMission,
 } from '../../engine/index.ts';
 import { askToConfirm } from '../confirm.ts';
 import { keepFought } from '../missions/mission-fights.ts';
 import type { MissionSiteTitle } from '../mission-gains.ts';
-import {
-  watchedMission,
-  type MissionOnScreen,
-  type QuickMissionWatched,
-} from '../missions/mission-on-screen.ts';
+import { watchedMission, type MissionOnScreen } from '../missions/mission-on-screen.ts';
 import { keepPlayedFights } from '../missions/played-missions.ts';
 import { PLACE_NAME_KEY, PlaceContext, type PlaceContextValue } from '../place.tsx';
 import { playSound } from '../sound-player.ts';
@@ -87,7 +83,7 @@ import { GlobeDevastationControls } from './GlobeDevastationControls.tsx';
 import { HistoryView } from './HistoryView.tsx';
 import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { LeadsView } from './LeadsView.tsx';
-import { MissionScreen, QuickMissionScreen } from './MissionScreen.tsx';
+import { MissionScreen } from './MissionScreen.tsx';
 import { MissionsView } from './MissionsView.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
 import { SituationPanel, type SituationTarget } from './SituationPanel.tsx';
@@ -237,18 +233,16 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   const [turnEnding, setTurnEnding] = useState(false);
   // MSCR: the Tactical combat that it shows.
   const [missionShown, setMissionShown] = useState<MissionOnScreen | null>(null);
-  // CRPLAY, Whole screen: the Quick combat of a Mission that is watched.
-  const [quickShown, setQuickShown] = useState<QuickMissionWatched | null>(null);
-  const fightCovers = missionShown !== null || quickShown !== null;
+  const fightCovers = missionShown !== null;
 
-  /** Ends the Turn, with the Missions that the Player has played. */
-  const endTurn = (played: readonly PlayedMission[]) => {
+  /** Ends the Turn, with the Missions that the Player has decided not to auto-resolve. */
+  const endTurn = (decided: readonly DecidedMission[]) => {
     const ending = state.turn;
     const audible = !autopilotActive && actions?.advanceTurn.available === true;
     // Set before the Advance turn commits, so that the Turn summary appears in the same render as its new Turn.
     setRequestedTurn(ending);
     setTurnEnding(true);
-    void run(() => player.actions.advanceTurn(played)).then((outcome) => {
+    void run(() => player.actions.advanceTurn(decided)).then((outcome) => {
       setTurnEnding(false);
       if (outcome !== null) {
         // An undo back to this Turn does not show the Missions dialog again.
@@ -279,7 +273,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
     });
   };
 
-  /** MISSION, Mission resolution: the Advance turn button first asks how each Deployed Mission is fought. */
+  /** MISSION, Mission resolution: the Advance turn button first asks how each Deployed Mission is resolved. */
   const advance = () => {
     const available = !autopilotActive && actions?.advanceTurn.available === true;
     const combats = available ? session.missions.getTacticalCombats() : null;
@@ -347,19 +341,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   };
   const foughtMissions: FoughtMissions = {
     watch: (report, title) => {
-      if (report.quick !== true || report.setupSeed === null) {
-        setMissionShown(watchedMission(report, title));
-        return;
-      }
-      const fought = session.combatSimulator.fightQuickCombat(report.setupSeed);
-      if (!fought.ok) {
-        notify('error', `This Quick combat cannot be shown: ${fought.error.message}`);
-        return;
-      }
-      if (fought.value.result.outcome !== report.outcome || fought.value.result.time !== report.time) {
-        notify('info', 'The game has changed since, so this Quick combat goes otherwise than it did then.');
-      }
-      setQuickShown({ title, report: fought.value });
+      setMissionShown(watchedMission(report, title));
     },
     canRedo: ({ mission }) => redoable.has(mission),
     redo: ({ mission }, title) => {
@@ -1149,14 +1131,6 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
               mission={missionShown}
               onClose={() => {
                 setMissionShown(null);
-              }}
-            />
-          )}
-          {quickShown === null ? null : (
-            <QuickMissionScreen
-              mission={quickShown}
-              onClose={() => {
-                setQuickShown(null);
               }}
             />
           )}

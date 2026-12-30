@@ -44,6 +44,8 @@ import { fileNameOf } from '../../simulators/runs/run-files.ts';
 import {
   decidedBy,
   goesOnAfter,
+  isFought,
+  resolvedToday,
   seedOfLaunch,
   seedOfRun,
   setupIn,
@@ -325,7 +327,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
       notify('error', `${several(which.length - runs.length, 'run')} could not be read.`);
     }
     if (runs.length > 0) {
-      begin(runs.map((was) => ({ setup: setupIn(was.head), was })));
+      begin(runs.map((was) => ({ setup: { ...setupIn(was.head), combats: resolvedToday(was.head) }, was })));
     }
   };
   /** Deletes once the user has confirmed it, also from the folder, which the browser may have to be asked for first. */
@@ -411,9 +413,13 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   }, [shown, watched]);
 
   const watchCombat = useCallback((combat: RunCombat, of: PlayedRun) => {
+    const kind = decidedBy(of.setup);
+    if (!isFought(kind)) {
+      return;
+    }
     void watchRef.current({
       setupSeed: combat.setupSeed,
-      kind: of.setup.combats,
+      kind,
       end: combat.end,
       title: { name: combat.name, details: `Turn ${groupDigits(combat.turn)}` },
       kept: { id: keptAs(of), combat: String(combat.n), gameBuild: of.head?.gameBuild ?? GAME_BUILD },

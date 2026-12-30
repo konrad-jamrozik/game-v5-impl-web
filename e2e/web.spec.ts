@@ -977,29 +977,49 @@ test('TRVIEW, Watching the Tactical combat of a Mission, and MISSION, Redoing a 
   await expect(page.locator('[data-testid^="redo-summary-"]')).toBeVisible();
 });
 
-test('CSCR, Autopilot settings, and TRVIEW, Watching the Quick combat of a Mission: with Quick combats on, Autopilot fights a Mission so, and the Turn report says it and shows it', async ({
+test('MISSION, Settling a Mission quickly: the Missions dialog tells the odds and settles a Mission by them, the Turn report says so, and it can be redone', async ({
   page,
 }) => {
-  await campaignWithMission(page, 'quick-mission');
+  await campaignWithMission(page, 'settled-mission');
+  const turn = Number(await id(page, 'turn').innerText());
+  await id(page, 'advance-turn').click();
+  await expect(id(page, 'mission-odds')).toHaveText(/%$/);
+  await id(page, 'mission-settle').click();
+  await expect(id(page, 'missions-dialog')).toHaveAttribute('data-stage', 'done');
+  await expect(id(page, 'missions-note')).toContainText('It was settled quickly.');
+  await expect(id(page, 'mission-watch')).toHaveCount(0);
+  await expect(id(page, 'mission-redo')).toBeVisible();
+  await id(page, 'missions-continue').click();
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1));
+  await id(page, 'turn-summary-report').click();
+  await page.locator('[data-testid^="combat-mission-"]').click();
+  await expect(id(page, 'view-report')).toContainText('· Settled quickly');
+  await expect(id(page, 'watch-shown-mission')).toHaveCount(0);
+
+  // Whoever redoes it leads its Tactical combat, which nobody has fought yet.
+  await id(page, 'redo-shown-mission').click();
+  await retreatFromMission(page);
+  await expect(id(page, 'summary-kind')).toHaveText(/Retreated/, { timeout: 60_000 });
+  await expect(id(page, 'turn')).toHaveText(String(turn + 1));
+});
+
+test('CSCR, Autopilot settings: with Settle quickly on, nobody fights the Missions that Autopilot ends a Turn with', async ({
+  page,
+}) => {
+  await campaignWithMission(page, 'autopilot-settles');
   await showStatusBar(page);
   const turn = Number(await id(page, 'turn').innerText());
   await showAutopilotControls(page);
   await id(page, 'autopilot-toggle').click();
-  await id(page, 'autopilot-quick-combats').click();
-  await expect(id(page, 'autopilot-quick-combats')).toBeChecked();
+  await id(page, 'autopilot-settles-quickly').click();
+  await expect(id(page, 'autopilot-settles-quickly')).toBeChecked();
   await id(page, 'autopilot-turns').fill('1');
   await id(page, 'autopilot-many').click();
   await expect(id(page, 'turn')).toHaveText(String(turn + 1), { timeout: 60_000 });
   await expect(id(page, 'autopilot-active')).toHaveCount(0);
   await id(page, 'turn-summary-report').click();
   await page.locator('[data-testid^="combat-mission-"]').click();
-  await expect(id(page, 'view-report')).toContainText('· Quick combat');
-  await id(page, 'watch-shown-mission').click();
-  await expect(id(page, 'combat-replay')).toBeVisible();
-  await expect(id(page, 'sim-replay-outcome')).toHaveText(/\S/);
-  await page.keyboard.press('Escape');
-  await expect(id(page, 'combat-replay')).toHaveCount(0);
-  await expect(id(page, 'watch-shown-mission')).toBeVisible();
+  await expect(id(page, 'view-report')).toContainText('· Settled quickly');
 });
 
 test('VIS, Tables: a table keeps its header row in view while its rows scroll, on its own or with its view', async ({

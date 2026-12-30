@@ -60,8 +60,8 @@ export async function shareOfCombats(combats: readonly Timed[], fight: FightAlon
 }
 
 /**
- * The share of the time that the Turns of a run with Quick combats took among the others that they take alone, in a Worker
- * of its own. Its limit in `setup` is how many it had, and `whole` is as it was.
+ * The share of the time that the Turns of a run whose Missions nobody fought took among the others that they take alone, in
+ * a Worker of its own. Its limit in `setup` is how many it had, and `whole` is as it was.
  */
 export function shareOfRun(setup: RunSetup, whole: boolean, ms: number): Promise<number | null> {
   return new Promise((resolve) => {

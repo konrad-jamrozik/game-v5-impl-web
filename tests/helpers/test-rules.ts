@@ -150,8 +150,8 @@ export const testRules: GameRules<TestState> = {
   fightTacticalCombat() {
     throw new Error('The test game fights no Tactical combat');
   },
-  fightQuickCombat() {
-    throw new Error('The test game fights no Quick combat');
+  settleQuickly() {
+    throw new Error('The test game has no Mission to settle');
   },
 
   checkInvariants(state) {

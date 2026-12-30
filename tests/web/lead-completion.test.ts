@@ -78,7 +78,7 @@ describe('CSCR: Autopilot controls', () => {
       turns: 10,
       expanded: false,
       aiId: null,
-      quickCombats: false,
+      settlesQuickly: false,
     });
     expect(
       autopilotSettings([
@@ -86,9 +86,9 @@ describe('CSCR: Autopilot controls', () => {
         { setting: 'autopilotTurns', effectiveValue: 100 },
         { setting: 'autopilotControlsExpanded', effectiveValue: true },
         { setting: 'autopilotAi', effectiveValue: 'second' },
-        { setting: 'autopilotQuickCombats', effectiveValue: true },
+        { setting: 'autopilotSettlesQuickly', effectiveValue: true },
       ]),
-    ).toEqual({ shown: true, turns: 100, expanded: true, aiId: 'second', quickCombats: true });
+    ).toEqual({ shown: true, turns: 100, expanded: true, aiId: 'second', settlesQuickly: true });
     expect(autopilotSettings([{ setting: 'autopilotAi', effectiveValue: '' }]).aiId).toBeNull();
   });
 

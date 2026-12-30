@@ -24,7 +24,7 @@ const MECHANICS = 'Mechanics';
 const COMBAT = 'Combat';
 const COMBAT_TOPIC = 'combat';
 /** COMPV, Article sections: the articles on how each kind of Combat is fought, which are the Overview of Combat, in this order. */
-const COMBAT_OVERVIEW: readonly string[] = ['mechanics_combat', 'mechanics_quick_combat'];
+const COMBAT_OVERVIEW: readonly string[] = ['mechanics_combat', 'mechanics_settling_quickly'];
 /** COMPV, Subject data sheets: the category of a Subject article whose subject has a Type without a Data sheet. */
 const OTHER = 'Other';
 
@@ -407,9 +407,6 @@ const MINUS = '−';
 /** A value held in hundredths as its GDR states it and as a Placeholder shows it, e.g. 150 as "1.5". */
 const factorText = (hundredths: number): string => groupDigits(hundredths / 100);
 
-/** A share from 0 to 1 as a percentage with at most one decimal, e.g. 0.294 as "29.4%". */
-const shareText = (share: number): string => `${groupDigits(Math.round(1000 * share) / 10)}%`;
-
 function figure(value: number | string): SheetPart {
   return { text: typeof value === 'number' ? groupDigits(value) : value, style: 'figure' };
 }
@@ -536,8 +533,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
         reference('Explosive', id, gameData.explosives.find((item) => item.id === id)?.name ?? id),
       ]),
     );
-  /** ODDS, OddsModel: how many times as strong something makes an Agent. */
-  const times = (factor: number): SheetPart[] => [{ text: '× ' }, figure(String(factor))];
+
   const rows: [string, readonly SheetPart[]][] = [];
 
   switch (article.subjectType) {
@@ -602,20 +598,13 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           rows.push(['Time to raise it', [figure(shooting.raise), { text: ' Ticks' }]]);
           rows.push(['Aim half-time', [figure(shooting.aimHalfTime), { text: ' Ticks' }]]);
         }
-        if (weapon.quickCombat !== null) {
-          const { often, fires, spread } = weapon.quickCombat;
-          rows.push([
-            'In a Quick combat',
-            joined([
-              [{ text: 'odds ' }, figure(often)],
-              [figure(fires), { text: ' shots in a Phase' }],
-              [{ text: 'Spread ' }, figure(`${groupDigits(spread)}°`)],
-            ]),
-          ]);
-        }
         const inOdds = gameData.oddsModel.weapons[subject];
         if (inOdds !== undefined) {
-          rows.push(['In the odds', times(inOdds)]);
+          rows.push(['In the odds', [{ text: '× ' }, figure(String(inOdds))]]);
+        }
+        const roundsUsed = gameData.aftermathModel.rounds.weapons[subject];
+        if (roundsUsed !== undefined) {
+          rows.push(['When settled quickly', [figure(String(roundsUsed)), { text: ' rounds' }]]);
         }
         if (weapon.handling !== null) {
           rows.push(['Weight', [figure(weightText(weapon.handling.weightHundredths)), { text: ' kg' }]]);
@@ -676,8 +665,8 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
           rows.push([
             'In the odds',
             joined([
-              [...times(inOdds.first), { text: ' for the first' }],
-              [...times(inOdds.further), { text: ' for each further one' }],
+              [{ text: '+ ' }, figure(String(inOdds.first)), { text: ' for the first' }],
+              [{ text: '+ ' }, figure(String(inOdds.further)), { text: ' for each further one' }],
             ]),
           ]);
         }
@@ -859,7 +848,7 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
             ),
           ]);
         }
-        // Last, since only whoever works out the odds or a Quick combat by hand needs them.
+        // Last, since only whoever works out the odds, or what a Mission settled quickly costs, by hand needs them.
         const inOdds = gameData.oddsModel.missionSites[subject];
         if (inOdds !== undefined) {
           rows.push([
@@ -870,24 +859,9 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
             ]),
           ]);
         }
-        if (site.quickCombat !== null) {
-          const { people, distance, cover, room, first, retreatRounds } = site.quickCombat;
-          const ofSides = (agents: string, enemies: string): SheetPart[] =>
-            joined([
-              [figure(agents), { text: ' for Agents' }],
-              [figure(enemies), { text: ' for Enemies' }],
-            ]);
-          rows.push([
-            'In a Quick combat',
-            joined([
-              [{ text: 'measured for sides of ' }, figure(people)],
-              [{ text: 'distance ' }, figure(distance), { text: ' Tiles' }],
-              [{ text: 'your team is first ' }, figure(shareText(first)), { text: ' of the time' }],
-              [figure(retreatRounds), { text: ' Phases of the Enemies during a retreat' }],
-            ]),
-          ]);
-          rows.push(['Room in a Quick combat', ofSides(groupDigits(room.agents), groupDigits(room.enemies))]);
-          rows.push(['Cover in a Quick combat', ofSides(shareText(cover.agents), shareText(cover.enemies))]);
+        const tires = gameData.aftermathModel.exhaustion.missionSites[subject];
+        if (tires !== undefined) {
+          rows.push(['When settled quickly', [figure(String(tires)), { text: ' exhaustion' }]]);
         }
       }
       break;

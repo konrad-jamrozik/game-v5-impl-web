@@ -24,7 +24,7 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
     turns: storedTurns,
     expanded,
     aiId: chosenAi,
-    quickCombats,
+    settlesQuickly,
   } = autopilotSettings(snapshot.configuration.settings);
   // CSCR, Autopilot settings: the Turns field shows Autopilot Turns and stores it whenever the Player leaves it holding
   // a permitted value; leaving it holding any other text shows Autopilot Turns again.
@@ -71,7 +71,7 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
   // CSCR, Autopilot controls: when an Autopilot engagement ends, the controls show again what they show before any
   // engagement, with no account of its disengagement reason or Autopilot progress.
   const engage = (limit: AutopilotLimit) => {
-    void run(() => session.autopilot.engage(aiId, limit, { quickCombats }));
+    void run(() => session.autopilot.engage(aiId, limit, { settlesQuickly }));
   };
 
   const toggle = (
@@ -197,21 +197,21 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
         className="inline"
         title={
           active === null
-            ? 'Every Mission of the Turns that Autopilot ends is fought as a Quick combat in place of its Tactical combat: by numbers alone, within milliseconds. It is only an estimate, in which a strong team loses more often'
+            ? 'Nobody fights the Missions of the Turns that Autopilot ends: one draw against the odds of each tells within milliseconds whether it is Won'
             : 'Autopilot is engaged.'
         }
       >
         <input
           type="checkbox"
-          data-testid="autopilot-quick-combats"
-          checked={quickCombats}
+          data-testid="autopilot-settles-quickly"
+          checked={settlesQuickly}
           disabled={active !== null}
           onChange={(event) => {
-            act(() => session.globalConfiguration.set('autopilotQuickCombats', event.target.checked));
+            act(() => session.globalConfiguration.set('autopilotSettlesQuickly', event.target.checked));
             letGo(event);
           }}
         />
-        <span>Quick combats</span>
+        <span>Settle quickly</span>
       </label>
       {engaged}
     </section>

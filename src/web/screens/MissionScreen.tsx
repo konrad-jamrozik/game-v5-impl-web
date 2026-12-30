@@ -1,8 +1,7 @@
 /**
  * MSCR: the Mission screen, over the Campaign screen, for the Tactical combat of a Mission that the Player plays or
- * watches, which `MissionFight.tsx` shows; and CRPLAY, Whole screen: the Quick combat replay in the same place, for a
- * Mission fought as a Quick combat. The Campaign screen stays as it is beneath, so that it shows again as the Player left
- * it.
+ * watches, which `MissionFight.tsx` shows. The Campaign screen stays as it is beneath, so that it shows again as the Player
+ * left it. The Autopilot simulator shows its Combats so too, and CRPLAY, Whole screen, its Quick combats.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import {

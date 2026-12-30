@@ -72,8 +72,11 @@ export function lookOf(
 export const isOut = ({ condition }: Pick<CombatantLook, 'condition'>): boolean =>
   condition !== 'ableToFight';
 
-/** How many of each side are out of the fight. */
-export const outOfTheFight = ({ sides }: Pick<FightLook, 'sides'>): Readonly<Record<Side, number>> => ({
-  agents: sides.agents.filter(isOut).length,
-  enemies: sides.enemies.filter(isOut).length,
+/** The condition of everybody of each side, by a look or by a Result. */
+export type Standing = Readonly<Record<Side, readonly Pick<CombatantLook, 'condition'>[]>>;
+
+/** How many of each side are out of the fight; nobody where nothing has begun. */
+export const outOfTheFight = (standing: Standing | null): Readonly<Record<Side, number>> => ({
+  agents: standing?.agents.filter(isOut).length ?? 0,
+  enemies: standing?.enemies.filter(isOut).length ?? 0,
 });

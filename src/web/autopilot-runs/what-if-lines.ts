@@ -25,6 +25,7 @@ import { endLine, foughtAs, several, shareText, type Tone } from './run-lines.ts
 import {
   COMBAT_KINDS,
   COMBAT_KIND_NAMES,
+  isFought,
   type CombatEnd,
   type CombatKind,
 } from '../../simulators/runs/run.ts';
@@ -194,10 +195,10 @@ function betweenVerdict(combats: readonly WhatIfCombat[], roundTime: number): Ve
   };
 }
 
-/** Whether the Combat of the run came out as such a Combat usually does; nothing is said of what dice decided. */
+/** Whether the Combat of the run came out as such a Combat usually does; nothing is said of one that nobody fought. */
 function askedVerdict({ kind, end }: AskedCombat, combats: readonly WhatIfCombat[]): Verdict | null {
-  const ends = kind === 'dice' ? [] : endsOf(combats, kind);
-  if (kind === 'dice' || ends.length < 5) {
+  const ends = isFought(kind) ? endsOf(combats, kind) : [];
+  if (!isFought(kind) || ends.length < 5) {
     return null;
   }
   const out = ({ agents }: CombatEnd): number => agents.length - ableOf(agents);

@@ -15,7 +15,7 @@ import type { CombatAnswer, CombatStanding } from './combat-worker.ts';
 const HEAP = 2_700;
 /**
  * The most Workers that a page has for one purpose, whatever the computer has. More of them were no faster on one with 32
- * threads, neither for Tactical combats nor for runs with Quick combats: they wait for its memory, and fill the heap.
+ * threads, neither for Tactical combats nor for runs without a fight: they wait for its memory, and fill the heap.
  */
 const MOST_WORKERS = 16;
 /** After a Combat of so many Combatants its Worker is closed, so that what it left behind is gone at once. */

@@ -13,7 +13,7 @@ import {
 } from '../../src/engine/index.ts';
 import { seenOf } from '../../src/simulators/recordings/seen.ts';
 import { addressOf, namedByAddress, namedByText, shortNameOf } from '../../src/simulators/runs/addresses.ts';
-import { choicesOf, countsWith } from '../../src/web/autopilot-runs/choices.ts';
+import { choicesOf, chosenToPlay, countsWith } from '../../src/web/autopilot-runs/choices.ts';
 import {
   foughtQuickly,
   foughtWhole,
@@ -42,6 +42,7 @@ import { digestOf, lossShareOf } from '../../src/simulators/runs/summary.ts';
 import { summaryTables } from '../../src/web/autopilot-runs/summary-lines.ts';
 import { verdictsOf } from '../../src/web/autopilot-runs/what-if-lines.ts';
 import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/simulators/runs/what-if.ts';
+import type { Changes } from '../../src/simulators/variants/variant.ts';
 import { firstSetup, foughtOf, simulatorContentOf } from '../../src/web/quick-combat/simulator.ts';
 import { workedOut } from '../../src/web/recordings/work-out.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -81,6 +82,37 @@ describe('ASIM: Speed-up', () => {
     // Of 500 runs, only 50 share the computer at once.
     const many = gainOf({ elapsed: 50 * minute, alone: 500 * minute, threads: 50, atOnce: 50 }, 500)!;
     expect(many.efficiency).toBeCloseTo(0.2, 5);
+  });
+});
+
+describe('ASIM: Launch', () => {
+  const settled = choicesOf('{"combats":"settled"}');
+  const playedWith = (changes: Changes) =>
+    chosenToPlay(settled, 'basic', { name: 'tried', why: '', ...changes }).combats;
+
+  it('settles the Missions quickly where it was chosen', () => {
+    expect(chosenToPlay(settled, 'basic', null).combats).toBe('settled');
+  });
+
+  // ODDS, When it has to learn anew: the odds know nothing of what a Variant changes in a fight.
+  it.each<readonly [string, Changes]>([
+    ['the damage of a Weapon', { values: { 'weapons.rifle': { base_weapon_damage: 1 } } }],
+    ['how good an Enemy is', { values: { 'enemy_archetypes.initiate': { level: 12.5 } } }],
+    ['the Tactical AI', { values: { 'tactical_ai.weigh': { to_post: 0 } } }],
+    ['who always hits', { values: {}, cheats: { always_hit: 'agents' } }],
+  ])('has them fought with a Variant that changes %s', (_what, changes) => {
+    expect(playedWith(changes)).toBe('tactical');
+  });
+
+  it.each<readonly [string, Changes]>([
+    ['a price', { values: { 'weapons.rifle': { price: 1 } } }],
+    ['the formula of the Combat rating', { values: { 'weapons.rifle': { combat_rating: 90 } } }],
+    [
+      'a Weapon, and the odds with it',
+      { values: { 'weapons.rifle': { base_weapon_damage: 1 }, odds_model: { level: 1.5 } } },
+    ],
+  ])('settles them quickly with a Variant that changes only %s', (_what, changes) => {
+    expect(playedWith(changes)).toBe('settled');
   });
 });
 

@@ -37,7 +37,7 @@ import {
   type Wearer,
 } from '../../src/web/equip-grid.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
-import { completeOddsModel, rawGdrs } from '../helpers/game.ts';
+import { completeOddsModels, rawGdrs } from '../helpers/game.ts';
 
 const KNIFE = 'knife-x';
 const PISTOL = 'pistol-x';
@@ -593,7 +593,7 @@ describe('MVIEW, Deploy grid: the engine accepts the plans', () => {
     // As if the Agency could buy two kinds of Explosive from the start.
     const raw = rawGdrs();
     ['frag_grenade', 'stun_grenade'].forEach((id) => delete raw.get(id)['unlocked_by']);
-    completeOddsModel(raw.files);
+    completeOddsModels(raw.files);
     const { engine } = await startEngine({ gdrFiles: raw.files });
     ok(await engine.session.campaign.create({ seed: 'equip-grid-explosives' }));
     const { player } = engine;

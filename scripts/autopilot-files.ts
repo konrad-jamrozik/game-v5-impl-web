@@ -28,6 +28,7 @@ import {
 } from '../src/simulators/runs/run-files.ts';
 import {
   decidedBy,
+  isFought,
   type CombatEnd,
   type DecidedBy,
   type Run,
@@ -214,10 +215,10 @@ export function recordingOfCombat({
 }: KeptCombat): TacticalRecording {
   if (kind !== 'tactical') {
     throw new Error(
-      kind === 'dice'
-        ? `Dice decided ${shortName}, so nobody fought it.`
-        : `${shortName} is a Quick combat, in which nobody stands anywhere. What went on in it is told by ` +
-            `npm run autopilot:read -- ${shortName} --log.`,
+      isFought(kind)
+        ? `${shortName} is a Quick combat, in which nobody stands anywhere. What went on in it is told by ` +
+            `npm run autopilot:read -- ${shortName} --log.`
+        : `${kind === 'dice' ? `Dice decided ${shortName}` : `${shortName} was settled quickly`}, so nobody fought it.`,
     );
   }
   const recording = recordingOfMission({ setupSeed, ...end }, mapNameOf, new Date(), { name, gameBuild });

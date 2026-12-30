@@ -3,19 +3,26 @@
  * of the page until the Turn ends, so that no reload costs them a fight. Each is kept by the Tactical setup seed that
  * its Mission is auto-resolved from, so that it counts only while nothing of the Mission has changed.
  */
+import type { TacticalCombatResult } from '../../engine/index.ts';
 
 const PLAYED_KEY = 'game-v5-impl-web.playedMissions';
 
 /** How a Mission was played. */
-export interface PlayedFight {
+interface PlayedFight {
   /** The Tactical setup seed with what the Player ordered. */
   readonly setupSeed: string;
-  /** Whether the Mission was auto-resolved before, so that it can still be redone. */
+  /** Whether the Player did not play the Mission from the start, so that it can still be redone. */
   readonly redoable: boolean;
 }
 
+/** How the Player has decided a Mission. */
+export interface DecidedFight extends PlayedFight {
+  /** MISSION, Settling a Mission quickly: what it came to, where nobody fights it. */
+  readonly settled?: TacticalCombatResult;
+}
+
 /**
- * Whether the Player played a Mission, given what it is auto-resolved from and how it was fought. Whoever plays without
+ * Whether the Player played a Mission, given what it is auto-resolved from and how it was decided. Whoever plays without
  * giving an order leaves the text of an auto-resolved one.
  */
 export const isPlayed = (autoResolved: string, { setupSeed, redoable }: PlayedFight): boolean =>

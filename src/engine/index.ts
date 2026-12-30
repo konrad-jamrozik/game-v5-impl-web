@@ -573,13 +573,13 @@ export interface Engine {
     readonly autopilot: {
       listAutopilotAis(): Result<{ autopilotAiId: string; name: string }[]>;
       /**
-       * `options.quickCombats` has the Missions of the Turns that it ends fought as Quick combats (MISSION, Quick combat
-       * of a Mission) in place of Tactical combats; without it they are Tactical combats.
+       * `options.settlesQuickly` has the Missions of the Turns that it ends settled quickly (MISSION, Settling a Mission
+       * quickly); without it they are auto-resolved, i.e. fought as Tactical combats.
        */
       engage(
         autopilotAiId: string,
         limit: AutopilotLimit,
-        options?: { readonly quickCombats?: boolean },
+        options?: { readonly settlesQuickly?: boolean },
       ): Promise<Result<{ engagementId: string }>>;
       getStatus(engagementId: string): Result<AutopilotStatus>;
       disengage(engagementId: string): Promise<Result<DisengagementResult>>;
@@ -608,6 +608,11 @@ export interface Engine {
        * null on a Combat map of no Mission site.
        */
       getOdds(setup: string | QuickSetup): Result<number | null>;
+      /**
+       * MISSION, Settling a Mission quickly: what a fight at the Mission site on whose Combat map it is comes to where nobody
+       * fights it, i.e. the Result that the end of the Turn gives the Mission of the same Tactical setup seed.
+       */
+      settleQuickly(setup: string | QuickSetup): Result<TacticalCombatResult>;
       /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
       getCombatMaps(): Result<readonly CombatMap[]>;
       /**
@@ -943,7 +948,7 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
       assignAgentsToInvestigation: (investigation, agents) =>
         act('assignAgentsToInvestigation', { investigation, agents: [...agents] }),
       deployAgents: (missionSite, agents) => act('deployAgents', { missionSite, agents: [...agents] }),
-      advanceTurn: (played) => core.advanceTurn(principal, played),
+      advanceTurn: (decided) => core.advanceTurn(principal, decided),
     },
   };
 }
@@ -994,6 +999,7 @@ const combatToolsBy = (run: Answerer): CombatTools => ({
     }) as Result<QuickCombatTotals>,
   rateSides: (setup) => run('rateSides', setup) as Result<Record<Side, number>>,
   getOdds: (setup) => run('getOdds', setup) as Result<number | null>,
+  settleQuickly: (setup) => run('settleQuickly', setup) as Result<TacticalCombatResult>,
   getCombatMaps: () => run('getCombatMaps', null) as Result<readonly CombatMap[]>,
   getWeaponHandlings: () => run('getWeaponHandlings', null) as Result<readonly WeaponHandling[]>,
   startTacticalCombat: (setup) => run('startTacticalCombat', setup) as Result<TacticalCombatState>,
@@ -1243,8 +1249,8 @@ export function fightTacticalCombat(
 }
 
 /**
- * QCOMBAT: fights the Quick combat of the two sides of a Tactical setup seed, given as its text, as Autopilot fights that
- * of a Mission, and tells all of it, for a thread that has no Session.
+ * QCOMBAT: fights the Quick combat of the two sides of a Tactical setup seed, given as its text, and tells all of it, for a
+ * thread that has no Session.
  */
 export const fightQuickCombat = (setupSeed: string): Result<QuickCombatReport> =>
   answered(null, (gdrs) => answerCombatTool(gdrs, 'fightQuickCombat', setupSeed) as QuickCombatReport);

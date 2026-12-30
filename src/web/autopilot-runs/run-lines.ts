@@ -81,18 +81,22 @@ function outText(side: readonly PersonAfter[]): string {
 
 /**
  * What it came to beside its Combat outcome, e.g. "in 7 Combat rounds, Agents out: 2 dead, Enemies Able to fight: 0 of 18".
- * Only dice decide it in no time at all.
+ * Only what nobody fought takes no time at all.
  */
 export const endDetails = (end: CombatEnd, rounds: number): string =>
-  `${rounds === 0 ? 'by dice' : `in ${several(rounds, 'Combat round')}`}, Agents out: ${outText(end.agents)}, Enemies Able to fight: ${ableOf(end.enemies)} of ${end.enemies.length}`;
+  `${rounds === 0 ? 'without a fight' : `in ${several(rounds, 'Combat round')}`}, Agents out: ${outText(end.agents)}, Enemies Able to fight: ${ableOf(end.enemies)} of ${end.enemies.length}`;
 
 /** How a Combat ended in one line, e.g. "Won in 7 Combat rounds, Agents out: 2 dead, Enemies Able to fight: 0 of 18". */
 export const endLine = (end: CombatEnd, rounds: number): string =>
   `${end.outcome} ${endDetails(end, rounds)}`;
 
-/** As what a Combat of a run was fought, after its name; nothing where dice decided it, which is told with its end. */
+/** As what a Combat of a run was fought, or what decided it without a fight, after its name. */
 export const foughtAs = (kind: DecidedBy): string =>
-  kind === 'dice' ? '' : `, as a ${COMBAT_KIND_NAMES[kind]}`;
+  kind === 'dice'
+    ? ', decided by dice'
+    : kind === 'settled'
+      ? ', settled quickly'
+      : `, as a ${COMBAT_KIND_NAMES[kind]}`;
 
 /** GUI, Mission site titles: what a Mission was, without its name, e.g. "Red Dawn · Initiative · Turn 45". */
 export const missionDetails = ({

@@ -231,7 +231,7 @@ export const LEGACY_FILES: readonly RawGdrFile[] = (() => {
       }
     }
   }
-  completeOddsModel(remaining);
+  completeOddsModels(remaining);
   return remaining;
 })();
 
@@ -834,26 +834,46 @@ function rawMapping(values: Readonly<Record<string, unknown>>) {
 }
 
 /**
- * ODDS, OddsModel: for a test Game build that lets an Agent have what nobody can in the game, or leaves Mission sites out.
- * It has a number for each of them and for nothing else, and whatever no Tactical combat has told of gets an invented one.
+ * ODDS, OddsModel and AftermathModel: for a test Game build that lets an Agent have what nobody can in the game, or leaves
+ * Mission sites out. Both have a number for each of them and for nothing else, and whatever no Tactical combat has told of gets
+ * an invented one.
  */
-export function completeOddsModel(files: readonly { readonly gdrs: readonly RawGdr[] }[]): void {
+export function completeOddsModels(files: readonly { readonly gdrs: readonly RawGdr[] }[]): void {
   const all = files.flatMap((file) => file.gdrs);
-  const model = must(
-    all.find((gdr) => gdr['type'] === 'OddsModel'),
-    'The OddsModel',
-  );
-  const complete = (property: string, type: string, invented: unknown): void => {
-    const held = new Map<string, unknown>(model[property].$entries);
-    model[property] = {
+  const modelOf = (type: string): RawGdr =>
+    must(
+      all.find((gdr) => gdr['type'] === type),
+      `The ${type}`,
+    );
+  /** A mapping with an entry for each GDR of a GDR Type, i.e. the one that it has, or an invented one. */
+  const completed = (held: { $entries: [string, unknown][] }, type: string, invented: unknown) => {
+    const values = new Map(held.$entries);
+    return {
       $entries: all
         .filter((gdr) => gdr['type'] === type)
-        .map((gdr) => [gdr['id'], held.get(gdr['id']) ?? invented]),
+        .map((gdr) => [gdr['id'], values.get(gdr['id']) ?? invented]),
     };
   };
-  complete('weapons', 'Weapon', 1);
-  complete('explosives', 'Explosive', rawMapping({ first: 1, further: 1 }));
-  complete('mission_sites', 'MissionSiteArchetype', rawMapping({ even: 10, slope: 4 }));
+  const odds = modelOf('OddsModel');
+  odds['weapons'] = completed(odds['weapons'], 'Weapon', 1);
+  odds['explosives'] = completed(odds['explosives'], 'Explosive', rawMapping({ first: 1, further: 1 }));
+  odds['mission_sites'] = completed(
+    odds['mission_sites'],
+    'MissionSiteArchetype',
+    rawMapping({ even: 10, slope: 4 }),
+  );
+  const aftermath = modelOf('AftermathModel');
+  for (const [group, property, type] of [
+    ['rounds', 'weapons', 'Weapon'],
+    ['exhaustion', 'mission_sites', 'MissionSiteArchetype'],
+  ] as const) {
+    aftermath[group] = {
+      $entries: (aftermath[group].$entries as [string, any][]).map(([name, held]) => [
+        name,
+        name === property ? completed(held, type, 10) : held,
+      ]),
+    };
+  }
 }
 
 /**
@@ -891,7 +911,7 @@ export function rawGdrs(): {
         files.push({ path, gdrs: [gdr] });
       }
       if (gdr['type'] === 'MissionSiteArchetype') {
-        completeOddsModel(files);
+        completeOddsModels(files);
       }
     },
     pruneArticles(all = false) {

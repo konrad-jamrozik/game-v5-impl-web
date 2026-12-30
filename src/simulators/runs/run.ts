@@ -28,13 +28,25 @@ export const COMBAT_KIND_NAMES: Readonly<Record<CombatKind, string>> = {
   quick: 'Quick combat',
 };
 
-/** What decides the Missions of a run: Combats of one kind, or dice, by a Cheat of its Variant. */
-export type DecidedBy = CombatKind | 'dice';
+/**
+ * What the Missions of a run come to: the Tactical combat of each is fought, or each is settled quickly. Of the runs that
+ * are kept, those of an earlier Game build may have had Quick combats in place of either.
+ */
+export type ResolvedBy = 'tactical' | 'settled';
+export const RESOLVED_BY: readonly ResolvedBy[] = ['tactical', 'settled'];
+
+/** What decides the Missions of a run: Combats of one kind, their odds, or dice, by a Cheat of its Variant. */
+export type DecidedBy = CombatKind | ResolvedBy | 'dice';
 export const DECIDED_BY_NAMES: Readonly<Record<DecidedBy, string>> = {
   tactical: 'Tactical combats',
+  settled: 'Settled quickly',
   quick: 'Quick combats',
   dice: 'Dice',
 };
+
+/** Whether the Missions of a run were fought, so that there is something to watch and to fight again. */
+export const isFought = (decided: DecidedBy): decided is CombatKind =>
+  decided === 'tactical' || decided === 'quick';
 
 /* Combats */
 
@@ -113,7 +125,7 @@ export interface RunCombat {
   readonly odds?: number | null;
   readonly setupSeed: string;
   readonly end: CombatEnd;
-  /** How long it was worked on, in milliseconds; null for a Quick combat, which the engine fights itself, and for dice. */
+  /** How long it was worked on, in milliseconds; null for all but a Tactical combat, since the rest takes no time. */
   readonly ms: number | null;
 }
 
@@ -243,8 +255,8 @@ export interface RunGame {
 
 /** With what all runs of a launch are played, whatever their seeds. */
 export interface PlayedWith {
-  /** Which kind of Combat each of their Missions is fought as. */
-  readonly combats: CombatKind;
+  /** What their Missions come to. */
+  readonly combats: ResolvedBy | CombatKind;
   /** The Autopilot AI, by its identifier. */
   readonly ai: string;
   /** After how many Turns they are stopped; absent where they go on until their Campaign endings. */
@@ -270,6 +282,10 @@ export const playedWith = ({ combats, ai, turns, variant }: PlayedWith): PlayedW
   ...(variant === undefined ? {} : { variant }),
 });
 export const setupIn = (held: RunSetup): RunSetup => ({ seed: held.seed, ...playedWith(held) });
+
+/** What the Missions come to when the same is played today: what Quick combats decided then is settled quickly. */
+export const resolvedToday = ({ combats }: Pick<PlayedWith, 'combats'>): ResolvedBy =>
+  combats === 'quick' ? 'settled' : combats;
 
 export interface RunEnding {
   readonly ending: string;

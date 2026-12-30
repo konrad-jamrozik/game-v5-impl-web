@@ -82,5 +82,17 @@ describe('ODDS: OddsModel', () => {
   it('never makes an Agent weaker for something good', () => {
     expectDefective((raw) => (raw.get('odds_model')['level'] = { $decimal: '0.9' }));
     expectDefective((raw) => (raw.get('odds_model')['exhaustion'] = { $decimal: '1.1' }));
+    expectDefective((raw) => {
+      const { $entries: explosives } = raw.get('odds_model')['explosives'];
+      explosives[0][1]['first'] = { $decimal: '-0.1' };
+    });
+  });
+
+  it('never makes an Agent weaker for a Weapon than for having none', () => {
+    const { fallbackWeapon } = GAME.combatParameters;
+    expectDefective((raw) => {
+      const { $entries: weapons } = raw.get('odds_model')['weapons'];
+      weapons.find(([id]: [string]) => id === fallbackWeapon)[1] = 9;
+    });
   });
 });

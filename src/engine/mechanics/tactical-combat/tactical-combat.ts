@@ -192,8 +192,16 @@ export interface TacticalContent extends TacticalBuild {
   readonly armors: ReadonlyMap<string, ArmorGdr>;
 }
 
-/** What a Tactical combat reads of the GDRs of a Game build. */
+const contents = new WeakMap<GdrCatalog, TacticalContent>();
+
+/** What a Tactical combat reads of the GDRs of a Game build, formed once for each. */
 export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
+  const held = contents.get(gdrs) ?? contentFrom(gdrs);
+  contents.set(gdrs, held);
+  return held;
+}
+
+function contentFrom(gdrs: GdrCatalog): TacticalContent {
   const { variant } = gdrs;
   const aiNumbers = tacticalAiNumbersOf(variant?.values ?? {});
   return {

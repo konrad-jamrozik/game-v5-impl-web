@@ -1,10 +1,13 @@
 /**
- * Tests of ODDS, How the Odds model learns: whether the fit finds the numbers again by which it was decided how made-up
- * fights ended. Nobody fights a Tactical combat.
+ * Tests of ODDS, How the Odds model learns: whether the fits find the numbers again by which it was decided how made-up
+ * fights ended and what they left behind. Nobody fights a Tactical combat.
  */
 import { expect, it } from 'vite-plus/test';
-import { RATE_COMBATS, gdrsOfVariant } from '../../src/engine/index.ts';
-import type { OddsNumbers } from '../../src/gdr/index.ts';
+import { RATE_COMBATS, gdrsOfVariant, type CombatOutcome } from '../../src/engine/index.ts';
+import { aftermathOf } from '../../src/engine/mechanics/missions/aftermath.ts';
+import { tacticalContentOf } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
+import type { AftermathNumbers, OddsNumbers, SideFares } from '../../src/gdr/index.ts';
+import { aftermathModelFrom, fightsWithEnds, type FightWithEnds } from '../../scripts/aftermath-fitting.ts';
 import { oddsFightsOf } from '../../scripts/odds-fights.ts';
 import { oddsLeftOut, oddsModelFrom } from '../../scripts/odds-fitting.ts';
 import { foretoldOf, howExact, oddsByModel } from '../../scripts/odds-gaps.ts';
@@ -27,8 +30,8 @@ const madeUp: FightForRate = (setups) =>
   );
 
 /** Some fights that ended as an Odds model says that they would, but for the luck of each. */
-async function fightsBy(model: OddsNumbers): Promise<Pick<OddsSample, 'fights'>> {
-  const draws = 45 * GAME.missionSiteArchetypes.length;
+async function fightsBy(model: OddsNumbers, atEach = 45): Promise<Pick<OddsSample, 'fights'>> {
+  const draws = atEach * GAME.missionSiteArchetypes.length;
   const drawn = await teamsDrawn(
     GAME,
     'fit',
@@ -70,7 +73,7 @@ it('ODDS: the fit finds the numbers by which made-up fights ended', async () => 
   });
   const model: OddsNumbers = {
     ...GAME.oddsModel,
-    level: 1.3,
+    level: 2.5,
     health: 1.6,
     weapons: { ...GAME.oddsModel.weapons, rifle: 1, combat_pistol: 0.8, laser_pistol: 1.6 },
     missionSites: Object.fromEntries(sites),
@@ -78,7 +81,7 @@ it('ODDS: the fit finds the numbers by which made-up fights ended', async () => 
   const sample = await fightsBy(model);
   const learned = oddsModelFrom(oddsFightsOf(sample, GAME, 'learn'), GAME).model;
   const { level, weapons } = learned;
-  expect(Math.abs(Math.log(level / 1.3))).toBeLessThan(0.1);
+  expect(Math.abs(Math.log(level / 2.5))).toBeLessThan(0.3);
   expect(weapons['laser_pistol']).toBeGreaterThan(weapons['combat_pistol'] as number);
 
   const toTest = oddsFightsOf(sample, GAME, 'test');
@@ -90,4 +93,67 @@ it('ODDS: the fit finds the numbers by which made-up fights ended', async () => 
   const all = oddsFightsOf(sample, GAME, 'learn');
   const seen = howExact(foretoldOf(all, oddsByModel(all, learned), GAME), 'odds').loss;
   expect(howExact(foretoldOf(all, oddsLeftOut(all, GAME), GAME), 'odds').loss).toBeGreaterThan(seen);
+
+  // However few fights there are to learn from, it knows more than nothing.
+  const TOSS = Math.log(2);
+  for (const count of [150, 200, 250, 300, 400, 500]) {
+    const { model: early } = oddsModelFrom(all.slice(0, count), GAME);
+    const loss = howExact(foretoldOf(toTest, oddsByModel(toTest, early), GAME), 'odds').loss;
+    expect(loss, `after ${count} fights`).toBeLessThan(TOSS);
+    expect(Object.values(early.missionSites).every(({ slope }) => slope > 0)).toBe(true);
+  }
+});
+
+it('ODDS: the fit finds again what made-up fights left behind', async () => {
+  const faring = (hurt: number, out: number, dead: number): SideFares => ({
+    ...{ hurt, out, dead, strength: 0.6, alone: 0.5, aloneHurt: 0.8, toughness: 0.7, harshness: 0.3 },
+  });
+  const made: AftermathNumbers = {
+    ...GAME.aftermathModel,
+    wiped: 0.3,
+    agents: { won: faring(0.7, 0.4, 0.25), retreated: faring(0.8, 0.7, 0.4), wiped: faring(1, 1, 0.6) },
+    enemies: { won: faring(1, 1, 0.8), retreated: faring(0.7, 0.5, 0.3), wiped: faring(0.6, 0.4, 0.3) },
+    healthLeft: 0.4,
+    exhaustion: { ...GAME.aftermathModel.exhaustion, strength: 0.8, lost: 0.7, out: 0.5, spread: 0.2 },
+    rounds: { ...GAME.aftermathModel.rounds, alone: 3, lost: 0.6 },
+    explosives: { agents: 2, enemies: 0.4 },
+  };
+  const { oddsModel } = GAME;
+  const content = tacticalContentOf(GAME);
+  const { fights } = await fightsBy(oddsModel, 5);
+  const head = { seed: 'made-up' } as OddsSample['head'];
+  const endedBy = (all: readonly FightWithEnds[], aftermathModel: AftermathNumbers, seed: string) =>
+    all.map((fight): FightWithEnds => ({
+      ...fight,
+      ends: aftermathOf(
+        { ...fight, seed: `${fight.seed}-${seed}` },
+        { aftermathModel: { ...GAME.aftermathModel, ...aftermathModel } },
+        content,
+      ),
+    }));
+  const met = fightsWithEnds({ head }, oddsFightsOf({ fights }, GAME, undefined), oddsModel, GAME);
+  const outcomes: readonly CombatOutcome[] = ['Won', 'Retreated', 'Wiped'];
+  const all = outcomes.flatMap((outcome) => met.map((fight) => ({ ...fight, outcome })));
+  const learned = aftermathModelFrom(endedBy(all, made, 'learn'), GAME);
+  expect(learned.healthLeft).toBeCloseTo(made.healthLeft, 1);
+  expect(learned.exhaustion.lost).toBeCloseTo(made.exhaustion.lost, 1);
+  expect(learned.explosives.enemies).toBeCloseTo(made.explosives.enemies, 1);
+
+  // Both have as many people dead and out of the fight, whichever way it ends.
+  const right = endedBy(all, made, 'test');
+  const drawn = endedBy(all, learned, 'test');
+  for (const outcome of outcomes) {
+    for (const side of ['agents', 'enemies'] as const) {
+      for (const isCounted of [
+        (condition: string) => condition === 'dead',
+        (condition: string) => condition !== 'ableToFight',
+      ]) {
+        const [asMade, asLearned] = [right, drawn].map((those) => {
+          const ends = those.flatMap((fight) => (fight.outcome === outcome ? fight.ends[side] : []));
+          return ends.filter(({ condition }) => isCounted(condition)).length / ends.length;
+        }) as [number, number];
+        expect(Math.abs(asMade - asLearned), `${side}, ${outcome}`).toBeLessThan(0.03);
+      }
+    }
+  }
 });

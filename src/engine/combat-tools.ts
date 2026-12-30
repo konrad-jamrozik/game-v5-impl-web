@@ -5,8 +5,8 @@
  */
 import type { GdrCatalog } from '../gdr/index.ts';
 import { quickBuildOf, tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
+import { oddsOfMeeting, settledFight } from './mechanics/missions/settling.ts';
 import {
-  oddsOfSetup,
   quickCombatRatingsOf,
   quickCombatReportOf,
   quickCombatTotalsOf,
@@ -117,33 +117,35 @@ function tacticalTool(gdrs: GdrCatalog, tool: string, given: Given): unknown {
 }
 
 /**
- * The operations on a Quick combat: one, many of the same two sides, and the Combat ratings and the odds before any is
- * fought.
+ * The operations on two sides that meet, without a Tactical combat: a Quick combat, many of them, the Combat ratings and the
+ * odds before any fight, and what the fight comes to where it is settled quickly.
  */
-const QUICK_COMBAT_TOOLS: readonly string[] = [
+const MEETING_TOOLS: readonly string[] = [
   'fightQuickCombat',
   'fightQuickCombats',
   'rateSides',
   'getOdds',
+  'settleQuickly',
 ];
 
 /** Answers a call of one of the operations over the GDRs of whoever is called, or of the Variant that the call names. */
 export function answerCombatTool(own: GdrCatalog, tool: string, args: unknown): unknown {
   const given = isRecord(args) ? args : {};
-  if (QUICK_COMBAT_TOOLS.includes(tool)) {
+  if (MEETING_TOOLS.includes(tool)) {
     const setup = quickSetupOf(tool === 'fightQuickCombats' ? given['setup'] : args);
     const gdrs = isRejection(setup) ? setup : catalogFor(own, setup.variant);
     if (isRejection(setup) || isRejection(gdrs)) {
       return isRejection(setup) ? setup : gdrs;
+    }
+    if (tool === 'getOdds' || tool === 'settleQuickly') {
+      return tool === 'getOdds' ? oddsOfMeeting(setup, gdrs) : settledFight(setup, gdrs);
     }
     const build = quickBuildOf(gdrs);
     return tool === 'fightQuickCombats'
       ? quickCombatTotalsOf(build, setup, given['count'], given['first'])
       : tool === 'rateSides'
         ? quickCombatRatingsOf(build, setup)
-        : tool === 'getOdds'
-          ? oddsOfSetup(build, gdrs, setup)
-          : quickCombatReportOf(build, setup);
+        : quickCombatReportOf(build, setup);
   }
   const { state } = given;
   const gdrs = catalogFor(

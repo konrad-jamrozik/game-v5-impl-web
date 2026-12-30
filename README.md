@@ -284,9 +284,9 @@ so that the same seed gives the same run in both. Both keep them in `autopilot_r
 played. `npm run autopilot:read` tells it in text, by the names and the addresses that the game gives.
 
 ```sh
-npm run autopilot:run -- --why "<what for>" --runs 12 --seed one            # 12 Campaigns with Quick combats
+npm run autopilot:run -- --why "<what for>" --runs 12 --seed one            # 12 Campaigns, their Missions settled quickly
 npm run autopilot:run -- --why "<what for>" --combats tactical --turns 100  # one with Tactical combats, for 100 Turns
-npm run autopilot:run -- --why "<what for>" --variant bolder-teams          # with a Variant in place of the game
+npm run autopilot:run -- --why "<what for>" --combats tactical --variant bolder-teams   # with a Variant in place of the game
 npm run balance:limits                              # what the game allows at all: its Limit cases, as BPASS lists them
 npm run autopilot:read                              # what the folder holds
 npm run autopilot:read -- k3f9                      # a launch: its runs all together, and one by one
@@ -296,6 +296,10 @@ npm run autopilot:read -- k3f9-7/12 --log           # its twelfth Combat, blow b
 npm run autopilot:read -- p2w8                      # a What-if: how far its Combats differ, and in what
 npm run ai:flag -- p2w8/T7@57.5 --who agents-1      # who stood where in its seventh Tactical combat at 57.5 TU
 ```
+
+The odds by which a Mission is settled quickly know nothing of a Variant that changes what happens in a fight, e.g. the
+damage of a Weapon. So its Campaigns are only played with Tactical combats, unless the Variant brings numbers of its own for
+the Odds model.
 
 Whatever measures or tunes the balance needs the approval of the Game designer first, as BALANCE says.
 [Run a study](https://github.com/konrad-jamrozik/game-v5/blob/main/.claude/skills/run-a-study.md) in the Spec repo says
@@ -338,7 +342,9 @@ tells. `npm run odds:fight` draws teams that a Player might have, each for one k
 a single Tactical combat, and keeps the fights in the folder as one Odds sample, under a name such as `o-k3f9`. Every fifth
 round of the Mission sites is kept to test by: `npm run odds:fit` learns the numbers from the others and writes them to the
 content of the Spec repo, and `npm run odds:compare` tells by those to test by how far the odds and the Combat rating are off.
-All three read the newest Odds sample unless one is named. Nobody has one fought before the Game designer has approved it.
+From the same fights both commands learn and test the Aftermath model, by which a Mission that is settled quickly costs both
+sides what a fight costs them. All three read the newest Odds sample unless one is named. Nobody has one fought before the
+Game designer has approved it.
 
 The odds are right only for the rules and values with which the fights were fought. So after a change of these,
 `npm run odds:compare` and `npm run balance:targets` fight a few of the fights again. If one of them ends otherwise, they say
@@ -379,14 +385,14 @@ npm run rating:compare -- m-k3f9 --variant plain-formula                      # 
 npm run rating:fit -- m-k3f9 --free weapon                                    # what each Weapon should be rated
 ```
 
-The values of a Quick combat are measured as well, from what each side did in every Combat round of such fights.
+The values of a Quick combat were measured as well, from what each side did in every Combat round of such fights. No
+Campaign has Quick combats any more, so the Game designer leaves these values as they are. The commands stay for the
+simulators, in which Quick combats still tell the Quick win rate.
 `npm run match-ups:fight` keeps that course with `--course`. `npm run quick:fit` reads the runs, fights the same Missions as
 Quick combats, corrects the values until both kinds of fight do the same, and writes them to the content of the Spec repo.
 `npm run quick:compare` lays both kinds of fight beside each other: how they end by Mission site and by the ratio of the
 Combat ratings, how well the Quick combats foretell who wins, what they take for too little or too much, and how long one
-takes to compute. Fight anew after the same changes as for the Combat rating, and judge the values by a run that
-`quick:fit` never read. How far the two lie apart today, and what to try next, is written in the Spec repo's
-[TODOs](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/governance/process/todos.md).
+takes to compute. Judge the values by a run that `quick:fit` never read.
 
 ```sh
 npm run match-ups:fight -- --why "To measure Quick combat" --course           # the run that the values are taken from

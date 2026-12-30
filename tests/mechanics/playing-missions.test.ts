@@ -1,6 +1,7 @@
 /**
- * MISSION, Playing a Mission, Auto-resolving a Mission, and Redoing a Mission: a Turn goes by the Tactical combats as the
- * player fought them or had them fought, and by the last one of a Mission that is redone.
+ * MISSION, Playing a Mission, Auto-resolving a Mission, Settling a Mission quickly, and Redoing a Mission: a Turn goes by the
+ * Tactical combats as the player fought them or had them fought, by the draws of a Mission that nobody fights, and by the last
+ * one of a Mission that is redone.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { createBasicAutopilotAi } from '../../src/ai/index.ts';
@@ -196,45 +197,58 @@ describe('MISSION: playing, auto-resolving, and redoing a Mission', () => {
   });
 });
 
-describe('MISSION, Quick combat of a Mission', () => {
-  it('Autopilot has Missions fought so when asked, the Turn report tells it, and a redo is a Tactical combat', async () => {
+describe('MISSION, Settling a Mission quickly', () => {
+  const marks = (engine: Engine) => report(engine).tacticalCombats.map(({ settled }) => settled);
+
+  it('ends a Mission by draws from its Tactical setup seed, and it can be redone like any that nobody played', async () => {
     const storage = await withTwoMissions();
     const engine = await loaded(storage);
-    const combats = ok(engine.session.missions.getTacticalCombats());
+    const [first, second] = ok(engine.session.missions.getTacticalCombats());
+    ok(await engine.player.actions.advanceTurn([{ mission: first!.mission, settled: true }]));
+    const drawn = ok(engine.session.combatSimulator.settleQuickly(first!.setupSeed));
+    expect(combats(engine)).toEqual([
+      [first!.mission, drawn.outcome, true],
+      [second!.mission, decidedAtOnce(second!.setupSeed).outcome, true],
+    ]);
+    const [settled] = report(engine).tacticalCombats;
+    expect(settled).toMatchObject({ settled: true, setupSeed: first!.setupSeed, time: 0 });
+    expect(settled!.combatants.map(({ final }) => final.healthHundredths)).toEqual(
+      [...drawn.agents, ...drawn.enemies].map(({ healthHundredths }) => healthHundredths),
+    );
+    expect(ok(engine.session.missions.getRedoable())).toEqual([first, second]);
+
+    // That nobody fought it outlasts a save and a redo of the other Mission, and goes with a redo of its own.
+    const later = await loaded(storage, ok(await engine.session.saves.save()).saveId);
+    ok(await later.session.missions.redo(second!));
+    expect(marks(later)).toEqual([true, undefined]);
+    expect(report(later).tacticalCombats[0]).toEqual(settled);
+    ok(await later.session.missions.redo(first!));
+    expect(marks(later)).toEqual([undefined, undefined]);
+    expect(report(later).tacticalCombats[0]?.outcome).toBe(decidedAtOnce(first!.setupSeed).outcome);
+  });
+
+  it('is what Autopilot does with every Mission when asked, and with none otherwise', async () => {
     const oneTurn = { kind: 'turnAdvancements', count: 1 } as const;
+    const engine = await loaded(await withTwoMissions());
+    const missions = ok(engine.session.missions.getTacticalCombats());
     const { engagementId } = ok(
-      await engine.session.autopilot.engage('waits', oneTurn, { quickCombats: true }),
+      await engine.session.autopilot.engage('waits', oneTurn, { settlesQuickly: true }),
     );
     ok(await engine.session.autopilot.whenDisengaged(engagementId));
-    const fought = report(engine).tacticalCombats;
-    expect(fought.map(({ mission, setupSeed, quick }) => ({ mission, setupSeed, quick }))).toEqual(
-      combats.map((combat) => ({ ...combat, quick: true })),
+    expect(marks(engine)).toEqual([true, true]);
+
+    // The same as if the player had them settled.
+    const byHand = await loaded(await withTwoMissions());
+    ok(
+      await byHand.player.actions.advanceTurn(
+        missions.map(({ mission }) => ({ mission, settled: true as const })),
+      ),
     );
-    // Whoever watches one fights it again from its Tactical setup seed, and it goes as it went.
-    for (const { setupSeed, outcome, time, combatants } of fought) {
-      const { result, combatants: watched } = ok(engine.session.combatSimulator.fightQuickCombat(setupSeed!));
-      expect([result.outcome, result.time]).toEqual([outcome, time]);
-      expect([...result.agents, ...result.enemies].map(({ healthHundredths }) => healthHundredths)).toEqual(
-        combatants.map(({ final }) => final.healthHundredths),
-      );
-      expect(watched.map(({ averageLevel, weapon }) => [averageLevel, weapon])).toEqual(
-        combatants.map(({ averageLevel, weapon }) => [averageLevel, weapon]),
-      );
-    }
+    expect(report(byHand).tacticalCombats).toEqual(report(engine).tacticalCombats);
 
-    // The mark outlasts a save and a redo of the other Mission, and goes with a redo of its own.
-    const later = await loaded(storage, ok(await engine.session.saves.save()).saveId);
-    ok(await later.session.missions.redo(combats[1]!));
-    const marks = report(later).tacticalCombats.map(({ quick }) => quick);
-    expect(marks).toEqual([true, undefined]);
-    expect(report(later).tacticalCombats[1]).toMatchObject({
-      outcome: decidedAtOnce(combats[1]!.setupSeed).outcome,
-    });
-
-    // Without the option its Missions are Tactical combats.
     const other = await loaded(await withTwoMissions());
     await autopilot(other, oneTurn, 'waits');
-    expect(report(other).tacticalCombats.map(({ quick }) => quick)).toEqual([undefined, undefined]);
+    expect(marks(other)).toEqual([undefined, undefined]);
   });
 });
 

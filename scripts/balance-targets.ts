@@ -14,7 +14,7 @@
  *   - `2`: an Odds sample of 300 teams. It tells how far the Combat rating and the odds are off, and `npm run odds:fit` finds
  *     the numbers of the Odds model in a larger one.
  *   - `3`: 12 Campaigns with Tactical combats, 100 Turns of each.
- *   - `4`: an Expectations run, i.e. 200 Campaigns with Quick combats, each of at most 400 Turns.
+ *   - `4`: an Expectations run, i.e. 200 Campaigns whose Missions are settled quickly, each of at most 400 Turns.
  * - `--variant <name or file>`: with a Variant in place of the game; `variant-file.ts` says how one is named.
  * - `--seed <seed>`: that of whatever is played, so that two Variants meet the same luck.
  * - `--minutes 120`: how long all of it is played at most.
@@ -48,8 +48,8 @@ import type { OddsSample, SampleFight } from '../src/simulators/odds-sample/odds
 import {
   isPlayedToItsLimit,
   shortRunId,
-  type CombatKind,
   type LaunchHead,
+  type ResolvedBy,
   type RunHead,
 } from '../src/simulators/runs/run.ts';
 import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
@@ -130,13 +130,13 @@ const say = (...lines: readonly string[]): void => {
 
 /* What was played with the same values */
 
-/** The tiers that are measured by Campaigns: by how many, for how many Turns, and as what their Missions are fought. */
+/** The tiers that are measured by Campaigns: by how many, for how many Turns, and whether their Missions are fought. */
 type ByCampaigns = Extract<Tier, '3' | '4'>;
 const CAMPAIGNS: Readonly<
-  Record<ByCampaigns, { readonly runs: number; readonly turns: number; readonly combats: CombatKind }>
+  Record<ByCampaigns, { readonly runs: number; readonly turns: number; readonly combats: ResolvedBy }>
 > = {
   3: { runs: 12, turns: FIRST_TURNS, combats: 'tactical' },
-  4: { runs: 200, turns: 400, combats: 'quick' },
+  4: { runs: 200, turns: 400, combats: 'settled' },
 };
 
 /** The launches of the folder, that made last first. */

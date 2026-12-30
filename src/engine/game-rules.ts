@@ -9,10 +9,10 @@ import {
   autoResolvedSetupSeedOf,
   checkPlayedCombat,
   fightMission,
-  fightMissionQuickly,
   missionFights,
   resultOfReport,
   setupSeedOfMission,
+  settledMission,
   tacticalBuildOf,
 } from './mechanics/missions/mission-fight.ts';
 import { isRejection } from './result.ts';
@@ -134,7 +134,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
                 setupSeed: report.setupSeed,
                 redoable: report.redoable,
                 result: resultOfReport(report),
-                ...(report.quick === undefined ? {} : { quick: report.quick }),
+                ...(report.settled === undefined ? {} : { settled: report.settled }),
               },
             ],
       ),
@@ -147,7 +147,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
     },
     checkPlayedCombat,
     fightTacticalCombat: (setupSeed) => fightMission(setupSeed, gdrs),
-    fightQuickCombat: (setupSeed) => fightMissionQuickly(setupSeed, gdrs),
+    settleQuickly: (setupSeed) => settledMission(setupSeed, gdrs),
     advanceTurn(state, fought) {
       const byMission = new Map(fought.map((combat) => [combat.mission, combat]));
       return advanceTurnOf(state, gdrs, { fought: ({ mission }) => byMission.get(mission.id) });

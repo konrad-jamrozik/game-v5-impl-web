@@ -1,9 +1,9 @@
 /**
  * ASIM: plays an Autopilot run, i.e. a Campaign from its start to its Campaign ending, with an engine of its own that
  * keeps nothing. The Web Workers of the Autopilot simulator and the threads of `npm run autopilot:run` both play with it,
- * so that the same seed gives the same run in both. The engine fights the Quick combats itself; the Tactical combats are
- * fought by whoever has the run played, e.g. by other Web Workers. Where the Variant of the run has dice decide its
- * Missions, nobody fights. Nothing here reads a browser.
+ * so that the same seed gives the same run in both. The Tactical combats are fought by whoever has the run played, e.g. by
+ * other Web Workers. Where the Missions are settled quickly, or the Variant of the run has dice decide them, nobody fights.
+ * Nothing here reads a browser.
  */
 import { autopilotAisWith, type BasicAiThresholds } from '../../ai/index.ts';
 import {
@@ -17,7 +17,7 @@ import {
 } from '../../engine/index.ts';
 import { diceOf, rulesVariantOf, tuningOf, type MissionsByDice, type Variant } from '../variants/variant.ts';
 import { resultByDice } from './dice.ts';
-import { foughtQuickly, quickPacked, type CombatFought } from './fighting.ts';
+import type { CombatFought } from './fighting.ts';
 import { TurnReader } from './turn-measures.ts';
 import {
   decidedBy,
@@ -198,10 +198,8 @@ class Clock {
 /** Reads what came about in a Campaign, Turn by Turn. */
 class Reader {
   private readonly engine: Engine;
-  private readonly quick: boolean;
   private readonly whole: boolean;
   private readonly game: Played;
-  private readonly clock: Clock;
   private readonly initialAgents: number;
   private readonly turnReader: TurnReader;
   private turns = 0;
@@ -212,18 +210,16 @@ class Reader {
   private seen: SeenCombat[] = [];
   private toldAt = -Infinity;
 
-  constructor(engine: Engine, setup: RunSetup, whole: boolean, game: Played, clock: Clock) {
+  constructor(engine: Engine, whole: boolean, game: Played) {
     this.engine = engine;
-    this.quick = decidedBy(setup) === 'quick';
     this.whole = whole;
     this.game = game;
-    this.clock = clock;
     this.initialAgents = value(engine.player.queries.getCurrentLiveWorldState()).agents.length;
     this.turnReader = new TurnReader(game.data.game, game.thresholds);
   }
 
   /** Takes what the Turn that has just ended brought; `fought` has its Tactical combats by their setup seeds. */
-  async readTurn(fought: ReadonlyMap<string, CombatFought>): Promise<void> {
+  readTurn(fought: ReadonlyMap<string, CombatFought>): void {
     const report = value(this.engine.player.queries.getTurnReport());
     if (report === null || report.turn === this.toldTurn) {
       return;
@@ -261,15 +257,8 @@ class Reader {
         end: endOfReport(combat),
         ms: own?.ms ?? null,
       });
-      if (!this.whole) {
-        continue;
-      }
-      if (own !== null) {
+      if (this.whole && own !== null) {
         this.seen.push([this.numbered, own.seen]);
-      } else if (this.quick) {
-        // The engine tells only how the Quick combat of a Mission ended. To fight it once more takes a millisecond.
-        const quick = foughtQuickly(setupSeed);
-        this.seen.push([this.numbered, await this.clock.pause(() => quickPacked(quick))]);
       }
     }
   }
@@ -343,8 +332,8 @@ async function played(
       hear(news, clock.worked());
     }
   };
-  const read = async (atOnce: boolean): Promise<void> => {
-    await reader?.readTurn(fought);
+  const read = (atOnce: boolean): void => {
+    reader?.readTurn(fought);
     fought.clear();
     tell(atOnce);
   };
@@ -361,7 +350,7 @@ async function played(
         randomNumbers: (count) => Array.from({ length: count }, (_, place) => place + 1),
         // Between two steps of the Autopilot AI, i.e. after each Turn.
         yieldToHost: async () => {
-          await read(false);
+          read(false);
           await clock.pause(rest);
         },
         // One after the other, so that a run is one thread's work, as it is where it is played alone.
@@ -387,12 +376,12 @@ async function played(
     const { globalConfiguration, campaign, autopilot } = engine.session;
     value(await globalConfiguration.set('autosaveLimit', 0));
     value(await campaign.create({ seed: setup.seed }));
-    reader = new Reader(engine, setup, whole, game, clock);
+    reader = new Reader(engine, whole, game);
     const { engagementId } = value(
       await autopilot.engage(
         setup.ai,
         { kind: 'turnAdvancements', count: setup.turns ?? NO_LIMIT },
-        { quickCombats: decidedBy(setup) === 'quick' },
+        { settlesQuickly: decidedBy(setup) === 'settled' },
       ),
     );
     stopping.disengage = () => {
@@ -409,7 +398,7 @@ async function played(
           ? 'stopped'
           : 'failed';
     failure = state === 'failed' ? (detail ?? `Autopilot was disengaged: ${reason}`) : null;
-    await read(true);
+    read(true);
   } catch (error) {
     state = 'failed';
     failure = error instanceof Error ? error.message : String(error);

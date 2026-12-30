@@ -244,7 +244,7 @@ describe('Terminal CLI', () => {
     expect(readable).toContain('attacks:');
   });
 
-  it('has Autopilot fight Quick combats where its command ends with "quick"', async () => {
+  it('has Missions settled quickly where a command says "settled": those of Autopilot, or one of the player', async () => {
     const engine = await start(new MemoryStorage());
     const asked: unknown[] = [];
     const { session } = engine;
@@ -261,12 +261,14 @@ describe('Terminal CLI', () => {
         },
       },
     };
-    await run(watched, ['engage basic turns 3 quick', 'auto basic turn quick', 'auto basic single']);
+    await run(watched, ['engage basic turns 3 settled', 'auto basic turn settled', 'auto basic single']);
     expect(asked).toEqual([
-      [{ kind: 'turnAdvancements', count: 3 }, { quickCombats: true }],
-      [{ kind: 'turnActions' }, { quickCombats: true }],
-      [{ kind: 'singleAction' }, { quickCombats: false }],
+      [{ kind: 'turnAdvancements', count: 3 }, { settlesQuickly: true }],
+      [{ kind: 'turnActions' }, { settlesQuickly: true }],
+      [{ kind: 'singleAction' }, { settlesQuickly: false }],
     ]);
+    const [, refused] = await run(engine, ['new settled', 'next mission-99 settled']);
+    expect(parse(refused).error.reason).toBe('unknown_mission');
   });
 
   it('prints the whole result in both Output forms', async () => {

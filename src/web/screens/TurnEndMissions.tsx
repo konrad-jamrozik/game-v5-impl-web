@@ -1,18 +1,23 @@
 /**
  * MISSION, Mission resolution: what stands between the Advance turn button and the new Turn while Missions are Deployed: the
- * Missions dialog. This component keeps what the Player decides in it, also over a reload of the page, and hands the
- * Missions that they have played to the Advance turn.
+ * Missions dialog. This component keeps what the Player decides in it, what they have played also over a reload of the page,
+ * and hands the Missions that are not auto-resolved to the Advance turn.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CurrentLiveWorldStateView, MissionCombat, PlayedMission } from '../../engine/index.ts';
+import type { CurrentLiveWorldStateView, DecidedMission, MissionCombat } from '../../engine/index.ts';
 import { enemyLook } from '../enemy-look.ts';
 import { keepFought, useMissionFights } from '../missions/mission-fights.ts';
 import { watchedMission, type MissionOnScreen } from '../missions/mission-on-screen.ts';
 import { missionsAhead, titleOfMission, type MissionAhead } from '../missions/missions-ahead.ts';
-import { isPlayed, keepPlayedFights, playedFights, type PlayedFight } from '../missions/played-missions.ts';
+import { isPlayed, keepPlayedFights, playedFights, type DecidedFight } from '../missions/played-missions.ts';
 import { kindOfName } from '../../simulators/recordings/recording.ts';
-import { notify, type Snapshot } from '../store.ts';
+import { notify, theEngine, type Snapshot } from '../store.ts';
 import { MissionsDialog } from './MissionsDialog.tsx';
+
+function oddsOf(setupSeed: string): number | null {
+  const odds = theEngine().session.combatSimulator.getOdds(setupSeed);
+  return odds.ok ? odds.value : null;
+}
 
 export function TurnEndMissions(props: {
   snapshot: Snapshot;
@@ -26,18 +31,18 @@ export function TurnEndMissions(props: {
   /** Opens the Mission screen. */
   onShow: (mission: MissionOnScreen) => void;
   onNotYet: () => void;
-  onContinue: (played: readonly PlayedMission[]) => void;
+  onContinue: (decided: readonly DecidedMission[]) => void;
 }) {
   const { snapshot, state, combats, onShow } = props;
   const { fights } = useMissionFights();
   const missions = useMemo(
-    () => missionsAhead(combats, (mission) => titleOfMission(state, mission)),
+    () => missionsAhead(combats, (mission) => titleOfMission(state, mission), oddsOf),
     [combats, state],
   );
-  const [decided, setDecided] = useState<ReadonlyMap<string, PlayedFight>>(() => {
+  const [decided, setDecided] = useState<ReadonlyMap<string, DecidedFight>>(() => {
     const kept = playedFights();
     return new Map(
-      combats.flatMap(({ setupSeed }): [string, PlayedFight][] => {
+      combats.flatMap(({ setupSeed }): [string, DecidedFight][] => {
         const played = kept.get(setupSeed);
         return played === undefined ? [] : [[setupSeed, played]];
       }),
@@ -56,6 +61,18 @@ export function TurnEndMissions(props: {
   );
   const armorScale = Math.max(1, ...(snapshot.gameData?.armors ?? []).map(({ armor }) => armor));
 
+  const settle = (those: readonly MissionAhead[]) => {
+    const all = new Map(decided);
+    for (const { setupSeed } of those) {
+      const settled = theEngine().session.combatSimulator.settleQuickly(setupSeed);
+      if (!settled.ok) {
+        notify('error', settled.error.message);
+        return;
+      }
+      all.set(setupSeed, { setupSeed, redoable: true, settled: settled.value });
+    }
+    setDecided(all);
+  };
   const play = ({ title, setupSeed }: MissionAhead) => {
     const earlier = decided.get(setupSeed);
     onShow({
@@ -69,7 +86,7 @@ export function TurnEndMissions(props: {
       onFought: (fought) => {
         const kept = keepFought(setupSeed, fought);
         if (kept.ok) {
-          // MISSION, Redoing a Mission: only one that was auto-resolved first can be redone.
+          // MISSION, Redoing a Mission: one that the Player plays from the start stands.
           setDecided(
             new Map([
               ...decided,
@@ -99,6 +116,7 @@ export function TurnEndMissions(props: {
       missions={missions}
       decided={decided}
       onDecide={setDecided}
+      onSettle={settle}
       enemyLook={lookOfEnemy}
       armorScale={armorScale}
       covered={props.covered}
@@ -108,9 +126,13 @@ export function TurnEndMissions(props: {
       onNotYet={props.onNotYet}
       onContinue={() => {
         props.onContinue(
-          missions.flatMap(({ mission, setupSeed }) => {
+          missions.flatMap(({ mission, setupSeed }): DecidedMission[] => {
             const how = played.get(setupSeed);
-            return how === undefined ? [] : [{ mission, ...how }];
+            return decided.get(setupSeed)?.settled !== undefined
+              ? [{ mission, settled: true }]
+              : how === undefined
+                ? []
+                : [{ mission, ...how }];
           }),
         );
       }}
