@@ -33,7 +33,10 @@ import { gainOf, victoryWay } from './leads.ts';
 export interface CampaignAssumptions {
   /** How many of the Missions on which they go are Won; the others are Lost. */
   readonly won: number;
-  /** Which share of the Enemies' Combat rating a team needs to go. Any other Response Mission site Expires. */
+  /**
+   * Which share of the Enemies' Combat rating a team of average Agents needs to go. Any other Response Mission site
+   * Expires. The best go on a Mission, so the true share is higher.
+   */
   readonly margin: number;
   /** How many of all Agents go on each Mission, as far as the Transport cap and the Team limit let them. */
   readonly team: number;
@@ -52,19 +55,22 @@ export interface CampaignAssumptions {
   readonly equipment: number;
 }
 
-/** What is assumed unless somebody says otherwise. */
+/**
+ * What is assumed unless somebody says otherwise: what the Basic Autopilot AI does in its own Campaigns, in round numbers.
+ * `npm run autopilot:read` tells it, e.g. how many are Killed in a Lost Mission, so they are found anew where the two differ.
+ */
 export const USUAL_CAMPAIGN: CampaignAssumptions = {
   won: 90,
-  margin: 120,
-  team: 60,
+  margin: 100,
+  team: 25,
   initiativeEvery: 10,
-  killedWon: 2,
-  killedLost: 30,
-  contracting: 33,
-  training: 33,
-  investigators: 4,
-  hiring: 35,
-  equipment: 25,
+  killedWon: 6,
+  killedLost: 40,
+  contracting: 40,
+  training: 10,
+  investigators: 2,
+  hiring: 20,
+  equipment: 5,
 };
 
 /** A better and a worse Player win so many more, or fewer, of a hundred Missions on which they go. */

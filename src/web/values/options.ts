@@ -42,7 +42,7 @@ export interface ValuesOptions {
   readonly factions: FactionAssumptions;
   /** How many Turns the tab of the Factions shows. */
   readonly turns: number;
-  readonly campaign: CampaignAssumptions;
+  readonly assumed: CampaignAssumptions;
   /** How many Turns the tab of the Campaign shows. */
   readonly campaignTurns: number;
   /** The kind of values that the last tab shows. */
@@ -113,7 +113,7 @@ function opening({ agentArchetype: { weapon, armor } }: Pick<GdrCatalog, 'agentA
     investigators: { agents: 4, level: 300 },
     factions: { won: 70, withStartingFunding: false, teams: 3, team: { agents: 4, level: 300 } },
     turns: 200,
-    campaign: USUAL_CAMPAIGN,
+    assumed: USUAL_CAMPAIGN,
     campaignTurns: 400,
     kind: '',
   };
@@ -149,7 +149,7 @@ export function valuesOptionsOf(
   const { weapon, armor } = team;
   const carried = recordOf(team['explosives']);
   const factions = recordOf(held['factions']);
-  const campaign = recordOf(held['campaign']);
+  const assumed = recordOf(held['assumed']);
   return {
     tab: VALUES_TABS.find(({ tab }) => tab === held['tab'])?.tab ?? first.tab,
     team: {
@@ -176,9 +176,9 @@ export function valuesOptionsOf(
       team: teamKept(factions['team'], first.factions.team),
     },
     turns: numberWithin(held['turns'], LIMITS.turns, first.turns),
-    campaign: (Object.keys(CAMPAIGN_LIMITS) as (keyof CampaignAssumptions)[]).reduce<CampaignAssumptions>(
-      (all, key) => ({ ...all, [key]: numberWithin(campaign[key], CAMPAIGN_LIMITS[key], all[key]) }),
-      first.campaign,
+    assumed: (Object.keys(CAMPAIGN_LIMITS) as (keyof CampaignAssumptions)[]).reduce<CampaignAssumptions>(
+      (all, key) => ({ ...all, [key]: numberWithin(assumed[key], CAMPAIGN_LIMITS[key], all[key]) }),
+      first.assumed,
     ),
     campaignTurns: numberWithin(held['campaignTurns'], LIMITS.turns, first.campaignTurns),
     kind: typeof held['kind'] === 'string' ? held['kind'] : first.kind,

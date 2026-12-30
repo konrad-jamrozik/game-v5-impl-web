@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import { gdrsOfVariant } from '../../engine/index.ts';
 import {
+  USUAL_CAMPAIGN,
   WON_APART,
   campaignEstimate,
   campaignEstimates,
@@ -21,7 +22,7 @@ import { PropertyName } from './ValueFields.tsx';
 import { Answers, GroupValues, OptionNumber, ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
 
 export function ValuesCampaign({ editing, gdrs, options, onOptions }: ValuesTabProps) {
-  const { campaign: assumed, campaignTurns: turns } = options;
+  const { assumed, campaignTurns: turns } = options;
   const { rules } = useTried();
   const estimates = useMemo(() => campaignEstimates(gdrs, assumed, turns), [gdrs, assumed, turns]);
   const inGame = useMemo(() => {
@@ -30,18 +31,21 @@ export function ValuesCampaign({ editing, gdrs, options, onOptions }: ValuesTabP
   }, [rules, assumed, turns]);
   const columns = campaignColumns(gdrs);
   const assume = (change: Partial<CampaignAssumptions>) => {
-    onOptions({ campaign: { ...assumed, ...change } });
+    onOptions({ assumed: { ...assumed, ...change } });
   };
   return (
     <div className="values-row values-tab-campaign">
       <div className="values-stack">
-        <ValuesPane title="What is assumed of the Player" help="These are no values of the game">
+        <ValuesPane
+          title="What is assumed of the Player"
+          help="These are no values of the game. At first they are what the Basic Autopilot AI does in its Campaigns"
+        >
           <div className="values-assumed">
             {ASSUMED.map(({ key, name, help }) => (
               <OptionNumber
                 key={key}
                 label={name}
-                help={help}
+                help={`${help}. Usually ${USUAL_CAMPAIGN[key]}`}
                 testId={`values-campaign-${key}`}
                 value={assumed[key]}
                 limits={CAMPAIGN_LIMITS[key]}

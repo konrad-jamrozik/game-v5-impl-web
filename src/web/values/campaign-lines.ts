@@ -28,7 +28,7 @@ export const ASSUMED: readonly {
   {
     key: 'margin',
     name: 'Combat rating they need, %',
-    help: 'In percent of that of the Enemies. They go nowhere with less, so such a Response Mission site Expires',
+    help: 'Of average Agents, in percent of that of the Enemies. They go nowhere with less, so such a Response Mission site Expires. The best go, so in truth they have more',
   },
   {
     key: 'team',
