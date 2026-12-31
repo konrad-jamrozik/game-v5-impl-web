@@ -539,6 +539,20 @@ async function captureShootingSimulator(page: Page): Promise<void> {
 }
 
 /**
+ * OSIM, the One-on-one simulator, in a new page opened at the address that shows it at once: the two Combatants it opens
+ * with, their Compared Stats, and the counts of the Duels that its Fight button fights, once all of them are over.
+ */
+async function captureOneOnOneSimulator(page: Page): Promise<void> {
+  await page.setViewportSize(DESIGNER_WINDOW);
+  await page.goto(`${baseURL}/?one-on-one-simulator`);
+  await expect(id(page, 'one-on-one-simulator')).toBeVisible();
+  await expect(id(page, 'osim-compared').locator('.osim-line').first()).toBeVisible();
+  await id(page, 'osim-fight').click();
+  await expect(id(page, 'osim-progress')).toHaveText(/^20 of 20 Duels fought$/, { timeout: 300_000 });
+  await shootWindow(page, 'one-on-one-simulator');
+}
+
+/**
  * Writes the time of this capture under each picture whose content changed, in the screen specifications next to the
  * output directory, i.e. `docs/specs/design/ui/screens` of the Spec repo, as a "_Captured on YYYY-MM-DD HH:MM UTC._"
  * paragraph, so that a reader sees how old each picture is. A picture that came out the same keeps its time. Uses the
@@ -598,7 +612,13 @@ try {
   });
   context.setDefaultTimeout(30_000);
   await context.addInitScript(fixValues, CLOCK.getTime());
-  for (const step of [capture, captureMainMenu, captureQuickCombatSimulator, captureShootingSimulator]) {
+  for (const step of [
+    capture,
+    captureMainMenu,
+    captureQuickCombatSimulator,
+    captureShootingSimulator,
+    captureOneOnOneSimulator,
+  ]) {
     const page = await context.newPage();
     try {
       await step(page);

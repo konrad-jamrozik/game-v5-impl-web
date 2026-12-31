@@ -67,6 +67,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Shooting simulator options',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
+  oneOnOneSimulatorOptions: {
+    name: 'One-on-one simulator options',
+    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
+  },
   autopilotSimulatorSetup: {
     name: 'Autopilot simulator setup',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),

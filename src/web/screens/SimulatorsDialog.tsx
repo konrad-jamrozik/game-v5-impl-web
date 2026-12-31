@@ -15,6 +15,7 @@ import { RecordingsList } from './RecordingsList.tsx';
 const TEST_IDS: Readonly<Record<Simulator, string>> = {
   autopilotSimulator: 'open-autopilot-simulator',
   combatSimulator: 'open-combat-simulator',
+  oneOnOneSimulator: 'open-one-on-one-simulator',
   shootingSimulator: 'open-shooting-simulator',
   tacticsSimulator: 'open-tactics-simulator',
   testSuite: 'open-test-suite',

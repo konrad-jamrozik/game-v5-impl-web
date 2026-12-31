@@ -26,6 +26,11 @@ const SIMULATORS: readonly OfferedSimulator[] = [
       'Two teams fight a Tactical combat on a Combat map in three dimensions, or a Quick combat without one.',
   },
   {
+    simulator: 'oneOnOneSimulator',
+    name: 'One-on-one simulator',
+    purpose: 'Two Combatants side by side, Stat by Stat, and who wins how often when they fight Duels.',
+  },
+  {
     simulator: 'shootingSimulator',
     name: 'Shooting simulator',
     purpose: 'The shots of one shooter at one target, measured and tuned.',

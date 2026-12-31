@@ -12633,3 +12633,211 @@ select.value-refused {
   word-spacing: normal;
   user-select: all;
 }
+
+/* OSIM, Layout: the first Combatant on the left, the second on the right, the Compared Stats between them, and the Duels
+   below all three. Each column scrolls alone where the window is too low for it. */
+.osim-body {
+  display: grid;
+  grid-template-columns: minmax(340px, 370px) minmax(0, 1fr) minmax(340px, 370px);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.osim-body > .pane {
+  overflow: auto;
+}
+
+.osim-side {
+  font-size: 13px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.osim-who,
+.osim-gear,
+.osim-explosives,
+.osim-duels-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.osim-who select {
+  flex: 1;
+  height: 28px;
+}
+
+.osim-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.osim-field .simulator-number {
+  width: 56px;
+  height: 28px;
+  text-align: right;
+}
+
+.osim-field select {
+  height: 28px;
+}
+
+.osim-levels {
+  margin: 8px 0;
+}
+
+.osim-levels .simulator-number {
+  width: 56px;
+}
+
+.osim-attribute {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.osim-word {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.osim-gear .osim-explosives {
+  width: 100%;
+}
+
+.osim-load {
+  width: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+
+/* OSIM, Compared Stats: each line holds the value of the first, the Stat, and the value of the second. Each bar reaches
+   out from the middle, and that of the better of the two is bright. */
+.osim-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.osim-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.osim-stat-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.osim-stat small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.osim-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  font: 13px var(--font-figure);
+}
+
+.osim-bar i {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  opacity: 0.35;
+}
+
+.osim-bar b {
+  position: relative;
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.osim-bar-first {
+  justify-content: flex-end;
+}
+
+.osim-bar-first i {
+  right: 0;
+  background: var(--positive);
+}
+
+.osim-bar-second i {
+  left: 0;
+  background: var(--danger);
+}
+
+.osim-better i {
+  opacity: 0.85;
+}
+
+.osim-better b {
+  color: var(--text);
+}
+
+/* OSIM, Duels: the controls on one line, and under them the counts, which are dimmed once they are old. */
+.osim-duels {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.osim-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.osim-old .osim-count-bar,
+.osim-old .osim-count-lines {
+  opacity: 0.45;
+}
+
+.osim-old-mark {
+  padding: 0 6px;
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  font-size: 12px;
+}
+
+.osim-count-bar {
+  display: flex;
+  height: 12px;
+  margin: 6px 0;
+}
+
+.osim-count-first {
+  background: var(--positive);
+}
+
+.osim-count-neither {
+  background: var(--border);
+}
+
+.osim-count-second {
+  background: var(--danger);
+}
+
+.osim-count-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 14px;
+}

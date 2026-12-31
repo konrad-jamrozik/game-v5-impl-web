@@ -9,6 +9,7 @@ import { AutopilotSimulator } from './screens/AutopilotSimulator.tsx';
 import { Campaign } from './screens/Campaign.tsx';
 import { CombatSimulator } from './screens/CombatSimulator.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
+import { OneOnOneSimulator } from './screens/OneOnOneSimulator.tsx';
 import { ShootingSimulator } from './screens/ShootingSimulator.tsx';
 import { TacticsSimulator } from './screens/TacticsSimulator.tsx';
 import { TestSuiteScreen } from './screens/TestSuiteScreen.tsx';
@@ -156,6 +157,8 @@ export function App() {
           />
         ) : simulator === 'shootingSimulator' ? (
           <ShootingSimulator onClose={closeSimulator} />
+        ) : simulator === 'oneOnOneSimulator' ? (
+          <OneOnOneSimulator onClose={closeSimulator} />
         ) : simulator === 'valuesScreen' ? (
           <ValuesScreen onClose={closeSimulator} />
         ) : (

@@ -65,6 +65,7 @@ describe('GUI: Changed settings', () => {
       'tacticsSimulatorViewOptions',
       'missionScreenViewOptions',
       'shootingSimulatorOptions',
+      'oneOnOneSimulatorOptions',
       'autopilotSimulatorSetup',
       'valuesScreenOptions',
       'triedVariant',

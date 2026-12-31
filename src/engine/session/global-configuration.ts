@@ -198,6 +198,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
       'A JSON object of the edits of the Shooting values and of the controls, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
+  // OSIM, Values: both setups of the One-on-one simulator, the Duel distance, the Combat mode, and how many Duels are
+  // fought, as a JSON object, or empty text for the Game build default. What each may be is checked where they are read.
+  {
+    setting: 'oneOnOneSimulatorOptions',
+    name: 'One-on-one simulator options',
+    gameBuildDefault: '',
+    permitted: 'A JSON object of the setups and of the controls, or empty text for the Game build default',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
+  },
   // ASIM, Launch and What-if: what the controls of the Autopilot simulator were last set to, as a JSON object, or empty
   // text for the Game build default. What each may be is checked where they are read.
   {

@@ -6,11 +6,12 @@
 /**
  * The key of each. CSIM, Opening the Combat simulator; SSIM, Opening the Shooting simulator; TSIM, Opening the Tactics
  * simulator; TSUITE, Opening the Test suite screen, beside whose key the query may name a fight and a kept Test run,
- * see `tactics/test-address.ts`; and ASIM, Opening the Autopilot simulator.
+ * see `tactics/test-address.ts`; ASIM, Opening the Autopilot simulator; and OSIM, Opening the One-on-one simulator.
  */
 export const SIMULATOR_QUERIES = {
   autopilotSimulator: 'autopilot-simulator',
   combatSimulator: 'combat-simulator',
+  oneOnOneSimulator: 'one-on-one-simulator',
   shootingSimulator: 'shooting-simulator',
   tacticsSimulator: 'tactics-simulator',
   testSuite: 'tactical-ai-tests',

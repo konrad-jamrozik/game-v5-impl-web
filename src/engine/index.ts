@@ -30,7 +30,7 @@ import type {
   PlayerApi,
   TutorialBubbleView,
 } from './player-api.ts';
-import { fail, isRejection, ok, type Rejection, type Result } from './result.ts';
+import { fail, isRejection, malformed, ok, type Rejection, type Result } from './result.ts';
 import type { MissionCombat } from './rules.ts';
 import {
   CONTROLLER,
@@ -119,7 +119,11 @@ import type {
   TacticalRules,
   TacticalStrainRules,
 } from './mechanics/tactical-combat/tactical-state.ts';
-import { attributeStatsOf, type AttributeStats } from './mechanics/tactical-combat/attribute-stats.ts';
+import {
+  attributeStatsOf,
+  statsAgainst,
+  type AttributeStats,
+} from './mechanics/tactical-combat/attribute-stats.ts';
 import type { Attributes } from './mechanics/tactical-combat/attributes.ts';
 import { playedSetupSeedOf as playedSeedOf, tacticalBuildOf } from './mechanics/missions/mission-fight.ts';
 import { catalogFor } from './variants.ts';
@@ -219,6 +223,7 @@ export {
   levelAfter,
   levelAfterMissions,
   levelWord,
+  levelWounded,
   mostHealthOf,
   type Attribute,
   type Attributes,
@@ -1259,6 +1264,23 @@ export const playedSetupSeedOf = (setupSeed: string, state: TacticalCombatState)
 /** ATTR, Stats: what the twelve Attributes of a person come to by the values of the Game build; see `attributeStatsOf`. */
 export const statsOfAttributes = (attributes: Attributes): AttributeStats =>
   attributeStatsOf(tacticalBuildOf(bootstrapGdrCatalog()).content, attributes);
+
+/**
+ * DUEL, Compared Stats: the Stats of the Combatant `combatant` of a Tactical combat as they are in it now, against the
+ * Combatant `other`, by the values that it is fought with; see `statsAgainst`.
+ */
+export const comparedStatsOf = (
+  state: TacticalCombatState,
+  combatant: string,
+  other: string,
+): Result<AttributeStats> =>
+  answered(state.variant, (gdrs) => {
+    const person = state.combatants.find((each) => each.id === combatant);
+    const opponent = state.combatants.find((each) => each.id === other);
+    return person === undefined || opponent === undefined
+      ? malformed('Compared Stats are asked for two Combatants of the Tactical combat.')
+      : statsAgainst(tacticalBuildOf(gdrs).content, state.mode, person, opponent);
+  });
 
 /** MAPGEN: what `createMapGeneratorTools` offers. */
 interface MapGeneratorTools {

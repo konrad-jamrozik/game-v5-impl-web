@@ -1,13 +1,15 @@
 /**
  * ATTR, Stats: what the twelve Attributes of a person come to, as whoever looks at the person outside of a Tactical
  * combat is told it: the Stats of somebody unhurt in the Simultaneous Combat mode, in which every Mission is fought.
- * Where a Stat sets two people against each other, the other one has the `exact_level` in every Attribute.
+ * Where a Stat sets two people against each other, the other one has the `exact_level` in every Attribute. DUEL, Compared
+ * Stats: the same of somebody as they are in a Tactical combat, against their opponent.
  */
-import { mostHealthOf, strikeChanceOf, type Attributes } from './attributes.ts';
+import { allAt, mostHealthOf, strikeChanceOf, type Attributes } from './attributes.ts';
 import { hearingDistance, hidingDistanceOf, noticingDistance } from './detection.ts';
 import { stepTypeRules } from './movement.ts';
 import { statsOf } from './stats.ts';
 import type { TacticalContent } from './tactical-combat.ts';
+import type { CombatMode } from './tactical-state.ts';
 
 /** Each number is in hundredths, but where its comment says otherwise. */
 export interface AttributeStats {
@@ -50,15 +52,37 @@ export function attributeStatsOf(
   content: Pick<TacticalContent, 'rules' | 'strain' | 'detection' | 'ai'>,
   attributes: Attributes,
 ): AttributeStats {
+  const unhurt = (of: Attributes): StatsPerson => {
+    const health = mostHealthOf(content.rules, of.toughness);
+    return { attributes: of, healthHundredths: health, mostHealthHundredths: health };
+  };
+  return statsAgainst(content, 'simultaneous', unhurt(attributes), unhurt(allAt(content.rules.exactLevel)));
+}
+
+/** Somebody whose Stats are asked for: their Attributes, and the Health that they have left of the most they can have. */
+interface StatsPerson {
+  readonly attributes: Attributes;
+  readonly healthHundredths: number;
+  readonly mostHealthHundredths: number;
+}
+
+/**
+ * DUEL, Compared Stats: the Stats of somebody as they are in a Tactical combat of a Combat mode, i.e. with what their
+ * wounds take from their Combat skills. Where a Stat sets two people against each other, it sets them against `other`, as
+ * that one is. Their Health is the Health that they have left.
+ */
+export function statsAgainst(
+  content: Pick<TacticalContent, 'rules' | 'strain' | 'detection' | 'ai'>,
+  mode: CombatMode,
+  person: StatsPerson,
+  other: StatsPerson,
+): AttributeStats {
   const { rules, strain, detection, ai } = content;
-  const health = mostHealthOf(rules, attributes.toughness);
-  const stats = statsOf(
-    { rules, strain, mode: 'simultaneous' },
-    { attributes, healthHundredths: health, mostHealthHundredths: health },
-  );
-  const other = rules.exactLevel;
+  const stats = statsOf({ rules, strain, mode }, person);
+  const { attributes } = person;
+  const { perception, stealth } = other.attributes;
   return {
-    health,
+    health: person.healthHundredths,
     carryingCapacity: stats.carryingCapacity,
     throwRange: stats.throwRange,
     standardPace: stats.standardPace,
@@ -67,14 +91,22 @@ export function attributeStatsOf(
     energyRecovery: stats.energyRecovery,
     firingCone: stats.cone,
     throwScatter: rules.throwScatter * stats.scatter,
-    strikeChance: strikeChanceOf(rules, stats.meleeSkill, other),
-    noticedFrom: noticingDistance(detection, detection.standardNoticingDistance, other, attributes.stealth),
-    heardFrom: Math.max(0, hearingDistance(detection, detection.standardNoise, other, attributes.stealth)),
+    strikeChance: strikeChanceOf(rules, stats.meleeSkill, statsOf({ rules, strain, mode }, other).meleeSkill),
+    noticedFrom: noticingDistance(
+      detection,
+      detection.standardNoticingDistance,
+      perception,
+      attributes.stealth,
+    ),
+    heardFrom: Math.max(
+      0,
+      hearingDistance(detection, detection.standardNoise, perception, attributes.stealth),
+    ),
     noticesFrom: noticingDistance(
       detection,
       detection.standardNoticingDistance,
       attributes.perception,
-      other,
+      stealth,
     ),
     hidingDistance: hidingDistanceOf(detection, attributes.perception),
     sightRange: stats.sightRange,
