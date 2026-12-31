@@ -39,7 +39,7 @@ interface PassRequest {
 
 /** What a command played for a step. */
 export interface Played {
-  /** E.g. "3. The first 100 Turns, the small sample, with cheaper-rifles". */
+  /** E.g. "3. The first 150 Turns, the small sample, with cheaper-rifles". */
   readonly what: string;
   /** The names of what it kept, e.g. "k3f9". */
   readonly kept: readonly string[];

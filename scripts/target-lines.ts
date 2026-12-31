@@ -43,6 +43,7 @@ import { FIRST_TURNS, earnedIn, valuesOfCase } from './limit-cases.ts';
 import { fightsThatCount, oddsFightsOf, partToTestBy, type OddsFight } from './odds-fights.ts';
 import { foretoldOf, largestGap, oddsByModel } from './odds-gaps.ts';
 import {
+  EARLY_TURNS,
   TIERS,
   exactly,
   isVictory,
@@ -78,11 +79,11 @@ export const CAMPAIGNS: Readonly<
   >
 > = {
   small: {
-    3: { runs: 40, turns: FIRST_TURNS, combats: 'settled' },
+    3: { runs: 40, turns: EARLY_TURNS, combats: 'settled' },
     4: { runs: 40, turns: 400, combats: 'settled' },
   },
   full: {
-    3: { runs: 12, turns: FIRST_TURNS, combats: 'tactical' },
+    3: { runs: 12, turns: EARLY_TURNS, combats: 'tactical' },
     4: { runs: 200, turns: 400, combats: 'settled' },
   },
 };

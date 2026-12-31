@@ -9,13 +9,16 @@ import { quantile } from '../src/simulators/runs/comparing.ts';
 import { lossShareOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import { FIRST_TURNS } from './limit-cases.ts';
 
+/** BPASS: so many Turns of a Campaign are played for tier 3; Panic and Armor are read after `FIRST_TURNS` of them. */
+export const EARLY_TURNS = 150;
+
 /** BPASS: the Limit cases, which come before the Balance tiers, and the four of these. */
 export type Tier = 'limits' | '1' | '2' | '3' | '4';
 export const TIERS: Readonly<Record<Tier, string>> = {
   limits: 'Limit cases',
   1: '1. Weapons and Armor',
   2: '2. Single Missions',
-  3: '3. The first 100 Turns',
+  3: `3. The first ${EARLY_TURNS} Turns`,
   4: '4. Whole Campaigns',
 };
 
@@ -219,7 +222,7 @@ export const middleAfter = (
 export function responsesWon(campaigns: readonly Pick<RunDigest, 'sites'>[]): Measured | null {
   const sites = campaigns
     .flatMap((campaign) => campaign.sites)
-    .filter((site) => site.kind === 'Response' && site.level === EARLY_LEVEL && site.created <= FIRST_TURNS);
+    .filter((site) => site.kind === 'Response' && site.level === EARLY_LEVEL && site.created <= EARLY_TURNS);
   return shareOf(sites.filter(({ result }) => result === 'Won').length, sites.length);
 }
 
