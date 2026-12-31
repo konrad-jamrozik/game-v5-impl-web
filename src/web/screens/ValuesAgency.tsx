@@ -33,9 +33,12 @@ export function ValuesAgents({ editing, gdrs }: ValuesTabProps) {
           <GroupValues
             editing={editing}
             group="agent_archetypes"
-            names={['level', 'weapon', 'armor']}
+            names={['level', 'level_spread', 'weapon', 'armor']}
             kinds={{ weapon: { choices: weaponChoices(gdrs) }, armor: { choices: armorChoices(gdrs) } }}
-            notes={{ level: 'Their level in each of the twelve Attributes' }}
+            notes={{
+              level: 'Their level on average in each of the twelve Attributes',
+              level_spread: 'By how many levels chance can make an Attribute better or worse than that',
+            }}
           />
         </ValuesPane>
         <ValuesPane title="Their work">
@@ -49,7 +52,7 @@ export function ValuesAgents({ editing, gdrs }: ValuesTabProps) {
         </ValuesPane>
       </div>
       <div className="values-stack values-made">
-        <ValuesPane title="An Agent as they are hired" help="Before the Agency buys any Upgrade">
+        <ValuesPane title="An average Agent as they are hired" help="Before the Agency buys any Upgrade">
           <Answers testId="values-agents" lines={agentLines(answers)} />
         </ValuesPane>
         <ValuesPane title="Work capacity">

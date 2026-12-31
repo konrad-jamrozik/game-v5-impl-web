@@ -353,6 +353,7 @@ const schemas = {
       description: z.string().min(1),
       // ATTR: a level is read into its whole number of hundredths; a Toughness is more than 0.
       level: hundredths(1),
+      level_spread: whole(0),
       weapon: id,
       armor: id,
     })
@@ -362,6 +363,7 @@ const schemas = {
       name: g.name,
       description: g.description,
       level: g.level,
+      levelSpread: g.level_spread,
       weapon: g.weapon,
       armor: g.armor,
     })),
@@ -1522,7 +1524,7 @@ const schemas = {
       type: z.literal('AttributeParameters'),
       level_cost: z.int().min(1).max(100_000),
       level_cost_growth: hundredths(100),
-      mission_points: z.int().min(0).max(100_000),
+      mission_points: z.array(z.int().min(0).max(100_000)).min(1),
     })
     .transform((g) => ({
       type: g.type,
@@ -1544,7 +1546,7 @@ const schemas = {
           mapping({
             archetype: id,
             count: whole(1),
-            missions: z.int().min(0).max(1000).optional(),
+            level: hundredths(1).optional(),
             weapon: id.optional(),
             armor: id.optional(),
             explosives: explosivesCarried.optional(),
@@ -1560,7 +1562,7 @@ const schemas = {
       combatants: g.combatants.map((row) => ({
         archetype: row.archetype,
         count: row.count,
-        missions: row.missions ?? 0,
+        level: row.level ?? null,
         weapon: row.weapon ?? null,
         armor: row.armor ?? null,
         explosives: row.explosives ?? null,
@@ -2035,7 +2037,7 @@ function combatantArchetypesOf(
 /**
  * ATTR, Combatant archetype and TacticalCombatTeam: each side has at least one of each, no two Combatant archetypes and
  * no two teams of one side have the same name, the Weapon of a Combatant is one that a WeaponHandling names, a team is
- * made of Combatant archetypes of its side, and nobody but an Agent has survived Missions.
+ * made of Combatant archetypes of its side, and nobody has a level above LEVEL_MAX.
  */
 function combatantArchetypeProblems(
   archetypes: readonly CombatantArchetype[],
@@ -2093,12 +2095,49 @@ function combatantArchetypeProblems(
       if (archetypes.find((archetype) => archetype.id === row.archetype)?.side !== team.side) {
         problems.push(`${owner}: ${row.archetype} in combatants is not a Combatant archetype of its side`);
       }
-      if (row.missions > 0 && team.side !== 'agents') {
-        problems.push(`${owner}: only the Agents of a team have survived Missions`);
+      if ((row.level ?? 0) > LEVEL_MAX) {
+        problems.push(`${owner}: level in combatants must be at most ${LEVEL_MAX / 100}`);
       }
       carriedProblems(owner, row);
     }
   });
+  return problems;
+}
+
+/**
+ * AGENT, Attributes of a new Agent: whatever chance gives a new Agent is a level that somebody can have, and the work of
+ * even the worst of them brings no less than nothing.
+ */
+function newAgentProblems(
+  agent: AgentArchetypeGdr | null,
+  economy: GdrCatalog['economy'] | null,
+  investigation: GdrCatalog['investigationParameters'] | null,
+): string[] {
+  if (agent === null) {
+    return [];
+  }
+  const owner = `AgentArchetype ${agent.id}`;
+  const spread = 100 * agent.levelSpread;
+  const problems = [
+    ...(agent.level <= spread ? [`${owner}: level must be more than level_spread`] : []),
+    ...(agent.level + spread > LEVEL_MAX
+      ? [`${owner}: level and level_spread must come to at most ${LEVEL_MAX / 100}`]
+      : []),
+  ];
+  for (const [work, perAgent, perLevel] of [
+    ['on Contracting', economy?.contractingIncomePerAgent, economy?.contractingIncomePerLevel],
+    [
+      'on an Investigation',
+      investigation?.progressPerAgentHundredths,
+      investigation?.progressPerLevelHundredths,
+    ],
+  ] as const) {
+    if ((perAgent ?? 0) < (perLevel ?? 0) * agent.levelSpread) {
+      problems.push(
+        `${owner}: with its level_spread, the worst new Agent ${work} would bring less than nothing`,
+      );
+    }
+  }
   return problems;
 }
 
@@ -3246,6 +3285,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[], read: ReadGdrs = n
   if (tacticalStrainParameters) {
     problems.push(...tacticalStrainParametersProblems(tacticalStrainParameters));
   }
+  problems.push(...newAgentProblems(agentArchetype, economy, investigationParameters));
   problems.push(
     ...combatantArchetypeProblems(combatantArchetypes, tacticalCombatTeams, {
       weaponHandlings,

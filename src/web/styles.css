@@ -1569,6 +1569,11 @@ th.check.sortable {
   height: 14px;
 }
 
+/* MVIEW, Deploy table: the count on the Deploy button keeps its width, and so the controls before it their place. */
+.team-deploy {
+  font-variant-numeric: tabular-nums;
+}
+
 /* MVIEW, Deploy table: the odds of the team above its Combat rating, its size, and the Transport places, each line sharing
    its cell with an unseen copy of its widest values, so that the box keeps its width and the controls after it stay still
    (VIS, Alignment, Controls stay still). */

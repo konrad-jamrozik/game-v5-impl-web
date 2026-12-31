@@ -156,7 +156,7 @@ export function terminateAgent(agent: AgentState, status: 'Killed' | 'Dismissed'
   agent.turnTerminated = turn;
 }
 
-/** AGENT, Work contribution: what an Agent who is no better than a Recruit brings, and what each level adds. */
+/** AGENT, Work contribution: what an Agent as good as an average new one brings, and what each level adds. */
 interface WorkValues {
   readonly perAgent: number;
   readonly perLevel: number;
@@ -164,7 +164,7 @@ interface WorkValues {
 
 /**
  * AGENT, Work contribution: what an Agent brings to the work they are on, in the unit of `values`, exact and never
- * rounded: (per agent + per level × (Average level − level of a Recruit)) × Work capacity.
+ * rounded: (per agent + per level × (Average level − level of an average new Agent)) × Work capacity.
  */
 export const workContribution = (
   agent: Pick<AgentState, 'attributePoints' | 'exactExhaustionHundredths'>,
@@ -371,6 +371,45 @@ export function drawAgentName(input: {
 export const pointsAt = (costs: AttributeParametersGdr, level: number): AttributePoints =>
   allAt(Math.ceil(pointsOfLevel(costs, level)));
 
+/**
+ * AGENT, Attributes of a new Agent: the Attribute points of the new Agent `id`. Three numbers, whose sum is how many whole
+ * levels the Agent has above the least that every Attribute has, make most new Agents nearly average; then each of these
+ * levels goes to one of the places that are still free, of which each Attribute has as many as it can rise. Like the Agent
+ * name, it derives from a seed of its own, so that it changes no other random outcome and an Agent whom a redone creation
+ * makes again is the same.
+ */
+export function drawAgentPoints(input: {
+  campaignSeed: string;
+  id: string;
+  archetype: Pick<AgentArchetypeGdr, 'level' | 'levelSpread'>;
+  attributeParameters: AttributeParametersGdr;
+  overrides: RandomOverride[];
+}): AttributePoints {
+  const { level, levelSpread } = input.archetype;
+  const random = seededRandom(
+    seedRng(`${input.campaignSeed}\u0000agentAttributes\u0000${input.id}`),
+    input.overrides,
+  );
+  const outcome = `agent.${input.id}.attributes`;
+  const rise = 2 * levelSpread;
+  const places = ATTRIBUTES.flatMap((attribute) => Array.from({ length: rise }, () => attribute));
+  const more = [1, 2, 3].reduce(
+    (sum, draw) => sum + random.uniform(`${outcome}.more${draw}`, 0, places.length / 3),
+    0,
+  );
+  const levels: Record<Attribute, number> = { ...allAt(level - 100 * levelSpread) };
+  for (let given = 1; given <= more; given += 1) {
+    const [attribute] = places.splice(random.uniform(`${outcome}.place${given}`, 0, places.length - 1), 1);
+    levels[must(attribute, 'a free place for a level')] += 100;
+  }
+  return Object.fromEntries(
+    ATTRIBUTES.map((attribute) => [
+      attribute,
+      Math.ceil(pointsOfLevel(input.attributeParameters, levels[attribute])),
+    ]),
+  ) as Record<Attribute, number>;
+}
+
 /** AGENT, Agent creation: the initial values of a new Agent. */
 export function createAgent(input: {
   id: string;
@@ -379,6 +418,7 @@ export function createAgent(input: {
   initialRoster: boolean;
   archetype: AgentArchetypeGdr;
   attributeParameters: AttributeParametersGdr;
+  attributePoints: AttributePoints;
   weapon: WeaponGdr;
   armor: ArmorGdr;
   name: { firstName: string; lastName: string };
@@ -391,9 +431,10 @@ export function createAgent(input: {
       turnHired: input.turn,
       firstName: input.name.firstName,
       lastName: input.name.lastName,
+      averageLevelWhenHired: averageLevelOf(input, input),
     },
     state: {
-      attributePoints: pointsAt(input.attributeParameters, input.archetype.level),
+      attributePoints: input.attributePoints,
       healthLostHundredths: 0,
       exactExhaustionHundredths: 0,
       weapon: input.weapon.id,
@@ -408,6 +449,10 @@ export function createAgent(input: {
     },
   };
 }
+
+/** AGENT, Mission growth: how many Missions an Agent has survived so far who is not on one now. */
+export const missionsSurvived = (agent: Pick<AgentState, 'participationHistory'>): number =>
+  agent.participationHistory.filter((item) => item.kind === 'Mission').length;
 
 /** AGENT, Participation history records: adds an Investigation or a Mission unless it is already there. */
 export function recordParticipation(

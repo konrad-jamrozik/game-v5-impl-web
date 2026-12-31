@@ -5,6 +5,7 @@ import {
   agentNameParts,
   canTakeOrders,
   drawAgentName,
+  drawAgentPoints,
   growAgent,
   isAway,
   isInBase,
@@ -12,7 +13,12 @@ import {
   workContribution,
 } from '../../src/engine/mechanics/agents/agents.ts';
 import { clampExhaustion, workCapacity } from '../../src/engine/mechanics/agents/exhaustion.ts';
-import { allAt, type Attribute } from '../../src/engine/mechanics/tactical-combat/attributes.ts';
+import {
+  ATTRIBUTES,
+  allAt,
+  levelOfPoints,
+  type Attribute,
+} from '../../src/engine/mechanics/tactical-combat/attributes.ts';
 import { ratio, type Rational } from '../../src/kernel/index.ts';
 import { checkInvariants } from '../../src/engine/state/invariants.ts';
 import {
@@ -120,22 +126,31 @@ describe('AGENT: Growth', () => {
     });
   });
 
-  it('each survivor of a Mission, Won or Lost, gets the points of a Mission, and one who is Killed none', () => {
+  it('each survivor of a Mission, Won or Lost, gets the points of their first or of a later Mission, and one who is Killed none', () => {
+    const earlier = { kind: 'Mission', id: 'mission-of-old' } as const;
     for (const ends of [winning, retreating]) {
       const created = addMissionSite(newCampaign(), 'apprehend_member');
       const [a1, a2, a3] = agentIds(created.state) as [string, string, string];
-      let state = act(created.state, 'deployAgents', { missionSite: created.site, agents: [a1, a2, a3] });
+      const known = tweak(created.state, (world) =>
+        world.agents[a2]!.state.participationHistory.push(earlier),
+      );
+      let state = act(known, 'deployAgents', { missionSite: created.site, agents: [a1, a2, a3] });
       const mission = missionAt(state, created.site);
       state = advance(state, ends(created.site, { [a2]: { healthLost: 12 }, [a3]: { condition: 'dead' } }));
-      // 200 points of the 337.5 to level 4 are 0.59 of a level.
-      const growth = { points: 200, averageLevel: 359, reached: {} };
+      // Of the 337.5 points to level 4, the 200 of a first Mission are 0.59 of a level, and the 160 of a later one 0.47.
       expect(turnReportView(state)!.missions[0]!.growth).toEqual([
-        { agent: a1, ...growth },
-        { agent: a2, ...growth },
+        { agent: a1, points: 200, averageLevel: 359, reached: {} },
+        { agent: a2, points: 160, averageLevel: 347, reached: {} },
       ]);
-      for (const id of [a1, a2]) {
-        expect(agent(state, id).state.attributePoints).toEqual(allAt(RECRUIT_POINTS + 200));
-        expect(agent(state, id).state.participationHistory).toEqual([{ kind: 'Mission', id: mission }]);
+      for (const [id, points, before] of [
+        [a1, 200, []],
+        [a2, 160, [earlier]],
+      ] as const) {
+        expect(agent(state, id).state.attributePoints).toEqual(allAt(RECRUIT_POINTS + points));
+        expect(agent(state, id).state.participationHistory).toEqual([
+          ...before,
+          { kind: 'Mission', id: mission },
+        ]);
       }
       expect(agent(state, a3).state).toMatchObject({
         status: 'Killed',
@@ -229,6 +244,7 @@ describe('AGENT: examples', () => {
         turnHired: 1,
         firstName: a.constants.firstName,
         lastName: a.constants.lastName,
+        averageLevelWhenHired: archetype.level,
       });
       // AGENT, Agent names: every new Agent has an Agent name that some NameList gives.
       expect(agentNameParts(agentName(a.constants), gdrs.nameLists)).not.toBeNull();
@@ -681,6 +697,30 @@ describe('AGENT: examples', () => {
     expect(state.world.current.rng).toEqual(before);
   });
 
+  it('Attributes of a new Agent', () => {
+    const { attributeParameters } = gdrs;
+    const draw = (id: string, levelSpread: number) => {
+      const points = drawAgentPoints({
+        campaignSeed: 'seed-a',
+        id,
+        archetype: { level: 400, levelSpread },
+        attributeParameters,
+        overrides: [],
+      });
+      return ATTRIBUTES.map((attribute) => levelOfPoints(attributeParameters, points[attribute]));
+    };
+    expect(draw('agent-3', 1)).toEqual(draw('agent-3', 1));
+    expect(draw('agent-3', 0)).toEqual(ATTRIBUTES.map(() => 400));
+    const drawn = Array.from({ length: 2000 }, (_, place) => draw(`agent-${place}`, 1));
+    expect(new Set(drawn.flat())).toEqual(new Set([300, 400, 500]));
+    // The sum of the twelve levels: 48 on average, and from 42 to 54 for five of six, since (729 - 2 × 56) ÷ 729 is 85%.
+    const sums = drawn.map((levels) => levels.reduce((sum, level) => sum + level / 100, 0));
+    expect(sums.reduce((sum, each) => sum + each, 0) / sums.length).toBeCloseTo(48, 0);
+    const share = sums.filter((sum) => sum >= 42 && sum <= 54).length / sums.length;
+    expect(share).toBeGreaterThan(0.8);
+    expect(share).toBeLessThan(0.9);
+  });
+
   it('GDR validation', () => {
     expectDefective((raw) =>
       raw.add('agents/agent_archetypes.yaml', { ...raw.get('field_agent'), id: 'second_agent' }),
@@ -694,7 +734,10 @@ describe('AGENT: examples', () => {
     );
     expectDefective((raw) => (raw.get('name_list_polish')['weight'] = 0));
     expectDefective((raw) => (raw.get('agent_parameters')['female_name_percent'] = 101));
-    // The level of a Recruit is more than 0, so that they have some Health, and has at most two decimals.
+    // The worst new Agent has a level above 0, so that they have some Health, and does not cost anything by working.
+    expectDefective((raw) => (raw.get('field_agent')['level_spread'] = 3));
+    expectDefective((raw) => (raw.get('field_agent')['level_spread'] = 2));
+    // The level of a new Agent has at most two decimals.
     expectDefective((raw) => (raw.get('field_agent')['level'] = 0));
     expectDefective((raw) => (raw.get('field_agent')['level'] = { $decimal: '3.125' }));
     expectDefective((raw) => (raw.get('field_agent')['weapon'] = 'no_such_weapon'));

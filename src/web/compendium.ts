@@ -540,8 +540,20 @@ export function dataSheet(article: Article, sources: SheetSources): DataSheet | 
     case 'AgentArchetype': {
       const agent = gameData.agentArchetype;
       if (agent.id === subject) {
-        rows.push(['Attributes', attributesValue(agent.level)]);
-        rows.push(['Health', [figure(wholeText(agent.mostHealthHundredths))]]);
+        const spread = 100 * agent.levelSpread;
+        rows.push([
+          'Attributes',
+          spread === 0
+            ? attributesValue(agent.level)
+            : [
+                figure(`${(agent.level - spread) / 100} to ${(agent.level + spread) / 100}`),
+                { text: ` each, ${agent.level / 100} on average` },
+              ],
+        ]);
+        rows.push([
+          'Health',
+          [figure(wholeText(agent.mostHealthHundredths)), ...(spread === 0 ? [] : [{ text: ' on average' }])],
+        ]);
         rows.push(['Weapon', weaponValue(agent.weapon)]);
         rows.push(['Armor', armorValue(agent.armor)]);
       }

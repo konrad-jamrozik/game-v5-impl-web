@@ -8,6 +8,7 @@ import {
   ATTRIBUTE_GROUPS,
   ATTRIBUTE_NAMES,
   levelWord,
+  pointsOfMissions,
   statsOfAttributes,
   type AgentView,
   type Attribute,
@@ -330,12 +331,12 @@ export function AgentDetails(props: {
           </Fact>
           <Fact name="Attribute points from them">
             <span className="figure">
-              {groupDigits(survived * (gameData?.attributeParameters.missionPoints ?? 0))}
+              {groupDigits(gameData === null ? 0 : pointsOfMissions(gameData.attributeParameters, survived))}
             </span>{' '}
             in each Attribute
           </Fact>
-          <Fact name="Level when hired">
-            <span className="figure">{wholeText(gameData?.agentArchetype.level ?? 0)}</span> in each Attribute
+          <Fact name="Average level when hired" testId="details-level-when-hired">
+            <span className="figure">{levelText(agent.averageLevelWhenHired)}</span>
           </Fact>
           <Fact name="Turn hired">
             <span className="figure">{groupDigits(agent.turnHired)}</span>

@@ -38,7 +38,7 @@ describe('ESTIM: How a Campaign goes on average', () => {
     ['dearer Agents', { economy_parameters: { hire_cost: 5_000 } }, ({ agents }) => agents, 'less'],
     [
       'more Attribute points',
-      { attribute_parameters: { mission_points: 5_000 } },
+      { attribute_parameters: { mission_points: Array.from({ length: 6 }, () => 5_000) } },
       ({ level }) => level,
       'more',
     ],

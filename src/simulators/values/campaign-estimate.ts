@@ -14,6 +14,7 @@ import {
   contractingCap,
   contractingWork,
   levelAfter,
+  pointsOfNextMission,
   requiredProgressRange,
   trainingGainProbability,
   upgradedRates,
@@ -121,6 +122,13 @@ const numberOf = ({ n, d }: { readonly n: bigint; readonly d: bigint }): number 
 /** How often something goes into a sum of money, also where it costs nothing. */
 const timesPaid = (money: number, price: number): number =>
   price > 0 ? money / price : Number.POSITIVE_INFINITY;
+
+/** The Attribute points that a Mission brings after so many survived, also after a number between two whole ones. */
+function pointsOfMissionAfter(survived: number, { attributeParameters }: GdrCatalog): number {
+  const whole = Math.floor(survived);
+  const [lower, upper] = [whole, whole + 1].map((before) => pointsOfNextMission(attributeParameters, before));
+  return (lower ?? 0) + (survived - whole) * ((upper ?? 0) - (lower ?? 0));
+}
 
 /** The Investigation progress that some Leads need together on average, in progress points. */
 const progressFor = (leads: readonly LeadGdr[], { investigationParameters }: GdrCatalog): number =>
@@ -259,8 +267,10 @@ export function campaignEstimate(
   let money = start.startingMoney;
   let funding = start.startingFunding;
   let agents = agentParameters.initialRosterSize;
-  // The Attribute points that an Agent has more than a Recruit, on average over all of them.
+  // The Attribute points that an Agent has more than an average new one, and the Missions that they have survived, each on
+  // average over all of them.
   let gained = 0;
+  let survived = 0;
   // What the equipment of a team has cost, or would have cost where it comes from the Spoils of war.
   let equipment = 0;
   let killed = 0;
@@ -303,7 +313,9 @@ export function campaignEstimate(
         caps.agentCap - agents,
       ),
     );
-    gained = agents > 0 ? (gained * agents) / (agents + hires) : 0;
+    const known = agents > 0 ? agents / (agents + hires) : 0;
+    gained *= known;
+    survived *= known;
     agents += hires;
     const others = left - hires * economy.hireCost;
     const ofTeam = Math.min((agents * assumed.team) / 100, caps.transportCap, largestTeam);
@@ -401,8 +413,9 @@ export function campaignEstimate(
       Math.min((agents * assumed.training) / 100, caps.trainingCap) *
         trainingPoints *
         numberOf(trainingGainProbability(worker, agentParameters)) +
-      (going - killedNow) * attributeParameters.missionPoints;
+      (going - killedNow) * pointsOfMissionAfter(survived, gdrs);
     gained += agents > 0 ? learned / agents : 0;
+    survived += agents > 0 ? (going - killedNow) / agents : 0;
     equipment = Math.max(0, equipment - killedLost * equipmentEach) + taken;
     agents -= killedNow;
     killed += killedNow;

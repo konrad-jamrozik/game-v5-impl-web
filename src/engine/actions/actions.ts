@@ -12,6 +12,7 @@ import {
   canTakeOrders,
   createAgent,
   drawAgentName,
+  drawAgentPoints,
   isBaseAssignment,
   isFitForWork,
   recordParticipation,
@@ -245,6 +246,13 @@ function addAgent(world: CurrentWorldState, gdrs: GdrCatalog, hired: boolean): v
     initialRoster: false,
     archetype: gdrs.agentArchetype,
     attributeParameters: gdrs.attributeParameters,
+    attributePoints: drawAgentPoints({
+      campaignSeed: world.seed,
+      id,
+      archetype: gdrs.agentArchetype,
+      attributeParameters: gdrs.attributeParameters,
+      overrides: world.randomOverrides,
+    }),
     weapon: must(gdrs.weapons.get(weapon), 'Weapon of a new Agent'),
     armor: must(gdrs.armors.get(gdrs.agentArchetype.armor), 'Armor of the AgentArchetype'),
     name: drawAgentName({

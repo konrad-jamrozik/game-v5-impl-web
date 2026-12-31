@@ -37,14 +37,15 @@ import {
   setAssignment,
   tweak,
   withAgents,
+  withAverageAgents,
 } from '../helpers/game.ts';
 
 const MEMBER = 'locate_red_dawn_member';
 /** The Lead's Required progress R, the least value of its Required progress range, which the tests fix it to. */
 const REQUIRED = gdrs.leads.find((lead) => lead.id === MEMBER)!.requiredProgress;
 /**
- * INVSTG, Investigation progress, for one working member: what a Recruit who is not tired brings, in hundredths of a progress
- * point.
+ * INVSTG, Investigation progress, for one working member: what an average new Agent who is not tired brings, in hundredths
+ * of a progress point.
  */
 const ONE_AGENT_GAIN = gdrs.investigationParameters.progressPerAgentHundredths;
 /** The Advance turns of work in which one new Agent reaches the Required progress. */
@@ -90,7 +91,7 @@ describe('GUI: Situation panel', () => {
   });
 
   it('moves a Lead with an Active Investigation to the Active Investigations, with its Completion estimate', () => {
-    let state = withAgents(newCampaign(), 4);
+    let state = withAverageAgents(withAgents(newCampaign(), 4));
     const [a1] = agentIds(state) as [string];
     state = startMember(state, a1, REQUIRED);
     state = advance(state);
@@ -325,7 +326,7 @@ describe('GUI: Turn summary', () => {
     expect(spent.value).toBe(126);
   });
 
-  let state = withAgents(newCampaign(), 4);
+  let state = withAverageAgents(withAgents(newCampaign(), 4));
   const [a1] = agentIds(state) as [string];
   state = startMember(state, a1, REQUIRED);
   const quiet = advance(state);

@@ -66,7 +66,7 @@ const PLAN_NOTES: Readonly<Record<string, string>> = {
 
 const STRAIN_NOTES: Readonly<Record<string, string>> = {
   carrying_capacity:
-    'the Carrying capacity of each level of Strength, in kilograms: a Recruit 15, and a Soldier 25',
+    'the Carrying capacity of each level of Strength, in kilograms: an average new Agent 20, and a Soldier 25',
   armor_weight: 'the weight, in kilograms, of each point of effective armor: a Ballistic vest of 20 weighs 6',
   least_pace:
     'the share of their pace that is left to somebody who carries twice their Carrying capacity or more',
@@ -94,7 +94,7 @@ const STRAIN_NOTES: Readonly<Record<string, string>> = {
   blast_reach: 'how many times the blast_radius of an Explosive the Composure damage of its Blast reaches',
   ducking_composure_share: 'the share of that which a shot does to a Combatant who is Ducking already',
   ducking_threshold:
-    'the Ducking threshold of each level of Composure: a Recruit is Ducking after two close shots at once, and a Soldier after three',
+    'the Ducking threshold of each level of Composure: somebody of level 3 is Ducking after two close shots at once, and a Soldier after three',
   ducking_end: 'the share of their Ducking threshold at which a Combatant ceases to be Ducking',
   composure_fade:
     'how much of their Composure damage a Combatant loses in each Time Unit of a Simultaneous Tactical combat, in percent of their Ducking threshold',

@@ -651,9 +651,11 @@ describe('COMPV: Subject data sheets', () => {
     const armor = gdrs.armors.get(agent.armor)!;
     const sheet = sheetOf(state, agent.id);
     expect(sheet?.heading).toBe('New Agent');
+    const range = `${agent.level / 100 - agent.levelSpread} to ${agent.level / 100 + agent.levelSpread}`;
     expect(rowsOf(sheet)).toEqual({
-      Attributes: `${agent.level / 100} in all twelve`,
-      Health: healthOf(agent.level),
+      // E.g. "3 to 5 each, 4 on average".
+      Attributes: `${range} each, ${agent.level / 100} on average`,
+      Health: `${healthOf(agent.level)} on average`,
       Weapon: `[${weapon.name}] · damage ${weapon.damage}`,
       // E.g. "Standard uniform · armor 0", linked to the Subject article about the Armor.
       Armor: `[${armor.name}] · armor ${armor.armor}`,
@@ -667,10 +669,13 @@ describe('COMPV: Subject data sheets', () => {
     ]);
     // Numbers are in the Figure style.
     expect(sheet?.rows[0]?.value).toEqual([
-      { text: String(agent.level / 100), style: 'figure' },
-      { text: ' in all twelve' },
+      { text: range, style: 'figure' },
+      { text: ` each, ${agent.level / 100} on average` },
     ]);
-    expect(sheet?.rows[1]?.value).toEqual([{ text: healthOf(agent.level), style: 'figure' }]);
+    expect(sheet?.rows[1]?.value).toEqual([
+      { text: healthOf(agent.level), style: 'figure' },
+      { text: ' on average' },
+    ]);
   });
 
   it('Enemy data sheet: lists only the Player-visible Mission sites it appears at', () => {

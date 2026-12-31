@@ -18,7 +18,7 @@ type Kits = readonly [Kit, ...Kit[]];
 const ratingOf = ({ weapon, armor, explosives }: Kit, level: number, gdrs: GdrCatalog): number =>
   ratingOfTeam([{ agents: 1, level, weapon, armor, explosives }], gdrs);
 
-/** The Combat rating of a Recruit with a kit, by which one kit is better than another. */
+/** The Combat rating of an average new Agent with a kit, by which one kit is better than another. */
 export const ratingOfKit = (kit: Kit, gdrs: GdrCatalog): number =>
   ratingOf(kit, gdrs.agentArchetype.level, gdrs);
 

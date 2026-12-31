@@ -45,6 +45,8 @@ export interface AgentView {
   readonly archetypeName: string;
   readonly agency: string;
   readonly turnHired: number;
+  /** AGENT, Attributes of a new Agent: their Average level when they came to the Agency, in hundredths. */
+  readonly averageLevelWhenHired: number;
   /** AGENT, Agent names: the two parts of the Agent name; the last name is empty for an Agent with one name only. */
   readonly firstName: string;
   readonly lastName: string;
@@ -572,20 +574,25 @@ export interface GameDataView {
   readonly agentArchetype: {
     readonly id: string;
     readonly name: string;
-    /** ATTR: the level of a newly hired Agent in each of the twelve Attributes, in hundredths. */
+    /** ATTR: the level that a new Agent has on average in each of the twelve Attributes, in hundredths. */
     readonly level: number;
+    /** AGENT, Attributes of a new Agent: by how many whole levels each Attribute can lie above or below that. */
+    readonly levelSpread: number;
     /** ATTR, Stats: the Health that level gives, in hundredths. */
     readonly mostHealthHundredths: number;
     readonly weapon: string;
     readonly armor: string;
-    /** COMBAT, Combat rating: that of a newly hired Agent with `weapon` and `armor`. */
+    /** COMBAT, Combat rating: that of an average new Agent with `weapon` and `armor`. */
     readonly combatRating: number;
   };
-  /** ATTR, Attribute points: what a level costs, and what a Mission brings; `levelCostGrowth` is in hundredths. */
+  /**
+   * ATTR, Attribute points: what a level costs, and what the first Mission, the second, and so on bring, the last one of
+   * which holds for every later one too; `levelCostGrowth` is in hundredths.
+   */
   readonly attributeParameters: {
     readonly levelCost: number;
     readonly levelCostGrowth: number;
-    readonly missionPoints: number;
+    readonly missionPoints: readonly number[];
   };
   readonly agentParameters: Readonly<Record<string, number>>;
   readonly combatParameters: Readonly<Record<string, string>>;

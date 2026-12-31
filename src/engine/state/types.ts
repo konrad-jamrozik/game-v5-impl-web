@@ -63,6 +63,8 @@ interface AgentConstants {
   readonly firstName: string;
   /** Empty for an Agent with one name only, whose Agent name is its first name alone. */
   readonly lastName: string;
+  /** AGENT, Attributes of a new Agent: their Average level when they came to the Agency, in hundredths. */
+  readonly averageLevelWhenHired: number;
 }
 
 /** ATTR, Attribute points: how many a person has of each Attribute, from level 0 on, each a whole number. */

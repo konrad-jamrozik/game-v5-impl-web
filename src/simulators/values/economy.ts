@@ -15,7 +15,7 @@ import {
 } from '../../engine/index.ts';
 import { countUntil } from './agents.ts';
 
-/** The levels, in hundredths, of better Agents whose work is told beside that of a Recruit. */
+/** The levels, in hundredths, of better Agents whose work is told beside that of an average new Agent. */
 const BETTER_LEVELS = [500, 800] as const;
 
 /** An Agent who has one level in each of the twelve Attributes, as the rules read what their work brings. */
@@ -31,11 +31,11 @@ export const workerAt = (
 
 /** What the values of the money come to before the Agency buys any Upgrade. */
 export interface EconomyAnswers {
-  /** What an Agent on Contracting brings in a Turn less their own upkeep: a Recruit first, then better ones. */
+  /** What an Agent on Contracting brings in a Turn less their own upkeep: an average new Agent first, then better ones. */
   readonly net: readonly { readonly level: number; readonly money: number }[];
-  /** How many Turns of Contracting pay for hiring a Recruit, not rounded; null where they never do. */
+  /** How many Turns of Contracting pay for hiring an average new Agent, not rounded; null where they never do. */
   readonly turnsToRepayHire: number | null;
-  /** How many Agents who bring nothing a Recruit on Contracting pays for, not rounded; null where nobody costs anything. */
+  /** How many Agents who bring nothing an average new Agent on Contracting pays for, not rounded; null where nobody costs anything. */
   readonly idlePaidFor: number | null;
   /** By how much the money of a new Campaign changes in a Turn when none of its Agents, or each of them, is on Contracting. */
   readonly startIdle: number;
@@ -47,10 +47,10 @@ export interface EconomyAnswers {
   readonly bankruptAfter: number | null;
   /** How many Agents the starting money hires, as far as the Agent cap lets it. */
   readonly hires: number;
-  /** How many Recruits on Contracting pay for as many Agents as the Agent cap allows, with the starting Funding. */
+  /** How many average new Agents on Contracting pay for as many Agents as the Agent cap allows, with the starting Funding. */
   readonly workersForFullCap: number | null;
   readonly agentCap: number;
-  /** How many Turns of Contracting of a Recruit pay for each Upgrade, not rounded; null where they never do. */
+  /** How many Turns of Contracting of an average new Agent pay for each Upgrade, not rounded; null where they never do. */
   readonly upgrades: readonly { readonly id: string; readonly turns: number | null }[];
 }
 

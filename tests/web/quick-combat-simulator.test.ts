@@ -49,12 +49,11 @@ const against = (team: string): SimulatorSetup => withSide(content, first, 'enem
 const setupSeedOf = (setup: SimulatorSetup): string =>
   ok(tools.fightQuickCombat(foughtOf(content, setup))).setupSeed;
 
-/** A Tactical setup seed whose first Agent has better aim than their other Attributes, as no row makes anybody. */
-function seedOfTrained(setup: SimulatorSetup): string {
+/** A Tactical setup seed whose first Agent frightens the Enemies, as no row makes any Agent. */
+function seedOfFrightening(setup: SimulatorSetup): string {
   const held = ok(decodeTacticalSetupSeed(setupSeedOf(setup)));
   const [agent, ...others] = held.agents;
-  const attributes = { ...agent!.attributes, shootingAccuracy: 777 };
-  return encodeTacticalSetupSeed({ ...held, agents: [{ ...agent!, attributes }, ...others] });
+  return encodeTacticalSetupSeed({ ...held, agents: [{ ...agent!, terror: 7 }, ...others] });
 }
 
 describe('QSIM: Teams', () => {
@@ -116,7 +115,7 @@ describe('QSIM: Seed', () => {
   });
 
   it('keeps a Tactical setup seed that no rows can hold, and Fight fights it as it is', () => {
-    const text = seedOfTrained(against('raid_outpost'));
+    const text = seedOfFrightening(against('raid_outpost'));
     const held = withSeed(content, first, text, null);
     expect(held).toEqual({ ...first, seed: text });
     expect(holdsSetupSeed(held)).toBe(true);
@@ -158,7 +157,7 @@ describe('QSIM: Seed', () => {
     expect(drawn.seed).toMatch(/^\d+$/);
     expect(drawn.seed).not.toBe(first.seed);
 
-    const text = seedOfTrained(first);
+    const text = seedOfFrightening(first);
     const again = withNewSeed({ ...first, seed: text }, 0.5);
     const before = ok(decodeTacticalSetupSeed(text));
     const after = ok(decodeTacticalSetupSeed(again.seed));

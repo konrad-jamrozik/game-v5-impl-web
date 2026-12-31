@@ -31,10 +31,10 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Values, and Combata
   await expect(id(page, 'tsim-drill-enemies')).toContainText('Cult leader');
   // Combatant archetypes: each Combatant of a Drill has the values of the tab, e.g. the Health of the level in it.
   await id(page, 'tsim-tab-archetypes').click();
-  await id(page, 'value-agent_archetypes.level').fill('7.7');
-  await id(page, 'value-agent_archetypes.level').press('Enter');
+  await id(page, 'value-enemy_archetypes.cult_leader.level').fill('7.7');
+  await id(page, 'value-enemy_archetypes.cult_leader.level').press('Enter');
   await id(page, 'tsim-tab-drill').click();
-  await expect(id(page, 'tsim-drill-agents')).toContainText('77 / 77');
+  await expect(id(page, 'tsim-drill-enemies')).toContainText('77 / 77');
   await id(page, 'tsim-drill').selectOption('flank');
   await expect(id(page, 'tsim-drill-enemies')).toContainText('Hold position');
   await expect(id(page, 'combat-plain-view')).toBeChecked();

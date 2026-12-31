@@ -76,26 +76,25 @@ function fixedPart(combatant: TacticalCombatantSetup): object {
     explosives: _explosives,
     currentHealth: _currentHealth,
     exhaustion: _exhaustion,
+    attributes: _attributes,
     ...fixed
   } = combatant;
   return fixed;
 }
 
 /**
- * The row of whoever has the Attributes of a Combatant: of a Combatant archetype with their level, or of an Agent whom
- * some Missions bring to it. Null where there is none.
+ * The row of whoever has the Attributes of a Combatant: of a Combatant archetype with their level, of an average new Agent
+ * whom some Missions bring to it, or else of one to whom their Attributes are given. Null where there is none.
  */
 function rowOfAttributes(content: SetupContent, combatant: TacticalCombatantSetup): CombatantRow | null {
-  const { name } = combatant;
   const attributes = { ...allAt(LEVEL_DEFAULT), ...combatant.attributes };
   const level = attributes.toughness;
-  const kind = kindOfName(name);
-  const ofLevel = [...content.archetypes]
+  const isAlike = deepEqual(attributes, allAt(level));
+  const kind = kindOfName(combatant.name);
+  const fitting = [...content.archetypes]
     .sort((a, b) => Number(b.name === kind) - Number(a.name === kind))
-    .filter((each) =>
-      deepEqual(fixedPart(combatantOfArchetype(each, name, level)), fixedPart({ ...combatant, attributes })),
-    );
-  for (const archetype of ofLevel) {
+    .filter((each) => deepEqual(fixedPart(combatantOfArchetype(each, combatant.name)), fixedPart(combatant)));
+  for (const archetype of isAlike ? fitting : []) {
     const row: CombatantRow = { archetype: archetype.id };
     if (archetype.level === level) {
       return row;
@@ -105,7 +104,8 @@ function rowOfAttributes(content: SetupContent, combatant: TacticalCombatantSetu
       return withRowValue(content, row, 'missions', String(missions));
     }
   }
-  return null;
+  const [first] = fitting;
+  return first === undefined ? null : { archetype: first.id, given: { attributes } };
 }
 
 /** The row of a Combatant, or null where no row makes them. */

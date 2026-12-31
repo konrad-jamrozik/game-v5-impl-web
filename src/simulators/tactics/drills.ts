@@ -121,7 +121,7 @@ const NERVE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
     RIFLE,
     'north',
     [at(8, 32), at(11, 32), at(14, 32), at(17, 32), at(8, 34), at(11, 34), at(14, 34), at(17, 34)],
-    () => ({ archetype: 'field_agent' }),
+    () => ({ archetype: 'field_agent', level: 300 }),
   ),
   enemies: [
     ...squad(MACHINE_GUN, 'south', [at(12, 8)], () => ({

@@ -9,6 +9,7 @@ import {
   averageLevel,
   levelAfter,
   levelAfterMissions,
+  pointsOfMissions,
   levelFactor,
   levelOfPoints,
   levelWord,
@@ -24,7 +25,7 @@ import { gdrs } from '../helpers/game.ts';
 import { CONTENT, RULES, SEED, STRAIN, combatants, field, reasonOf } from '../helpers/tactical-combat.ts';
 
 /** The first level costs 100 Attribute points, each further one 1.5 times as many, and a Mission brings 200. */
-const COSTS = { levelCost: 100, levelCostGrowth: 150, missionPoints: 200 };
+const COSTS = { levelCost: 100, levelCostGrowth: 150, missionPoints: [200] };
 
 /** The Attributes of a trained soldier. */
 const TRAINED = allAt(500);
@@ -47,6 +48,11 @@ describe('ATTR: Attribute points', () => {
     expect([0, 1, 5].map(after)).toEqual([300, 359, 520]);
     const gains = [5, 10, 15, 20, 25].map((missions) => after(missions) - after(missions - 5));
     expect(gains.every((gain, place) => place === 0 || gain < gains[place - 1]!)).toBe(true);
+    // The last Mission that has Attribute points of its own stands for every later one.
+    const falling = { ...COSTS, missionPoints: [500, 300, 200] };
+    expect([0, 1, 2, 3, 5].map((missions) => pointsOfMissions(falling, missions))).toEqual([
+      0, 500, 800, 1000, 1400,
+    ]);
     // Without any Attribute points a level stays as it is, however it came about.
     expect(levelAfter(COSTS, 527, 0)).toBe(527);
   });
@@ -214,7 +220,6 @@ describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTea
   const [agent] = ofSide('agents');
   const [enemy, otherEnemy] = ofSide('enemies');
   const [team, otherTeam] = teams.filter((item) => item.side === 'agents');
-  const [enemyTeam] = teams.filter((item) => item.side === 'enemies');
   const mapping = (values: Record<string, unknown>) => ({ $entries: Object.entries(values) });
 
   it('a level costs at least 1 Attribute point and no less than the level before it, and a Mission brings a whole number', () => {
@@ -225,8 +230,9 @@ describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTea
         [{ level_cost: 0 }, false],
         [{ level_cost_growth: 1 }, true],
         [{ level_cost_growth: { $decimal: '0.99' } }, false],
-        [{ mission_points: 0 }, true],
-        [{ mission_points: { $decimal: '0.5' } }, false],
+        [{ mission_points: [0, 0, 0, 0, 0, 0] }, true],
+        [{ mission_points: [] }, false],
+        [{ mission_points: [{ $decimal: '0.5' }] }, false],
       ],
       /AttributeParameters/,
     );
@@ -241,12 +247,12 @@ describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTea
     limitsOf(
       agent!.id,
       [
-        [{ level: 100 }, true],
-        [{ level: 101 }, false],
+        [{ level: 99, level_spread: 1 }, true],
+        [{ level: 101, level_spread: 0 }, false],
         [{ terror: 1 }, false],
         [{ explosives: mapping({ [gdrs.explosives[0]!.id]: 1 }) }, false],
       ],
-      /\(AgentArchetype\): |Combatant archetype \w+: /,
+      /AgentArchetype|Combatant archetype \w+: /,
     );
   });
 
@@ -280,7 +286,7 @@ describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTea
     );
   });
 
-  it('a Tactical combat team has Combatant archetypes of its side, each line in a count of at least 1, and only Agents have survived Missions', () => {
+  it('a Tactical combat team has Combatant archetypes of its side, each line in a count of at least 1, and with a level that somebody can have', () => {
     const line = (values: Record<string, unknown> = {}) => ({
       combatants: [mapping({ archetype: agent!.id, count: 2, ...values })],
     });
@@ -288,10 +294,11 @@ describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTea
       team!.id,
       [
         [line(), true],
-        [{ combatants: [...line().combatants, ...line({ missions: 5 }).combatants] }, true],
+        [{ combatants: [...line().combatants, ...line({ level: 5 }).combatants] }, true],
         [line({ weapon: enemy!.weapon, armor: enemy!.armor, explosives: mapping({}) }), true],
         [line({ count: 0 }), false],
-        [line({ missions: -1 }), false],
+        [line({ level: 0 }), false],
+        [line({ level: 101 }), false],
         [line({ archetype: enemy!.id }), false],
         [line({ archetype: agent!.weapon }), false],
         [line({ weapon: agent!.armor }), false],
@@ -303,8 +310,6 @@ describe('ATTR: AttributeParameters, Combatant archetypes, and TacticalCombatTea
       ],
       /TacticalCombatTeam/,
     );
-    const survived = { combatants: [mapping({ archetype: enemy!.id, count: 1, missions: 1 })] };
-    expect(gdrWith(enemyTeam!.id, survived)).toThrow(/TacticalCombatTeam/);
   });
 
   it('each side has at least one Tactical combat team', () => {

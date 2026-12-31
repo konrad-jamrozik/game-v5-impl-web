@@ -14,6 +14,7 @@ import {
   growAgent,
   healthOfAgent,
   mostHealthOfAgent,
+  missionsSurvived,
   recordParticipation,
   terminateAgent,
   trainingGainProbability,
@@ -68,6 +69,7 @@ import {
   type MissionFight,
 } from '../mechanics/missions/mission-fight.ts';
 import { recoverAgent } from '../mechanics/recovery/recovery.ts';
+import { pointsOfNextMission } from '../mechanics/tactical-combat/attributes.ts';
 import type { Random } from '../random.ts';
 import { summarize } from '../state/summary.ts';
 import {
@@ -464,10 +466,17 @@ export function applyAdvanceTurn(
       })),
       random,
     });
-    // MISSION, Resolving one Mission, and AGENT, Mission growth: every survivor, Won or Lost, gains the same.
+    // MISSION, Resolving one Mission, and AGENT, Mission growth: every survivor, Won or Lost, gains by how many Missions they
+    // had survived before this one, which stands in their Participation history already.
     const growth: GrowthRecord[] = team
       .filter((agent) => agent.state.status !== 'Killed')
-      .map((agent) => growAgent(agent, gdrs.attributeParameters.missionPoints, gdrs));
+      .map((agent) =>
+        growAgent(
+          agent,
+          pointsOfNextMission(gdrs.attributeParameters, missionsSurvived(agent.state) - 1),
+          gdrs,
+        ),
+      );
     mission.state.currentTeam = [];
 
     const operationLevel = originOperationLevel(site.constants.origin, gdrs.factionOperationLevels);

@@ -502,11 +502,15 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await expect(id(page, 'auto-launch')).toBeVisible();
     await expectFits(page, 'the Autopilot simulator before its first Launch');
     await id(page, 'auto-runs-count').fill('2');
+    // As many Turns as fill every table and chart.
+    await id(page, 'auto-turns').fill('100');
+    await id(page, 'auto-turns').press('Enter');
     await id(page, 'auto-combats-settled').click();
     await id(page, 'auto-seed').fill('layout');
     await id(page, 'auto-launch').click();
-    await expect(id(page, 'auto-run-1')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });
-    await expect(id(page, 'auto-run-2')).toHaveAttribute('data-state', 'ended', { timeout: 60_000 });
+    for (const run of ['auto-run-1', 'auto-run-2']) {
+      await expect(id(page, run)).toHaveAttribute('data-state', /^(ended|stopped)$/, { timeout: 60_000 });
+    }
     await expectFits(page, 'the Autopilot simulator with its Autopilot runs');
     await id(page, 'auto-view-summary').click();
     await expect(id(page, 'auto-summary')).toBeVisible();

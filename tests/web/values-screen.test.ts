@@ -3,7 +3,8 @@
  * Agreement tests (REUSE) play the same in one: for how long Agents work and rest, what money a Turn brings, how long an
  * Investigation takes, and when a Faction becomes more active. The others check at which Mission sites a changed value has
  * the Test team fight again, that its odds are those of a Mission, and that everybody is rated as the game rates them with the
- * same Variant. The screen itself is tested in `e2e/values-screen.spec.ts`.
+ * same Variant. The screen counts with average new Agents, so those of these Campaigns are average ones too. The screen
+ * itself is tested in `e2e/values-screen.spec.ts`.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
@@ -39,6 +40,7 @@ import {
   tweak,
   units,
   winning,
+  withAverageAgents,
   type Injected,
 } from '../helpers/game.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
@@ -66,7 +68,7 @@ function turnsUntil(
 describe('VALUES: What follows from the values', () => {
   describe('Agents', () => {
     const answers = agentAnswers(gdrs);
-    const start = newCampaign({ money: RICH });
+    const start = withAverageAgents(newCampaign({ money: RICH }));
     const [id] = agentIds(start) as [string];
     const own = (state: CampaignState) => agent(state, id).state;
     const isOnStandby = (state: CampaignState) => own(state).assignment?.kind === 'Standby';
@@ -110,7 +112,7 @@ describe('VALUES: What follows from the values', () => {
   it('Money: a Turn changes that of a new Campaign as in a Campaign, whoever is on Contracting', () => {
     const { startIdle, startAtCap, contractingCap } = economyAnswers(gdrs);
     const { startingMoney, startingFunding } = standardStart(gdrs);
-    const start = newCampaign({ money: startingMoney, funding: startingFunding });
+    const start = withAverageAgents(newCampaign({ money: startingMoney, funding: startingFunding }));
     const changeWith = (working: number): number =>
       money(advance(setAssignment(start, agentIds(start).slice(0, working), 'Contracting'))) - money(start);
     expect(changeWith(0)).toBe(startIdle);
@@ -122,7 +124,7 @@ describe('VALUES: What follows from the values', () => {
       raw.get('investigation_parameters')['required_progress_max_pct'] = 100;
     });
     const lead = certain.leads.find(({ id }) => id === 'locate_red_dawn_member')!;
-    const start = newCampaign({ money: RICH, catalog: certain });
+    const start = withAverageAgents(newCampaign({ money: RICH, catalog: certain }), certain);
     const team = agentIds(start);
     const investigating = tweak(
       act(start, 'startInvestigation', { lead: lead.id, agents: team }, 'player', certain),

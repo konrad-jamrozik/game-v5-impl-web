@@ -4,7 +4,7 @@
  */
 import { must, seedRng } from '../../kernel/index.ts';
 import type { GdrCatalog } from '../../gdr/index.ts';
-import { createAgent, drawAgentName } from '../mechanics/agents/agents.ts';
+import { createAgent, drawAgentName, drawAgentPoints } from '../mechanics/agents/agents.ts';
 import { createFaction } from '../mechanics/factions/factions.ts';
 import { discoverLeads } from '../mechanics/leads/leads.ts';
 import { seededRandom } from '../random.ts';
@@ -66,6 +66,13 @@ export function createCampaignState(
       initialRoster: true,
       archetype: gdrs.agentArchetype,
       attributeParameters: gdrs.attributeParameters,
+      attributePoints: drawAgentPoints({
+        campaignSeed: seed,
+        id,
+        archetype: gdrs.agentArchetype,
+        attributeParameters: gdrs.attributeParameters,
+        overrides: [],
+      }),
       weapon,
       armor,
       name: drawAgentName({

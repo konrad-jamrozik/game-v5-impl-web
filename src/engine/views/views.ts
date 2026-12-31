@@ -346,6 +346,7 @@ function agentView(
     archetypeName: gdrs.agentArchetype.name,
     agency: agent.constants.agency,
     turnHired: agent.constants.turnHired,
+    averageLevelWhenHired: agent.constants.averageLevelWhenHired,
     firstName: agent.constants.firstName,
     lastName: agent.constants.lastName,
     name: agentName(agent.constants),
@@ -1227,8 +1228,8 @@ export function compendiumArticlesView(
   return view;
 }
 
-/** COMBAT, Combat rating: that of a newly hired Agent with the `weapon` and the `armor` of the AgentArchetype. */
-function recruitCombatRating(gdrs: GdrCatalog): number {
+/** COMBAT, Combat rating: that of an average new Agent with the `weapon` and the `armor` of the AgentArchetype. */
+function newAgentCombatRating(gdrs: GdrCatalog): number {
   const { level, weapon, armor } = gdrs.agentArchetype;
   const mostHealthHundredths = mostHealthOf(gdrs.tacticalCombatParameters, level);
   return personsCombatRating(
@@ -1422,15 +1423,16 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
         id: gdrs.agentArchetype.id,
         name: gdrs.agentArchetype.name,
         level: gdrs.agentArchetype.level,
+        levelSpread: gdrs.agentArchetype.levelSpread,
         mostHealthHundredths: mostHealthOf(gdrs.tacticalCombatParameters, gdrs.agentArchetype.level),
         weapon: gdrs.agentArchetype.weapon,
         armor: gdrs.agentArchetype.armor,
-        combatRating: recruitCombatRating(gdrs),
+        combatRating: newAgentCombatRating(gdrs),
       },
       attributeParameters: {
         levelCost: gdrs.attributeParameters.levelCost,
         levelCostGrowth: gdrs.attributeParameters.levelCostGrowth,
-        missionPoints: gdrs.attributeParameters.missionPoints,
+        missionPoints: [...gdrs.attributeParameters.missionPoints],
       },
       agentParameters: numbers(gdrs.agentParameters),
       combatParameters: {

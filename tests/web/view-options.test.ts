@@ -3,6 +3,7 @@
  * the screen opens with.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import { allAt } from '../../src/engine/index.ts';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
   MISSION_VIEW_OPTIONS_SETTING,
@@ -92,7 +93,11 @@ describe('CSIM: View options', () => {
           rows: [
             {
               archetype: 'field_agent',
-              given: { missions: 5, weapon: 'shotgun', explosives: { stun_grenade: 2 } },
+              given: {
+                attributes: { ...allAt(520), stealth: 300 },
+                weapon: 'shotgun',
+                explosives: { stun_grenade: 2 },
+              },
               missions: '7',
               weapon: 'rifle',
               armor: 'padded_jacket',

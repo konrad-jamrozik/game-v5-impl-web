@@ -21,7 +21,7 @@ const WANTED = { least: 0.02, most: 0.99 } as const;
 const ATTEMPTS = 10;
 /** By how many levels a part of a team may lie above or below its kind. */
 const LEVELS_AROUND = 0.5;
-/** Nobody is worse than a Recruit. */
+/** Nobody is worse than the worst new Agent. */
 const LEAST_LEVEL = 3;
 /** How many of a hundred Agents of whom everything is drawn have nothing but a knife. */
 const KNIVES = 5;

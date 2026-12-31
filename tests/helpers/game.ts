@@ -271,7 +271,11 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
     exhaustion_per_pct_killed: 1,
     training_points_per_turn: 10,
   },
-  attribute_parameters: { level_cost: 100, level_cost_growth: { $decimal: '1.5' }, mission_points: 200 },
+  attribute_parameters: {
+    level_cost: 100,
+    level_cost_growth: { $decimal: '1.5' },
+    mission_points: [200, 160, 160, 160, 160, 160],
+  },
   tactical_combat_parameters: { health_per_level: 10, incapacitated_health_share: { $decimal: '0.1' } },
   combat_parameters: {
     weapon_damage_range: { $decimal: '0.5' },
@@ -312,7 +316,7 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
     required_progress_max_pct: 150,
     assessment_threshold_pct: 25,
   },
-  field_agent: { level: 3, weapon: 'combat_pistol', armor: 'standard_uniform' },
+  field_agent: { level: 3, level_spread: 0, weapon: 'combat_pistol', armor: 'standard_uniform' },
   agent_cap: { price: 2000, effect: 'agent_cap', increment: 20 },
   transport_cap: { price: 1500, effect: 'transport_cap', increment: 8 },
   training_cap: { price: 1000, effect: 'training_cap', increment: 10 },
@@ -786,6 +790,15 @@ export function setHealthLeft(agent: AgentState, points: number, catalog: GdrCat
 export function setLevel(agent: AgentState, level: number, catalog: GdrCatalog = gdrs): void {
   const points = Math.ceil(pointsOfLevel(catalog.attributeParameters, Math.round(level * 100)));
   agent.attributePoints = allAt(points);
+}
+
+/** The Campaign with every Agent an average new one, so that what they do can be told beforehand. */
+export function withAverageAgents(state: CampaignState, catalog: GdrCatalog = gdrs): CampaignState {
+  return tweak(state, (world) => {
+    for (const { state: each } of Object.values(world.agents)) {
+      setLevel(each, catalog.agentArchetype.level / 100, catalog);
+    }
+  });
 }
 
 /**

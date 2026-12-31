@@ -6,8 +6,10 @@ export interface AgentArchetypeGdr {
   readonly id: string;
   readonly name: string;
   readonly description: string;
-  /** ATTR: the level of a newly hired Agent in each of the twelve Attributes, in hundredths. */
+  /** ATTR: the level that a new Agent has on average in each of the twelve Attributes, in hundredths. */
   readonly level: number;
+  /** AGENT, Attributes of a new Agent: by how many whole levels each Attribute can lie above or below that. */
+  readonly levelSpread: number;
   readonly weapon: string;
   /** A reference to the Armor GDR a newly created Agent is equipped with. */
   readonly armor: string;
@@ -387,7 +389,7 @@ export interface EconomyParametersGdr {
   readonly id: string;
   readonly hireCost: number;
   readonly upkeepPerAgent: number;
-  /** ECON, Agency income: what an Agent who is no better than a Recruit brings a Turn, and what each level adds. */
+  /** ECON, Agency income: what an Agent as good as an average new one brings a Turn, and what each level adds. */
   readonly contractingIncomePerAgent: number;
   readonly contractingIncomePerLevel: number;
   readonly baseAgentCap: number;
@@ -541,7 +543,7 @@ export interface InvestigationParametersGdr {
   readonly type: 'InvestigationParameters';
   readonly id: string;
   /**
-   * INVSTG, Investigation progress: the progress points that an Agent who is no better than a Recruit makes in a Turn,
+   * INVSTG, Investigation progress: the progress points that an Agent as good as an average new one makes in a Turn,
    * and what each level adds, in hundredths.
    */
   readonly progressPerAgentHundredths: number;
@@ -1363,8 +1365,11 @@ export interface AttributeParametersGdr {
   readonly levelCost: number;
   /** How many times what the level before it cost each further level costs, in hundredths. */
   readonly levelCostGrowth: number;
-  /** The Attribute points that a Mission brings to each Attribute of an Agent who survives it: a whole number. */
-  readonly missionPoints: number;
+  /**
+   * The Attribute points, each a whole number, that a Mission brings to each Attribute of an Agent who survives it: those
+   * of their first Mission, of their second, and so on; the last one holds for every later Mission too.
+   */
+  readonly missionPoints: readonly number[];
 }
 
 /** ATTR, TacticalCombatTeam, `side`: the two sides of a Tactical combat. */
@@ -1381,7 +1386,7 @@ export interface CombatantArchetype {
   readonly name: string;
   readonly description: string;
   readonly side: CombatantSide;
-  /** Their level in each of the twelve Attributes, in hundredths; of an Agent, before their first Mission. */
+  /** Their level in each of the twelve Attributes, in hundredths; of an Agent, that of an average new one. */
   readonly level: number;
   /** The points of Morale damage that the first sight of such a Combatant does: a whole number from 0 to 100. */
   readonly terror: number;
@@ -1396,8 +1401,8 @@ export interface TacticalCombatTeamRowGdr {
   readonly archetype: string;
   /** At least 1. */
   readonly count: number;
-  /** The Missions that each of them has survived: a whole number, more than 0 for none but Agents. */
-  readonly missions: number;
+  /** The level of each of them in all twelve Attributes, in hundredths; null for that of the Combatant archetype. */
+  readonly level: number | null;
   /** What they carry; null for what the Combatant archetype gives. */
   readonly weapon: string | null;
   readonly armor: string | null;

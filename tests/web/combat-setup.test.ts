@@ -77,7 +77,7 @@ describe('CSIM: Setup, Teams', () => {
         {
           archetype: archetypeOf(side).id,
           count,
-          missions: 0,
+          level: null,
           weapon: null,
           armor: null,
           explosives: null,
@@ -115,14 +115,14 @@ describe('CSIM: Setup, Teams', () => {
           const { level, terror, weapon, armor, explosives } = content.archetypes.find(
             (item) => item.id === archetype,
           )!;
-          const reached = levelAfterMissions(content.attributes, level, given.missions ?? 0);
+          const attributes = given.attributes ?? allAt(level);
           return {
-            attributes: allAt(reached),
+            attributes,
             terror,
             weapon: given.weapon ?? weapon,
             armor: given.armor ?? armor,
             explosives: given.explosives ?? explosives,
-            healthHundredths: mostHealthOf(content.rules, reached),
+            healthHundredths: mostHealthOf(content.rules, attributes.toughness),
             exhaustionHundredths: 0,
           };
         }),
@@ -263,19 +263,19 @@ describe('CSIM: Setup, Teams', () => {
   it('a team has one row for each of its Combatants, with what its line gives them', async () => {
     const { content, archetypeOf } = await setup();
     const { id } = archetypeOf('agents');
-    const line = { archetype: id, missions: 0, weapon: null, armor: null, explosives: null };
+    const line = { archetype: id, level: null, weapon: null, armor: null, explosives: null };
     const [weapon] = content.weapons;
     const team = {
       ...content.teams[0]!,
       combatants: [
         { ...line, count: 2 },
-        { ...line, count: 1, missions: 5, weapon: weapon!.id, explosives: {} },
+        { ...line, count: 1, level: 520, weapon: weapon!.id, explosives: {} },
       ],
     };
     expect(rowsOfTeam({ ...content, teams: [team] }, team.id)).toEqual([
       { archetype: id },
       { archetype: id },
-      { archetype: id, given: { missions: 5, weapon: weapon!.id, explosives: {} } },
+      { archetype: id, given: { attributes: allAt(520), weapon: weapon!.id, explosives: {} } },
     ]);
   });
 });

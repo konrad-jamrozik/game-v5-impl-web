@@ -883,6 +883,16 @@ async function retreatFromMission(page: Page): Promise<void> {
   await expect(id(page, 'mission-screen')).toHaveCount(0);
 }
 
+/** Goes on in the Turn summary to the Mission, which stands after the Mission sites that are new. */
+async function expectRetreatedInSummary(page: Page): Promise<void> {
+  const kind = id(page, 'summary-kind');
+  await expect(kind).toBeVisible({ timeout: 60_000 });
+  while (/New/.test((await kind.textContent()) ?? '')) {
+    await id(page, 'summary-next').click();
+  }
+  await expect(kind).toHaveText(/Retreated/);
+}
+
 test('CSCR, Missions dialog, and MSCR: a Mission goes by the Tactical combat that the Player leads', async ({
   page,
 }) => {
@@ -972,7 +982,7 @@ test('TRVIEW, Watching the Tactical combat of a Mission, and MISSION, Redoing a 
   // The Turn ends anew by the Tactical combat that the Player leads, and it can be redone once more.
   await id(page, 'redo-shown-mission').click();
   await retreatFromMission(page);
-  await expect(id(page, 'summary-kind')).toHaveText(/Retreated/, { timeout: 60_000 });
+  await expectRetreatedInSummary(page);
   await expect(id(page, 'turn')).toHaveText(String(turn + 1));
   await expect(page.locator('[data-testid^="redo-summary-"]')).toBeVisible();
 });
@@ -999,7 +1009,7 @@ test('MISSION, Settling a Mission quickly: the Missions dialog tells the odds an
   // Whoever redoes it leads its Tactical combat, which nobody has fought yet.
   await id(page, 'redo-shown-mission').click();
   await retreatFromMission(page);
-  await expect(id(page, 'summary-kind')).toHaveText(/Retreated/, { timeout: 60_000 });
+  await expectRetreatedInSummary(page);
   await expect(id(page, 'turn')).toHaveText(String(turn + 1));
 });
 
@@ -1539,8 +1549,8 @@ test('AVIEW, Agent grid: a drop on a Free slot of Deployed opens the Deploy tabl
   await openAgents(page);
   await id(page, 'layout-grid').click();
   await expect(id(page, 'no-mission-sites')).toHaveCount(0);
-  const agent =
-    (await id(page, 'group-standby').locator('[data-agent]').first().getAttribute('data-agent')) ?? '';
+  const inBase = id(page, 'group-standby').locator('[data-agent]:not(.agent-badge-transit)');
+  const agent = (await inBase.first().getAttribute('data-agent')) ?? '';
   expect(agent).not.toBe('');
 
   // AVIEW, Selecting and dragging: the picker names the Mission site; the choice opens the Deploy table as a Follow,

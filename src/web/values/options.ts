@@ -97,16 +97,18 @@ const levelKept = (given: unknown, otherwise: number): number =>
 export const levelTyped = (text: string, otherwise: number): number =>
   text.trim() === '' ? otherwise : levelKept(100 * Number(text), otherwise);
 
-/** How the screen opens at first: the Test team are eight Agents a little better than a Recruit, with what one has. */
-function opening({ agentArchetype: { weapon, armor } }: Pick<GdrCatalog, 'agentArchetype'>): ValuesOptions {
+/** How the screen opens at first: every team are average new Agents, and those of the Test team have what such a one has. */
+function opening({
+  agentArchetype: { level, weapon, armor },
+}: Pick<GdrCatalog, 'agentArchetype'>): ValuesOptions {
   return {
     tab: 'combat',
-    team: { agents: 8, level: 400, weapon, armor, explosives: {}, exhaustion: 0 },
+    team: { agents: 8, level, weapon, armor, explosives: {}, exhaustion: 0 },
     tacticalCombats: 10,
     odds: 80,
     matchUps: '',
-    investigators: { agents: 4, level: 300 },
-    factions: { won: 70, withStartingFunding: false, teams: 3, team: { agents: 4, level: 300 } },
+    investigators: { agents: 4, level },
+    factions: { won: 70, withStartingFunding: false, teams: 3, team: { agents: 4, level } },
     turns: 200,
     assumed: USUAL_CAMPAIGN,
     campaignTurns: 400,

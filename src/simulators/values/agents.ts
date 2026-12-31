@@ -41,7 +41,7 @@ const tiredBy = (exhaustion: number): Parameters<typeof recoverAgent>[0] => ({
 /** After how many Missions the level of an Agent is told. */
 const MISSIONS_TOLD = [1, 4, 10, 25] as const;
 
-/** What the values of the Agents, of their Attributes, and of their Recovery come to for a Recruit. */
+/** What the values of the Agents, of their Attributes, and of their Recovery come to for an average new Agent. */
 export interface AgentAnswers {
   /** The Work capacity, in percent, at each exhaustion from 0 to 100. */
   readonly workCapacity: readonly number[];
@@ -54,12 +54,12 @@ export interface AgentAnswers {
   /** The Turns on Recovery for somebody who has lost half of their Health, or nearly all of it. */
   readonly recoveryFromHalf: number;
   readonly recoveryFromNearlyAll: number;
-  /** The level of a Recruit, in hundredths. */
-  readonly recruitLevel: number;
-  /** How many Turns of Training, all of them with a gain, and how many Missions bring a Recruit to the next level. */
+  /** The level of an average new Agent, in hundredths. */
+  readonly newLevel: number;
+  /** How many Turns of Training, all of them with a gain, and how many Missions bring an average new Agent to the next level. */
   readonly trainingToNextLevel: number | null;
   readonly missionsToNextLevel: number | null;
-  /** The level of a Recruit after some Missions, in hundredths. */
+  /** The level of an average new Agent after some Missions, in hundredths. */
   readonly levelsAfter: readonly { readonly missions: number; readonly level: number }[];
 }
 
@@ -99,7 +99,7 @@ export function agentAnswers(gdrs: GdrCatalog): AgentAnswers {
     ),
     recoveryFromHalf: recovery(most / 2),
     recoveryFromNearlyAll: recovery(most - 1),
-    recruitLevel: level,
+    newLevel: level,
     trainingToNextLevel: countUntil(
       (turns) => levelAfter(attributeParameters, level, rates.trainingPoints * turns) >= level + 100,
     ),

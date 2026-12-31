@@ -59,12 +59,12 @@ export const agentLines = (answers: AgentAnswers): readonly AnswerLine[] => [
   },
   {
     key: 'training',
-    question: `Training from level ${levelText(answers.recruitLevel)} to the next`,
+    question: `Training from level ${levelText(answers.newLevel)} to the next`,
     answer: turnsText(answers.trainingToNextLevel),
   },
   {
     key: 'missions',
-    question: `Missions from level ${levelText(answers.recruitLevel)} to the next`,
+    question: `Missions from level ${levelText(answers.newLevel)} to the next`,
     answer: answers.missionsToNextLevel === null ? 'Never' : groupDigits(answers.missionsToNextLevel),
   },
   ...answers.levelsAfter.map(({ missions, level }) => ({

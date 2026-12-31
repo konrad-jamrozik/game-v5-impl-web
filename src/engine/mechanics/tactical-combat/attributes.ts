@@ -176,12 +176,28 @@ export function levelOfPoints(costs: LevelCosts, points: number): number {
 export const levelAfter = (costs: LevelCosts, level: number, points: number): number =>
   points === 0 ? level : levelOfPoints(costs, pointsOfLevel(costs, level) + points);
 
+/** AGENT, Mission growth: the Attribute points that a Mission brings to somebody who survived so many before it. */
+export const pointsOfNextMission = (
+  { missionPoints }: Pick<AttributeParametersGdr, 'missionPoints'>,
+  survivedBefore: number,
+): number => missionPoints[survivedBefore] ?? missionPoints.at(-1) ?? 0;
+
+/** AGENT, Mission growth: the Attribute points that the first so many Missions that somebody survives bring together. */
+export function pointsOfMissions(
+  parameters: Pick<AttributeParametersGdr, 'missionPoints'>,
+  missions: number,
+): number {
+  const { missionPoints } = parameters;
+  const first = missionPoints.slice(0, missions).reduce((sum, points) => sum + points, 0);
+  return first + Math.max(0, missions - missionPoints.length) * pointsOfNextMission(parameters, missions);
+}
+
 /** ATTR, Attribute points: the level of somebody who started at a level and has survived so many Missions since. */
 export const levelAfterMissions = (
   parameters: Pick<AttributeParametersGdr, 'levelCost' | 'levelCostGrowth' | 'missionPoints'>,
   level: number,
   missions: number,
-): number => levelAfter(parameters, level, parameters.missionPoints * missions);
+): number => levelAfter(parameters, level, pointsOfMissions(parameters, missions));
 
 /** TCOMBAT, TacticalCombatParameters: what a level of an Attribute is read with. */
 export type LevelRules = Pick<
