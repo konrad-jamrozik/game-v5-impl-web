@@ -10,7 +10,6 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import type { Explosive, TacticalCombatState } from '../../engine/index.ts';
-import type { CombatKind } from '../../simulators/runs/run.ts';
 import { keptTeams, openingTeams, rowsOfTeam, tacticalSetupOf } from '../../simulators/team-rows.ts';
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import {
@@ -30,7 +29,7 @@ import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { mapChecks } from '../tactical-combat/map-editor.ts';
 import { mapShown } from '../tactical-combat/map-model.ts';
 import type { MapSceneHandle } from '../tactical-combat/map-scene.ts';
-import { VIEW_OPTIONS_SETTING, type ViewOptions } from '../tactical-combat/view-options.ts';
+import { VIEW_OPTIONS_SETTING, type CombatKind, type ViewOptions } from '../tactical-combat/view-options.ts';
 import { Button } from '../ui.tsx';
 import { useTried } from '../variants/tried.ts';
 import { CombatKindSwitch } from './CombatKindSwitch.tsx';

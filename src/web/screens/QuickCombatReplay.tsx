@@ -946,18 +946,12 @@ const roundsText = (rounds: number): string =>
  */
 export function QuickCombatOnScreen(props: {
   report: QuickCombatReport;
-  /** What the Quick combat was fought for, e.g. the Mission site of a Mission; none in the Quick combat simulator. */
-  title?: string;
-  /** What the user calls it by, where it has such a name. */
-  shortName?: string | undefined;
-  /** What is said of how the present Game build fights it, where that is otherwise. */
-  compared?: string | undefined;
   combatKey?: string | number;
   /** What the tooltip of the close control says. */
   closeTitle: string;
   onClose: () => void;
 }) {
-  const { report, compared } = props;
+  const { report } = props;
   const shown = useMemo(() => shownReplay(report), [report]);
   const { outcome } = report.result;
   const count = (side: 'agents' | 'enemies') =>
@@ -968,10 +962,8 @@ export function QuickCombatOnScreen(props: {
         <header className="detail-head">
           <div className="detail-title">
             <h2>
-              {props.title ?? 'Quick combat replay'}
-              {props.shortName === undefined ? null : <span className="watched-name">{props.shortName}</span>}
+              Quick combat replay
               <span className="detail-aside">
-                {props.title === undefined ? '' : 'Quick combat · '}
                 {count('agents')} Agents vs {count('enemies')} Enemies
                 {shown === null ? '' : ` · ${shown.map}`} ·{' '}
                 <span
@@ -991,11 +983,6 @@ export function QuickCombatOnScreen(props: {
                 )}
               </span>
             </h2>
-            {compared === undefined ? null : (
-              <p className="replay-compared tone-warning" data-testid="sim-replay-otherwise" title={compared}>
-                {compared}
-              </p>
-            )}
           </div>
           <CopySetupSeedButton seed={report.setupSeed} />
           <CloseControl testId="sim-replay-close" title={props.closeTitle} onClose={props.onClose} />

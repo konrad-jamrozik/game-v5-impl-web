@@ -1,5 +1,5 @@
 /**
- * VARIANT, Cheats, Dice in place of Combats: what dice make of the Combat of a Mission, and how Agents fared in Combats
+ * VARIANT, Cheats, Assumed odds: what a draw against them makes of the Combat of a Mission, and how Agents fared in Combats
  * that were fought, by which such dice are set so that they fare as usual. Nobody fights here, so there is nothing to
  * watch. Nothing here reads a browser.
  */

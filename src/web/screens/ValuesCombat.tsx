@@ -1,15 +1,17 @@
 /**
  * VALUES, The Test team: the Combat tab of the Values screen: what a fight depends on, i.e. the Enemies, the equipment, and
- * who waits at each kind of Mission site, beside how often the Test team wins there and how many of its Agents die.
+ * who waits at each kind of Mission site, beside the odds that the Test team has there and what its Tactical combats came to.
  */
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import {
+  GAME_BUILD,
   createdEnemyCombatRating,
   gdrsOfVariant,
   ratingOfArmor,
   ratingRulesOf,
   type GdrCatalog,
 } from '../../engine/index.ts';
+import { ratingAnswer, valuesAnswer } from '../../simulators/result-basis.ts';
 import { ratingOfTeam } from '../../simulators/teams.ts';
 import {
   damageOf,
@@ -21,16 +23,22 @@ import {
   type TestTeam,
 } from '../../simulators/values/combat.ts';
 import { ratingParts } from '../../simulators/values/rating.ts';
-import { siteFights, type SiteFight, type SiteStanding } from '../../simulators/values/site-fights.ts';
+import {
+  siteFights,
+  siteOddsWith,
+  type SiteFight,
+  type SiteOdds,
+} from '../../simulators/values/site-fights.ts';
 import { groupOf } from '../../simulators/variants/values.ts';
 import { groupDigits } from '../format.ts';
 import { Button, letGo } from '../ui.tsx';
 import { rounded, roundedText, shareText } from '../values/answer-lines.ts';
-import { LIMITS, type ValuesOptions } from '../values/options.ts';
-import { quickFights, type QuickKnown } from '../values/quick-fights.ts';
+import { LIMITS } from '../values/options.ts';
+import { toldOdds } from '../odds/told.ts';
 import { tacticalFights, type TacticalStanding } from '../odds/tactical-fights.ts';
 import { useTried } from '../variants/tried.ts';
 import { wonPercent, wonTone } from '../won-share.ts';
+import { ResultBasisTable } from './ResultBasis.tsx';
 import { ValueTable, type MadeColumn, type ValueColumn, type ValueRow } from './ValueFields.tsx';
 import { GroupValues, OptionLevel, OptionNumber, ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
 
@@ -410,23 +418,38 @@ function TacticalCell({
   );
 }
 
+/** What stands where the odds know nothing of the fight. */
+const NoOdds = () => (
+  <span title="The odds know nothing of what the team has, or of a value that is tried here">–</span>
+);
+
+function Odds({ odds }: { odds: number }) {
+  const { label, number, tone } = toldOdds(odds);
+  return (
+    <span className={tone} title={label}>
+      {number}
+    </span>
+  );
+}
+
 function siteColumns({
   gdrs,
   options,
   known,
   tactical,
 }: Pick<ValuesTabProps, 'gdrs' | 'options'> & {
-  known: ReadonlyMap<string, SiteStanding>;
+  /** What the odds tell, by the identifier of the Mission site; null where they know nothing of the fight. */
+  known: ReadonlyMap<string, SiteOdds | null>;
   tactical: ReadonlyMap<string, TacticalStanding>;
 }): readonly MadeColumn<SiteRow>[] {
-  const { team, tacticalCombats, wins } = options;
+  const { team, tacticalCombats } = options;
   const ratingOf = (agents: number): number => ratingOfTeam([{ ...team, agents }], gdrs);
   const one = ratingOf(1);
-  const standing = ({ figures }: SiteRow): SiteStanding | undefined => known.get(figures.site.id);
-  /** The team that is needed at a Mission site, once it is known; what stands there until then, or where none is enough. */
+  const oddsAt = ({ figures }: SiteRow): SiteOdds | null => known.get(figures.site.id) ?? null;
+  /** The team that is needed at a Mission site; what stands there where none is enough. */
   const needed = (row: SiteRow, told: (need: number) => ReactNode, none: ReactNode = '–'): ReactNode => {
-    const need = standing(row)?.need;
-    return need === undefined ? (options.seeks ? '…' : '–') : need === null ? none : told(need);
+    const at = oddsAt(row);
+    return at === null ? <NoOdds /> : at.need === null ? none : told(at.need);
   };
   return [
     { key: 'level', head: 'Level', of: ({ figures }) => figures.level ?? '' },
@@ -450,20 +473,12 @@ function siteColumns({
       of: ({ figures }) => shareText((figures.agents * one) / figures.rating),
     },
     {
-      key: 'wins',
-      head: 'Quick combats won',
+      key: 'odds',
+      head: 'Odds of a Mission',
+      note: 'Those of the Test team, or of as many of it as the Team limit lets come',
       of: (row) => {
-        const own = standing(row)?.team ?? null;
-        return own === null ? '…' : <Won won={own.won} fought={own.fought} />;
-      },
-    },
-    {
-      key: 'dead',
-      head: 'Agents dead',
-      note: 'In each Quick combat, on average',
-      of: (row) => {
-        const own = standing(row)?.team ?? null;
-        return own === null ? '…' : rounded(own.dead / own.fought).toFixed(1);
+        const at = oddsAt(row);
+        return at === null ? <NoOdds /> : <Odds odds={at.odds} />;
       },
     },
     {
@@ -490,7 +505,7 @@ function siteColumns({
     {
       key: 'need',
       head: 'Team needed',
-      note: `The smallest number of such Agents who win at least ${wins}% of the Quick combats`,
+      note: `The smallest number of such Agents whose odds are at least ${options.odds}%`,
       of: (row) => needed(row, groupDigits, `>${groupDigits(row.figures.site.teamLimit)}`),
     },
     {
@@ -521,43 +536,20 @@ function siteColumns({
   ];
 }
 
-/** How far the Quick combats are, in one line. */
-function quickLine({ goesOn, fought, ms, failure }: QuickKnown): string {
-  return failure !== null
-    ? `The Quick combats could not be fought: ${failure}`
-    : goesOn
-      ? `${groupDigits(fought)} Quick combats so far`
-      : fought === 0
-        ? 'Every Quick combat is known'
-        : `${groupDigits(fought)} Quick combats in ${(ms / 1000).toFixed(1)} s`;
-}
-
-/** What the Test team is to do at each Mission site, made anew only when something of it changes. */
-export function useSiteFights(
-  gdrs: GdrCatalog,
-  { team, quickCombats, wins, seeks }: Pick<ValuesOptions, 'team' | 'quickCombats' | 'wins' | 'seeks'>,
-): readonly SiteFight[] {
-  return useMemo(
-    () => siteFights(gdrs, team, { combats: quickCombats, wins, seeks }),
-    [gdrs, team, quickCombats, wins, seeks],
-  );
-}
+/** Whom the Test team meets at each Mission site, made anew only when something of it changes. */
+export const useSiteFights = (gdrs: GdrCatalog, team: TestTeam): readonly SiteFight[] =>
+  useMemo(() => siteFights(gdrs, team), [gdrs, team]);
 
 function MissionSites({ editing, gdrs, options, onOptions }: ValuesTabProps) {
-  const { chosen, rules } = useTried();
-  const { team, quickCombats, wins, seeks, tacticalCombats } = options;
-  const fights = useSiteFights(gdrs, options);
-  useEffect(() => {
-    quickFights.want(fights, chosen ?? { values: {} }, rules);
-  }, [fights, chosen, rules]);
-  useEffect(
-    () => () => {
-      quickFights.close();
-    },
-    [],
-  );
-  const quick = useSyncExternalStore(quickFights.subscribe, quickFights.now);
+  const { chosen } = useTried();
+  const { team, odds, tacticalCombats } = options;
+  const fights = useSiteFights(gdrs, team);
+  const known = useMemo(() => {
+    const oddsAt = siteOddsWith(gdrs, chosen ?? { values: {} }, odds / 100);
+    return new Map(fights.map((fight) => [fight.site, oddsAt(fight)]));
+  }, [gdrs, chosen, odds, fights]);
   const tactical = useSyncExternalStore(tacticalFights.subscribe, tacticalFights.now);
+  const played = valuesAnswer(chosen, GAME_BUILD);
   const figures = new Map(siteFigures(team, gdrs).map((each) => [each.site.id, each]));
   const rowsOf = (kind: keyof typeof KIND_HEADS): readonly SiteRow[] => {
     const sites = orderOfSites()
@@ -579,34 +571,13 @@ function MissionSites({ editing, gdrs, options, onOptions }: ValuesTabProps) {
       aside={
         <>
           <OptionNumber
-            label="Quick combats at each"
-            help="How many Quick combats each team fights at a Mission site"
-            testId="values-quick-combats"
-            value={quickCombats}
-            limits={LIMITS.quickCombats}
-            onValue={(count) => {
-              onOptions({ quickCombats: count });
-            }}
-          />
-          <label className="inline values-seeks" title="The smallest number of such Agents who win as often">
-            <input
-              type="checkbox"
-              data-testid="values-seeks"
-              checked={seeks}
-              onChange={(event) => {
-                onOptions({ seeks: event.target.checked });
-              }}
-            />
-            <span>Find the team that wins</span>
-          </label>
-          <OptionNumber
-            label="%"
-            help="How many of a hundred Quick combats the team that is needed wins"
-            testId="values-wins"
-            value={wins}
-            limits={LIMITS.wins}
+            label="Odds of the team needed, %"
+            help="The team that is needed is the smallest number of such Agents whose odds are at least so good"
+            testId="values-odds"
+            value={odds}
+            limits={LIMITS.odds}
             onValue={(percent) => {
-              onOptions({ wins: percent });
+              onOptions({ odds: percent });
             }}
           />
           <OptionNumber
@@ -641,8 +612,7 @@ function MissionSites({ editing, gdrs, options, onOptions }: ValuesTabProps) {
             </Button>
           )}
           <span className="secondary values-state" data-testid="values-state">
-            {quickLine(quick)}
-            {tactical.open === 0 ? '' : `, ${groupDigits(tactical.open)} Tactical combats to go`}
+            {tactical.open === 0 ? '' : `${groupDigits(tactical.open)} Tactical combats to go`}
           </span>
           {tactical.failure === null ? null : (
             <span className="tone-bad">A Tactical combat could not be fought: {tactical.failure}</span>
@@ -666,7 +636,19 @@ function MissionSites({ editing, gdrs, options, onOptions }: ValuesTabProps) {
           })),
           { name: 'team_limit' },
         ]}
-        made={siteColumns({ gdrs, options, known: quick.sites, tactical: tactical.standings })}
+        made={siteColumns({ gdrs, options, known, tactical: tactical.standings })}
+      />
+      <ResultBasisTable
+        testId="values-team-basis"
+        bases={[
+          { part: 'The odds and the team needed', combatMode: ['Modeled odds'], values: played },
+          {
+            part: 'The Tactical combats',
+            combatMode: ['Tactical – Simultaneous', `${groupDigits(tacticalCombats)} at each`],
+            rating: ratingAnswer(chosen),
+            values: played,
+          },
+        ]}
       />
     </ValuesPane>
   );

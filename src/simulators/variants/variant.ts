@@ -46,13 +46,13 @@ export interface MissionLosses {
   readonly wiped: Toll;
 }
 
-/** VARIANT, Cheats, Dice in place of Combats. */
+/** VARIANT, Cheats, Assumed odds. */
 export interface MissionsByDice {
   /** How many of the Missions are Won, in percent. */
   readonly won: number;
   /** How much of the Health of its Enemies a Lost Mission leaves, in percent; all of it where this does not say. */
   readonly enemies_left?: number;
-  /** Absent where nothing happens to the Agents, whatever the dice say. */
+  /** Absent where nothing happens to the Agents, Won or Lost. */
   readonly losses?: MissionLosses;
 }
 
@@ -75,7 +75,7 @@ export interface Variant extends Changes {
   readonly why: string;
 }
 
-/** The dice that decide the Missions of a Variant; undefined where Combats do. */
+/** The Assumed odds that decide the Missions of a Variant; undefined where it has none. */
 export const diceOf = (variant: Changes | undefined): MissionsByDice | undefined =>
   variant?.cheats?.missions_by_dice;
 
@@ -123,7 +123,7 @@ const cheatLines = ({ always_hit: side, missions_by_dice: dice }: Cheats = {}): 
   ...(dice === undefined
     ? []
     : [
-        `Dice win ${dice.won}% of the Missions, and ${dice.losses === undefined ? 'nothing happens to the Agents' : 'the Agents fare as the Variant says'}`,
+        `Assumed odds of ${dice.won}% decide every Mission, and ${dice.losses === undefined ? 'nothing happens to the Agents' : 'the Agents fare as the Variant says'}`,
       ]),
 ];
 
@@ -151,7 +151,7 @@ export function nameOfChanges({
 }: Changes): string {
   const [first, ...others] = [
     ...(side === undefined ? [] : [`${side} always hit`]),
-    ...(dice === undefined ? [] : [`dice win ${dice.won}`]),
+    ...(dice === undefined ? [] : [`assumed odds ${dice.won}`]),
     ...changesIn(values).map((change) => {
       const { value } = change;
       return `${nameOfPlace(change)} ${typeof value === 'object' ? 'changed' : String(value)}`;

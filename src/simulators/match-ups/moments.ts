@@ -97,16 +97,16 @@ export interface Way {
   readonly best: number | null;
   /** The fewest Agents who are such a team. */
   readonly least: number;
-  /** It is the smallest such team that wins so many of a hundred Quick combats. */
-  readonly wins: number;
+  /** It is the smallest such team whose Odds of a Mission are at least these, in percent. */
+  readonly odds: number;
   /** Whether it is tried at every other Mission site only, since it counts for less. */
   readonly isRarer: boolean;
 }
 
 export const WAYS: readonly Way[] = [
-  { id: 'many', name: 'Many Agents, two of them very good', best: 2, least: 5, wins: 50, isRarer: false },
-  { id: 'few', name: 'A few very good Agents', best: null, least: 2, wins: 50, isRarer: false },
-  { id: 'more', name: 'Somewhat more Agents than needed', best: 2, least: 5, wins: 80, isRarer: true },
+  { id: 'many', name: 'Many Agents, two of them very good', best: 2, least: 5, odds: 50, isRarer: false },
+  { id: 'few', name: 'A few very good Agents', best: null, least: 2, odds: 50, isRarer: false },
+  { id: 'more', name: 'Somewhat more Agents than needed', best: 2, least: 5, odds: 80, isRarer: true },
 ];
 
 export const momentOf = (id: MomentId): Moment => MOMENTS.find((moment) => moment.id === id) as Moment;

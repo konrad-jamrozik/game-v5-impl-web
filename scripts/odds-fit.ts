@@ -14,8 +14,8 @@
  *
  * It has nothing fought, so it needs no approval. What it prints:
  *
- * - How far the odds, the Combat rating, and the Quick combats are off. The odds of each fight are those by numbers that
- *   were found without it, so that no fight foretells itself.
+ * - How far the odds and the Combat rating are off. The odds of each fight are those by numbers that were found without it,
+ *   so that no fight foretells itself.
  * - Each number with the bounds of one standard error.
  * - What each Weapon, Armor, and Explosive does to a team by these numbers, as the Combat rating that a Standard Agent would
  *   need with it, beside the one that they have.

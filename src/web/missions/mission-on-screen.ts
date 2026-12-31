@@ -1,9 +1,8 @@
 /**
  * MSCR: what the screen of a Tactical combat is given to show that of a Mission of the Campaign, which the
- * Player plays, or watches; and CRPLAY, Whole screen: what the Quick combat replay is given of one of the Autopilot
- * simulator.
+ * Player plays, or watches.
  */
-import type { QuickCombatReport, TacticalCombatReport, TacticalCombatState } from '../../engine/index.ts';
+import type { TacticalCombatReport, TacticalCombatState } from '../../engine/index.ts';
 import { combatMapCalled } from '../combat-maps.ts';
 import type { MissionSiteTitle } from '../mission-gains.ts';
 import { watchedFrom, type OpenedRecording } from '../recordings/opening.ts';
@@ -40,14 +39,6 @@ export type MissionOnScreen = MissionPlayed | MissionWatched;
 
 /** What the tooltip of the close control of a Mission's Combat says. */
 export const closeTitleOf = ({ closeTitle = 'Back to the Campaign' }: WatchedElsewhere): string => closeTitle;
-
-/** ASIM, Watching a Combat: a Quick combat, i.e. one of a What-if, or of a run that an earlier Game build kept. */
-export interface QuickMissionWatched extends WatchedElsewhere {
-  readonly title: MissionSiteTitle;
-  readonly report: QuickCombatReport;
-  /** What is said of how the present Game build fights it, where that is otherwise. */
-  readonly compared?: string;
-}
 
 /**
  * The Tactical combat that a report tells of, to be watched; null where it was never fought, i.e. in the Prologue. With

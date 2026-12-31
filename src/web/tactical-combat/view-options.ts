@@ -4,7 +4,6 @@
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
 import { COMBAT_MODES, type CombatMode } from '../../engine/index.ts';
-import { COMBAT_KINDS, type CombatKind } from '../../simulators/runs/run.ts';
 import { teamsOf, type TeamsSetup } from '../../simulators/team-rows.ts';
 import {
   OPENING_PANEL_CHOICE,
@@ -27,6 +26,14 @@ import {
   type ShowChoice,
 } from './piece-catalogue.ts';
 import type { SwitchId } from './view-switches.ts';
+
+/** CSIM, Both kinds of Combat. */
+export type CombatKind = 'tactical' | 'quick';
+export const COMBAT_KINDS: readonly CombatKind[] = ['tactical', 'quick'];
+export const COMBAT_KIND_NAMES: Readonly<Record<CombatKind, string>> = {
+  tactical: 'Tactical combat',
+  quick: 'Quick combat',
+};
 
 /** The Global configuration setting that holds the view options. */
 export const VIEW_OPTIONS_SETTING = 'combatSimulatorViewOptions';

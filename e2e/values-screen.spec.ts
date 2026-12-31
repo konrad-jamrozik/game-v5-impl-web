@@ -56,23 +56,18 @@ test('VALUES, Layout: a value is changed where it is read, shows what follows fr
   await expect.poll(follows).toBe(before);
 });
 
-test('VALUES, The Test team: fights Quick combats at every kind of Mission site, again once a value changes, and Tactical combats on request', async ({
+test('VALUES, The Test team: has odds at every kind of Mission site but where a changed value has it fight otherwise, and fights Tactical combats on request', async ({
   page,
 }) => {
   await page.goto('/?values');
-  const won = page.locator('[data-testid^="made-mission_site_archetypes."][data-testid$=".wins"]');
-  await expect(won).not.toHaveCount(0);
-  await expect(won.filter({ hasText: '%' })).toHaveCount(await won.count());
+  const odds = page.locator('[data-testid^="made-mission_site_archetypes."][data-testid$=".odds"]');
+  await expect(odds).not.toHaveCount(0);
+  await expect(odds.filter({ hasText: '%' })).toHaveCount(await odds.count());
 
-  const cell = id(page, 'made-mission_site_archetypes.apprehend_member.wins');
+  const cell = id(page, 'made-mission_site_archetypes.apprehend_member.odds');
   const before = await cell.innerText();
   await enter(page, 'enemy_archetypes.initiate.level', '12');
-  await expect
-    .poll(async () => {
-      const now = await cell.innerText();
-      return now.includes('%') && now !== before;
-    })
-    .toBe(true);
+  await expect(cell).toHaveText('–');
   await id(page, 'values-reset-all').click();
   await expect(cell).toHaveText(before);
 
@@ -115,7 +110,7 @@ test('VALUES, How well the winner is foretold: the Match-ups that a command has 
 }) => {
   await said(
     'match-ups',
-    ...['--why', 'For a browser test', '--sites', 'apprehend_member'],
+    ...['--why', 'For a browser test', '--sites', 'foil_business_extortion'],
     ...['--change', 'explosives', '--fights', '1'],
   );
   await page.goto(`${withFolder(baseURL)}/?values`);

@@ -10,6 +10,9 @@ import {
   combatantOfArchetype,
   encodeTacticalSetupSeed,
   mostHealthOf,
+  oddsOfStrength,
+  oddsRulesOf,
+  oddsStrengthOf,
   personsCombatRating,
   type Attributes,
   type CombatMap,
@@ -70,6 +73,55 @@ export const ratingOfTeam = (team: readonly AlikeAgents[], gdrs: GdrCatalog): nu
     }),
     gdrs,
   );
+
+/** One of them as the Odds model reads them. */
+export function suppliedPersonOf(alike: AlikeAgent, gdrs: GdrCatalog) {
+  const armor = gdrs.armors.get(alike.armor);
+  if (armor === undefined) {
+    throw new Error(`There is no Armor ${alike.armor}.`);
+  }
+  return { ...personOf(alike, gdrs), armorPoints: armor.armor };
+}
+
+/** ODDS: whether the Odds model has a number for all that a team has. It has none for what only the simulators have. */
+export const doOddsKnow = (
+  team: readonly AlikeAgents[],
+  { oddsModel }: Pick<GdrCatalog, 'oddsModel'>,
+): boolean =>
+  team.every(
+    ({ weapon, explosives }) =>
+      Object.hasOwn(oddsModel.weapons, weapon) &&
+      Object.entries(explosives).every(
+        ([id, count]) => count === 0 || Object.hasOwn(oddsModel.explosives, id),
+      ),
+  );
+
+/** ODDS, Odds of a Mission: those of a team at a kind of Mission site, given by its identifier, from 0 to 1. */
+export function oddsOfAlike(team: readonly AlikeAgents[], site: string, gdrs: GdrCatalog): number {
+  const rules = oddsRulesOf(gdrs);
+  const strength = team.reduce(
+    (sum, alike) => sum + alike.agents * oddsStrengthOf(suppliedPersonOf(alike, gdrs), rules),
+    0,
+  );
+  return oddsOfStrength(site, strength, rules);
+}
+
+/**
+ * The fewest Agents whose odds are at least as good as asked, given the odds of so many; null where even the most are too
+ * few. One more Agent never makes the odds worse.
+ */
+export function fewestFor(
+  odds: number,
+  { least, most }: { readonly least: number; readonly most: number },
+  oddsWith: (agents: number) => number,
+): number | null {
+  for (let agents = least; agents <= most; agents += 1) {
+    if (oddsWith(agents) >= odds) {
+      return agents;
+    }
+  }
+  return null;
+}
 
 /** The Agents of a team as a Combat takes them, in the order in which the team names them. */
 export const agentsOf = (team: readonly AlikeAgents[]): readonly TacticalCombatantSetup[] =>

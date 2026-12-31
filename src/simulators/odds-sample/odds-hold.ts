@@ -35,5 +35,5 @@ export function isFoughtAsInGame(variant: Variant): boolean {
       : [{ agents: 1, level: 0, weapon, armor, explosives }];
   }).flat();
   const counts = countingWith({ head: {} }, variant, gdrs);
-  return gdrs.missionSiteArchetypes.every(({ id }) => counts({ site: id }, { team }).combats);
+  return gdrs.missionSiteArchetypes.every(({ id }) => counts({ site: id }, { team }));
 }

@@ -31,25 +31,21 @@ import {
   decodeTacticalSetupSeed,
   fightAgain,
   tacticalCombatResultOf,
-  type QuickCombatReport,
   type TacticalCombatantSetup,
 } from '../src/engine/index.ts';
 import { otherwiseFrom } from '../src/simulators/recordings/seen.ts';
 import {
   MEASURES,
-  endsOf,
   fateOf,
   healthLostOf,
   roundsOf,
   spreadOf,
   type Measure,
 } from '../src/simulators/runs/comparing.ts';
-import { quickOtherwiseFrom, quickSeen, tacticalSeen } from '../src/simulators/runs/fighting.ts';
+import { tacticalSeen } from '../src/simulators/runs/fighting.ts';
 import { RUNS_FOLDER, fileNameOf, type KeptHead } from '../src/simulators/runs/run-files.ts';
 import {
   CONDITIONS,
-  COMBAT_KINDS,
-  COMBAT_KIND_NAMES,
   DECIDED_BY_NAMES,
   decidedBy,
   endOfResult,
@@ -59,7 +55,6 @@ import {
   setupOf,
   shortRunId,
   type CombatEnd,
-  type CombatKind,
   type LaunchHead,
   type PersonAfter,
   type Run,
@@ -68,7 +63,7 @@ import {
 } from '../src/simulators/runs/run.ts';
 import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import { combatCalled, type WhatIf, type WhatIfHead } from '../src/simulators/runs/what-if.ts';
-import { answered, openArena, type Arena } from '../src/simulators/tactics/test-fights.ts';
+import { answered, openArena } from '../src/simulators/tactics/test-fights.ts';
 import { variantLines } from '../src/simulators/variants/variant.ts';
 import { bootstrapGdrCatalog } from '../src/gdr/index.ts';
 import {
@@ -97,15 +92,12 @@ import {
 import {
   combatLine,
   countsText,
-  gapsOf,
   namesText,
   valueText,
   verdictsOf,
 } from '../src/web/autopilot-runs/what-if-lines.ts';
 import { logLines } from '../src/web/tactical-combat/combat-model.ts';
 import { decimalText, groupDigits, wholeText } from '../src/web/format.ts';
-import { attackFateText, attackOddsText, attackResultText } from '../src/web/quick-combat/attack-list.ts';
-import { buildReplay } from '../src/web/quick-combat/replay.ts';
 import { momentText, whenText } from '../src/web/recordings/recording-lines.ts';
 import { statesSeen } from '../src/web/recordings/states-seen.ts';
 import {
@@ -191,9 +183,7 @@ const whatIfLine = ({ id, begun, asked, setup, outcomes }: WhatIfHead): string =
     whenText(begun),
     shortRunId(id),
     `of ${shortRunId(asked.run)}/${asked.n} ${asked.name}`,
-    ...COMBAT_KINDS.filter((kind) => setup.counts[kind] > 0).map(
-      (kind) => `${several(setup.counts[kind], COMBAT_KIND_NAMES[kind])}: ${countsText(outcomes[kind])}`,
-    ),
+    `${several(setup.count, 'Tactical combat')}: ${countsText(outcomes)}`,
   ].join(' · ');
 
 /** The heads of all files of a folder, and the names of those that cannot be read. */
@@ -486,53 +476,6 @@ async function tellTacticalLog(folder: string, combat: KeptCombat): Promise<void
   );
 }
 
-/** What went on in a Quick combat. */
-async function tellQuickLog(folder: string, combat: KeptCombat): Promise<void> {
-  const { setupSeed, wholeName } = combat;
-  const arena = await openArena(setupOf(setupSeed)?.variant);
-  const bytes = seenKept(folder, wholeName);
-  const went = bytes === null ? null : await quickSeen(bytes);
-  const fought = arena.tools.fightQuickCombat(setupSeed);
-  const round = went === null || !fought.ok ? null : quickOtherwiseFrom(went, fought.value);
-  const shown = went ?? (fought.ok ? fought.value : null);
-  say(
-    '',
-    comparedLine(
-      combat,
-      fought.ok ? { end: endOfResult(fought.value.result) } : { refused: fought.error.message },
-      round === null ? null : `from Combat round ${round} on`,
-    ),
-  );
-  if (shown !== null) {
-    say('', `Its attacks, by Combat round.${went === null ? ` ${NOT_KEPT}` : ''}`);
-    tellAttacks(arena, shown);
-  }
-}
-
-function tellAttacks({ tools, content }: Arena, report: QuickCombatReport): void {
-  const replay = buildReplay(report, {
-    ...answered(tools.getContent()),
-    explosives: content.explosives,
-  });
-  const name = (place: number): string => {
-    const { side, fullName } = replay.figures[place] ?? { side: 'agents', fullName: '?' };
-    return `${side === 'agents' ? 'Agent' : 'Enemy'} ${fullName}`;
-  };
-  replay.rounds.forEach(({ distance, ratings }, place) => {
-    say(
-      `Combat round ${place + 1}, ${Math.round(distance)} Tiles apart, Combat ratings at its end ${groupDigits(ratings.agents)} v ${groupDigits(ratings.enemies)}`,
-    );
-    replay.attacks.forEach((attack, index) => {
-      if (attack.round === place + 1) {
-        const fate = attackFateText(replay, index);
-        say(
-          `  ${name(attack.by)} → ${name(attack.target)}: ${attackOddsText(replay, index)}; ${attackResultText(replay, index)}${fate === null ? '' : `; ${fate}`}`,
-        );
-      }
-    });
-  });
-}
-
 async function tellCombat(folder: string, { kept }: FoundKept, combat: KeptCombat): Promise<void> {
   const { shortName, kind, setupSeed, end, ofRun, gameBuild } = combat;
   const setup = setupOf(setupSeed);
@@ -562,32 +505,30 @@ async function tellCombat(folder: string, { kept }: FoundKept, combat: KeptComba
     `Tactical setup seed: ${setupSeed}`,
   );
   if (!isFought(kind)) {
-    say('', `${kind === 'dice' ? 'Dice decided it' : 'It was settled quickly'}, so nothing went on in it.`);
+    say('', `There was no Tactical combat: ${DECIDED_BY_NAMES[kind]} decided it.`);
     return;
   }
   if (values.log) {
-    await (kind === 'tactical' ? tellTacticalLog : tellQuickLog)(folder, combat);
+    await tellTacticalLog(folder, combat);
     return;
   }
-  say('', `What went on in it: npm run autopilot:read -- ${shortName} --log`);
-  if (kind === 'tactical') {
-    say(
-      `Who stood where at a time in TU, and why somebody decided so: npm run ai:flag -- ${shortName}@50 --who agents-1`,
-    );
-  }
+  say(
+    '',
+    `What went on in it: npm run autopilot:read -- ${shortName} --log`,
+    `Who stood where at a time in TU, and why somebody decided so: npm run ai:flag -- ${shortName}@50 --who agents-1`,
+  );
 }
 
 /* A What-if */
 
-/** How a measure came out for one kind: the least, the quarters, the median, the most, and the mean. */
-function spreadRow(whatIf: WhatIf, measure: Measure, kind: CombatKind): readonly string[] | null {
-  const spread = spreadOf(endsOf(whatIf.body.combats, kind).map((end) => measure.of(end, roundTime)));
+/** How a measure came out: the least, the quarters, the median, the most, and the mean. */
+function spreadRow({ head, body }: WhatIf, measure: Measure): readonly string[] | null {
+  const spread = spreadOf(body.combats.map(({ end }) => measure.of(end, roundTime)));
   const text = (value: number): string => valueText(measure, Math.round(value * 100) / 100);
   return spread === null
     ? null
     : [
         measure.name,
-        COMBAT_KIND_NAMES[kind],
         ...[
           spread.least,
           spread.lowerQuarter,
@@ -596,68 +537,48 @@ function spreadRow(whatIf: WhatIf, measure: Measure, kind: CombatKind): readonly
           spread.most,
           spread.mean,
         ].map(text),
-        kind === whatIf.head.asked.kind
-          ? `in the run ${text(measure.of(whatIf.head.asked.end, roundTime))}`
-          : '',
+        `in the run ${text(measure.of(head.asked.end, roundTime))}`,
       ];
 }
 
-/** What became of each Agent, for each kind of Combat. */
+/** What became of each Agent. */
 function agentRows({ head, body }: WhatIf): string[][] {
   const agents = setupOf(head.setup.setupSeed)?.agents ?? [];
-  return agents.map((agent, place) => [
-    agent.name,
-    carried(agent),
-    ...COMBAT_KINDS.flatMap((kind) => {
-      const fate = fateOf(endsOf(body.combats, kind), place);
-      return fate === null
-        ? []
-        : [
-            `${COMBAT_KIND_NAMES[kind]}s: dead ${shareText(fate.dead)}, Incapacitated ${shareText(fate.incapacitated)}, Health lost ${shareText(fate.healthLost)}`,
-          ];
-    }),
-  ]);
+  const ends = body.combats.map(({ end }) => end);
+  return agents.map((agent, place) => {
+    const fate = fateOf(ends, place);
+    return [
+      agent.name,
+      carried(agent),
+      fate === null
+        ? ''
+        : `dead ${shareText(fate.dead)}, Incapacitated ${shareText(fate.incapacitated)}, Health lost ${shareText(fate.healthLost)}`,
+    ];
+  });
 }
 
 function tellWhatIf(whatIf: WhatIf): void {
   const { head, body } = whatIf;
   const { asked, setup } = head;
   const name = shortRunId(head.id);
-  const gaps = gapsOf(body.combats, roundTime);
   say(
     `What-if ${name}, ID ${head.id}, begun ${whenText(head.begun)} with the Game build ${head.gameBuild}`,
     `It fights ${shortRunId(asked.run)}/${asked.n} again: ${asked.name} in Turn ${asked.turn}${foughtAs(asked.kind)}: ${endLine(asked.end, roundsOf(asked.end, roundTime))}`,
-    ...COMBAT_KINDS.filter((kind) => setup.counts[kind] > 0).map(
-      (kind) => `${several(setup.counts[kind], COMBAT_KIND_NAMES[kind])}: ${countsText(head.outcomes[kind])}`,
-    ),
+    `${several(setup.count, 'Tactical combat')}: ${countsText(head.outcomes)}`,
     `Seed ${setup.seed}, with the number of the Combat after it`,
     '',
-    ...verdictsOf(asked, body.combats, roundTime).flatMap(({ title, text }) => [title, `  ${text}`]),
+    ...verdictsOf(asked, body.combats).flatMap(({ title, text }) => [title, `  ${text}`]),
     '',
     'The measures: least, lower quarter, median, upper quarter, most, mean',
     ...indented(
       columns(
-        MEASURES.flatMap((measure) =>
-          COMBAT_KINDS.map((kind) => spreadRow(whatIf, measure, kind)).filter((row) => row !== null),
-        ),
-        [2, 3, 4, 5, 6, 7],
+        MEASURES.flatMap((measure) => {
+          const row = spreadRow(whatIf, measure);
+          return row === null ? [] : [row];
+        }),
+        [1, 2, 3, 4, 5, 6],
       ),
     ),
-    ...(gaps.length === 0
-      ? []
-      : [
-          `The two kinds differ for certain in: ${
-            gaps
-              .filter(({ difference }) => difference === 'certain')
-              .map(({ measure }) => measure.name)
-              .join(', ') || 'nothing'
-          }; probably in: ${
-            gaps
-              .filter(({ difference }) => difference === 'probable')
-              .map(({ measure }) => measure.name)
-              .join(', ') || 'nothing'
-          }`,
-        ]),
     '',
     'What became of each Agent',
     ...indented(columns(agentRows(whatIf))),

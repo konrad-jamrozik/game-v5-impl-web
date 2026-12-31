@@ -12,7 +12,6 @@ import {
   type RulesVariant,
   type Side,
 } from '../../engine/index.ts';
-import type { RateSetup } from '../../simulators/quick-rate.ts';
 import {
   combatantsOfTeams,
   keptTeams,
@@ -176,17 +175,6 @@ export function foughtOf(content: SimulatorContent, setup: SimulatorSetup): stri
   return holdsSetupSeed(setup)
     ? setup.seed
     : { ...combatantsOfTeams(content.setup, setup.teams), map: setup.map, seed: setup.seed };
-}
-
-/** QSIM, Odds of the teams: who fights, whatever the seed; null where a Tactical setup seed is damaged. */
-export function rateSetupOf(fought: string | QuickSetup): RateSetup | null {
-  const held = typeof fought === 'string' ? decodeTacticalSetupSeed(fought) : null;
-  if (held !== null && !held.ok) {
-    return null;
-  }
-  const { agents, enemies, map, variant } = held?.value ?? (fought as QuickSetup);
-  // A Tactical setup seed says with which values it is fought, and the teams of the rows with those that are tried.
-  return { agents, enemies, map, ...(held === null ? {} : { variant: variant ?? null }) };
 }
 
 /**

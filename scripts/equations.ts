@@ -1,4 +1,4 @@
-/** What the scripts that measure values from fights share: systems of equations and logistic regression. */
+/** What the scripts that measure values from fights share: systems of equations. */
 
 type Vector = readonly number[];
 
@@ -36,34 +36,3 @@ export const errorsOf = (bend: readonly (readonly number[])[]): number[] =>
       )[place]!,
     ),
   );
-
-/**
- * The weights by which a weighted sum of what is known of each case foretells best, as a logit, whether it came true.
- * Each weight is held near `expected`, the more so the higher `pull` is.
- */
-export function logisticWeights(
-  known: readonly Vector[],
-  cameTrue: readonly boolean[],
-  expected: Vector,
-  pull: number,
-): { readonly weights: Vector; readonly errors: Vector } {
-  let weights = [...expected];
-  let bend: number[][] = [];
-  for (let step = 0; step < 25; step += 1) {
-    const slopes = weights.map((weight, place) => pull * (expected[place]! - weight));
-    bend = weights.map((_, row) => weights.map((__, column) => (row === column ? pull : 0)));
-    known.forEach((values, index) => {
-      const chance =
-        1 / (1 + Math.exp(-values.reduce((sum, value, place) => sum + value * weights[place]!, 0)));
-      values.forEach((value, row) => {
-        slopes[row]! += (Number(cameTrue[index]) - chance) * value;
-        values.forEach((other, column) => {
-          bend[row]![column]! += chance * (1 - chance) * value * other;
-        });
-      });
-    });
-    const change = solved(bend, slopes);
-    weights = weights.map((weight, place) => weight + change[place]!);
-  }
-  return { weights, errors: errorsOf(bend) };
-}

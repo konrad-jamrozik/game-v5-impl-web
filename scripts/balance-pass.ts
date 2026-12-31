@@ -363,11 +363,12 @@ async function measured(tiers: readonly Tier[], measuring: Measuring): Promise<T
 function toldTargets({ lines }: TargetsTold, tried?: Variant): readonly ToldTarget[] {
   const estimates = estimatesOf(gdrsWith(rulesVariantOf(tried)));
   return lines.map((line) => {
-    const { id, by = '' } = line;
+    const { id, by = '', gameBuild } = line;
     const estimate = targetOf(id).tier === '1' ? undefined : estimates.get(id);
     return {
       id,
       by,
+      ...(gameBuild === undefined ? {} : { gameBuild }),
       measured: measuredText(line),
       target: targetText(id),
       verdict: verdictText(line),
@@ -493,7 +494,7 @@ type Sample = Extract<GateDone['gate'], Size>;
 function sampleOf(gate: Sample, { aim, own, beside, again = false }: Comparison) {
   const holds = doOddsHold(own.tried);
   const { tier } = targetOf(aim);
-  // Settled quickly, the Missions of a Variant of which the odds know nothing would go as if nothing were otherwise.
+  // With Modeled odds, the Missions of a Variant of which these know nothing would go as if nothing were otherwise.
   const tiers = (gate === 'small' ? [tier] : tiersFrom(tier)).filter((each) => each !== '4' || holds);
   const isTouched = ![own, beside].every(({ tried }) => tried === undefined || isFoughtAsInGame(tried));
   const toPlay = tiers.filter((each) => isTouched || again || (each !== '1' && each !== '2'));

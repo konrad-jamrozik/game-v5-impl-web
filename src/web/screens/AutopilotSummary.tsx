@@ -4,8 +4,9 @@
  * names opens when it is pressed.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { basisOfRuns, type ResultBasis } from '../../simulators/result-basis.ts';
 import type { Named } from '../../simulators/runs/addresses.ts';
-import { shortRunId } from '../../simulators/runs/run.ts';
+import { playedWith, shortRunId, type LaunchHead } from '../../simulators/runs/run.ts';
 import { digestOf, type RunDigest } from '../../simulators/runs/summary.ts';
 import { isRead } from '../autopilot-runs/kept-launch.ts';
 import { keptRun, type KeptLaunch } from '../autopilot-runs/kept-runs.ts';
@@ -218,6 +219,26 @@ function Table({ table, onNamed }: { table: SummaryTable; onNamed: (named: Named
   );
 }
 
+/** On what the values of the runs of a launch rest that are counted; none where only its runs are kept. */
+function basisOf(head: LaunchHead | null, digests: readonly RunDigest[]): readonly ResultBasis[] {
+  const counted = digests.filter(({ leftOut }) => leftOut === null);
+  return head === null
+    ? []
+    : [
+        basisOfRuns({
+          id: head.id,
+          played: playedWith(head),
+          gameBuild: head.gameBuild,
+          runs: several(counted.length, 'Campaign'),
+          combats: several(
+            counted.reduce((sum, { combats }) => sum + combats.length, 0),
+            'Combat',
+          ),
+          leastOddsPct: counted[0]?.leastOddsPct || undefined,
+        }),
+      ];
+}
+
 /** How often the summary of runs that still go on is worked out anew, in milliseconds. */
 const CALM = 2_000;
 
@@ -301,7 +322,11 @@ export function LaunchSummary(props: {
                 ))}
               </span>
             </h3>
-            <ChartGrid testId="auto-time" className="auto-time-charts">
+            <ChartGrid
+              testId="auto-time"
+              className="auto-time-charts"
+              bases={[...basisOf(beside?.head ?? null, digestsBeside ?? []), ...basisOf(launch.head, own)]}
+            >
               {shown.charts.map((chart) => (
                 <SeriesChart key={chart.key} chart={chart} fitted allTurns />
               ))}

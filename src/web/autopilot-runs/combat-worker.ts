@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 /**
- * ASIM: the Web Worker in which one Combat after the other is fought to its end, a Tactical combat of a run or either
- * kind of a What-if; see `combat-pool.ts`. While a Tactical combat goes on, the Worker tells now and then how it stands.
+ * ASIM: the Web Worker in which one Tactical combat after the other is fought to its end, of a run or of a What-if; see
+ * `combat-pool.ts`. While one goes on, the Worker tells now and then how it stands.
  */
 import type { TacticalCombatState } from '../../engine/index.ts';
 import { foughtWhole, type CombatFought, type CombatRequest } from '../../simulators/runs/fighting.ts';

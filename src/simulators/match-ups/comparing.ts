@@ -1,6 +1,6 @@
 /**
- * VALUES, How well the winner is foretold: lays how often the teams of a Match-up run should have won, by each number that
- * foretells who wins, beside how often they won their Tactical combats, and works out which Combat rating each Weapon, or
+ * VALUES, How well the winner is foretold: lays how often the teams of a Match-up run should have won, by their Combat
+ * ratings, beside how often they won their Tactical combats, and works out which Combat rating each Weapon, or
  * any other thing that was changed, would need for what came of them. The Combat ratings are those of the values that are
  * given, so a changed formula is judged by the same Combats. The screen and `npm run rating:compare` show what this tells.
  * Nothing here reads a browser.
@@ -25,10 +25,6 @@ import {
   type MatchUpTeam,
 } from './match-up.ts';
 import { MOMENTS, WAYS, isSold } from './moments.ts';
-
-/** The numbers that foretell who wins. */
-const FORECASTS = ['rating', 'quick'] as const;
-export type Forecast = (typeof FORECASTS)[number];
 
 /** By which power of the share that one Combat rating is of the other the odds to win grow. */
 const SHARE_POWER = 4;
@@ -76,20 +72,14 @@ export const isBetween = ({ from, to }: SharesBetween, share: number): boolean =
 
 const isJudged = ({ from, to }: SharesBetween): boolean => from >= JUDGED.from && to <= JUDGED.to;
 
-/** Whether the Tactical combats of a team still tell of the game with the given values, and its Quick combats. */
-export interface StillCounts {
-  readonly combats: boolean;
-  readonly quick: boolean;
-}
-
 /** Some Tactical combats that have something in common, and what was foretold of them. All of these are shares. */
 export interface Foretold {
   readonly fought: number;
   /** How many of them were Won, and how far chance alone may move that, up or down, in 95 of 100 cases. */
   readonly won: number;
   readonly luck: number;
-  /** How many of them should have been Won by each number; null where it is not known. */
-  readonly by: Readonly<Record<Forecast, number | null>>;
+  /** How many of them should have been Won by the Combat ratings. */
+  readonly foretold: number;
 }
 
 /** Those of Match-ups that have something in common. */
@@ -97,7 +87,7 @@ interface ForetoldOf<T> extends Foretold {
   readonly of: T;
 }
 
-/** Where a number is off the most: how many more, or fewer, were foretold to be Won, and what of that is not chance. */
+/** Where the Combat rating is off the most: how many more, or fewer, it foretold to be Won, and what is not chance. */
 interface Gap<T> extends ForetoldOf<T> {
   readonly gap: number;
   readonly beyondLuck: number;
@@ -151,13 +141,10 @@ export interface Comparison {
   readonly byMoment: readonly ForetoldOf<string>[];
   readonly byWay: readonly ForetoldOf<string>[];
   readonly bySite: readonly ForetoldOf<{ readonly name: string; readonly level: number | null }>[];
-  /** How many of the Tactical combats were Won by the side that each number foretold. */
-  readonly named: Readonly<Record<Forecast, number | null>>;
-  /** For which of the shares that are judged the Combat rating is off the most, and in which Match-up the Quick win rate. */
-  readonly largest: {
-    readonly rating: Gap<SharesBetween> | null;
-    readonly quick: Gap<MatchUp> | null;
-  };
+  /** How many of the Tactical combats were Won by the side that the Combat rating foretold. */
+  readonly named: number;
+  /** For which of the shares that are judged the Combat rating is off the most. */
+  readonly largest: Gap<SharesBetween> | null;
   readonly things: readonly ThingsCompared[];
   /** Of each kind that has a price, every two things with different prices, where both were fought. */
   readonly pairs: readonly PairCompared[];
@@ -172,10 +159,12 @@ const sum = <T>(all: readonly T[], of: (each: T) => number): number =>
 export interface TeamCompared {
   readonly matchUp: MatchUp;
   readonly team: MatchUpTeam;
-  readonly still: StillCounts;
+  /** Whether its Tactical combats still tell of the game with the given values. */
+  readonly isCounted: boolean;
   /** Its Combat rating as a share of that of the Enemies. */
   readonly share: number;
-  readonly by: Foretold['by'];
+  /** How likely it was to win by its Combat rating. */
+  readonly foretold: number;
   /** How many of its Tactical combats count, and how many of these were Won. */
   readonly fought: number;
   readonly won: number;
@@ -185,7 +174,7 @@ export interface TeamCompared {
 export function teamsCompared(
   { matchUps }: Pick<MatchUpRun, 'matchUps'>,
   gdrs: GdrCatalog,
-  counts: (matchUp: MatchUp, team: MatchUpTeam) => StillCounts = () => ({ combats: true, quick: true }),
+  counts: (matchUp: MatchUp, team: MatchUpTeam) => boolean = () => true,
 ): readonly TeamCompared[] {
   const enemies = new Map(
     gdrs.missionSiteArchetypes.map((site) => [site.id, archetypeEnemiesCombatRating(site, gdrs)]),
@@ -195,18 +184,15 @@ export function teamsCompared(
     return rating === undefined
       ? []
       : matchUp.teams.map((team): TeamCompared => {
-          const still = counts(matchUp, team);
+          const isCounted = counts(matchUp, team);
           const share = ratingOfTeam(team.team, gdrs) / rating;
-          const combats = still.combats ? team.combats : [];
+          const combats = isCounted ? team.combats : [];
           return {
             matchUp,
             team,
-            still,
+            isCounted,
             share,
-            by: {
-              rating: chanceByShare(share),
-              quick: still.quick ? team.quick.won / team.quick.fought : null,
-            },
+            foretold: chanceByShare(share),
             fought: combats.length,
             won: combats.filter(({ outcome }) => outcome === 'Won').length,
           };
@@ -214,18 +200,9 @@ export function teamsCompared(
   });
 }
 
-/** What of a run no longer counts. */
-export interface Gone {
-  /** How many Tactical combats. */
-  readonly combats: number;
-  /** Of how many of the other teams the Quick win rate does not. */
-  readonly quick: number;
-}
-
-export const goneOf = (teams: readonly TeamCompared[]): Gone => ({
-  combats: sum(teams, ({ still, team }) => (still.combats ? 0 : team.combats.length)),
-  quick: teams.filter(({ still }) => still.combats && !still.quick).length,
-});
+/** How many Tactical combats of a run no longer count. */
+export const goneOf = (teams: readonly TeamCompared[]): number =>
+  sum(teams, ({ isCounted, team }) => (isCounted ? 0 : team.combats.length));
 
 /** How far chance alone may move the share of so many Combats that are Won, also where all of them were, or none. */
 export function luckOf(won: number, fought: number): number {
@@ -236,15 +213,11 @@ export function luckOf(won: number, fought: number): number {
 export function foretoldOf(teams: readonly TeamCompared[]): Foretold {
   const fought = sum(teams, (team) => team.fought);
   const won = sum(teams, (team) => team.won);
-  const by = (forecast: Forecast): number | null =>
-    teams.some((team) => team.by[forecast] === null)
-      ? null
-      : sum(teams, (team) => team.fought * (team.by[forecast] ?? 0)) / fought;
   return {
     fought,
     won: won / fought,
     luck: luckOf(won, fought),
-    by: { rating: by('rating'), quick: by('quick') },
+    foretold: sum(teams, (team) => team.fought * team.foretold) / fought,
   };
 }
 
@@ -259,13 +232,12 @@ const grouped = <T>(
     return own.length === 0 ? [] : [{ of, ...foretoldOf(own) }];
   });
 
-/** Where a number is off by the most beyond what chance explains, and else where it is off by the most at all. */
-function largestGap<T>(rows: readonly ForetoldOf<T>[], forecast: Forecast): Gap<T> | null {
+/** Where the Combat rating is off by the most beyond what chance explains, and else where it is by the most at all. */
+function largestGap<T>(rows: readonly ForetoldOf<T>[]): Gap<T> | null {
   const worst = luckOfWorst(rows.length);
-  const gaps = rows.flatMap((row): Gap<T>[] => {
-    const foretold = row.by[forecast];
-    const gap = foretold === null ? null : foretold - row.won;
-    return gap === null ? [] : [{ ...row, gap, beyondLuck: Math.max(0, Math.abs(gap) - worst * row.luck) }];
+  const gaps = rows.map((row): Gap<T> => {
+    const gap = row.foretold - row.won;
+    return { ...row, gap, beyondLuck: Math.max(0, Math.abs(gap) - worst * row.luck) };
   });
   const [largest = null] = gaps.sort(
     (a, b) => b.beyondLuck - a.beyondLuck || Math.abs(b.gap) - Math.abs(a.gap),
@@ -273,15 +245,11 @@ function largestGap<T>(rows: readonly ForetoldOf<T>[], forecast: Forecast): Gap<
   return largest;
 }
 
-/** The share of the Tactical combats that the side won which a number foretold; one that foretells neither is half right. */
-function namedBy(teams: readonly TeamCompared[], forecast: Forecast): number | null {
-  if (teams.length === 0 || teams.some(({ by }) => by[forecast] === null)) {
-    return null;
-  }
-  const right = sum(teams, ({ by, fought, won }) => {
-    const chance = by[forecast] ?? 0.5;
-    return chance > 0.5 ? won : chance < 0.5 ? fought - won : fought / 2;
-  });
+/** The share of the Tactical combats that the side won which the Combat rating foretold; equal ones are half right. */
+function winnersNamed(teams: readonly TeamCompared[]): number {
+  const right = sum(teams, ({ foretold, fought, won }) =>
+    foretold > 0.5 ? won : foretold < 0.5 ? fought - won : fought / 2,
+  );
   return right / sum(teams, ({ fought }) => fought);
 }
 
@@ -508,18 +476,8 @@ export function comparisonOf(all: readonly TeamCompared[], gdrs: GdrCatalog): Co
       sites.sort((a, b) => (a.level ?? 0) - (b.level ?? 0)),
       ({ matchUp }, { id }) => matchUp.site === id,
     ),
-    named: { rating: namedBy(teams, 'rating'), quick: namedBy(teams, 'quick') },
-    largest: {
-      rating: largestGap(judged, 'rating'),
-      quick: largestGap(
-        grouped(
-          teams,
-          [...new Set(teams.map(({ matchUp }) => matchUp))],
-          ({ matchUp }, of) => matchUp === of,
-        ),
-        'quick',
-      ),
-    },
+    named: winnersNamed(teams),
+    largest: largestGap(judged),
     things: kinds
       .flatMap((kind) => (['all', 'third'] as const).map((by) => thingsCompared(teams, kind, by, gdrs)))
       .filter(({ things }) => things.length > 0),

@@ -51,8 +51,6 @@
     "odds:fight": "node scripts/odds-sample.ts",
     "odds:fit": "node scripts/odds-fit.ts",
     "odds:compare": "node scripts/odds-compare.ts",
-    "quick:compare": "node scripts/quick-compare.ts",
-    "quick:fit": "node scripts/quick-fit.ts",
     "perf:tactical": "node scripts/perf-tactical.ts",
     "perf:versus": "node scripts/perf-versus.ts",
     "perf:browser": "node scripts/perf-browser.ts",

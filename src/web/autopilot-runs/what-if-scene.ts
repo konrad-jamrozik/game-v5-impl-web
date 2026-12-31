@@ -1,8 +1,7 @@
 /**
  * ASIM, Comparison: how the Combats of a What-if are laid out in its plots. In the plot of a measure each Combat is a dot
- * at its value: the Tactical combats pile up above the axis and the Quick combats below it, so that both are read off
- * the same scale. In the grid of the Agents each Combat is a column, and the harder it was on the Agents, the further to
- * the right it stands among those of its kind. Nothing here reads a browser.
+ * at its value, and those with the same value pile up over the axis. In the grid of the Agents each Combat is a column, and
+ * the harder it was on the Agents, the further to the right it stands. Nothing here reads a browser.
  */
 import {
   ableOf,
@@ -13,7 +12,7 @@ import {
   type Measure,
   type Spread,
 } from '../../simulators/runs/comparing.ts';
-import { COMBAT_KINDS, type CombatEnd, type CombatKind } from '../../simulators/runs/run.ts';
+import type { CombatEnd } from '../../simulators/runs/run.ts';
 import { combatCalled, type WhatIfCombat } from '../../simulators/runs/what-if.ts';
 
 /* The plot of a measure */
@@ -21,7 +20,7 @@ import { combatCalled, type WhatIfCombat } from '../../simulators/runs/what-if.t
 /** How wide a dot is, and how far apart the centres of two dots are that do not touch. */
 export const DOT = 8;
 const PITCH = 10;
-/** How tall the band is that the axis takes between the two kinds. */
+/** How tall the band is that the axis takes under the dots. */
 export const AXIS_BAND = 22;
 /** Into how many cells the scale of a share is divided. */
 const SHARE_CELLS = 40;
@@ -32,18 +31,13 @@ interface Dot {
   readonly y: number;
 }
 
-/** The dots of one kind of Combat, and how their values lie. */
-interface DotGroup {
-  readonly kind: CombatKind;
+interface MeasureScene {
   readonly dots: readonly Dot[];
+  /** How the values of the Combats lie. */
   readonly spread: Spread;
   /** Where the median and the two ends of the middle half lie. */
   readonly median: number;
   readonly half: readonly [from: number, to: number];
-}
-
-interface MeasureScene {
-  readonly groups: readonly DotGroup[];
   readonly ticks: readonly { readonly x: number; readonly value: number }[];
   /** Where the Combat of the run lies. */
   readonly asked: number;
@@ -70,7 +64,7 @@ function tickValues(most: number, width: number): readonly number[] {
   return Array.from({ length: Math.floor(most / step) + 1 }, (_, place) => place * step);
 }
 
-/** Lays out the plot of a measure at a width; each kind has at most `room` pixels of height for its dots. */
+/** Lays out the plot of a measure at a width, with at most `room` pixels of height for its dots; null without a Combat. */
 export function measureScene(input: {
   readonly measure: Measure;
   readonly combats: readonly WhatIfCombat[];
@@ -78,7 +72,7 @@ export function measureScene(input: {
   readonly roundTime: number;
   readonly width: number;
   readonly room: number;
-}): MeasureScene {
+}): MeasureScene | null {
   const { measure, combats, asked, roundTime, width, room } = input;
   const valueOf = (end: CombatEnd): number => measure.of(end, roundTime);
   const ends = [asked, ...combats.map(({ end }) => end)];
@@ -91,65 +85,40 @@ export function measureScene(input: {
   const xOf = (value: number): number => (measure.isShare ? value * width : (value + 0.5) * cell);
   const across = Math.max(1, Math.floor(cell / PITCH));
 
-  const piles = COMBAT_KINDS.map((kind) => {
-    const pile = new Map<number, string[]>();
-    const own = combats.filter((combat) => combat.kind === kind);
-    for (const combat of own) {
-      const at = cellOf(valueOf(combat.end));
-      pile.set(at, [...(pile.get(at) ?? []), combatCalled(combat)]);
-    }
-    return { kind, pile, spread: spreadOf(own.map(({ end }) => valueOf(end))) };
-  });
-  const rowsOf = (kind: CombatKind): number =>
-    Math.max(
-      0,
-      ...[...(piles.find((each) => each.kind === kind)?.pile.values() ?? [])].map(({ length }) =>
-        Math.ceil(length / across),
-      ),
-    );
-  // Both kinds are piled up alike, so that a pile twice as tall has twice as many Combats.
-  const rows = Math.max(rowsOf('tactical'), rowsOf('quick'), 1);
+  const spread = spreadOf(combats.map(({ end }) => valueOf(end)));
+  if (spread === null) {
+    return null;
+  }
+  const pile = new Map<number, string[]>();
+  for (const combat of combats) {
+    const at = cellOf(valueOf(combat.end));
+    pile.set(at, [...(pile.get(at) ?? []), combatCalled(combat)]);
+  }
+  const rows = Math.max(...[...pile.values()].map(({ length }) => Math.ceil(length / across)));
   const pitch = Math.min(PITCH, (room - DOT) / Math.max(1, rows - 1));
-  const heightOf = (kind: CombatKind): number => {
-    const own = rowsOf(kind);
-    return own === 0 ? 0 : (own - 1) * pitch + DOT + 2;
-  };
-  const axis = heightOf('tactical');
-  const groups = piles.flatMap(({ kind, pile, spread }): DotGroup[] => {
-    if (spread === null) {
-      return [];
-    }
-    const up = kind === 'tactical';
-    return [
-      {
-        kind,
-        spread,
-        median: xOf(spread.median),
-        half: [xOf(spread.lowerQuarter), xOf(spread.upperQuarter)],
-        dots: [...pile].flatMap(([at, called]) =>
-          called.map((each, place) => {
-            const row = Math.floor(place / across);
-            const inRow = Math.min(across, called.length - row * across);
-            const from = (at + 0.5) * cell - ((inRow - 1) * PITCH) / 2;
-            const away = row * pitch + DOT / 2 + 1;
-            return {
-              called: each,
-              x: from + (place % across) * PITCH,
-              y: up ? axis - away : axis + AXIS_BAND + away,
-            };
-          }),
-        ),
-      },
-    ];
-  });
+  const axis = (rows - 1) * pitch + DOT + 2;
   return {
-    groups,
+    spread,
+    median: xOf(spread.median),
+    half: [xOf(spread.lowerQuarter), xOf(spread.upperQuarter)],
+    dots: [...pile].flatMap(([at, called]) =>
+      called.map((each, place) => {
+        const row = Math.floor(place / across);
+        const inRow = Math.min(across, called.length - row * across);
+        const from = (at + 0.5) * cell - ((inRow - 1) * PITCH) / 2;
+        return {
+          called: each,
+          x: from + (place % across) * PITCH,
+          y: axis - (row * pitch + DOT / 2 + 1),
+        };
+      }),
+    ),
     ticks: measure.isShare
       ? [0, 0.25, 0.5, 0.75, 1].map((value) => ({ x: xOf(value), value }))
       : tickValues(most, width).map((value) => ({ x: xOf(value), value })),
     asked: xOf(valueOf(asked)),
     axis,
-    height: axis + AXIS_BAND + heightOf('quick'),
+    height: axis + AXIS_BAND,
   };
 }
 
@@ -159,11 +128,11 @@ interface GridRow {
   /** The place of the Agent in the Tactical setup seed. */
   readonly agent: number;
   readonly name: string;
-  readonly fates: Readonly<Record<CombatKind, AgentFate | null>>;
+  readonly fate: AgentFate | null;
 }
 
 export interface AgentGrid {
-  /** The Combats from left to right: the Tactical combats, then the Quick combats. */
+  /** The Combats from left to right. */
   readonly columns: readonly WhatIfCombat[];
   /** The Agents from the one who lost most of their Health to the one who lost least. */
   readonly rows: readonly GridRow[];
@@ -173,25 +142,13 @@ export interface AgentGrid {
 const hardness = ({ agents }: CombatEnd): number => agents.length - ableOf(agents) + healthLostOf(agents);
 
 export function agentGrid(combats: readonly WhatIfCombat[], names: readonly string[]): AgentGrid {
-  const columns = COMBAT_KINDS.flatMap((kind) =>
-    combats
-      .filter((combat) => combat.kind === kind)
-      .map((combat) => ({ combat, hard: hardness(combat.end) }))
-      .sort((a, b) => a.hard - b.hard || a.combat.n - b.combat.n)
-      .map(({ combat }) => combat),
-  );
-  const endsOf = (kind: CombatKind): CombatEnd[] =>
-    combats.filter((combat) => combat.kind === kind).map(({ end }) => end);
-  const ends = { tactical: endsOf('tactical'), quick: endsOf('quick') };
-  const lost = ({ tactical, quick }: GridRow['fates']): number =>
-    ((tactical?.healthLost ?? 0) * (tactical?.n ?? 0) + (quick?.healthLost ?? 0) * (quick?.n ?? 0)) /
-    Math.max(1, (tactical?.n ?? 0) + (quick?.n ?? 0));
+  const columns = combats
+    .map((combat) => ({ combat, hard: hardness(combat.end) }))
+    .sort((a, b) => a.hard - b.hard || a.combat.n - b.combat.n)
+    .map(({ combat }) => combat);
+  const ends = combats.map(({ end }) => end);
   const rows = names
-    .map((name, agent): GridRow => ({
-      agent,
-      name,
-      fates: { tactical: fateOf(ends.tactical, agent), quick: fateOf(ends.quick, agent) },
-    }))
-    .sort((a, b) => lost(b.fates) - lost(a.fates) || a.agent - b.agent);
+    .map((name, agent): GridRow => ({ agent, name, fate: fateOf(ends, agent) }))
+    .sort((a, b) => (b.fate?.healthLost ?? 0) - (a.fate?.healthLost ?? 0) || a.agent - b.agent);
   return { columns, rows };
 }

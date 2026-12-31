@@ -29,12 +29,10 @@ export type ValuesTab = (typeof VALUES_TABS)[number]['tab'];
 export interface ValuesOptions {
   readonly tab: ValuesTab;
   readonly team: TestTeam;
-  /** How many Quick combats each team fights at a Mission site, and how many Tactical combats the Test team. */
-  readonly quickCombats: number;
+  /** How many Tactical combats the Test team fights at a Mission site. */
   readonly tacticalCombats: number;
-  /** Whether the smallest team is looked for that wins so many of a hundred. */
-  readonly seeks: boolean;
-  readonly wins: number;
+  /** The odds in percent that the team which is needed has at least. */
+  readonly odds: number;
   /** The identifier of the Match-up run that shows; empty for the one that was begun last. */
   readonly matchUps: string;
   /** Who investigates on the tab of the Leads. */
@@ -62,9 +60,8 @@ export const LIMITS = {
   level: { least: 0.5, most: 13, step: 0.5 },
   explosives: { least: 0, most: 4 },
   exhaustion: { least: 0, most: 99 },
-  quickCombats: { least: 10, most: 2_000, step: 10 },
   tacticalCombats: { least: 1, most: 100 },
-  wins: { least: 1, most: 99 },
+  odds: { least: 1, most: 99 },
   won: { least: 0, most: 100, step: 5 },
   teams: { least: 1, most: 3 },
   turns: { least: 10, most: 1_500, step: 50 },
@@ -105,10 +102,8 @@ function opening({ agentArchetype: { weapon, armor } }: Pick<GdrCatalog, 'agentA
   return {
     tab: 'combat',
     team: { agents: 8, level: 400, weapon, armor, explosives: {}, exhaustion: 0 },
-    quickCombats: 200,
     tacticalCombats: 10,
-    seeks: true,
-    wins: 80,
+    odds: 80,
     matchUps: '',
     investigators: { agents: 4, level: 300 },
     factions: { won: 70, withStartingFunding: false, teams: 3, team: { agents: 4, level: 300 } },
@@ -163,10 +158,8 @@ export function valuesOptionsOf(
       ),
       exhaustion: numberWithin(team['exhaustion'], LIMITS.exhaustion, first.team.exhaustion),
     },
-    quickCombats: numberWithin(held['quickCombats'], LIMITS.quickCombats, first.quickCombats),
     tacticalCombats: numberWithin(held['tacticalCombats'], LIMITS.tacticalCombats, first.tacticalCombats),
-    seeks: onOff(held['seeks'], first.seeks),
-    wins: numberWithin(held['wins'], LIMITS.wins, first.wins),
+    odds: numberWithin(held['odds'], LIMITS.odds, first.odds),
     matchUps: typeof held['matchUps'] === 'string' ? held['matchUps'] : first.matchUps,
     investigators: teamKept(held['investigators'], first.investigators),
     factions: {

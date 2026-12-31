@@ -49,12 +49,12 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
 
   // What-if
   await id(page, 'auto-what-if-1').click();
-  await id(page, 'auto-count-tactical').fill('2');
-  await id(page, 'auto-count-quick').fill('3');
+  await id(page, 'auto-count').fill('2');
   await id(page, 'auto-what-if').click();
   await expect(id(page, 'auto-results')).toHaveAttribute('data-state', 'over', { timeout: 60_000 });
-  await id(page, 'auto-watch-Q1').click();
-  await id(page, 'sim-replay-close').click();
+  await id(page, 'auto-watch-T1').click();
+  await id(page, 'combat-simulator-close').click();
+  await expect(id(page, 'mission-screen')).toHaveCount(0);
   await id(page, 'auto-persist').click();
   await expect(id(page, 'auto-on-disk')).toBeVisible();
   const fought = await id(page, 'auto-what-if-combats').innerText();

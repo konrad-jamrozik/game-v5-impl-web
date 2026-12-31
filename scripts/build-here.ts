@@ -18,10 +18,15 @@ export function commitHere(): BuildInfo | null {
   }
 }
 
-/** All by which a Campaign goes as it does: the values of the game, its rules, and the Autopilot AIs. */
+/**
+ * All by which a Campaign or a Tactical combat goes as it does: the values of the game, its rules, and the Autopilot AIs.
+ * Nothing but their simulator has Quick combats.
+ */
 const PLAYED_BY = [
   'content',
   ':(exclude)content/compendium',
+  ':(exclude)content/quick-combat',
+  ':(exclude)src/engine/mechanics/quick-combat',
   'src/kernel',
   'src/gdr',
   'src/engine',

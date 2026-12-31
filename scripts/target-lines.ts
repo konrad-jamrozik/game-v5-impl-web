@@ -111,6 +111,8 @@ export interface TargetLine {
   readonly text?: string;
   /** By what it was measured, e.g. "k3f9, 12 Campaigns". */
   readonly by?: string;
+  /** The Game build that played that. */
+  readonly gameBuild?: string;
 }
 
 /** A Campaign that counts. */
@@ -167,10 +169,13 @@ const headsOf = (folder: string, launch: LaunchHead): readonly RunHead[] =>
   });
 
 let buildNow: string | null = null;
+function gameBuildNow(): string {
+  buildNow ??= headNow().gameBuild;
+  return buildNow;
+}
 /** The files by which a Campaign may go otherwise now; null where nobody can tell. */
 export function changedAfter(gameBuild: string): readonly string[] | null {
-  buildNow ??= headNow().gameBuild;
-  return gameBuild === buildNow ? [] : changedSince(gameBuild);
+  return gameBuild === gameBuildNow() ? [] : changedSince(gameBuild);
 }
 
 /** Whether the runs of a launch had the seed that is asked about, by the first of them. */
@@ -209,7 +214,7 @@ export function launchThatMeasures(
 
 /* The Limit cases */
 
-/** A launch of a Limit case, with its dice. */
+/** A launch of a Limit case, with its Assumed odds. */
 interface LimitLaunch {
   readonly launch: LaunchHead;
   readonly dice: NonNullable<ReturnType<typeof diceOf>>;
@@ -291,7 +296,12 @@ export async function targetsTold(asked: Asked): Promise<TargetsTold> {
         id: 'least-won',
         measured: least,
         ...(least?.value === Infinity ? { text: 'in none of the cases' } : {}),
-        ...(newest === undefined ? {} : { by: `${named(newest.launch)}, cases ${shares.join(', ')}` }),
+        ...(newest === undefined
+          ? {}
+          : {
+              by: `${named(newest.launch)}, cases ${shares.join(', ')}`,
+              gameBuild: newest.launch.gameBuild,
+            }),
       },
     ];
   };
@@ -319,7 +329,11 @@ export async function targetsTold(asked: Asked): Promise<TargetsTold> {
     if (isUnchanged(launch)) {
       whole.add(tier);
     }
-    return { all, by: `${named(launch)}, ${several(all.length, 'Campaign')}` };
+    return {
+      all,
+      by: `${named(launch)}, ${several(all.length, 'Campaign')}`,
+      gameBuild: launch.gameBuild,
+    };
   };
   const [early, late] = [campaignsOf('3'), campaignsOf('4')];
   const lines = [
@@ -365,6 +379,7 @@ interface LinesOfTier {
 /** What a Match-up run tells of the values that are asked about. */
 interface ToldByRun {
   readonly name: string;
+  readonly gameBuild: string;
   readonly comparison: Comparison;
   readonly isFull: (kind: ChangedKind) => boolean;
   /** What of it no longer counts. */
@@ -412,6 +427,7 @@ function itemLines({
           ? null
           : {
               name,
+              gameBuild: run.head.gameBuild,
               comparison,
               isFull: (kind) => isFull(run, counted, kind),
               gone: goneLines(goneOf(teams)).map((line) => `${name}: ${line}`),
@@ -480,7 +496,10 @@ function itemLines({
         text: `${less.length} of ${several(compared.length, 'pair')}`,
         ...(found === null
           ? {}
-          : { by: `${found.name}, ${several(found.comparison.all.fought, 'Tactical combat')}` }),
+          : {
+              by: `${found.name}, ${several(found.comparison.all.fought, 'Tactical combat')}`,
+              gameBuild: found.gameBuild,
+            }),
       };
     }),
     ...all.map(({ kind, pairs }): TargetLine => {
@@ -492,6 +511,7 @@ function itemLines({
         measured: exactly(no.length),
         text: `${no.length} of ${several(pairs.length, 'pair')}`,
         by: 'the values themselves',
+        gameBuild: gameBuildNow(),
       };
     }),
   ];
@@ -532,6 +552,7 @@ async function forecastLines({ folder, tried, seed, size, gdrs, notes }: Within)
     if (tests.length > 0) {
       by = {
         by: `${oddsSampleName(sample.head.id)}, ${several(tests.length, 'Tactical combat')} to test by`,
+        gameBuild: sample.head.gameBuild,
       };
       break;
     }
@@ -551,11 +572,11 @@ async function forecastLines({ folder, tried, seed, size, gdrs, notes }: Within)
 interface Campaigns {
   readonly all: readonly CountedCampaign[];
   readonly by?: string;
+  readonly gameBuild?: string;
 }
 
-function earlyLines({ all, by }: Campaigns): readonly TargetLine[] {
+function earlyLines({ all, ...shared }: Campaigns): readonly TargetLine[] {
   const digests = all.map(({ digest }) => digest);
-  const shared = by === undefined ? {} : { by };
   return [
     { id: 'panic', measured: middleAfter(digests, 'panic'), ...shared },
     { id: 'responses-won', measured: responsesWon(digests), ...shared },
@@ -563,10 +584,9 @@ function earlyLines({ all, by }: Campaigns): readonly TargetLine[] {
   ];
 }
 
-function wholeLines({ all, by }: Campaigns): readonly TargetLine[] {
+function wholeLines({ all, ...shared }: Campaigns): readonly TargetLine[] {
   const digests = all.map(({ digest }) => digest);
   const { length: count } = digests;
-  const shared = by === undefined ? {} : { by };
   return [
     { id: 'victories', measured: shareOf(digests.filter(isVictory).length, count), ...shared },
     { id: 'victory-turn', measured: victoryTurnOf(digests), ...shared },

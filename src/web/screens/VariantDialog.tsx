@@ -31,7 +31,7 @@ const ALWAYS_HITTING = [
   { side: 'enemies', name: 'Enemies' },
 ] as const;
 
-/** How many of the Missions the dice win until somebody says otherwise, in percent. */
+/** The Assumed odds until somebody says otherwise, in percent. */
 const WON_AT_FIRST = 70;
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -197,7 +197,7 @@ export function VariantDialog({ onClose }: { onClose: () => void }) {
             <div className="variant-cheat">
               <label
                 className="inline"
-                title="Nobody fights: dice decide whether each Mission of a Campaign is Won"
+                title="Nobody fights: one draw against these odds decides whether a Mission of a Campaign is Won, whoever goes and wherever it is"
               >
                 <input
                   type="checkbox"
@@ -210,7 +210,7 @@ export function VariantDialog({ onClose }: { onClose: () => void }) {
                     });
                   }}
                 />
-                <span>Dice in place of Combats</span>
+                <span>Assumed odds</span>
               </label>
               {dice === undefined ? null : (
                 <>
@@ -231,7 +231,7 @@ export function VariantDialog({ onClose }: { onClose: () => void }) {
                   </span>
                   <span
                     className="muted"
-                    title="Only the file of a Variant can say how the Agents fare in Missions that dice decide"
+                    title="Only the file of a Variant can say how the Agents fare in Missions that Assumed odds decide"
                   >
                     {dice.losses === undefined
                       ? 'Nothing happens to the Agents'

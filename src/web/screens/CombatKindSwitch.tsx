@@ -2,7 +2,7 @@
  * CSIM, Both kinds of Combat: the switch between Tactical and Quick combats, which stands under the title of the Combat
  * simulator with either kind, until a fight is set up.
  */
-import { COMBAT_KINDS, COMBAT_KIND_NAMES, type CombatKind } from '../../simulators/runs/run.ts';
+import { COMBAT_KINDS, COMBAT_KIND_NAMES, type CombatKind } from '../tactical-combat/view-options.ts';
 import { Button } from '../ui.tsx';
 
 export const CombatKindSwitch = ({ shown, onOther }: { shown: CombatKind; onOther: () => void }) => (

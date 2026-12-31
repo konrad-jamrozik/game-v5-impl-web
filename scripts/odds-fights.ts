@@ -2,13 +2,12 @@
  * ODDS, Odds sample: the Tactical combats of an Odds sample as the commands fight them, and as those read them that find the
  * numbers of the Odds model and check them.
  */
-import { must } from '../src/kernel/index.ts';
 import type { GdrCatalog } from '../src/gdr/index.ts';
 import type { RatedPerson } from '../src/engine/mechanics/combat/combat-rating.ts';
 import { countingWith } from '../src/simulators/match-ups/still-counts.ts';
 import { oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
 import { seedOfDraw, type OddsSample, type SampleFight } from '../src/simulators/odds-sample/odds-sample.ts';
-import { personOf } from '../src/simulators/teams.ts';
+import { suppliedPersonOf } from '../src/simulators/teams.ts';
 import { rulesVariantOf, type Changes } from '../src/simulators/variants/variant.ts';
 import type { MissionFightJob } from './mission-fight-setup.ts';
 
@@ -70,7 +69,7 @@ export function fightsThatCount(
   gdrs: GdrCatalog,
 ): readonly SampleFight[] {
   const counts = countingWith(sample, tried, gdrs);
-  return sample.fights.filter((fight) => counts(fight, fight).combats);
+  return sample.fights.filter((fight) => counts(fight, fight));
 }
 
 /**
@@ -97,16 +96,10 @@ export const oddsFightsOf = (
           {
             of: { ...fight, combat },
             won: combat.outcome === 'Won',
-            team: fight.team.map(({ agents, ...alike }) => {
-              const person = personOf(alike, gdrs);
-              return {
-                count: agents,
-                person: {
-                  ...person,
-                  armorPoints: must(gdrs.armors.get(person.armor), `Armor ${person.armor}`).armor,
-                },
-              };
-            }),
+            team: fight.team.map(({ agents, ...alike }) => ({
+              count: agents,
+              person: suppliedPersonOf(alike, gdrs),
+            })),
           },
         ];
   });

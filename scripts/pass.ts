@@ -60,6 +60,8 @@ export interface ToldTarget {
   readonly measured: string;
   readonly verdict: string;
   readonly by: string;
+  /** The Game build that played it; absent in what was kept before 2026-12-30. */
+  readonly gameBuild?: string;
   /** What the Campaign estimator says of it, where it does. */
   readonly estimated?: string;
 }

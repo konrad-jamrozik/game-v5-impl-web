@@ -5,6 +5,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { GAME_BUILD } from '../../engine/index.ts';
 import { agencyCharts, capUpgradeIds } from '../agency-charts.ts';
+import { basisOfRuns } from '../../simulators/result-basis.ts';
 import { addressOf, shortNameOf } from '../../simulators/runs/addresses.ts';
 import { ableOf, deadOf, healthLostOf, incapacitatedOf, roundsOf } from '../../simulators/runs/comparing.ts';
 import { isRead } from '../autopilot-runs/kept-launch.ts';
@@ -16,6 +17,7 @@ import {
   factionCardsOf,
   missionDetails,
   playedWithFacts,
+  several,
   shareText,
   standingOf,
   standingText,
@@ -138,7 +140,7 @@ const CombatRow = memo(function CombatRow(props: {
   parted: boolean;
   /** Whether the computer's work on it is told, which only a run with Tactical combats measures. */
   timed: boolean;
-  /** Whether it was fought at all, and neither settled quickly nor decided by dice. */
+  /** Whether it was fought at all. */
   fought: boolean;
   onSelect: (n: number) => void;
   onWatch: (combat: RunCombat) => void;
@@ -216,7 +218,7 @@ const CombatRow = memo(function CombatRow(props: {
         </Button>
         <Button
           testId={`auto-what-if-${n}`}
-          tooltip={`${props.fought ? 'Fight the Combat again' : 'Have the two teams fight each other'} with other seeds, as Tactical combats, as Quick combats, or as some of each`}
+          tooltip={`${props.fought ? 'Fight the Combat again' : 'Have the two teams fight each other'} as many Tactical combats, each with another seed`}
           onClick={() => {
             props.onWhatIf(combat);
           }}
@@ -330,8 +332,13 @@ function Combats(props: {
 
 /* The charts */
 
-const Charts = memo(function Charts({ body }: { body: RunBody }) {
-  const { turns, now, game } = body;
+const Charts = memo(function Charts({
+  id,
+  setup,
+  gameBuild,
+  body,
+}: Pick<PlayedRun, 'id' | 'setup' | 'body'> & { gameBuild: string }) {
+  const { turns, now, game, combats } = body;
   const charts = useMemo(() => {
     const last = turns.at(-1)?.entry.turn ?? 0;
     const open = now !== null && now.open.turn > last ? now : null;
@@ -353,7 +360,18 @@ const Charts = memo(function Charts({ body }: { body: RunBody }) {
     });
   }, [turns, now, game]);
   return (
-    <ChartGrid testId="auto-charts">
+    <ChartGrid
+      testId="auto-charts"
+      bases={[
+        basisOfRuns({
+          id,
+          played: playedWith(setup),
+          gameBuild,
+          combats: several(combats.length, 'Combat'),
+          leastOddsPct: game?.leastOddsPct,
+        }),
+      ]}
+    >
       <LineChart
         fitted
         title="Panic"
@@ -536,7 +554,7 @@ export function RunPane(props: {
           onWatch={props.onWatch}
           onWhatIf={props.onWhatIf}
         />
-        <Charts body={body} />
+        <Charts id={run.id} setup={setup} gameBuild={head?.gameBuild ?? GAME_BUILD} body={body} />
       </div>
     </section>
   );

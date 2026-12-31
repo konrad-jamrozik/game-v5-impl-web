@@ -11,7 +11,7 @@ const USUALLY_OFF = 5;
 const ODDS_TOOLTIP = `An estimate from our war games. The true chance is usually within ${USUALLY_OFF} points of it.`;
 
 /** A bar that is full up to `least` percent and fades until `most` percent. */
-export function OddsBar({ tone, least, most }: { tone: string; least: number; most: number }) {
+function OddsBar({ tone, least, most }: { tone: string; least: number; most: number }) {
   return (
     <span
       className={`odds-bar ${tone}`}

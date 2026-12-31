@@ -3,7 +3,8 @@
  * expected of them over a Campaign, in charts and with the exact numbers under them.
  */
 import { useMemo, type ReactNode } from 'react';
-import type { GdrCatalog } from '../../engine/index.ts';
+import { GAME_BUILD, type GdrCatalog } from '../../engine/index.ts';
+import { ratingAnswer, valuesAnswer } from '../../simulators/result-basis.ts';
 import { ratingOfTeam } from '../../simulators/teams.ts';
 import {
   RATING_SHARES,
@@ -17,6 +18,7 @@ import { groupDigits, signedNumber } from '../format.ts';
 import { factionLines, rounded, roundedText, shareText } from '../values/answer-lines.ts';
 import { factionCharts } from '../values/faction-charts.ts';
 import { LIMITS } from '../values/options.ts';
+import { useTried } from '../variants/tried.ts';
 import { ChartGrid } from './AutopilotCharts.tsx';
 import { SeriesChart } from './SeriesChart.tsx';
 import {
@@ -321,6 +323,7 @@ const RESPONSE_COLUMNS = 8 + RATING_SHARES.length;
 export function ValuesFactions(props: ValuesTabProps) {
   const { gdrs, options, onOptions } = props;
   const { factions: assumed, turns } = options;
+  const { chosen } = useTried();
   const assume = (change: Partial<FactionAssumptions>) => {
     onOptions({ factions: { ...assumed, ...change } });
   };
@@ -394,7 +397,19 @@ export function ValuesFactions(props: ValuesTabProps) {
           {last === undefined ? null : (
             <Answers testId="values-factions" lines={factionLines(forecast, last, gdrs.factionArchetypes)} />
           )}
-          <ChartGrid testId="values-charts" className="values-charts">
+          <ChartGrid
+            testId="values-charts"
+            className="values-charts"
+            bases={[
+              {
+                part: 'Every chart',
+                campaignMode: ['Campaign estimator', 'only what the Factions do'],
+                combatMode: ['Averages', `${assumed.won}% of the Response Missions Won`],
+                rating: ratingAnswer(chosen),
+                values: valuesAnswer(chosen, GAME_BUILD),
+              },
+            ]}
+          >
             {factionCharts(gdrs, forecast, turns, ratingOfTeam([options.team], gdrs)).map((chart) => (
               <SeriesChart key={chart.key} chart={chart} fitted allTurns />
             ))}

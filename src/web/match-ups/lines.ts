@@ -7,9 +7,7 @@ import { measureOf } from '../../simulators/match-ups/building.ts';
 import {
   foretoldOf,
   type Comparison,
-  type Forecast,
   type Foretold,
-  type Gone,
   type PairCompared,
   type SharesBetween,
   type TeamCompared,
@@ -34,7 +32,7 @@ import {
   type Kit,
   type Moment,
 } from '../../simulators/match-ups/moments.ts';
-import { sizeOf, type AlikeAgent, type AlikeAgents } from '../../simulators/teams.ts';
+import { oddsOfAlike, sizeOf, type AlikeAgent, type AlikeAgents } from '../../simulators/teams.ts';
 import { variantLines } from '../../simulators/variants/variant.ts';
 import { several, shareText } from '../autopilot-runs/run-lines.ts';
 import { groupDigits } from '../format.ts';
@@ -71,7 +69,6 @@ export interface MatchUpTable {
   readonly rows: readonly (readonly Cell[])[];
 }
 
-const percent = (share: number | null): string => (share === null ? '–' : shareText(share));
 const points = (share: number): string => String(Math.round(100 * share));
 
 /** The shares of the Combat rating of the Enemies between which that of a team is, e.g. "100% to 120%". */
@@ -107,17 +104,15 @@ const HEADS = {
   fought: { name: 'Fought', help: 'Tactical combats' },
   won: { name: 'Won', help: 'How many of them were Won, and how far chance alone may move that' },
   rating: { name: 'By the Combat rating', help: 'How many should have been Won by the Combat ratings' },
-  quick: { name: 'By Quick combats', help: 'How many should have been Won by the Quick win rate' },
 } as const;
 
 const wonCell = ({ won, luck }: Pick<Foretold, 'won' | 'luck'>): Cell => ({
-  text: `${percent(won)} ±${points(luck)}`,
+  text: `${shareText(won)} ±${points(luck)}`,
 });
-const foretoldCells = ({ won, luck, by }: Foretold): readonly Cell[] =>
-  [by.rating, by.quick].map((share) => ({
-    text: percent(share),
-    isOff: share !== null && Math.abs(share - won) > luck,
-  }));
+const foretoldCell = ({ won, luck, foretold }: Foretold): Cell => ({
+  text: shareText(foretold),
+  isOff: Math.abs(foretold - won) > luck,
+});
 
 function foretoldTable(
   id: string,
@@ -127,12 +122,12 @@ function foretoldTable(
   return {
     id,
     title,
-    heads: [{ name: '' }, HEADS.fought, HEADS.won, HEADS.rating, HEADS.quick],
+    heads: [{ name: '' }, HEADS.fought, HEADS.won, HEADS.rating],
     rows: rows.map(({ name, row }) => [
       { text: name },
       { text: groupDigits(row.fought) },
       wonCell(row),
-      ...foretoldCells(row),
+      foretoldCell(row),
     ]),
   };
 }
@@ -210,7 +205,6 @@ export function thingTable({ kind, by, things }: ThingsCompared, gdrs: GdrCatalo
       HEADS.won,
       { name: `With: ${measure}`, help: `How many were Won in the same Match-ups with: ${measure}` },
       HEADS.rating,
-      HEADS.quick,
       {
         name: 'Its Combat rating',
         help:
@@ -225,8 +219,8 @@ export function thingTable({ kind, by, things }: ThingsCompared, gdrs: GdrCatalo
       ...(isPriced ? [{ text: prices[at] == null ? '–' : groupDigits(prices[at]) }] : []),
       { text: groupDigits(thing.fought) },
       wonCell(thing),
-      { text: percent(thing.measureWon) },
-      ...foretoldCells(thing),
+      { text: shareText(thing.measureWon) },
+      foretoldCell(thing),
       { text: groupDigits(Math.round(thing.rating)) },
       followsCell(thing),
     ]),
@@ -240,9 +234,6 @@ export interface MatchUpFact {
   readonly answer: string;
   readonly note?: string;
 }
-
-const gapText = ({ won, by }: Foretold, forecast: Forecast): string =>
-  `${percent(by[forecast])} foretold, ${percent(won)} Won`;
 
 /** Some pairs of Items, each that costs more with those that cost less, e.g. "Rifle beside Combat pistol, Shotgun". */
 export function pairLines(
@@ -265,12 +256,11 @@ const siteText = ({ n, site }: MatchUp, { missionSiteArchetypes }: GdrCatalog): 
 export const matchUpText = (matchUp: MatchUp, gdrs: GdrCatalog): string =>
   `${siteText(matchUp, gdrs)}, ${momentOf(matchUp.moment).name}, ${wayOf(matchUp.way).name}`;
 
-/** How often each number names the winner, where each is off the most, and what is wrong with the prices. */
+/** How often the Combat rating names the winner, where it is off the most, and what is wrong with the prices. */
 export function comparisonFacts(
   { named, largest, pairs }: Comparison,
   gdrs: GdrCatalog,
 ): readonly MatchUpFact[] {
-  const { rating, quick } = largest;
   const winsLess = pairs.filter(({ winsLess: less }) => less);
   const ratedNoHigher = pairs.filter(({ isRatedNoHigher }) => isRatedNoHigher);
   const those = (some: readonly PairCompared[]): { readonly note?: string } =>
@@ -279,27 +269,17 @@ export function comparisonFacts(
     {
       key: 'named',
       question: 'Winners foretold',
-      answer: `${percent(named.rating)} by the Combat rating, ${percent(named.quick)} by the Quick win rate`,
-      note: 'Of how many Tactical combats each of them foretold the side that won',
+      answer: `${shareText(named)} by the Combat rating`,
+      note: 'Of how many Tactical combats it foretold the side that won',
     },
-    ...(rating === null
+    ...(largest === null
       ? []
       : [
           {
             key: 'gap-rating',
             question: 'Combat rating off the most',
-            answer: `${sharesText(rating.of)}: ${gapText(rating, 'rating')} ±${points(rating.luck)}`,
+            answer: `${sharesText(largest.of)}: ${shareText(largest.foretold)} foretold, ${shareText(largest.won)} Won ±${points(largest.luck)}`,
             note: 'At which share the Combat rating of the team is of that of the Enemies',
-          },
-        ]),
-    ...(quick === null
-      ? []
-      : [
-          {
-            key: 'gap-quick',
-            question: 'Quick win rate off the most',
-            answer: `Match-up ${quick.of.n}: ${gapText(quick, 'quick')} ±${points(quick.luck)}`,
-            note: matchUpText(quick.of, gdrs),
           },
         ]),
     ...(pairs.length === 0
@@ -370,14 +350,14 @@ export const wayTable = (): MatchUpTable => ({
     { name: '' },
     { name: 'Very good ones' },
     { name: 'Agents at least' },
-    { name: 'Quick combats won', help: 'It is the smallest such team that wins as many of a hundred' },
+    { name: 'Odds of a Mission', help: 'It is the smallest such team whose odds are at least as good' },
     { name: 'Mission sites', help: 'At which of those of each moment it is tried', isText: true },
   ],
-  rows: WAYS.map(({ name, best, least, wins, isRarer }) => [
+  rows: WAYS.map(({ name, best, least, odds, isRarer }) => [
     { text: name },
     { text: best === null ? 'All' : String(best) },
     { text: String(least) },
-    { text: `${wins}%` },
+    { text: `${odds}%` },
     { text: isRarer ? 'Every other one' : 'Every one' },
   ]),
 });
@@ -410,11 +390,13 @@ export const matchUpsTable = (
     { name: 'Kind of team', isText: true },
     { name: 'Agents' },
     { name: 'Teams' },
-    { name: 'Quick combats won', help: 'By the team that won the fewest, and by the one that won the most' },
+    {
+      name: 'Odds of a Mission',
+      help: 'Those of the team with the worst ones, and of the one with the best',
+    },
     HEADS.fought,
     HEADS.won,
     HEADS.rating,
-    HEADS.quick,
   ],
   rows: matchUps.map((matchUp) => {
     const fought = teams.filter((team) => team.matchUp === matchUp && team.fought > 0);
@@ -425,10 +407,10 @@ export const matchUpsTable = (
       { text: wayOf(matchUp.way).name },
       { text: String(sizeOf(matchUp.usual)) },
       { text: String(matchUp.teams.length) },
-      { text: quickRange(matchUp) },
+      { text: oddsRange(matchUp, gdrs) },
       ...(foretold === null
-        ? [{ text: '0' }, { text: '–' }, { text: '–' }, { text: '–' }]
-        : [{ text: groupDigits(foretold.fought) }, wonCell(foretold), ...foretoldCells(foretold)]),
+        ? [{ text: '0' }, { text: '–' }, { text: '–' }]
+        : [{ text: groupDigits(foretold.fought) }, wonCell(foretold), foretoldCell(foretold)]),
     ];
   }),
 });
@@ -460,16 +442,14 @@ export const teamTable = (teams: readonly TeamCompared[], gdrs: GdrCatalog): Mat
     { name: '' },
     { name: 'Combat rating', help: 'As a share of that of the Enemies' },
     HEADS.rating,
-    HEADS.quick,
     { name: 'Won', help: 'So many of its Tactical combats' },
   ],
   rows: teams.map((team) => {
-    const { share, by, fought, won } = team;
+    const { share, foretold, fought, won } = team;
     return [
       { text: changesText(team, gdrs) },
-      { text: percent(share) },
-      { text: percent(by.rating) },
-      { text: percent(by.quick) },
+      { text: shareText(share) },
+      { text: shareText(foretold) },
       { text: fought === 0 ? '–' : `${won} of ${fought}` },
     ];
   }),
@@ -489,27 +469,24 @@ export const leftOutLines = ({ leftOut }: Pick<MatchUpRun, 'leftOut'>): readonly
     return count === 0 ? [] : [`${groupDigits(count)} more left out: ${text}`];
   });
 
-/** The least and the most of a hundred Quick combats that the teams of a Match-up win. */
-export function quickRange({ teams }: Pick<MatchUp, 'teams'>): string {
-  const shares = teams.map(({ quick: { fought, won } }) => won / fought);
-  return `${points(Math.min(...shares))} to ${percent(Math.max(...shares))}`;
+/** The worst and the best Odds of a Mission of the teams of a Match-up. */
+export function oddsRange({ site, teams }: Pick<MatchUp, 'site' | 'teams'>, gdrs: GdrCatalog): string {
+  if (!gdrs.missionSiteArchetypes.some(({ id }) => id === site)) {
+    return '–';
+  }
+  const odds = teams.map(({ team }) => oddsOfAlike(team, site, gdrs));
+  return `${points(Math.min(...odds))}% to ${shareText(Math.max(...odds))}`;
 }
 
 export const agentsText = ({ usual }: Pick<MatchUp, 'usual'>): string => several(sizeOf(usual), 'Agent');
 
 /** What of a run no longer counts with the values that are tried. */
-export const goneLines = ({ combats, quick }: Gone): readonly string[] => [
-  ...(combats === 0
+export const goneLines = (combats: number): readonly string[] =>
+  combats === 0
     ? []
     : [
         `${several(combats, 'Tactical combat')} no longer ${combats === 1 ? 'counts' : 'count'}, since a value is otherwise by which they were fought.`,
-      ]),
-  ...(quick === 0
-    ? []
-    : [
-        `The Quick win rate of ${several(quick, 'team')} no longer counts, since a value is otherwise by which their Quick combats were fought.`,
-      ]),
-];
+      ];
 
 /** Where a run comes from, and how much was fought in it. */
 export function runFacts(run: MatchUpRun): readonly MatchUpFact[] {

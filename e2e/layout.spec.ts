@@ -405,7 +405,6 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     const map = await id(page, 'sim-map').inputValue();
     await id(page, 'combat-team-enemies').selectOption('defend_against_hq_assault');
     await expect(id(page, 'sim-map')).not.toHaveValue(map);
-    await expect(id(page, 'quick-rate')).toHaveAttribute('data-settled', 'true');
     await expectFits(page, 'the Quick combat simulator');
     // QSIM, Layout: the Quick combat replay covers the teams, and its close control shows them again.
     await id(page, 'sim-fight').click();
@@ -513,7 +512,7 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await expect(id(page, 'auto-summary')).toBeVisible();
     await expectFits(page, 'the Summary of a Launch');
     await id(page, 'auto-what-if-1').click();
-    await expect(id(page, 'auto-count-quick')).toBeVisible();
+    await expect(id(page, 'auto-count')).toBeVisible();
     await expectFits(page, 'the What-ifs of a Combat');
   });
 });

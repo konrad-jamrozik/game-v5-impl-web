@@ -54,12 +54,11 @@
   --beam: #7fd8f0;
   --beam-fringe: #b99cff;
   --sight: #b44dff;
-  /* VIS, Colours: the Combat outcomes and the two kinds of Combat in the charts of the Autopilot simulator. */
+  /* VIS, Colours: the Combat outcomes in the charts of the Autopilot simulator. */
   --outcome-won: #23a889;
   --outcome-retreated: #c49318;
   --outcome-wiped: #d93a3a;
-  --kind-tactical: #4aa3df;
-  --kind-quick: #f07015;
+  --combats-compared: #4aa3df;
   /* VIS, Colours: the fills of a row of the Attack list by its attacker's side. */
   --agent-attack-tint: rgb(183 199 122 / 7%);
   --enemy-attack-tint: rgb(255 127 120 / 7%);
@@ -5217,16 +5216,6 @@ label:has(> input[type='checkbox']:disabled) {
   flex: none;
 }
 
-/* ASIM, Watching a Combat: what the title row of a Quick combat says of how the present Game build fights it. */
-.replay-compared {
-  min-width: 0;
-  overflow: hidden;
-  margin: 0;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* VIS, Detail views and navigation; MVIEW: a text aside, e.g. "2 Active", is centred on the title's line, i.e. the
    middle of its 14 px figures sits at the middle of the title's 22 px capitals: from the shared baseline it is raised
    by half the difference of their heights, 3 px. A box centred on the 36 px line reads above the capitals, and the
@@ -8778,7 +8767,7 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 13px;
 }
 
-/* QSIM, Odds of the teams: the odds stand out over what the Quick combats tell. */
+/* QSIM, Odds of the teams: the odds stand out over the Combat ratings. */
 .quick-odds-told {
   display: grid;
   gap: 6px;
@@ -8818,11 +8807,6 @@ label:has(> input[type='checkbox']:disabled) {
   height: 8px;
   border-radius: 4px;
   background: linear-gradient(to right, currentcolor var(--least), transparent var(--most)), var(--divider);
-}
-
-/* The Quick win rate of the teams as they were a moment ago, until that of the teams as they are now is known. */
-.odds-old {
-  opacity: 0.55;
 }
 
 .quick-odds th,
@@ -11282,6 +11266,62 @@ input.ssim-seed {
   overflow: visible;
 }
 
+/* RBASIS, What every result says: small, since whoever knows it only glances at it. Where there is no room for five
+   columns, each answer stands behind its question. */
+.result-basis {
+  container-type: inline-size;
+  grid-column: 1 / -1;
+  flex: none;
+  width: 100%;
+}
+
+.result-basis table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.result-basis :is(th, td) {
+  padding: 2px 16px 2px 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+}
+
+.result-basis thead th {
+  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.04em;
+}
+
+.result-basis tbody th {
+  color: var(--text);
+}
+
+.result-basis a {
+  color: inherit;
+}
+
+@container (max-width: 640px) {
+  .result-basis thead th:not(:first-child) {
+    display: none;
+  }
+
+  .result-basis tbody :is(tr, th, td) {
+    display: block;
+  }
+
+  .result-basis td::before {
+    display: inline-block;
+    width: 112px;
+    content: attr(data-question);
+  }
+}
+
 /* One key above them says what the lines of all of them mean. */
 .auto-time-charts .chart-legend {
   display: none;
@@ -11695,12 +11735,6 @@ select.value-refused {
   height: 26px;
   padding: 0 4px;
   font-size: 12px;
-}
-
-.values-seeks {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
 }
 
 .values-fact {
@@ -12259,6 +12293,13 @@ select.value-refused {
   margin: 12px 12px 0;
 }
 
+/* Unlike the Charts View, the charts of a simulator have no Detail view around them, which would fill the screen. */
+.whole-screen:has(> .auto-chart-back) {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
 /* ASIM, What-if: a Combat, what it is fought again with, and what that came to. */
 .auto-combat {
   overflow: auto;
@@ -12300,37 +12341,8 @@ select.value-refused {
   width: 150px;
 }
 
-.auto-form .auto-field-row .auto-count input {
+.auto-form .auto-field-row .auto-count {
   width: 64px;
-}
-
-.auto-count {
-  padding-left: 8px;
-  border-left: 4px solid;
-}
-
-.auto-count-tactical {
-  border-color: var(--kind-tactical);
-}
-
-.auto-count-quick {
-  border-color: var(--kind-quick);
-}
-
-.auto-kind {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 5px;
-  border-radius: 50%;
-}
-
-.auto-kind-tactical {
-  background: var(--kind-tactical);
-}
-
-.auto-kind-quick {
-  background: var(--kind-quick);
 }
 
 .auto-results {
@@ -12444,7 +12456,7 @@ select.value-refused {
 
 .auto-outcome-line {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr) 72px;
+  grid-template-columns: minmax(0, 1fr) 72px;
   align-items: center;
   gap: 10px;
   margin-top: 8px;
@@ -12473,15 +12485,8 @@ select.value-refused {
 }
 
 .auto-half {
+  fill: var(--combats-compared);
   opacity: 0.16;
-}
-
-.auto-group-tactical .auto-half {
-  fill: var(--kind-tactical);
-}
-
-.auto-group-quick .auto-half {
-  fill: var(--kind-quick);
 }
 
 .auto-median {
@@ -12494,16 +12499,9 @@ select.value-refused {
 }
 
 .auto-dot {
+  fill: var(--combats-compared);
   stroke: var(--raised);
   stroke-width: 1;
-}
-
-.auto-group-tactical .auto-dot {
-  fill: var(--kind-tactical);
-}
-
-.auto-group-quick .auto-dot {
-  fill: var(--kind-quick);
 }
 
 .auto-dot.auto-dot-pointed {
@@ -12518,9 +12516,6 @@ select.value-refused {
 }
 
 .auto-spreads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 16px;
   margin-top: 6px;
   color: var(--text-secondary);
   font: 12px / 1.5 var(--font-figure);

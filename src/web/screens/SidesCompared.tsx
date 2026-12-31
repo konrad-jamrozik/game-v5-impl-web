@@ -1,28 +1,23 @@
 /**
  * CSIM, Setup: how the two sides of a Tactical combat measure up before the Game designer has them fight: the Combat rating
- * of each, the one as a share of the other, the odds, and the Quick win rate, all of which follow every change of the teams;
- * and how they fare in many Tactical combats, once these are asked for.
+ * of each, the one as a share of the other, and the odds, all of which follow every change of the teams; and
+ * how they fare in many Tactical combats, once these are asked for.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import {
-  RATE_SEED,
-  type CombatMap,
-  type CombatMode,
-  type CombatTools,
-  type RulesVariant,
-} from '../../engine/index.ts';
+import type { CombatMap, CombatMode, CombatTools, RulesVariant } from '../../engine/index.ts';
 import { combatantsOfTeams, type SetupContent, type TeamsSetup } from '../../simulators/team-rows.ts';
 import { pairingSetUp, type Pairing } from '../../simulators/teams.ts';
 import { groupDigits } from '../format.ts';
 import { OddsTold } from '../odds/OddsTold.tsx';
 import { tacticalFights, type TacticalStanding } from '../odds/tactical-fights.ts';
 import { ratingsRatioText } from '../quick-combat/replay.ts';
-import { QUICK_RATE_TOOLTIP, QuickWinRate } from '../quick-rate/QuickWinRate.tsx';
-import { useQuickRate } from '../quick-rate/rate-fights.ts';
 import { Button, letGo } from '../ui.tsx';
 
 /** CSIM and QSIM: why two teams have no odds. */
 export const NO_ODDS = 'There are odds only against the Enemies of a Mission site, on its Combat map';
+
+/** Neither a Combat rating nor the odds depend on it. */
+const ANY_SEED = '1';
 
 /** Each press has them fight so many Tactical combats more. */
 const MORE = 10;
@@ -136,14 +131,13 @@ export function SidesCompared(props: {
     [sides, isBuiltIn, id, map, mode, plainView, rules],
   );
   const ratings = useMemo(() => {
-    const rated = tools.rateSides({ ...setup, seed: RATE_SEED });
+    const rated = tools.rateSides({ ...setup, seed: ANY_SEED });
     return rated.ok ? rated.value : null;
   }, [tools, setup]);
   const odds = useMemo(() => {
-    const told = tools.getOdds({ ...setup, seed: RATE_SEED });
+    const told = tools.getOdds({ ...setup, seed: ANY_SEED });
     return told.ok ? told.value : null;
   }, [tools, setup]);
-  const rate = useQuickRate(setup, rules);
   return (
     <div className="sides-compared" data-testid="combat-compared">
       <span
@@ -165,12 +159,6 @@ export function SidesCompared(props: {
       <span>
         <span className="label">Odds of a Mission</span>
         <OddsTold odds={odds} unknown={NO_ODDS} />
-      </span>
-      <span>
-        <span className="label" title={QUICK_RATE_TOOLTIP}>
-          Quick win rate
-        </span>
-        <QuickWinRate known={rate} />
       </span>
       <ManyCombats pairing={pairing} refused={props.refused} onSeed={props.onSeed} />
     </div>

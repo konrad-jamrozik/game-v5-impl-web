@@ -55,7 +55,7 @@ import type { GlobalConfigurationReport, SettingValue } from './session/global-c
 import type { CampaignState, TurnReport } from './state/types.ts';
 import type { InitiativeOperationLevelsView, RevealedCompendiumView } from './views/views.ts';
 import type { QuickSetup } from './mechanics/quick-combat/quick-combat.ts';
-import type { QuickCombatReport, QuickCombatTotals } from './mechanics/quick-combat/quick-combat-report.ts';
+import type { QuickCombatReport } from './mechanics/quick-combat/quick-combat-report.ts';
 import type { AttributeParametersGdr, CombatantArchetype, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/tactical-combat/bodies.ts';
 import {
@@ -452,12 +452,7 @@ export type {
   QuickSetup,
   QuickState,
 } from './mechanics/quick-combat/quick-combat.ts';
-export {
-  RATE_COMBATS,
-  RATE_SEED,
-  type QuickCombatReport,
-  type QuickCombatTotals,
-} from './mechanics/quick-combat/quick-combat-report.ts';
+export type { QuickCombatReport } from './mechanics/quick-combat/quick-combat-report.ts';
 export type {
   AutopilotLimit,
   AutopilotStatus,
@@ -596,11 +591,6 @@ export interface Engine {
        * map with which seed, and returns all that a replay of it shows.
        */
       fightQuickCombat(setup: string | QuickSetup): Result<QuickCombatReport>;
-      /**
-       * Fights `count` of them, at most `QUICK_COMBATS_MOST`, from number `first` on, or else from the first, number `i`
-       * with the seed `<seed>#<i>`, and returns how they ended.
-       */
-      fightQuickCombats(setup: string | QuickSetup, count: number, first?: number): Result<QuickCombatTotals>;
       /** COMBAT, Combat rating: that of each side before the fight. */
       rateSides(setup: string | QuickSetup): Result<Readonly<Record<Side, number>>>;
       /**
@@ -880,7 +870,6 @@ export interface Engine {
     readonly tools: {
       /** QCOMBAT: as `session.combatSimulator` fights them. */
       fightQuickCombat(setup: string | QuickSetup): Result<QuickCombatReport>;
-      fightQuickCombats(setup: string | QuickSetup, count: number): Result<QuickCombatTotals>;
     };
   };
   /** Calls the listener after anything a query could report has changed. Returns a function that stops it. */
@@ -991,12 +980,6 @@ type Answerer = (tool: string, args: unknown) => Result<unknown>;
 const combatToolsBy = (run: Answerer): CombatTools => ({
   getContent: () => run('getContent', null) as Result<CombatSimulatorContent>,
   fightQuickCombat: (setup) => run('fightQuickCombat', setup) as Result<QuickCombatReport>,
-  fightQuickCombats: (setup, count, first) =>
-    run('fightQuickCombats', {
-      setup,
-      count,
-      first,
-    }) as Result<QuickCombatTotals>,
   rateSides: (setup) => run('rateSides', setup) as Result<Record<Side, number>>,
   getOdds: (setup) => run('getOdds', setup) as Result<number | null>,
   settleQuickly: (setup) => run('settleQuickly', setup) as Result<TacticalCombatResult>,
@@ -1419,8 +1402,6 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
       tools: {
         fightQuickCombat: (setup) =>
           core.developerTool(CONTROLLER, 'fightQuickCombat', setup) as Result<QuickCombatReport>,
-        fightQuickCombats: (setup, count) =>
-          core.developerTool(CONTROLLER, 'fightQuickCombats', { setup, count }) as Result<QuickCombatTotals>,
       },
     },
     subscribe: (listener) => core.subscribe(listener),

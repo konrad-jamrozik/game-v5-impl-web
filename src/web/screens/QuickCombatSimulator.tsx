@@ -3,25 +3,14 @@
  * on the ground of a Combat map, which its replay then shows on the whole screen, and their odds follow every change of them.
  */
 import { useEffect, useMemo, useState } from 'react';
-import {
-  RATE_COMBATS,
-  SIDES,
-  type CombatOutcome,
-  type QuickCombatReport,
-  type QuickCombatTotals,
-  type RulesVariant,
-  type Side,
-} from '../../engine/index.ts';
+import { SIDES, type QuickCombatReport, type RulesVariant, type Side } from '../../engine/index.ts';
 import { isPlayedAlike } from '../../simulators/variants/variant.ts';
 import { groupDigits } from '../format.ts';
 import { OddsTold } from '../odds/OddsTold.tsx';
-import { QUICK_RATE_TOOLTIP, QuickWinRate } from '../quick-rate/QuickWinRate.tsx';
-import { useQuickRate, type RateKnown } from '../quick-rate/rate-fights.ts';
 import {
   foughtOf,
   heldBySeed,
   holdsSetupSeed,
-  rateSetupOf,
   optionsOfSetup,
   setupOfOptions,
   simulatorContentOf,
@@ -46,67 +35,7 @@ import { QuickCombatOnScreen } from './QuickCombatReplay.tsx';
 import { NO_ODDS } from './SidesCompared.tsx';
 import { VariantChoice } from './VariantChoice.tsx';
 
-const OUTCOMES: readonly { readonly outcome: CombatOutcome; readonly tone: string }[] = [
-  { outcome: 'Won', tone: 'tone-good' },
-  { outcome: 'Retreated', tone: 'tone-warning' },
-  { outcome: 'Wiped', tone: 'tone-bad' },
-];
-
 const SIDE_WORDS: Readonly<Record<Side, string>> = { agents: 'Agents', enemies: 'Enemies' };
-
-/**
- * QSIM, Odds of the teams: the odds, the Quick win rate, how the Quick combats ended that it counts, and what those cost each
- * side on average.
- */
-function Odds({ odds, known }: { odds: number | null; known: RateKnown }) {
-  const { totals } = known;
-  const mean = (of: (totals: QuickCombatTotals) => number): string =>
-    totals === null ? '–' : (of(totals) / totals.fought).toFixed(2);
-  return (
-    <>
-      <div className="quick-odds-told">
-        <span className="label">Odds of a Mission</span>
-        <OddsTold odds={odds} unknown={NO_ODDS} />
-      </div>
-      <div className="quick-odds-told">
-        <span className="label" title={QUICK_RATE_TOOLTIP}>
-          Quick win rate
-        </span>
-        <QuickWinRate known={known} />
-      </div>
-      <table className="quick-odds" data-testid="sim-odds">
-        <tbody>
-          {OUTCOMES.map(({ outcome, tone }) => (
-            <tr key={outcome}>
-              <th scope="row">{outcome}</th>
-              <td className={`figure ${tone}`}>
-                {totals === null ? '–' : groupDigits(totals.outcomes[outcome])} of {groupDigits(RATE_COMBATS)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <table className="quick-odds" data-testid="sim-fallen">
-        <thead>
-          <tr>
-            <th scope="col">On average</th>
-            <th scope="col">Dead</th>
-            <th scope="col">Incapacitated</th>
-          </tr>
-        </thead>
-        <tbody>
-          {SIDES.map((side) => (
-            <tr key={side}>
-              <th scope="row">{SIDE_WORDS[side]}</th>
-              <td className="figure">{mean(({ fallen }) => fallen[side].dead)}</td>
-              <td className="figure">{mean(({ fallen }) => fallen[side].incapacitated)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  );
-}
 
 /** QSIM, Seed: what the Seed field holds in place of the rows, and why the rows do not hold it. */
 function heldText(held: HeldBySeed, map: string, tried: RulesVariant | null): string {
@@ -184,10 +113,6 @@ function Simulator({
   const rated = useMemo(() => tools.rateSides(inForce), [tools, inForce]);
   const ratings = rated.ok ? rated.value : null;
   const odds = useMemo(() => tools.getOdds(inForce), [tools, inForce]);
-  const rate = useQuickRate(
-    useMemo(() => rateSetupOf(inForce), [inForce]),
-    rules,
-  );
   const heldAsItIs = holdsSetupSeed(setup) ? heldBySeed(setup.seed) : null;
   const mapName = (id: string): string => content.maps.find((map) => map.id === id)?.name ?? id;
 
@@ -340,7 +265,10 @@ function Simulator({
               </tr>
             </tbody>
           </table>
-          <Odds odds={odds.ok ? odds.value : null} known={rate} />
+          <div className="quick-odds-told">
+            <span className="label">Odds of a Mission</span>
+            <OddsTold odds={odds.ok ? odds.value : null} unknown={NO_ODDS} />
+          </div>
         </section>
       </div>
     </main>

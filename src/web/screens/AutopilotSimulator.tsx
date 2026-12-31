@@ -55,7 +55,8 @@ import {
   type Run,
   type RunCombat,
 } from '../../simulators/runs/run.ts';
-import { watchedCombat, type ToWatch, type WatchedCombat } from '../autopilot-runs/watching.ts';
+import { watchedCombat, type ToWatch } from '../autopilot-runs/watching.ts';
+import type { MissionWatched } from '../missions/mission-on-screen.ts';
 import {
   beginWhatIf,
   closeWhatIfs,
@@ -80,7 +81,7 @@ import { RunPane } from './AutopilotRun.tsx';
 import { GainTiles, OutcomeKey, RunsTable } from './AutopilotRuns.tsx';
 import { BesideChoice, LaunchSummary } from './AutopilotSummary.tsx';
 import { CombatPane, type Asked } from './AutopilotWhatIf.tsx';
-import { MissionScreen, QuickMissionScreen } from './MissionScreen.tsx';
+import { MissionScreen } from './MissionScreen.tsx';
 import { VariantChoice } from './VariantChoice.tsx';
 
 /** How long the runs that still go on have to be kept once the simulator closes, in milliseconds. */
@@ -148,7 +149,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   const [shown, setShown] = useState<CombatShown | null>(null);
   // A What-if that is no longer of this Session, read from the disk.
   const [read, setRead] = useState<ShownWhatIf | null>(null);
-  const [watched, setWatched] = useState<WatchedCombat | null>(null);
+  const [watched, setWatched] = useState<MissionWatched | null>(null);
   const [watching, setWatching] = useState(false);
 
   // Whether the folder was read as well, which may hold runs that this browser does not know yet.
@@ -413,13 +414,11 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   }, [shown, watched]);
 
   const watchCombat = useCallback((combat: RunCombat, of: PlayedRun) => {
-    const kind = decidedBy(of.setup);
-    if (!isFought(kind)) {
+    if (!isFought(decidedBy(of.setup))) {
       return;
     }
     void watchRef.current({
       setupSeed: combat.setupSeed,
-      kind,
       end: combat.end,
       title: { name: combat.name, details: `Turn ${groupDigits(combat.turn)}` },
       kept: { id: keptAs(of), combat: String(combat.n), gameBuild: of.head?.gameBuild ?? GAME_BUILD },
@@ -532,8 +531,8 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
             asked={shown.asked}
             whatIf={whatIfShown}
             chosen={shown.chosen}
-            counts={choices.whatIf}
-            onCounts={(whatIf) => {
+            count={choices.whatIf}
+            onCount={(whatIf) => {
               setChoices({ ...choices, whatIf });
             }}
             watching={watching}
@@ -724,6 +723,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
                       turn: combat.turn,
                       name: combat.name,
                       kind: decidedBy(run.setup),
+                      ...(run.setup.variant === undefined ? {} : { variant: run.setup.variant }),
                       end: combat.end,
                     },
                     setupSeed: combat.setupSeed,
@@ -761,16 +761,9 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
           </>
         )}
       </div>
-      {watched === null ? null : watched.kind === 'tactical' ? (
+      {watched === null ? null : (
         <MissionScreen
-          mission={watched.mission}
-          onClose={() => {
-            setWatched(null);
-          }}
-        />
-      ) : (
-        <QuickMissionScreen
-          mission={watched.mission}
+          mission={watched}
           onClose={() => {
             setWatched(null);
           }}

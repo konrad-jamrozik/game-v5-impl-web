@@ -1,6 +1,6 @@
 /**
  * Tests of VARIANT, Variants, as a file and the screens hold one, and of MENU, The Variant that is tried: what a file may
- * hold, how dice decide Missions, that a Campaign is played with a Variant, and which Variant is tried after each choice
+ * hold, how Assumed odds decide Missions, that a Campaign is played with a Variant, and which Variant is tried after each choice
  * and each change. How the rules read one is tested in `tests/engine/variants.test.ts`, and that every simulator offers
  * the same list in `e2e/variants.spec.ts`.
  */
@@ -108,7 +108,7 @@ describe('VARIANT: Variant file', () => {
     ['a Tuning parameter below its least', { values: { basic_autopilot_ai: { enemies_per_agent: 0 } } }],
     ['a Cheat that there is not', { cheats: { always_win: 'agents' } }],
     ['a side that there is not', { cheats: { always_hit: 'everybody' } }],
-    ['dice that win more than all Missions', { cheats: { missions_by_dice: { won: 101 } } }],
+    ['Assumed odds that win more than all Missions', { cheats: { missions_by_dice: { won: 101 } } }],
     [
       'losses that leave some out',
       { cheats: { missions_by_dice: { won: 50, losses: { won: LOSSES.won } } } },
@@ -174,7 +174,7 @@ describe('VARIANT: What a Variant changes', () => {
   });
 });
 
-describe('VARIANT: Dice in place of Combats', () => {
+describe('VARIANT: Assumed odds in place of Combats', () => {
   let data: SidesData;
   let person: TacticalCombatantSetup;
   beforeAll(async () => {

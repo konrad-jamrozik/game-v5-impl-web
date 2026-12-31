@@ -87,7 +87,7 @@ A Cheat settles what the game leaves open. Either of the two may stand in a file
 variant: seventy-percent
 cheats:
   always_hit: agents # or enemies: every shot of this side hits
-  missions_by_dice: # dice decide every Mission of a Campaign, so nobody fights
+  missions_by_dice: # Assumed odds decide every Mission of a Campaign, so nobody fights
     won: 70 # so many percent of the Missions
     enemies_left: 60 # so many percent of their Health the Enemies of a Lost Mission keep; all of it without this
     losses: # how the Agents fare; without this nothing happens to them
@@ -284,7 +284,7 @@ so that the same seed gives the same run in both. Both keep them in `autopilot_r
 played. `npm run autopilot:read` tells it in text, by the names and the addresses that the game gives.
 
 ```sh
-npm run autopilot:run -- --why "<what for>" --runs 12 --seed one            # 12 Campaigns, their Missions settled quickly
+npm run autopilot:run -- --why "<what for>" --runs 12 --seed one            # 12 Campaigns, by Modeled odds
 npm run autopilot:run -- --why "<what for>" --combats tactical --turns 100  # one with Tactical combats, for 100 Turns
 npm run autopilot:run -- --why "<what for>" --combats tactical --variant bolder-teams   # with a Variant in place of the game
 npm run balance:limits                              # what the game allows at all: its Limit cases, as BPASS lists them
@@ -297,7 +297,7 @@ npm run autopilot:read -- p2w8                      # a What-if: how far its Com
 npm run ai:flag -- p2w8/T7@57.5 --who agents-1      # who stood where in its seventh Tactical combat at 57.5 TU
 ```
 
-The odds by which a Mission is settled quickly know nothing of a Variant that changes what happens in a fight, e.g. the
+Modeled odds know nothing of a Variant that changes what happens in a fight, e.g. the
 damage of a Weapon. So its Campaigns are only played with Tactical combats, unless the Variant brings numbers of its own for
 the Odds model.
 
@@ -331,7 +331,6 @@ its options.
 ```sh
 npm run missions:fight -- --sites raid_safehouse --agents 8,12 --missions 0,5 --weapon rifle   # teams of 8 and of 12
 npm run missions:fight -- --rating 80,120                                                      # every kind of Mission site
-npm run missions:fight -- --rating 80,120 --quick --seeds 1000                                 # by Quick combats, in seconds
 ```
 
 ## Odds samples
@@ -367,9 +366,9 @@ and that nobody has them fought before the Game designer has approved it.
 
 `npm run match-ups:fight` builds the teams, has them fight, and keeps what came of it in the folder as one Match-up run,
 under a name such as `m-k3f9`. The other commands read a run by its name, or the newest one without a name.
-`npm run rating:compare` tells how often the teams should have won by the Combat rating and by the Quick win rate, i.e. the
-share of the same Combats that is Won as Quick combats, and beside it how often they won, just as the tab "Match-ups" of the
-Values screen does. That tab also shows the Match-ups themselves, and what each team is taken to have. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
+`npm run rating:compare` tells how often the teams should have won by the Combat rating, and beside it how often they won,
+just as the tab "Match-ups" of the Values screen does. That tab also shows the Match-ups themselves, and what each team is
+taken to have. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
 error. The values themselves are content, e.g. `combat_rating` of a Weapon.
 Fight anew after a change of a Weapon, an Explosive, a Combat map, or the rules of the Tactical combat, and judge new values
 by a run that was not used to find them. `--take-over` spares all fights which such a change does not concern.
@@ -383,23 +382,6 @@ npm run match-ups:fight -- --why "<what for>" --variant x --take-over m-k3f9  # 
 npm run rating:compare                                                        # what the newest run tells
 npm run rating:compare -- m-k3f9 --variant plain-formula                      # the same fights, by another formula
 npm run rating:fit -- m-k3f9 --free weapon                                    # what each Weapon should be rated
-```
-
-The values of a Quick combat were measured as well, from what each side did in every Combat round of such fights. No
-Campaign has Quick combats any more, so the Game designer leaves these values as they are. The commands stay for the
-simulators, in which Quick combats still tell the Quick win rate.
-`npm run match-ups:fight` keeps that course with `--course`. `npm run quick:fit` reads the runs, fights the same Missions as
-Quick combats, corrects the values until both kinds of fight do the same, and writes them to the content of the Spec repo.
-`npm run quick:compare` lays both kinds of fight beside each other: how they end by Mission site and by the ratio of the
-Combat ratings, how well the Quick combats foretell who wins, what they take for too little or too much, and how long one
-takes to compute. Judge the values by a run that `quick:fit` never read.
-
-```sh
-npm run match-ups:fight -- --why "To measure Quick combat" --course           # the run that the values are taken from
-npm run match-ups:fight -- --why "To judge Quick combat" --course --seed 2    # another one, to judge them by
-npm run quick:fit -- m-k3f9 --out ../game-v5/content/quick-combat             # measure, and write the content
-npm run quick:compare -- m-p2w8                                               # how far apart the two kinds of fight are
-npm run quick:compare -- m-p2w8 --variant less-luck                           # with a Variant, before writing its values
 ```
 
 ## Balance targets

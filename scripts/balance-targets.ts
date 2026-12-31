@@ -12,7 +12,7 @@
  *   - `2`: an Odds sample of 300 teams. It tells how far the Combat rating and the odds are off, and `npm run odds:fit` finds
  *     the numbers of the Odds model in a larger one.
  *   - `3`: 12 Campaigns with Tactical combats, 100 Turns of each.
- *   - `4`: an Expectations run, i.e. 200 Campaigns whose Missions are settled quickly, each of at most 400 Turns.
+ *   - `4`: an Expectations run, i.e. 200 Campaigns with Modeled odds, each of at most 400 Turns.
  * - `--variant <name or file>`: with a Variant in place of the game; `variant-file.ts` says how one is named.
  * - `--seed <seed>`: that of whatever is played, so that two Variants meet the same luck.
  * - `--minutes 120`: how long all of it is played at most.
@@ -29,6 +29,7 @@ import { parseArgs } from 'node:util';
 import { countOption } from './count-option.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
+import { basesOfTargets, basisLines } from './target-basis.ts';
 import { limitCheckLines, targetTable, targetsTold, type TargetLine } from './target-lines.ts';
 import { TIERS, targetOf, tiersGiven, verdictOf, type Tier } from './targets.ts';
 import { indented } from './text-columns.ts';
@@ -92,6 +93,8 @@ const { lines, notes, outOfLine } = told;
 say(
   `The Balance targets with ${tried === undefined ? 'the values of the game' : `the Variant ${tried.name}`}, and what was measured last`,
   ...indented(targetTable(lines)),
+  '',
+  ...indented(basisLines(basesOfTargets(lines, { variant: tried }))),
   '',
   'In brackets: between which values the true one lies in 95 of 100 cases. Open: too little was played to tell.',
   ...notes,

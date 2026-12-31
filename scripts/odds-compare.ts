@@ -1,6 +1,6 @@
 /**
  * ODDS, How exact the odds are: judges the Odds model of the game by the Tactical combats of an Odds sample, beside the Combat
- * rating and the Quick combats, and the Aftermath model by what they left behind. Of the sample from which both learned, only
+ * rating, and the Aftermath model by what they left behind. Of the sample from which both learned, only
  * the fights to test by are read.
  *
  * Usage: npm run odds:compare -- [name] [options]

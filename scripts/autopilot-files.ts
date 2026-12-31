@@ -27,6 +27,7 @@ import {
   type KeptKind,
 } from '../src/simulators/runs/run-files.ts';
 import {
+  DECIDED_BY_NAMES,
   decidedBy,
   isFought,
   type CombatEnd,
@@ -161,7 +162,7 @@ function combatIn(kept: Kept, called: string): KeptCombat | null {
         ? null
         : {
             ...named(combatCalled(fought)),
-            kind: fought.kind,
+            kind: 'tactical',
             setupSeed,
             end: fought.end,
             ofRun: null,
@@ -213,13 +214,8 @@ export function recordingOfCombat({
   setupSeed,
   end,
 }: KeptCombat): TacticalRecording {
-  if (kind !== 'tactical') {
-    throw new Error(
-      isFought(kind)
-        ? `${shortName} is a Quick combat, in which nobody stands anywhere. What went on in it is told by ` +
-            `npm run autopilot:read -- ${shortName} --log.`
-        : `${kind === 'dice' ? `Dice decided ${shortName}` : `${shortName} was settled quickly`}, so nobody fought it.`,
-    );
+  if (!isFought(kind)) {
+    throw new Error(`There was no Tactical combat in ${shortName}: ${DECIDED_BY_NAMES[kind]} decided it.`);
   }
   const recording = recordingOfMission({ setupSeed, ...end }, mapNameOf, new Date(), { name, gameBuild });
   if (recording === null) {

@@ -2,7 +2,7 @@
  * ASIM: plays an Autopilot run, i.e. a Campaign from its start to its Campaign ending, with an engine of its own that
  * keeps nothing. The Web Workers of the Autopilot simulator and the threads of `npm run autopilot:run` both play with it,
  * so that the same seed gives the same run in both. The Tactical combats are fought by whoever has the run played, e.g. by
- * other Web Workers. Where the Missions are settled quickly, or the Variant of the run has dice decide them, nobody fights.
+ * other Web Workers. Where Modeled odds or the Assumed odds of its Variant decide the Missions, nobody fights.
  * Nothing here reads a browser.
  */
 import { autopilotAisWith, type BasicAiThresholds } from '../../ai/index.ts';

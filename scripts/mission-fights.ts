@@ -14,7 +14,6 @@
  * - `--enemies-without-explosives`: to see what those of the Enemies change.
  * - `--seeds 12`: how many fights of each kind.
  * - `--mode simultaneous`: the Combat mode.
- * - `--quick`: fights Quick combats in place of Tactical combats, thousands of them in seconds.
  * - `--variant <name or file>`: fights with a Variant in place of the game; `variant-file.ts` says how one is named.
  * - `--json <file>`: writes every fight to a file as well.
  *
@@ -45,13 +44,11 @@ const { values } = parseArgs({
     'enemies-without-explosives': { type: 'boolean', default: false },
     seeds: { type: 'string', default: '12' },
     mode: { type: 'string', default: 'simultaneous' },
-    quick: { type: 'boolean', default: false },
     variant: { type: 'string' },
     folder: { type: 'string' },
     json: { type: 'string' },
   },
 });
-const { quick } = values;
 const numbers = (text: string): number[] => text.split(',').map(Number);
 
 const variant = values.variant === undefined ? undefined : fightVariantNamed(values.variant, values.folder);
@@ -110,7 +107,6 @@ const jobs: MissionFightJob[] = bouts.flatMap(({ site, team }) =>
     enemiesWithoutExplosives,
     mode,
     seed,
-    quick,
     ...(variant === undefined ? {} : { variant }),
   })),
 );
@@ -144,9 +140,7 @@ await sideBySide<MissionFightResult>(
         `${(median(fights.map(({ time }) => time)) / TIME_UNIT).toFixed(0)} TU; ` +
         `Agents lost ${lossesText(fights.map(({ agents }) => agents))}, ` +
         `Enemies lost ${lossesText(fights.map(({ enemies }) => enemies))}; ` +
-        (quick
-          ? `${median(fights.map(({ took }) => took)).toFixed(1)} ms`
-          : `${(median(fights.map(({ took }) => took)) / 1000).toFixed(1)} s`),
+        `${(median(fights.map(({ took }) => took)) / 1000).toFixed(1)} s`,
     );
   },
   FIGHT_THREADS,

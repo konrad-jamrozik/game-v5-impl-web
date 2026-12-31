@@ -17,7 +17,6 @@ import {
 import { agentsOf, enemiesAt, setupSeedOf } from '../teams.ts';
 import { valuesReadWith } from '../values/values-read.ts';
 import { rulesVariantOf, type Changes } from '../variants/variant.ts';
-import type { StillCounts } from './comparing.ts';
 import {
   seedOfCombat,
   type MatchUp,
@@ -47,16 +46,14 @@ export function countingWith(
   run: FoughtWith,
   tried: Changes | null,
   gdrs: GdrCatalog,
-): (matchUp: Pick<MatchUp, 'site'>, team: Pick<MatchUpTeam, 'team'>) => StillCounts {
+): (matchUp: Pick<MatchUp, 'site'>, team: Pick<MatchUpTeam, 'team'>) => boolean {
   const before = gdrsOfRun(run);
   if (before === null) {
-    return () => ({ combats: false, quick: false });
+    return () => false;
   }
-  const read = (kind: 'quick' | 'tactical') =>
-    [run.head.variant ?? NOTHING_CHANGED, tried ?? NOTHING_CHANGED].map((changes) =>
-      valuesReadWith(changes, kind, true),
-    );
-  const [tactical, quick] = [read('tactical'), read('quick')];
+  const read = [run.head.variant ?? NOTHING_CHANGED, tried ?? NOTHING_CHANGED].map((changes) =>
+    valuesReadWith(changes, true),
+  );
   /** Whom a team meets, and on which Combat map, before and now. */
   const sites = new Map(
     gdrs.missionSiteArchetypes.map((site) => {
@@ -69,15 +66,11 @@ export function countingWith(
   );
   return ({ site }, { team }) => {
     const at = sites.get(site);
-    const readsSame = (texts: readonly ReturnType<typeof valuesReadWith>[]): boolean => {
-      const [was, now] = texts.map((textOf, place) => {
-        const { map = '', enemies = [] } = at?.sides[place] ?? {};
-        return textOf({ map, people: [...team, ...enemies] });
-      });
-      return was === now;
-    };
-    const isThere = at !== undefined && at.isSame;
-    return { combats: isThere && readsSame(tactical), quick: isThere && readsSame(quick) };
+    const [was, now] = read.map((textOf, place) => {
+      const { map = '', enemies = [] } = at?.sides[place] ?? {};
+      return textOf({ map, people: [...team, ...enemies] });
+    });
+    return at !== undefined && at.isSame && was === now;
   };
 }
 
@@ -89,7 +82,7 @@ export function takingOver(run: MatchUpRun, earlier: MatchUpRun, gdrs: GdrCatalo
   const counts = countingWith(earlier, run.head.variant ?? null, gdrs);
   const theirs = earlier.matchUps.flatMap((matchUp) =>
     matchUp.teams
-      .filter((team) => counts(matchUp, team).combats)
+      .filter((team) => counts(matchUp, team))
       .map(({ team, combats }) => ({ site: matchUp.site, team, combats })),
   );
   return {

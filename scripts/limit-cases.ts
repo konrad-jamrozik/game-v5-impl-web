@@ -1,5 +1,5 @@
 /**
- * BPASS, Limit cases: the Campaigns whose Missions dice decide, as `balance-limits.ts` plays them and `balance-targets.ts`
+ * BPASS, Limit cases: the Campaigns with Assumed odds, as `balance-limits.ts` plays them and `balance-targets.ts`
  * finds them again: by which values each of them is played, and what else is read of the first Turns of a Campaign.
  */
 import type { ValueGroups } from '../src/engine/index.ts';

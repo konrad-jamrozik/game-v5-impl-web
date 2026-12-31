@@ -20,7 +20,7 @@ import {
 import { writeWhole } from './folder-here.ts';
 
 /** The text of a file that is compressed by gzip. */
-export const textIn = (path: string): string => gunzipSync(readFileSync(path)).toString('utf8');
+const textIn = (path: string): string => gunzipSync(readFileSync(path)).toString('utf8');
 
 /** The identifiers of all that the folder holds of a kind, that of the one that was begun last first. */
 export function keptIds<Run extends KeptRun>(folder: string, kind: KeptKind<Run>): readonly string[] {

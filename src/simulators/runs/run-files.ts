@@ -12,9 +12,6 @@ import type { WhatIfBody, WhatIfHead } from './what-if.ts';
 /** The folder of these files, within the one that was chosen for the Tactical recordings. */
 export const RUNS_FOLDER = 'autopilot_runs';
 
-/** Changed whenever a Game build could not read what an earlier one wrote. */
-const FORMAT = 1;
-
 interface Heads {
   readonly launch: LaunchHead;
   readonly run: RunHead;
@@ -41,6 +38,8 @@ export type KeptHead<Kind extends KeptKind = KeptKind> = {
 
 const PREFIXES: Readonly<Record<KeptKind, string>> = { launch: 'launch_', run: 'run_', whatIf: 'what-if_' };
 const KINDS = Object.keys(PREFIXES) as KeptKind[];
+/** Each is changed whenever a Game build could not read what an earlier one wrote: a What-if once had Quick combats too. */
+const FORMATS: Readonly<Record<KeptKind, number>> = { launch: 1, run: 1, whatIf: 2 };
 const ENDING = '.json.gz';
 
 export const fileNameOf = (kind: KeptKind, id: string): string => `${PREFIXES[kind]}${id}${ENDING}`;
@@ -64,7 +63,7 @@ export const isRunsFile = (name: string): boolean =>
   heldIn(name) !== null || isSeenFile(name) || name === DELETED_FILE;
 
 export const fileTextOf = ({ kind, head, body }: Kept): string =>
-  JSON.stringify({ format: FORMAT, kind, head, body });
+  JSON.stringify({ format: FORMATS[kind], kind, head, body });
 
 /**
  * What a file holds beside its body, by the beginning of its text; null where that ends within the head, or where this Game
@@ -80,7 +79,10 @@ export function headInText(text: string): KeptHead | null {
 export function keptInFile(text: string): Kept | null {
   try {
     const { format, kind, head, body } = JSON.parse(text) as { readonly format: unknown } & Kept;
-    return format === FORMAT && KINDS.includes(kind) && typeof head.id === 'string' && body !== undefined
+    return KINDS.includes(kind) &&
+      format === FORMATS[kind] &&
+      typeof head.id === 'string' &&
+      body !== undefined
       ? ({ kind, head, body } as Kept)
       : null;
   } catch {

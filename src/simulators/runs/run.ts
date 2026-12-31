@@ -20,33 +20,24 @@ import { diceOf, type Variant } from '../variants/variant.ts';
 import type { RunStats } from './run-stats.ts';
 import type { BandRank, ChartEntry, ChartOpenEntry, ChartSite } from './turn-entry.ts';
 
-/** COMBAT: the two kinds of Combat. */
-export type CombatKind = 'tactical' | 'quick';
-export const COMBAT_KINDS: readonly CombatKind[] = ['tactical', 'quick'];
-export const COMBAT_KIND_NAMES: Readonly<Record<CombatKind, string>> = {
-  tactical: 'Tactical combat',
-  quick: 'Quick combat',
-};
-
-/**
- * What the Missions of a run come to: the Tactical combat of each is fought, or each is settled quickly. Of the runs that
- * are kept, those of an earlier Game build may have had Quick combats in place of either.
- */
+/** What the Missions of a run come to: the Tactical combat of each is fought, or the Odds model tells how each ends. */
 export type ResolvedBy = 'tactical' | 'settled';
 export const RESOLVED_BY: readonly ResolvedBy[] = ['tactical', 'settled'];
 
-/** What decides the Missions of a run: Combats of one kind, their odds, or dice, by a Cheat of its Variant. */
-export type DecidedBy = CombatKind | ResolvedBy | 'dice';
+/**
+ * RBASIS, Combat modes: what decides the Missions of a run. The dice are a Cheat of its Variant. Quick combats decided those of
+ * runs that an earlier Game build kept.
+ */
+export type DecidedBy = ResolvedBy | 'dice' | 'quick';
 export const DECIDED_BY_NAMES: Readonly<Record<DecidedBy, string>> = {
   tactical: 'Tactical combats',
-  settled: 'Settled quickly',
+  settled: 'Modeled odds',
+  dice: 'Assumed odds',
   quick: 'Quick combats',
-  dice: 'Dice',
 };
 
-/** Whether the Missions of a run were fought, so that there is something to watch and to fight again. */
-export const isFought = (decided: DecidedBy): decided is CombatKind =>
-  decided === 'tactical' || decided === 'quick';
+/** Whether the Missions of a run were fought as Tactical combats, so that there is something to watch. */
+export const isFought = (decided: DecidedBy): boolean => decided === 'tactical';
 
 /* Combats */
 
@@ -255,8 +246,8 @@ export interface RunGame {
 
 /** With what all runs of a launch are played, whatever their seeds. */
 export interface PlayedWith {
-  /** What their Missions come to. */
-  readonly combats: ResolvedBy | CombatKind;
+  /** What their Missions come to; Quick combats only in a run that an earlier Game build kept. */
+  readonly combats: ResolvedBy | 'quick';
   /** The Autopilot AI, by its identifier. */
   readonly ai: string;
   /** After how many Turns they are stopped; absent where they go on until their Campaign endings. */

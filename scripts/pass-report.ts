@@ -4,6 +4,7 @@
  * need not remember or guess anything.
  */
 import { keptName } from '../src/simulators/kept-files.ts';
+import type { ResultBasis } from '../src/simulators/result-basis.ts';
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
 import { CATEGORIES } from './balance-categories.ts';
@@ -19,7 +20,8 @@ import {
   type BalancePass,
   type PassStep,
 } from './pass.ts';
-import { TIERS, targetOf } from './targets.ts';
+import { basesOfTargets, basisLines, basisOfEstimate, basisOfTarget } from './target-basis.ts';
+import { TIERS, targetOf, type TargetId } from './targets.ts';
 import { columns, indented } from './text-columns.ts';
 import { LIMITED, LIMITED_KINDS } from './tier-plays.ts';
 
@@ -28,7 +30,6 @@ const sumOf = <T>(all: readonly T[], of: (each: T) => number): number =>
 
 const WORK: Readonly<Record<WorkKind, string>> = {
   ...LIMITED,
-  quickCombats: 'Quick combats, by which teams are chosen',
   foughtAgain: 'Kept Tactical combats that were fought again',
 };
 const WORK_KINDS = Object.keys(WORK) as readonly WorkKind[];
@@ -124,7 +125,7 @@ function targetLines({ steps }: BalancePass): readonly string[] {
     return ['Not measured yet.'];
   }
   const isTwice = first !== last;
-  return columns([
+  const table = columns([
     [
       'Balance tier',
       'What is measured',
@@ -149,9 +150,38 @@ function targetLines({ steps }: BalancePass): readonly string[] {
       ];
     }),
   ]);
+  const measuredAt = (when: string, { told }: PassStep): readonly ResultBasis[] =>
+    basesOfTargets(told, {}).map((basis) => ({ ...basis, part: `${when}${basis.part}` }));
+  return [
+    ...table,
+    '',
+    ...basisLines([
+      ...(isTwice ? measuredAt('At first, ', first) : []),
+      ...measuredAt(isTwice ? 'At last, ' : '', last),
+      ...(last.told.some(({ estimated }) => estimated !== undefined)
+        ? [basisOfEstimate('By an estimate', undefined)]
+        : []),
+    ]),
+  ];
 }
 
 /* What was tried */
+
+/** On what each gate of a Variant rests, whose Balance target is `aim`. */
+const gateBases = ({ gates, told, variant, beside }: PassStep, aim: TargetId): readonly ResultBasis[] =>
+  gates.map(({ gate }, at) => {
+    const measured = at === gates.length - 1 ? told.find(({ id }) => id === aim) : undefined;
+    const basis =
+      gate === 'estimate'
+        ? basisOfEstimate('', variant)
+        : basisOfTarget(measured ?? { id: aim }, { variant, size: gate });
+    const [played, ...rest] = basis.values;
+    return {
+      ...basis,
+      part: GATES[gate],
+      values: [played, ...rest, `beside ${beside?.name ?? 'the Baseline'}`],
+    };
+  });
 
 function triedLines({ steps }: BalancePass): readonly string[] {
   const tries = steps.filter(({ kind }) => kind === 'try' || kind === 'confirm');
@@ -163,14 +193,18 @@ function triedLines({ steps }: BalancePass): readonly string[] {
     ({ took }) => took,
   );
   return [
-    ...tries.flatMap(({ kind, variant, beside, aim, gates, verdict, because, took, state }) => [
-      `${variant?.name ?? ''}${kind === 'confirm' ? ', once more with other seeds' : ''}: ${verdict ?? (state === 'on' ? 'not over yet' : 'cut short')}, ${durationText(took)}`,
-      ...indented([
-        `For: ${aim === undefined ? '' : targetOf(aim).what}, beside ${beside?.name ?? 'the game as it is'}`,
-        ...gates.map(({ gate, nearer, says }) => `${GATES[gate]}: ${nearer}. ${says}`),
-        ...(because === undefined ? [] : [because]),
-      ]),
-    ]),
+    ...tries.flatMap((step) => {
+      const { kind, variant, beside, aim, gates, verdict, because, took, state } = step;
+      return [
+        `${variant?.name ?? ''}${kind === 'confirm' ? ', once more with other seeds' : ''}: ${verdict ?? (state === 'on' ? 'not over yet' : 'cut short')}, ${durationText(took)}`,
+        ...indented([
+          `For: ${aim === undefined ? '' : targetOf(aim).what}, beside ${beside?.name ?? 'the game as it is'}`,
+          ...gates.map(({ gate, nearer, says }) => `${GATES[gate]}: ${nearer}. ${says}`),
+          ...(because === undefined ? [] : [because]),
+          ...(aim === undefined ? [] : basisLines(gateBases(step, aim))),
+        ]),
+      ];
+    }),
     `Time for Variants that were dropped: ${durationText(dropped)}`,
   ];
 }

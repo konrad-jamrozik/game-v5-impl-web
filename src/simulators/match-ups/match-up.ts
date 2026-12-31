@@ -60,19 +60,11 @@ export interface MatchUpCombat {
   readonly took: number;
 }
 
-/** So many of its Quick combats a team won. */
-export interface QuickWins {
-  readonly fought: number;
-  readonly won: number;
-}
-
 /** A team of a Match-up: the usual one with a single thing changed. */
 export interface MatchUpTeam {
   /** What was changed. The same team may stand for several changes, e.g. where a third gets what all of them have. */
   readonly shows: readonly Change[];
   readonly team: readonly AlikeAgents[];
-  /** QCOMBAT, Quick win rate: of how many Quick combats it is, and how many of them were Won. */
-  readonly quick: QuickWins;
   /** Its Tactical combats by their numbers: the first of each team of the run has the same luck, and so on. */
   readonly combats: readonly MatchUpCombat[];
 }

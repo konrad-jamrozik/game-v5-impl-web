@@ -1,12 +1,17 @@
 /**
- * ASIM, What-if and Comparison: one Combat of an Autopilot run, to be watched as either kind with any seed, or fought
- * again many times at once, and what these fights came to: in words, in the plots of a few measures, Agent by Agent, and
- * one by one.
+ * ASIM, What-if and Comparison: one Combat of an Autopilot run, to be watched with any seed, or fought again many times at
+ * once, and what these fights came to: in words, in the plots of a few measures, Agent by Agent, and one by one.
  */
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GAME_BUILD } from '../../engine/index.ts';
+import {
+  decidedAnswer,
+  ratingAnswer,
+  valuesAnswer,
+  type ResultBasis,
+} from '../../simulators/result-basis.ts';
 import { addressOf, shortNameOf } from '../../simulators/runs/addresses.ts';
-import { countsWith, type Choices } from '../autopilot-runs/choices.ts';
+import { within } from '../autopilot-runs/choices.ts';
 import {
   MEASURES,
   OUTCOMES,
@@ -28,14 +33,11 @@ import {
   workText,
 } from '../autopilot-runs/run-lines.ts';
 import {
-  COMBAT_KINDS,
-  COMBAT_KIND_NAMES,
   isFought,
   setupOf,
   shortRunId,
   withSeed,
   type CombatEnd,
-  type CombatKind,
   type DecidedBy,
 } from '../../simulators/runs/run.ts';
 import {
@@ -66,6 +68,7 @@ import { RUNS_FOLDER, fileNameOf } from '../../simulators/runs/run-files.ts';
 import { OutcomeKey, useRoundTime } from './AutopilotRuns.tsx';
 import { usePlotSize } from './ChartFullScreen.tsx';
 import { CopyLink } from './FightTimeline.tsx';
+import { ResultBasisTable } from './ResultBasis.tsx';
 
 /** What a Combat of a run is asked about: the Combat, and the two sides and the Combat map that it was fought with. */
 export interface Asked {
@@ -95,22 +98,6 @@ function CopyText(props: { testId: string; label: string; tooltip: string; text:
       {copied ? 'Copied' : props.label}
     </Button>
   );
-}
-
-function KindButtons(props: { kind: CombatKind; testId: string; onKind: (kind: CombatKind) => void }) {
-  return COMBAT_KINDS.map((kind) => (
-    <Button
-      key={kind}
-      testId={`${props.testId}-${kind}`}
-      sound="select"
-      pressed={props.kind === kind}
-      onClick={() => {
-        props.onKind(kind);
-      }}
-    >
-      {COMBAT_KIND_NAMES[kind]}
-    </Button>
-  ));
 }
 
 /** The seed of a fight in a field, with what puts another one into it. */
@@ -148,7 +135,7 @@ function SeedField(props: {
 }
 
 /** What is watched of a Combat; what it is called is known around this pane. */
-interface CombatToWatch extends Pick<ToWatch, 'setupSeed' | 'kind' | 'end'> {
+interface CombatToWatch extends Pick<ToWatch, 'setupSeed' | 'end'> {
   /** Whether it shows as it went, whatever the present Game build makes of it. */
   readonly asItWent: boolean;
 }
@@ -177,7 +164,7 @@ function useToday({ combat: { run, n, kind, end }, setupSeed, gameBuild }: Asked
         setToday(next);
       }
     };
-    const { told, stop } = fightToday({ setupSeed, kind, end, kept: { id: run, combat: String(n) } });
+    const { told, stop } = fightToday({ setupSeed, end, kept: { id: run, combat: String(n) } });
     told.then(
       (otherwise) => {
         tell(otherwise === null ? { state: 'same' } : { state: 'otherwise', ...otherwise });
@@ -190,7 +177,7 @@ function useToday({ combat: { run, n, kind, end }, setupSeed, gameBuild }: Asked
       closed = true;
       stop();
     };
-  }, [asks, setupSeed, kind, end, run, n]);
+  }, [asks, setupSeed, end, run, n]);
   return today;
 }
 
@@ -215,33 +202,26 @@ function TodayLine({ today, roundTime }: { today: Today; roundTime: number }) {
   }
 }
 
-/** ASIM, Watching a Combat: the Combat once more, as either kind and with any seed. */
+/** ASIM, Watching a Combat: the Combat once more, with any seed. */
 function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: CombatToWatch) => void }) {
   const { combat, setupSeed } = props.asked;
   const today = useToday(props.asked);
   const roundTime = useRoundTime();
   const own = useMemo(() => setupOf(setupSeed)?.seed ?? '', [setupSeed]);
   const wasFought = isFought(combat.kind);
-  const [kind, setKind] = useState<CombatKind>(isFought(combat.kind) ? combat.kind : 'tactical');
   const [seed, setSeed] = useState(own);
   const typed = seed.trim();
-  const again = typed === own && kind === combat.kind;
+  const again = typed === own && wasFought;
   return (
     <section className="auto-form" aria-label="Watch">
       <h3 className="label">Watch</h3>
-      <div className="field">
-        <span title="How it is fought this time">Fought as</span>
-        <div className="auto-field-row">
-          <KindButtons kind={kind} testId="auto-watch-kind" onKind={setKind} />
-        </div>
-      </div>
       <SeedField
         seed={seed}
         onSeed={setSeed}
         testId="auto-watch-seed"
         tooltip={
           wasFought
-            ? 'With the seed that it had in the run, and as the kind of Combat that it was, it goes exactly as it did'
+            ? 'With the seed that it had in the run it goes exactly as it did'
             : 'Another seed gives another fight between the same two teams'
         }
       >
@@ -270,7 +250,7 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
         onClick={() => {
           const seeded = typed === own ? setupSeed : withSeed(setupSeed, typed);
           if (seeded !== null) {
-            props.onWatch({ setupSeed: seeded, kind, end: again ? combat.end : null, asItWent: again });
+            props.onWatch({ setupSeed: seeded, end: again ? combat.end : null, asItWent: again });
           }
         }}
       >
@@ -284,7 +264,7 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
             tooltip="The same Combat, fought by the rules of the present Game build"
             disabledReason={props.watching ? 'It is being fought' : null}
             onClick={() => {
-              props.onWatch({ setupSeed, kind, end: today.end, asItWent: false });
+              props.onWatch({ setupSeed, end: today.end, asItWent: false });
             }}
           >
             Watch as it goes today
@@ -295,55 +275,44 @@ function WatchForm(props: { asked: Asked; watching: boolean; onWatch: (what: Com
   );
 }
 
-const SPLITS = [
-  { tactical: MOST_COMBATS, quick: 0 },
-  { tactical: MOST_COMBATS / 2, quick: MOST_COMBATS / 2 },
-  { tactical: 0, quick: MOST_COMBATS },
-] as const;
+/** The numbers of Combats that one press sets. */
+const COUNTS = [10, 25, MOST_COMBATS] as const;
 
 /** ASIM, What-if: the Combat many times at once, each with a seed of its own. */
 function WhatIfForm(props: {
   asked: Asked;
-  counts: Choices['whatIf'];
-  onCounts: (counts: Choices['whatIf']) => void;
+  count: number;
+  onCount: (count: number) => void;
   onBegin: (setup: WhatIfSetup) => void;
 }) {
-  const { counts, onCounts } = props;
+  const { count, onCount } = props;
   const [seed, setSeed] = useState(() => newSeed(Math.random(), ''));
-  const count = counts.tactical + counts.quick;
   const typed = seed.trim();
   return (
     <section className="auto-form" aria-label="What-if">
       <h3 className="label">What if</h3>
       <div className="field">
-        <span title={`How many of each kind are fought at once, together at most ${MOST_COMBATS}`}>
-          Tactical combats and Quick combats
-        </span>
+        <span title={`How often it is fought again, at most ${MOST_COMBATS} times`}>Tactical combats</span>
         <div className="auto-field-row">
-          {COMBAT_KINDS.map((kind) => (
-            <span key={kind} className={`auto-count auto-count-${kind}`}>
-              <NumberField
-                label={`${COMBAT_KIND_NAMES[kind]}s`}
-                testId={`auto-count-${kind}`}
-                stored={String(counts[kind])}
-                onCommit={(text) => {
-                  onCounts(countsWith(counts, kind, text === '' ? 0 : Number(text)));
-                }}
-              />
-            </span>
-          ))}
-          {SPLITS.map((split) => (
+          <NumberField
+            label="Tactical combats"
+            testId="auto-count"
+            stored={String(count)}
+            onCommit={(text) => {
+              onCount(within(text, 1, MOST_COMBATS, count));
+            }}
+          />
+          {COUNTS.map((each) => (
             <Button
-              key={split.tactical}
-              testId={`auto-split-${split.tactical}-${split.quick}`}
+              key={each}
+              testId={`auto-count-${each}`}
               sound="select"
-              tooltip={`${split.tactical} Tactical combats and ${split.quick} Quick combats`}
-              pressed={counts.tactical === split.tactical && counts.quick === split.quick}
+              pressed={count === each}
               onClick={() => {
-                onCounts(split);
+                onCount(each);
               }}
             >
-              {split.tactical} + {split.quick}
+              {each}
             </Button>
           ))}
         </div>
@@ -352,16 +321,14 @@ function WhatIfForm(props: {
         seed={seed}
         onSeed={setSeed}
         testId="auto-what-if-seed"
-        tooltip="Each Combat has this seed with its own number after it. The Tactical combat and the Quick combat with the same number have the same seed"
+        tooltip="Each Combat has this seed with its own number after it"
       />
       <Button
         kind="primary"
         testId="auto-what-if"
-        disabledReason={
-          count === 0 ? 'A What-if needs a Combat' : typed === '' ? 'The Combats need a seed' : null
-        }
+        disabledReason={typed === '' ? 'The Combats need a seed' : null}
         onClick={() => {
-          props.onBegin({ setupSeed: props.asked.setupSeed, seed: typed, counts });
+          props.onBegin({ setupSeed: props.asked.setupSeed, seed: typed, count });
           setSeed((was) => newSeed(Math.random(), was));
         }}
       >
@@ -387,35 +354,22 @@ function OutcomeBars({ combats }: { combats: readonly WhatIfCombat[] }) {
         <h4>Combat outcome</h4>
         <OutcomeKey />
       </figcaption>
-      {COMBAT_KINDS.map((kind) => {
-        const own = counts[kind];
-        const n = OUTCOMES.reduce((sum, outcome) => sum + own[outcome], 0);
-        return n === 0 ? null : (
-          <div
-            key={kind}
-            className="auto-outcome-line"
-            title={`${COMBAT_KIND_NAMES[kind]}s: ${countsText(own)}`}
-          >
-            <span>
-              <i className={`auto-kind auto-kind-${kind}`} /> {COMBAT_KIND_NAMES[kind]}s
-            </span>
-            <span className="auto-outcome-bar">
-              {OUTCOMES.map((outcome) =>
-                own[outcome] === 0 ? null : (
-                  <span
-                    key={outcome}
-                    className={`auto-key-${outcome.toLowerCase()}`}
-                    style={{ flexGrow: own[outcome] }}
-                  >
-                    {own[outcome] / n >= 0.08 ? own[outcome] : ''}
-                  </span>
-                ),
-              )}
-            </span>
-            <span className="num">{shareText(own.Won / n)} Won</span>
-          </div>
-        );
-      })}
+      <div className="auto-outcome-line" title={countsText(counts)}>
+        <span className="auto-outcome-bar">
+          {OUTCOMES.map((outcome) =>
+            counts[outcome] === 0 ? null : (
+              <span
+                key={outcome}
+                className={`auto-key-${outcome.toLowerCase()}`}
+                style={{ flexGrow: counts[outcome] }}
+              >
+                {counts[outcome] / combats.length >= 0.08 ? counts[outcome] : ''}
+              </span>
+            ),
+          )}
+        </span>
+        <span className="num">{shareText(counts.Won / combats.length)} Won</span>
+      </div>
     </figure>
   );
 }
@@ -465,40 +419,20 @@ const MeasurePlot = memo(function MeasurePlot(
             width={width}
             height={scene.height}
             role="img"
-            aria-label={scene.groups
-              .map(
-                ({ kind, spread }) =>
-                  `${COMBAT_KIND_NAMES[kind]}s: median ${valueText(measure, spread.median)}, from ${valueText(measure, spread.least)} to ${valueText(measure, spread.most)}`,
-              )
-              .join('. ')}
+            aria-label={`Median ${valueText(measure, scene.spread.median)}, from ${valueText(measure, scene.spread.least)} to ${valueText(measure, scene.spread.most)}`}
             onMouseLeave={() => {
               onPoint(null);
             }}
           >
-            {scene.groups.map(({ kind, half, median }) => {
-              const [top, bottom] =
-                kind === 'tactical' ? [0, scene.axis] : [scene.axis + AXIS_BAND, scene.height];
-              return (
-                <g key={kind} className={`auto-group-${kind}`}>
-                  <rect
-                    className="auto-half"
-                    x={Math.min(...half) - 3}
-                    width={Math.abs(half[1] - half[0]) + 6}
-                    y={top}
-                    height={Math.max(0, bottom - top)}
-                  />
-                  <line className="auto-median" x1={median} x2={median} y1={top} y2={bottom} />
-                </g>
-              );
-            })}
-            <line className="auto-axis" x1={0} x2={width} y1={scene.axis + 1} y2={scene.axis + 1} />
-            <line
-              className="auto-axis"
-              x1={0}
-              x2={width}
-              y1={scene.axis + AXIS_BAND - 1}
-              y2={scene.axis + AXIS_BAND - 1}
+            <rect
+              className="auto-half"
+              x={scene.half[0] - 3}
+              width={scene.half[1] - scene.half[0] + 6}
+              y={0}
+              height={scene.axis}
             />
+            <line className="auto-median" x1={scene.median} x2={scene.median} y1={0} y2={scene.axis} />
+            <line className="auto-axis" x1={0} x2={width} y1={scene.axis + 1} y2={scene.axis + 1} />
             {scene.ticks.map(({ x, value }) =>
               // The marker would cover a figure so near to it.
               Math.abs(x - marker) < (measure.isShare ? 24 : 14) ? null : (
@@ -519,61 +453,51 @@ const MeasurePlot = memo(function MeasurePlot(
             >
               <title>{`In the run${foughtAs(asked.kind)}: ${valueText(measure, own)}`}</title>
             </path>
-            {scene.groups.map(({ kind, dots }) => (
-              <g key={kind} className={`auto-group-${kind}`}>
-                {dots.map(({ called, x, y }) => (
-                  <circle
-                    key={called}
-                    className={pointed === called ? 'auto-dot auto-dot-pointed' : 'auto-dot'}
-                    cx={x}
-                    cy={y}
-                    r={DOT / 2}
-                    onMouseEnter={() => {
-                      onPoint(called);
-                    }}
-                  >
-                    <title>{`${called}: ${valueText(measure, values.get(called) ?? 0)}`}</title>
-                  </circle>
-                ))}
-              </g>
+            {scene.dots.map(({ called, x, y }) => (
+              <circle
+                key={called}
+                className={pointed === called ? 'auto-dot auto-dot-pointed' : 'auto-dot'}
+                cx={x}
+                cy={y}
+                r={DOT / 2}
+                onMouseEnter={() => {
+                  onPoint(called);
+                }}
+              >
+                <title>{`${called}: ${valueText(measure, values.get(called) ?? 0)}`}</title>
+              </circle>
             ))}
           </svg>
         )}
       </div>
-      <p className="auto-spreads">
-        {scene?.groups.map(({ kind, spread }) => (
-          <span
-            key={kind}
-            title={`The ${COMBAT_KIND_NAMES[kind]}s in the order of this value: the one in the middle, the half of them around it, and all of them`}
-          >
-            <i className={`auto-kind auto-kind-${kind}`} />
-            median <b>{valueText(measure, spread.median)}</b>, middle half{' '}
-            {rangeText(measure, spread.lowerQuarter, spread.upperQuarter)}, all{' '}
-            {rangeText(measure, spread.least, spread.most)}
-          </span>
-        ))}
-      </p>
+      {scene === null ? null : (
+        <p
+          className="auto-spreads"
+          title="The Combats in the order of this value: the one in the middle, the half of them around it, and all of them"
+        >
+          median <b>{valueText(measure, scene.spread.median)}</b>, middle half{' '}
+          {rangeText(measure, scene.spread.lowerQuarter, scene.spread.upperQuarter)}, all{' '}
+          {rangeText(measure, scene.spread.least, scene.spread.most)}
+        </p>
+      )}
     </figure>
   );
 });
 
 /* Agent by Agent */
 
-const fateText = (kind: CombatKind, { n, dead, incapacitated, healthLost }: AgentFate): string =>
-  `${COMBAT_KIND_NAMES[kind]}s: dead in ${Math.round(dead * n)} and Incapacitated in ${Math.round(incapacitated * n)} of ${n}, on average ${shareText(healthLost)} of their Health lost`;
+const fateText = ({ n, dead, incapacitated, healthLost }: AgentFate): string =>
+  `Dead in ${Math.round(dead * n)} and Incapacitated in ${Math.round(incapacitated * n)} of ${n}, on average ${shareText(healthLost)} of their Health lost`;
 
 /** The cells of the grid, which are drawn anew only when a Combat has ended. */
 const GridCells = memo(function GridCells(props: {
   grid: AgentGrid;
-  gap: number;
   cell: { readonly width: number; readonly height: number };
 }) {
-  const { grid, gap, cell } = props;
-  const firstQuick = grid.columns.findIndex(({ kind }) => kind === 'quick');
+  const { grid, cell } = props;
   return grid.columns.map((combat, column) => {
-    const x = column * cell.width + (firstQuick > 0 && column >= firstQuick ? gap : 0);
     return (
-      <g key={combatCalled(combat)} transform={`translate(${x} 0)`}>
+      <g key={combatCalled(combat)} transform={`translate(${column * cell.width} 0)`}>
         {grid.rows.map(({ agent }, row) => {
           const person = combat.end.agents[agent];
           if (person === undefined) {
@@ -613,9 +537,8 @@ const GridCells = memo(function GridCells(props: {
 });
 
 const NAMES_WIDTH = 140;
-/** How far apart the shares of the two kinds stand on the right. */
+/** The room for the shares on the right. */
 const FATE_WIDTH = 46;
-const KIND_GAP = 10;
 /** How tall the line of an Agent is: the fewer they are, the taller. */
 const lineHeight = (agents: number): number => (agents > 48 ? 12 : agents > 28 ? 14 : agents > 12 ? 18 : 24);
 
@@ -628,9 +551,7 @@ const AgentsPlot = memo(function AgentsPlot(
   const [person, setPerson] = useState<number | null>(null);
   const grid = useMemo(() => agentGrid(combats, names), [combats, names]);
   const { columns, rows } = grid;
-  const kinds = COMBAT_KINDS.filter((kind) => columns.some((combat) => combat.kind === kind));
-  const gap = kinds.length > 1 ? KIND_GAP : 0;
-  const room = Math.max(0, (size?.width ?? 0) - NAMES_WIDTH - kinds.length * FATE_WIDTH - 4 - gap);
+  const room = Math.max(0, (size?.width ?? 0) - NAMES_WIDTH - FATE_WIDTH - 4);
   const height = lineHeight(names.length);
   /** Where the letters of a line stand in it. */
   const base = height / 2 + 4;
@@ -638,16 +559,13 @@ const AgentsPlot = memo(function AgentsPlot(
     () => ({ width: Math.min(26, room / Math.max(1, columns.length)), height }),
     [room, columns.length, height],
   );
-  const firstQuick = columns.findIndex(({ kind }) => kind === 'quick');
-  const leftOf = (column: number): number =>
-    column * cell.width + (firstQuick > 0 && column >= firstQuick ? gap : 0);
   const at = columns.findIndex((combat) => combatCalled(combat) === pointed);
   const chosen = person === null ? undefined : rows[person];
-  const width = leftOf(columns.length - 1) + cell.width;
+  const width = columns.length * cell.width;
   const pointedCombat = columns[at];
   return (
     <figure className="auto-plot auto-agents" data-testid="auto-agents">
-      <figcaption title="Each column is a Combat, and each line an Agent. Within a kind the Combats stand from the one that was easiest on the Agents to the hardest">
+      <figcaption title="Each column is a Combat, and each line an Agent. The Combats stand from the one that was easiest on the Agents to the hardest">
         <h4>Agent by Agent</h4>
         <span className="auto-key">
           <span>
@@ -666,10 +584,7 @@ const AgentsPlot = memo(function AgentsPlot(
       </figcaption>
       <p className="auto-plot-note" aria-live="off">
         {chosen !== undefined
-          ? `${chosen.name}. ${COMBAT_KINDS.flatMap((kind) => {
-              const fate = chosen.fates[kind];
-              return fate === null ? [] : [fateText(kind, fate)];
-            }).join('. ')}`
+          ? `${chosen.name}. ${chosen.fate === null ? '' : fateText(chosen.fate)}`
           : pointedCombat !== undefined
             ? `${combatCalled(pointedCombat)}: ${pointedCombat.end.outcome}, ${deadOf(pointedCombat.end.agents)} dead and ${incapacitatedOf(pointedCombat.end.agents)} Incapacitated of ${pointedCombat.end.agents.length} Agents`
             : ' '}
@@ -678,43 +593,28 @@ const AgentsPlot = memo(function AgentsPlot(
         {room === 0 || columns.length === 0 ? null : (
           <svg width={size?.width ?? 0} height={rows.length * height + 18}>
             <g transform="translate(0 16)">
-              {kinds.map((kind, place) => (
-                <text
-                  key={kind}
-                  className="chart-tick"
-                  x={NAMES_WIDTH + width + 8 + place * FATE_WIDTH}
-                  y={-4}
-                >
-                  <title>{`In how many of the ${COMBAT_KIND_NAMES[kind]}s the Agent was dead or Incapacitated at the end`}</title>
-                  {kind === 'tactical' ? 'T out' : 'Q out'}
-                </text>
-              ))}
-              {rows.map(({ agent, name, fates }, row) => (
+              <text className="chart-tick" x={NAMES_WIDTH + width + 8} y={-4}>
+                <title>In how many of the Combats the Agent was dead or Incapacitated at the end</title>
+                Out
+              </text>
+              {rows.map(({ agent, name, fate }, row) => (
                 <g key={agent} className={person === row ? 'auto-person-pointed' : undefined}>
                   <text className="auto-person" x={NAMES_WIDTH - 8} y={row * height + base} textAnchor="end">
                     {name.length > 22 ? `${name.slice(0, 21)}…` : name}
                   </text>
-                  {kinds.map((kind, place) => {
-                    const fate = fates[kind];
-                    return fate === null ? null : (
-                      <text
-                        key={kind}
-                        className="auto-person-share"
-                        x={NAMES_WIDTH + width + 8 + place * FATE_WIDTH}
-                        y={row * height + base}
-                      >
-                        {shareText(fate.dead + fate.incapacitated)}
-                      </text>
-                    );
-                  })}
+                  {fate === null ? null : (
+                    <text className="auto-person-share" x={NAMES_WIDTH + width + 8} y={row * height + base}>
+                      {shareText(fate.dead + fate.incapacitated)}
+                    </text>
+                  )}
                 </g>
               ))}
               <g transform={`translate(${NAMES_WIDTH} 0)`}>
-                <GridCells grid={grid} gap={gap} cell={cell} />
+                <GridCells grid={grid} cell={cell} />
                 {at < 0 ? null : (
                   <rect
                     className="auto-column-pointed"
-                    x={leftOf(at)}
+                    x={at * cell.width}
                     y={-1}
                     width={cell.width}
                     height={rows.length * height + 2}
@@ -729,10 +629,7 @@ const AgentsPlot = memo(function AgentsPlot(
                   onMouseMove={(event) => {
                     const box = event.currentTarget.getBoundingClientRect();
                     const x = event.clientX - box.left;
-                    const column = columns.findIndex(
-                      (_, place) => x >= leftOf(place) && x < leftOf(place) + cell.width,
-                    );
-                    const combat = columns[column];
+                    const combat = columns[Math.floor(x / cell.width)];
                     onPoint(combat === undefined ? null : combatCalled(combat));
                     setPerson(Math.min(rows.length - 1, Math.floor((event.clientY - box.top) / height)));
                   }}
@@ -782,7 +679,7 @@ function CombatsTable(
         </colgroup>
         <thead>
           <tr>
-            <th title="What the Combat is called: T for a Tactical combat, Q for a Quick combat">ID</th>
+            <th title="What the Combat is called">ID</th>
             <th>Outcome</th>
             <th className="num" title="Combat rounds">
               Rnd
@@ -823,7 +720,6 @@ function CombatsTable(
                 }}
               >
                 <th scope="row" title={shortNameOf({ id: head.id, combat: called })}>
-                  <i className={`auto-kind auto-kind-${combat.kind}`} />
                   {whatIf.kept ? shortNameOf({ id: head.id, combat: called }) : called}
                 </th>
                 <td className={`tone-${OUTCOME_TONES[end.outcome]}`}>{end.outcome}</td>
@@ -855,10 +751,7 @@ function CombatsTable(
           })}
           {[...underWay].map(([called, standing]) => (
             <tr key={called} className="auto-row muted">
-              <th scope="row">
-                <i className={`auto-kind auto-kind-${called.startsWith('T') ? 'tactical' : 'quick'}`} />
-                {called}
-              </th>
+              <th scope="row">{called}</th>
               <td colSpan={8}>
                 {standing === null
                   ? 'waiting'
@@ -910,7 +803,30 @@ function Reference(props: { whatIf: ShownWhatIf; roundTime: number; folder: stri
   );
 }
 
+/** On what the plots of a What-if rest: its own Combats, and the one of the run that each of them marks. */
+function basesOf({ head, body }: ShownWhatIf, { setupSeed, gameBuild }: Asked): readonly ResultBasis[] {
+  const { asked, id } = head;
+  const variant = setupOf(setupSeed)?.variant;
+  return [
+    {
+      part: shortRunId(id),
+      combatMode: ['Tactical – Simultaneous', several(body.combats.length, 'Combat')],
+      rating: ratingAnswer(variant),
+      values: valuesAnswer(variant, head.gameBuild),
+    },
+    {
+      part: `In the run ${shortNameOf({ id: asked.run, combat: String(asked.n) })}`,
+      campaignMode: ['Autopilot run'],
+      ai: ['Basic'],
+      combatMode: decidedAnswer(asked.kind, { variant: asked.variant }),
+      rating: ratingAnswer(asked.variant),
+      values: valuesAnswer(asked.variant, gameBuild),
+    },
+  ];
+}
+
 function Results(props: {
+  asked: Asked;
   whatIf: ShownWhatIf;
   chosen: string | null;
   names: readonly string[];
@@ -925,11 +841,8 @@ function Results(props: {
   const { head, body, goesOn, kept } = whatIf;
   const roundTime = useRoundTime();
   const [pointed, setPointed] = useState<string | null>(null);
-  const count = head.setup.counts.tactical + head.setup.counts.quick;
-  const verdicts = useMemo(
-    () => verdictsOf(head.asked, body.combats, roundTime),
-    [head.asked, body.combats, roundTime],
-  );
+  const { count } = head.setup;
+  const verdicts = useMemo(() => verdictsOf(head.asked, body.combats), [head.asked, body.combats]);
   const pointing: Pointing = { pointed, onPoint: setPointed };
   return (
     <div className="auto-results" data-testid="auto-results" data-state={goesOn ? 'goesOn' : 'over'}>
@@ -949,12 +862,6 @@ function Results(props: {
           <span className="secondary">Fought by the Game build {head.gameBuild}</span>
         )}
         <span className="auto-kinds-key">
-          {COMBAT_KINDS.filter((kind) => head.setup.counts[kind] > 0).map((kind) => (
-            <span key={kind}>
-              <i className={`auto-kind auto-kind-${kind}`} />
-              {COMBAT_KIND_NAMES[kind]}
-            </span>
-          ))}
           <span title="Each plot marks the Combat of the run on its scale">
             <svg width={10} height={14}>
               <path className="auto-asked" d="M5 1l4 4v4l-4 4l-4 -4v-4z" />
@@ -1039,6 +946,7 @@ function Results(props: {
                 />
               ))}
             </div>
+            <ResultBasisTable bases={basesOf(whatIf, props.asked)} testId="auto-what-if-basis" />
           </div>
           <AgentsPlot {...pointing} combats={body.combats} names={names} />
           <div className="auto-one-by-one">
@@ -1074,8 +982,9 @@ export function CombatPane(props: {
   whatIf: ShownWhatIf | null;
   /** One of its Combats that an address names. */
   chosen: string | null;
-  counts: Choices['whatIf'];
-  onCounts: (counts: Choices['whatIf']) => void;
+  /** How many Combats a What-if has. */
+  count: number;
+  onCount: (count: number) => void;
   watching: boolean;
   folder: string | null;
   onDownload: (() => void) | null;
@@ -1114,11 +1023,12 @@ export function CombatPane(props: {
             props.onWatch(what, null);
           }}
         />
-        <WhatIfForm asked={asked} counts={props.counts} onCounts={props.onCounts} onBegin={props.onBegin} />
+        <WhatIfForm asked={asked} count={props.count} onCount={props.onCount} onBegin={props.onBegin} />
       </div>
       {whatIf === null ? null : (
         <Results
           key={whatIf.head.id}
+          asked={asked}
           whatIf={whatIf}
           chosen={props.chosen}
           names={names}
@@ -1129,7 +1039,7 @@ export function CombatPane(props: {
           onWatch={(fought) => {
             const seeded = setupSeedOf(whatIf.head.setup, fought);
             if (seeded !== null) {
-              const what = { setupSeed: seeded, kind: fought.kind, end: fought.end, asItWent: true };
+              const what = { setupSeed: seeded, end: fought.end, asItWent: true };
               props.onWatch(what, combatCalled(fought));
             }
           }}

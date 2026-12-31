@@ -23,7 +23,6 @@ import { columns, indented } from './text-columns.ts';
 const FORECASTS = {
   odds: 'The odds',
   rating: 'The Combat rating',
-  quick: 'Quick combats',
 } as const;
 type Forecast = keyof typeof FORECASTS;
 const forecasts = Object.keys(FORECASTS) as readonly Forecast[];
@@ -56,14 +55,12 @@ export function foretoldOf(
     gdrs.missionSiteArchetypes.map((site) => [site.id, archetypeEnemiesCombatRating(site, gdrs)]),
   );
   return fights.map((fight, index) => {
-    const { site, team, quick } = fight.of;
+    const { site, team } = fight.of;
     return {
       fight,
       by: {
         odds: odds[index] ?? 0,
         rating: chanceByShare(ratingOfTeam(team, gdrs) / (enemies.get(site) ?? 1)),
-        // One win and one loss more, since no team wins or loses for certain because it did so in all of these.
-        quick: (quick.won + 1) / (quick.fought + 2),
       },
     };
   });

@@ -33,8 +33,8 @@ import { TIERS, type Tier } from './targets.ts';
 export const LIMITED = {
   tacticalCombats: 'Tactical combats',
   foughtCampaigns: 'Campaigns with Tactical combats',
-  settledCampaigns: 'Campaigns whose Missions are settled quickly',
-  diceCampaigns: 'Campaigns whose Missions dice decide',
+  settledCampaigns: 'Campaigns with Modeled odds',
+  diceCampaigns: 'Campaigns with Assumed odds',
 } as const satisfies Readonly<Partial<Record<WorkKind, string>>>;
 export type LimitedKind = keyof typeof LIMITED;
 export const LIMITED_KINDS = Object.keys(LIMITED) as readonly LimitedKind[];

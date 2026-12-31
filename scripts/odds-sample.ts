@@ -20,7 +20,6 @@
 import './name-build.ts';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { QuickWins } from '../src/simulators/match-ups/match-up.ts';
 import { teamsDrawn } from '../src/simulators/odds-sample/drawing.ts';
 import { ODDS_SAMPLES, oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
 import {
@@ -30,7 +29,7 @@ import {
   type TimeSpent,
 } from '../src/simulators/odds-sample/odds-sample.ts';
 import { stageOf } from '../src/simulators/odds-sample/team-kinds.ts';
-import { sizeOf } from '../src/simulators/teams.ts';
+import { oddsOfAlike, sizeOf } from '../src/simulators/teams.ts';
 import { levelOfSite } from '../src/simulators/values/combat.ts';
 import { rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
@@ -39,8 +38,7 @@ import { countOption } from './count-option.ts';
 import { headNow } from './head-now.ts';
 import { writeDown } from './journal.ts';
 import { keepRun, keptRunNamed } from './kept-files.ts';
-import type { MatchUpDone, RateJob, TacticalJob } from './match-ups-fight.ts';
-import type { MissionFightResult } from './mission-fight-setup.ts';
+import type { MatchUpDone, TacticalJob } from './match-ups-fight.ts';
 import { missionFightOf } from './odds-fights.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
@@ -108,22 +106,15 @@ const sampleNow = (): OddsSample => ({ head: { ...begun.head, spent }, fights, l
 /* The teams */
 
 if (fights.length < wanted) {
-  const began = new Date();
   const had = fights.length;
   const sites = gdrs.missionSiteArchetypes.length;
   while (fights.length < wanted) {
     const last = Math.max(0, ...[...fights, ...leftOut].map(({ draw }) => draw));
     const rounds = Math.max(1, Math.ceil((wanted - fights.length) / sites));
-    const drawn = await teamsDrawn(
+    const drawn = teamsDrawn(
       gdrs,
       seed,
       Array.from({ length: rounds * sites }, (_, at) => last + 1 + at),
-      async (setups) =>
-        (await threads.run(
-          setups.map((setup): RateJob => ({ setup, variant: rules ?? null })),
-          undefined,
-          { kind: 'quickCombats' },
-        )) as readonly QuickWins[],
     );
     for (const { teams, ...of } of drawn) {
       if (fights.length >= wanted) {
@@ -136,22 +127,14 @@ if (fights.length < wanted) {
         ...teams.map((team, at): SampleFight => ({
           n: fights.length + 1 + at,
           ...of,
-          ...team,
+          team,
           combat: null,
         })),
       );
     }
   }
-  const took = Date.now() - began.getTime();
-  spent.push({
-    on: 'drawing',
-    began: began.toISOString(),
-    took,
-    threads: FIGHT_THREADS,
-    fights: fights.length - had,
-  });
   say(
-    `${several(fights.length - had, 'team')} drawn with Quick combats in ${durationText(took)}`,
+    `${several(fights.length - had, 'team')} drawn`,
     ...indented(
       columns(
         [
@@ -161,20 +144,20 @@ if (fights.length < wanted) {
             'Teams',
             'To test',
             'Agents',
-            'Quick combats Won',
+            'Odds of a Mission',
             ...STAGES.map((id) => stageOf(id).name),
           ],
           ...gdrs.missionSiteArchetypes.map((site) => {
             const own = fights.filter((fight) => fight.site === site.id);
             const sizes = own.map(({ team }) => sizeOf(team));
-            const wins = own.map(({ quick }) => quick.won / quick.fought);
+            const odds = own.map(({ team }) => oddsOfAlike(team, site.id, gdrs));
             return [
               site.name,
               String(levelOfSite(site, gdrs)),
               String(own.length),
               String(own.filter(({ part }) => part === 'test').length),
               `${Math.min(...sizes)} to ${Math.max(...sizes)}`,
-              `${shareText(Math.min(...wins))} to ${shareText(Math.max(...wins))}`,
+              `${shareText(Math.min(...odds))} to ${shareText(Math.max(...odds))}`,
               ...STAGES.map((id) => String(own.filter(({ stage }) => stage === id).length)),
             ];
           }),
@@ -204,7 +187,7 @@ function take(result: MatchUpDone, index: number): void {
   if (result === null || job === undefined) {
     return;
   }
-  const { fates = { agents: [], enemies: [] }, course: _course, ...combat } = result as MissionFightResult;
+  const { fates = { agents: [], enemies: [] }, ...combat } = result;
   fights[job.at] = { ...job.fight, combat: { ...combat, fates } };
   done += 1;
   const time = Date.now();

@@ -1,9 +1,8 @@
 /**
- * BPASS, Match-ups: builds the Match-ups and has each of their teams fight. First come the Quick combats by which the Odds
- * of a Mission are told: they show how many Agents a team needs and which Match-ups are open. Then come the Tactical
- * combats, the first of every team before the second of any, so that a run that is out of time tells of all teams alike. All
- * of it is kept as one Match-up run. The Values screen of the game shows it, and `npm run rating:compare`,
- * `npm run rating:fit`, `npm run quick:compare`, and `npm run quick:fit` read it by its name.
+ * BPASS, Match-ups: builds the Match-ups and has each of their teams fight. The Odds of a Mission tell how many Agents a
+ * team needs and which Match-ups are open. Then come the Tactical combats, the first of every team before the second of
+ * any, so that a run that is out of time tells of all teams alike. All of it is kept as one Match-up run. The Values screen
+ * of the game shows it, and `npm run rating:compare` and `npm run rating:fit` read it by its name.
  *
  * Usage: npm run match-ups:fight -- --why "<what for>" [options]
  *
@@ -21,8 +20,6 @@
  *   is changed, the Mission sites, the seed, and the Variant stay as they are.
  * - `--take-over <name>`: takes over the Tactical combats of an earlier run that would go the same way with the values of
  *   this one, so that only the others are fought. It then has the seed of the earlier one.
- * - `--course`: also keeps what both sides did in each Tactical combat, which `npm run quick:fit` needs; see
- *   `fight-course.ts`.
  * - `--variant <name or file>`: fights with a Variant in place of the game; `variant-file.ts` says how one is named.
  * - `--by <name>` and `--folder <folder>`: as for `npm run autopilot:run`.
  *
@@ -39,22 +36,18 @@ import {
   type MatchUpCombat,
   type MatchUpRun,
   type MatchUpTeam,
-  type QuickWins,
 } from '../src/simulators/match-ups/match-up.ts';
 import { takingOver } from '../src/simulators/match-ups/still-counts.ts';
 import { rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
-import { agentsText, leftOutLines, matchUpText, quickRange, runCounts } from '../src/web/match-ups/lines.ts';
+import { agentsText, leftOutLines, matchUpText, oddsRange, runCounts } from '../src/web/match-ups/lines.ts';
 import { countOption } from './count-option.ts';
-import type { FightCourse } from './fight-course.ts';
 import { isFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
 import { writeDown } from './journal.ts';
 import { keepRun, keptRunNamed } from './kept-files.ts';
-import { courseKey, keepCourses } from './match-up-files.ts';
-import type { MatchUpDone, RateJob, TacticalJob } from './match-ups-fight.ts';
-import type { MissionFightResult } from './mission-fight-setup.ts';
+import type { MatchUpDone, TacticalJob } from './match-ups-fight.ts';
 import { myTurn } from './one-at-a-time.ts';
 import { recordingsFolder } from './recordings-folder.ts';
 import { FIGHT_THREADS, openThreads } from './side-by-side.ts';
@@ -72,7 +65,6 @@ const { values } = parseArgs({
     seed: { type: 'string' },
     'go-on': { type: 'string' },
     'take-over': { type: 'string' },
-    course: { type: 'boolean', default: false },
     variant: { type: 'string' },
     by: { type: 'string' },
     folder: { type: 'string' },
@@ -86,12 +78,9 @@ const folder = recordingsFolder(values.folder);
 const held = values['go-on'] === undefined ? null : keptRunNamed(folder, MATCH_UPS, values['go-on']);
 const earlier =
   values['take-over'] === undefined ? null : keptRunNamed(folder, MATCH_UPS, values['take-over']);
-if (
-  earlier !== null &&
-  (held !== null || values.course || (values.seed ?? earlier.head.seed) !== earlier.head.seed)
-) {
+if (earlier !== null && (held !== null || (values.seed ?? earlier.head.seed) !== earlier.head.seed)) {
   throw new Error(
-    'What --take-over takes over keeps its seed and comes without its course, so it goes neither with --go-on, nor with another --seed, nor with --course.',
+    'What --take-over takes over keeps its seed, so it goes neither with --go-on nor with another --seed.',
   );
 }
 const why = held?.head.why ?? values.why?.trim() ?? '';
@@ -136,18 +125,8 @@ await myTurn();
 const threads = openThreads<MatchUpDone>(new URL('./match-ups-fight.ts', import.meta.url), FIGHT_THREADS);
 
 /** The Match-ups of a run that begins now. */
-async function built(): Promise<MatchUpRun> {
-  const began = performance.now();
-  const { matchUps, leftOut } = await builtMatchUps(
-    gdrs,
-    { kinds, ...(sites === undefined ? {} : { sites }) },
-    async (setups) =>
-      (await threads.run(
-        setups.map((setup): RateJob => ({ setup, variant: rules ?? null })),
-        undefined,
-        { kind: 'quickCombats' },
-      )) as readonly QuickWins[],
-  );
+function built(): MatchUpRun {
+  const { matchUps, leftOut } = builtMatchUps(gdrs, { kinds, ...(sites === undefined ? {} : { sites }) });
   const run: MatchUpRun = {
     head: {
       ...now,
@@ -161,16 +140,16 @@ async function built(): Promise<MatchUpRun> {
     leftOut,
   };
   say(
-    `${several(matchUps.length, 'Match-up')}, built with Quick combats in ${durationText(performance.now() - began)}`,
+    `${several(matchUps.length, 'Match-up')} built`,
     ...indented(
       columns(
         [
-          ['', 'Agents', 'Teams', 'Quick combats Won'],
+          ['', 'Agents', 'Teams', 'Odds of a Mission'],
           ...matchUps.map((matchUp) => [
             matchUpText(matchUp, gdrs),
             agentsText(matchUp),
             String(matchUp.teams.length),
-            quickRange(matchUp),
+            oddsRange(matchUp, gdrs),
           ]),
         ],
         [2, 3],
@@ -198,7 +177,7 @@ function withThoseOf(from: MatchUpRun, run: MatchUpRun): MatchUpRun {
   return all;
 }
 
-const fresh = held ?? (await built());
+const fresh = held ?? built();
 const begun = earlier === null ? fresh : withThoseOf(earlier, fresh);
 const name = matchUpRunName(begun.head.id);
 /** The Tactical combats of each team so far. */
@@ -219,7 +198,7 @@ const runNow = (): MatchUpRun => ({
 
 const missing = Array.from({ length: fights }, (_, at) => at + 1).flatMap((n) =>
   begun.matchUps.flatMap(({ n: matchUp, site, teams }) =>
-    teams.flatMap((team, place) => (n <= combatsOf(team).length ? [] : [{ n, matchUp, site, team, place }])),
+    teams.flatMap((team) => (n <= combatsOf(team).length ? [] : [{ n, matchUp, site, team }])),
   ),
 );
 const jobs = missing.slice(0, most);
@@ -228,32 +207,16 @@ const until = Date.now() + minutes * 60_000;
 const beganAt = performance.now();
 let toldAt = beganAt;
 let done = 0;
-let courses: { n: number; of: Record<string, FightCourse> } = { n: 0, of: {} };
 /** One write follows the other, and whatever fails fails the command. */
 let writing: Promise<void> = keepRun(folder, MATCH_UPS, runNow());
-
-const keepCoursesNow = (): void => {
-  const { n, of } = courses;
-  if (Object.keys(of).length > 0) {
-    writing = writing.then(() => keepCourses(folder, begun.head.id, n, of));
-  }
-};
 
 function take(result: MatchUpDone, at: number): void {
   const job = jobs[at];
   if (result === null || job === undefined) {
     return;
   }
-  const { course, ...combat } = result as MissionFightResult;
-  combatsOf(job.team).push(combat);
+  combatsOf(job.team).push(result);
   done += 1;
-  if (course !== undefined) {
-    if (courses.n !== job.n) {
-      keepCoursesNow();
-      courses = { n: job.n, of: {} };
-    }
-    courses.of[courseKey(job.matchUp, job.place)] = course;
-  }
   const time = performance.now();
   if (time - toldAt >= EVERY) {
     toldAt = time;
@@ -284,7 +247,6 @@ await threads.run(
       team,
       seed: seedOfCombat(begun.head, n),
       ...(rules === undefined ? {} : { variant: rules }),
-      ...(values.course ? { withCourse: true } : {}),
     },
     until,
   })),
@@ -292,7 +254,6 @@ await threads.run(
   { kind: 'tacticalCombats', nameOf },
 );
 await threads.close();
-keepCoursesNow();
 await writing;
 const run = runNow();
 await keepRun(folder, MATCH_UPS, run);

@@ -1,7 +1,6 @@
 /**
  * Tests of QCOMBAT: how a Quick combat goes, what is recorded and told of it, and the GDRs that stand for the Combat maps.
- * What each of its numbers is worth is no test's matter: `npm run quick:compare` tells how far Quick combats lie from
- * Tactical combats.
+ * Nothing in the game rests on what comes of one, so no test compares it with a Tactical combat.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { createCombatTools } from '../../src/engine/index.ts';
@@ -13,12 +12,8 @@ import {
 import { retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
 import { quickBuildOf } from '../../src/engine/mechanics/missions/mission-fight.ts';
 import {
-  RATE_COMBATS,
-  RATE_SEED,
-  QUICK_COMBATS_MOST,
   quickCombatRatingsOf,
   quickCombatReportOf,
-  quickCombatTotalsOf,
   quickSetupOf,
 } from '../../src/engine/mechanics/quick-combat/quick-combat-report.ts';
 import {
@@ -29,7 +24,6 @@ import {
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import { bootstrapGdrCatalog, type MissionSiteArchetypeGdr } from '../../src/gdr/index.ts';
 import { must } from '../../src/kernel/index.ts';
-import { foughtForRate, partsOf, together } from '../../src/simulators/quick-rate.ts';
 import { errorCode, inspect, ok, startEngine } from '../helpers/engine.ts';
 import { expectDefective } from '../helpers/game.ts';
 
@@ -208,9 +202,16 @@ describe('QCOMBAT: how a Quick combat goes', () => {
 
   it('is won by the side of the far higher levels, whichever side that is', () => {
     const wonOf = (agents: number, enemies: number) =>
-      accepted(
-        quickCombatTotalsOf(build, { ...even, agents: team(8, agents), enemies: team(8, enemies) }, 50),
-      ).outcomes.Won;
+      Array.from({ length: 50 }, (_, at) =>
+        accepted(
+          foughtQuickly(build, {
+            ...even,
+            agents: team(8, agents),
+            enemies: team(8, enemies),
+            seed: `won ${at}`,
+          }),
+        ),
+      ).filter(({ result }) => result.outcome === 'Won').length;
     expect(wonOf(9, 3)).toBeGreaterThan(45);
     expect(wonOf(3, 9)).toBeLessThan(5);
   });
@@ -230,36 +231,6 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
       expect(report.ratings).toHaveLength(report.record.rounds.length + 1);
       expect(report.ratings[0]).toEqual(quickCombatRatingsOf(build, setup));
       expect(report.ratings[1]).toEqual(report.record.rounds[0]!.ratings);
-    }
-  });
-
-  it('adds up how so many end, number i of them with the seed <seed>#<i>', () => {
-    const setup = missionOf(sites[0]!, 'many');
-    const totals = accepted(quickCombatTotalsOf(build, setup, 30));
-    const each = Array.from(
-      { length: 30 },
-      (_, i) => accepted(foughtQuickly(build, { ...setup, seed: `many#${i + 1}` })).result,
-    );
-    const endedIn = (outcome: string) => each.filter((result) => result.outcome === outcome).length;
-    const fell = (side: 'agents' | 'enemies', condition: string) =>
-      each.flatMap((result) => result[side]).filter((final) => final.condition === condition).length;
-    expect(totals).toEqual({
-      fought: 30,
-      outcomes: { Won: endedIn('Won'), Retreated: endedIn('Retreated'), Wiped: endedIn('Wiped') },
-      fallen: {
-        agents: { dead: fell('agents', 'dead'), incapacitated: fell('agents', 'incapacitated') },
-        enemies: { dead: fell('enemies', 'dead'), incapacitated: fell('enemies', 'incapacitated') },
-      },
-    });
-  });
-
-  it('gives the Quick win rate by the same Quick combats, whoever shares them', () => {
-    const setup = missionOf(sites[0]!, RATE_SEED);
-    const tools = ok(createCombatTools(null));
-    const all = ok(tools.fightQuickCombats(setup, RATE_COMBATS));
-    for (const most of [1, 7, RATE_COMBATS]) {
-      const parts = partsOf(RATE_COMBATS, most).map((part) => foughtForRate(tools, setup, part));
-      expect(together(parts)).toEqual(all);
     }
   });
 
@@ -287,7 +258,7 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
     expect(ok(tools.getOdds(even))).toBeNull();
   });
 
-  it('fights nothing from a setup or a number that is none', () => {
+  it('fights nothing from a setup that is none', () => {
     const reportOf = (value: unknown) => {
       const setup = quickSetupOf(value);
       return reasonOf(isRejection(setup) ? setup : quickCombatReportOf(build, setup));
@@ -297,10 +268,6 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
     expect(reportOf({ ...even, seed: '' })).toBe('malformed_setup');
     expect(reportOf(null)).toBe('malformed_setup');
     expect(reportOf('ts1-nothing')).not.toBeNull();
-    for (const count of [0, 1.5, '3', QUICK_COMBATS_MOST + 1]) {
-      expect(reasonOf(quickCombatTotalsOf(build, even, count))).toBe('invalid_count');
-    }
-    expect(reasonOf(quickCombatTotalsOf(build, even, 1, 0))).toBe('invalid_count');
   });
 
   it('needs no Campaign, and as a Developer tool Dev mode, and changes nothing of a Campaign', async () => {
@@ -312,9 +279,6 @@ describe('QCOMBAT: Quick combats that a simulator or a tool has fought', () => {
     ok(developer.enable());
     const before = inspect(engine);
     expect(ok(engine.developer.tools.fightQuickCombat(report.setupSeed))).toEqual(report);
-    expect(ok(engine.developer.tools.fightQuickCombats(even, 5))).toEqual(
-      ok(combatSimulator.fightQuickCombats(even, 5)),
-    );
     expect(ok(combatSimulator.rateSides(even))).toEqual(report.ratings[0]);
     expect(inspect(engine)).toEqual(before);
   });

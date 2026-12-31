@@ -9,7 +9,6 @@ import { oddsOfMeeting, settledFight } from './mechanics/missions/settling.ts';
 import {
   quickCombatRatingsOf,
   quickCombatReportOf,
-  quickCombatTotalsOf,
   quickSetupOf,
 } from './mechanics/quick-combat/quick-combat-report.ts';
 import { aimSpreads, hitCounts, shotPicture, volleys } from './mechanics/tactical-combat/shooting.ts';
@@ -117,22 +116,16 @@ function tacticalTool(gdrs: GdrCatalog, tool: string, given: Given): unknown {
 }
 
 /**
- * The operations on two sides that meet, without a Tactical combat: a Quick combat, many of them, the Combat ratings and the
- * odds before any fight, and what the fight comes to where it is settled quickly.
+ * The operations on two sides that meet, without a Tactical combat: a Quick combat, the Combat ratings and the odds before
+ * any fight, and what the fight comes to where it is settled quickly.
  */
-const MEETING_TOOLS: readonly string[] = [
-  'fightQuickCombat',
-  'fightQuickCombats',
-  'rateSides',
-  'getOdds',
-  'settleQuickly',
-];
+const MEETING_TOOLS: readonly string[] = ['fightQuickCombat', 'rateSides', 'getOdds', 'settleQuickly'];
 
 /** Answers a call of one of the operations over the GDRs of whoever is called, or of the Variant that the call names. */
 export function answerCombatTool(own: GdrCatalog, tool: string, args: unknown): unknown {
   const given = isRecord(args) ? args : {};
   if (MEETING_TOOLS.includes(tool)) {
-    const setup = quickSetupOf(tool === 'fightQuickCombats' ? given['setup'] : args);
+    const setup = quickSetupOf(args);
     const gdrs = isRejection(setup) ? setup : catalogFor(own, setup.variant);
     if (isRejection(setup) || isRejection(gdrs)) {
       return isRejection(setup) ? setup : gdrs;
@@ -141,11 +134,7 @@ export function answerCombatTool(own: GdrCatalog, tool: string, args: unknown): 
       return tool === 'getOdds' ? oddsOfMeeting(setup, gdrs) : settledFight(setup, gdrs);
     }
     const build = quickBuildOf(gdrs);
-    return tool === 'fightQuickCombats'
-      ? quickCombatTotalsOf(build, setup, given['count'], given['first'])
-      : tool === 'rateSides'
-        ? quickCombatRatingsOf(build, setup)
-        : quickCombatReportOf(build, setup);
+    return tool === 'rateSides' ? quickCombatRatingsOf(build, setup) : quickCombatReportOf(build, setup);
   }
   const { state } = given;
   const gdrs = catalogFor(

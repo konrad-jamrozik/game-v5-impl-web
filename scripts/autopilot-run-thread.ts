@@ -47,7 +47,7 @@ serveJobs(async ({ folder, launch, place, setup, until }: RunJob): Promise<RunDo
   const played = playRun(id, setup, {
     whole: place <= WHOLE_RUNS,
     fight: async (setupSeed) => {
-      const fought = await foughtWhole({ setupSeed, kind: 'tactical' });
+      const fought = await foughtWhole({ setupSeed });
       msOfCombats += fought.ms;
       return fought;
     },

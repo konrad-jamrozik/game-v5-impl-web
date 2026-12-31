@@ -112,7 +112,7 @@ class TacticalFights {
     if (open.has(n) || this.known.get(key)?.has(n) === true) {
       return;
     }
-    const asked = combatPool().fight({ setupSeed: setupSeedOf(n), kind: 'tactical' });
+    const asked = combatPool().fight({ setupSeed: setupSeedOf(n) });
     this.open.set(key, open.set(n, asked.stop));
     void asked.fought
       .then(

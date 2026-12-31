@@ -9,15 +9,14 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 export const JOURNAL_VARIABLE = 'GAME_V5_JOURNAL';
 
 /**
- * What threads do. The Game designer approves how many there may be of the first four. Quick combats cost next to nothing,
- * and what is fought again was approved when it was fought first.
+ * What threads do. The Game designer approves how many there may be of the first four. What is fought again was
+ * approved when it was fought first.
  */
 export type WorkKind =
   | 'tacticalCombats'
   | 'foughtCampaigns'
   | 'settledCampaigns'
   | 'diceCampaigns'
-  | 'quickCombats'
   | 'foughtAgain';
 
 /** Something that took long, by its name. */

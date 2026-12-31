@@ -6,7 +6,8 @@ import type { CombatOutcome } from '../../engine/index.ts';
 import { endingReasonsText, groupDigits, panicText } from '../format.ts';
 import { ableOf, deadOf, incapacitatedOf } from '../../simulators/runs/comparing.ts';
 import {
-  COMBAT_KIND_NAMES,
+  DECIDED_BY_NAMES,
+  isFought,
   isPlayedToItsLimit,
   type CombatEnd,
   type DecidedBy,
@@ -92,11 +93,7 @@ export const endLine = (end: CombatEnd, rounds: number): string =>
 
 /** As what a Combat of a run was fought, or what decided it without a fight, after its name. */
 export const foughtAs = (kind: DecidedBy): string =>
-  kind === 'dice'
-    ? ', decided by dice'
-    : kind === 'settled'
-      ? ', settled quickly'
-      : `, as a ${COMBAT_KIND_NAMES[kind]}`;
+  isFought(kind) ? ', as a Tactical combat' : `, by ${DECIDED_BY_NAMES[kind]}`;
 
 /** GUI, Mission site titles: what a Mission was, without its name, e.g. "Red Dawn · Initiative · Turn 45". */
 export const missionDetails = ({

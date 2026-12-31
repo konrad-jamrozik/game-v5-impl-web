@@ -1,14 +1,15 @@
 /**
  * VALUES, How well the winner is foretold: the tab with all that the Tactical combats of a Match-up run tell of the Combat
- * ratings and of the Quick win rate, with the Match-ups themselves and what their teams have, so that the Game designer
- * can judge whether a player might really send such teams. The most of it also stands beside the formula of the Combat
- * rating.
+ * ratings, with the Match-ups themselves and what their teams have, so that the Game designer can judge whether a player
+ * might really send such teams. The most of it also stands beside the formula of the Combat rating.
  */
 import { useState } from 'react';
 import type { GdrCatalog } from '../../engine/index.ts';
 import type { Comparison } from '../../simulators/match-ups/comparing.ts';
 import { MATCH_UPS, matchUpRunName } from '../../simulators/match-ups/match-up-files.ts';
-import type { ChangedKind } from '../../simulators/match-ups/match-up.ts';
+import type { ChangedKind, MatchUpRun } from '../../simulators/match-ups/match-up.ts';
+import { ratingAnswer, valuesAnswer } from '../../simulators/result-basis.ts';
+import { several } from '../autopilot-runs/run-lines.ts';
 import { askForMatchUpsFolder } from '../match-ups/kept-match-ups.ts';
 import {
   FOLLOWS,
@@ -32,7 +33,9 @@ import {
 } from '../match-ups/lines.ts';
 import { useMatchUps, type MatchUpsShown } from '../match-ups/use-match-ups.ts';
 import { letGo } from '../ui.tsx';
+import { useTried } from '../variants/tried.ts';
 import { FolderLine } from './FolderLine.tsx';
+import { ResultBasisTable } from './ResultBasis.tsx';
 import { PropertyName, type MadeColumn, type ValueRow } from './ValueFields.tsx';
 import { Answers, ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
 
@@ -146,11 +149,31 @@ const MADE_BY = `${MATCH_UPS.madeBy} has one fought and writes it into the folde
 
 const FORETOLD = 'How well the winner is foretold';
 
-function Foretold({ comparison, gdrs }: { comparison: Comparison; gdrs: GdrCatalog }) {
+function Foretold({
+  comparison,
+  run: { head },
+  gdrs,
+}: {
+  comparison: Comparison;
+  run: MatchUpRun;
+  gdrs: GdrCatalog;
+}) {
+  const { chosen } = useTried();
   return (
     <>
       <Table table={shareTable(comparison)} />
       <Answers testId="match-ups-facts" lines={comparisonFacts(comparison, gdrs)} />
+      <ResultBasisTable
+        testId="match-ups-basis"
+        bases={[
+          {
+            part: matchUpRunName(head.id),
+            combatMode: ['Tactical – Simultaneous', several(comparison.all.fought, 'Combat')],
+            rating: ratingAnswer(chosen),
+            values: valuesAnswer(head.variant, head.gameBuild),
+          },
+        ]}
+      />
     </>
   );
 }
@@ -173,7 +196,7 @@ export const WinnerForetold = ({
     }
   >
     <GoneLines gone={gone} />
-    {comparison === null ? null : <Foretold comparison={comparison} gdrs={gdrs} />}
+    {comparison === null || run === null ? null : <Foretold comparison={comparison} run={run} gdrs={gdrs} />}
   </ValuesPane>
 );
 
@@ -306,7 +329,7 @@ function MatchUpsPanes({ shown: { run, teams }, gdrs }: { shown: MatchUpsShown; 
 
 export function ValuesMatchUps({ gdrs, options, onOptions }: ValuesTabProps) {
   const shown = useMatchUps(options.matchUps, gdrs);
-  const { comparison } = shown;
+  const { comparison, run } = shown;
   const [moments, ways, sites] = comparison === null ? [] : placeTables(comparison);
   return (
     <div className="values-stack values-tab-match-ups">
@@ -318,9 +341,9 @@ export function ValuesMatchUps({ gdrs, options, onOptions }: ValuesTabProps) {
               onOptions({ matchUps });
             }}
           />
-          {comparison === null ? null : (
+          {comparison === null || run === null ? null : (
             <ValuesPane title={FORETOLD}>
-              <Foretold comparison={comparison} gdrs={gdrs} />
+              <Foretold comparison={comparison} run={run} gdrs={gdrs} />
             </ValuesPane>
           )}
         </div>

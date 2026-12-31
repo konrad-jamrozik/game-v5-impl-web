@@ -98,8 +98,8 @@ const HELP = `Commands
   Autopilot  ais | auto <ai> <limit> [settled] | engage <ai> <limit> [settled] | autostatus <engagement>
              disengage <engagement> | wait <engagement>; <limit> is single (one action), turn (this Turn's actions),
              or turns <count>; settled has every Mission settled quickly; auto engages and waits
-  Fights     fight <setup> | fights <count> <setup>; fights one Quick combat, or many, from a Tactical setup seed or
-             from the JSON of its agents, enemies, map, and seed
+  Fights     fight <setup>; fights one Quick combat, from a Tactical setup seed or from the JSON of its agents, enemies,
+             map, and seed
   Developer  dev on | dev off | inspect | levels | revealed | revealedleads | addmoney <amount> | addagents <count>
              override <outcome> <value>
   Other      help | quit
@@ -430,17 +430,6 @@ export function createCli(engine: Engine, out: CliOutput) {
               `usage: fight <Tactical setup seed> or fight <setup JSON>, e.g. fight ${EXAMPLE_SETUP}`,
             )
           : print(command, session.combatSimulator.fightQuickCombat(setup));
-      }
-      case 'fights': {
-        const text = line.trim().slice(command.length).trim();
-        const space = text.indexOf(' ');
-        const setup = space < 0 ? null : parseQuickSetup(text.slice(space + 1).trim());
-        return setup === null
-          ? usage(
-              command,
-              `usage: fights <count> <Tactical setup seed or setup JSON>, e.g. fights 100 ${EXAMPLE_SETUP}`,
-            )
-          : print(command, session.combatSimulator.fightQuickCombats(setup, Number(text.slice(0, space))));
       }
       default:
         return usage(command, `Unknown command "${command}". Type help.`);

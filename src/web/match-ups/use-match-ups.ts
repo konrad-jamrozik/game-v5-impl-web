@@ -25,7 +25,7 @@ import { goneLines } from './lines.ts';
 async function foughtAlike(run: MatchUpRun): Promise<boolean> {
   const again = combatsToFightAgain(run);
   const alike = (again ?? []).map(async ({ setupSeed, was }) => {
-    const { result } = await combatPool().fight({ setupSeed, kind: 'tactical' }).fought;
+    const { result } = await combatPool().fight({ setupSeed }).fought;
     return endedAlike(result, was);
   });
   return again !== null && (await Promise.all(alike)).every((each) => each);
@@ -95,10 +95,7 @@ export function useMatchUps(chosen: string, gdrs: GdrCatalog): MatchUpsShown {
       return { kept, run, teams: [], comparison: null, gone: [] };
     }
     const counts = countingWith(run, tried, gdrs);
-    const teams = teamsCompared(run, gdrs, (matchUp, team) => {
-      const { combats, quick } = counts(matchUp, team);
-      return { combats: combats && isAlike !== false, quick };
-    });
+    const teams = teamsCompared(run, gdrs, (matchUp, team) => isAlike !== false && counts(matchUp, team));
     const gone =
       isAlike === false
         ? [

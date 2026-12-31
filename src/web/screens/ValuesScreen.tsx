@@ -55,7 +55,7 @@ export function ValuesScreen({ onClose }: { onClose: () => void }) {
   const stored = settingValue(configuration, VALUES_OPTIONS_SETTING);
   const options = useMemo(() => valuesOptionsOf(stored, gdrs), [stored, gdrs]);
   // The Tactical combats go on in the background whichever tab shows, and those with values that are changed meanwhile stop.
-  const fights = useSiteFights(gdrs, options);
+  const fights = useSiteFights(gdrs, options.team);
   useEffect(() => {
     const changes = chosen ?? { values: {} };
     tacticalFights.want(fights.map((fight) => pairingAt(fight, changes, rules)));

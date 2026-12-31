@@ -45,7 +45,7 @@ export async function shareOfCombats(combats: readonly Timed[], fight: FightAlon
   if (shortest === undefined) {
     return null;
   }
-  const again = ({ setupSeed }: Timed) => fight({ setupSeed, kind: 'tactical' });
+  const again = ({ setupSeed }: Timed) => fight({ setupSeed });
   // Where every Worker of the runs was closed as they were stopped, a new one fights a little first.
   for (let fought = 0; fought <= WARM; fought += 1) {
     if ((await again(shortest)).before >= WARM) {

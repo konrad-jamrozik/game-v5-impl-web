@@ -10,7 +10,7 @@ import type { CombatStanding } from './combat-worker.ts';
 import { heldSeen, holdSeen, letGoOfSeen } from './combats-seen.ts';
 import { keepWhatIf } from './kept-runs.ts';
 import { combatPool } from './launching.ts';
-import { COMBAT_KINDS, endOfResult, type CombatKind } from '../../simulators/runs/run.ts';
+import { endOfResult } from '../../simulators/runs/run.ts';
 import {
   combatCalled,
   outcomesOf,
@@ -39,7 +39,8 @@ export interface ShownWhatIf extends WhatIf {
   readonly kept: boolean;
 }
 
-const SESSION_KEY = 'game-v5-impl-web.whatIfs';
+/** Another one whenever a Game build could not read what an earlier one held. */
+const SESSION_KEY = 'game-v5-impl-web.whatIfs.2';
 
 /** Those that were held before the page was loaded again. */
 function heldBefore(): readonly ShownWhatIf[] {
@@ -104,7 +105,7 @@ function change(id: string, to: (whatIf: ShownWhatIf) => ShownWhatIf, atOnce = f
 }
 
 const inOrder = (combats: readonly WhatIfCombat[]): readonly WhatIfCombat[] =>
-  [...combats].sort((a, b) => COMBAT_KINDS.indexOf(a.kind) - COMBAT_KINDS.indexOf(b.kind) || a.n - b.n);
+  [...combats].sort((a, b) => a.n - b.n);
 
 const withCombats = (whatIf: ShownWhatIf, combats: readonly WhatIfCombat[]): ShownWhatIf => ({
   ...whatIf,
@@ -113,8 +114,8 @@ const withCombats = (whatIf: ShownWhatIf, combats: readonly WhatIfCombat[]): Sho
 });
 
 /** Has one Combat of a What-if fought. */
-async function fightOne(id: string, setup: WhatIfSetup, kind: CombatKind, n: number): Promise<void> {
-  const called = combatCalled({ kind, n });
+async function fightOne(id: string, setup: WhatIfSetup, n: number): Promise<void> {
+  const called = combatCalled({ n });
   const over = (to: (whatIf: ShownWhatIf) => ShownWhatIf) => {
     change(id, (whatIf) => {
       const underWay = new Map(whatIf.underWay);
@@ -127,7 +128,7 @@ async function fightOne(id: string, setup: WhatIfSetup, kind: CombatKind, n: num
     over((whatIf) => ({ ...whatIf, failures: ['Its Tactical setup seed is damaged.'] }));
     return;
   }
-  const fight = combatPool().fight({ setupSeed, kind }, (standing) => {
+  const fight = combatPool().fight({ setupSeed }, (standing) => {
     change(id, (whatIf) => ({ ...whatIf, underWay: new Map([...whatIf.underWay, [called, standing]]) }));
   });
   asked.get(id)?.push(fight);
@@ -136,9 +137,7 @@ async function fightOne(id: string, setup: WhatIfSetup, kind: CombatKind, n: num
     if (list.some(({ head }) => head.id === id)) {
       holdSeen(id, called, seen);
     }
-    over((whatIf) =>
-      withCombats(whatIf, [...whatIf.body.combats, { kind, n, end: endOfResult(result), ms }]),
-    );
+    over((whatIf) => withCombats(whatIf, [...whatIf.body.combats, { n, end: endOfResult(result), ms }]));
   } catch (error) {
     over((whatIf) =>
       error instanceof CombatStopped
@@ -152,10 +151,7 @@ async function fightOne(id: string, setup: WhatIfSetup, kind: CombatKind, n: num
 export function beginWhatIf(of: AskedCombat, setup: WhatIfSetup): string {
   const now = new Date();
   const id = whatIfId(now, Math.random());
-  // Those of a kind whose fights take milliseconds go first.
-  const fights = (['quick', 'tactical'] as const).flatMap((kind) =>
-    Array.from({ length: setup.counts[kind] }, (_, place) => ({ kind, n: place + 1 })),
-  );
+  const numbers = Array.from({ length: setup.count }, (_, place) => place + 1);
   list = [
     {
       head: {
@@ -168,7 +164,7 @@ export function beginWhatIf(of: AskedCombat, setup: WhatIfSetup): string {
       },
       body: { combats: [] },
       goesOn: true,
-      underWay: new Map(fights.map((fight) => [combatCalled(fight), null])),
+      underWay: new Map(numbers.map((n) => [combatCalled({ n }), null])),
       failures: [],
       elapsed: null,
       kept: false,
@@ -178,7 +174,7 @@ export function beginWhatIf(of: AskedCombat, setup: WhatIfSetup): string {
   asked.set(id, []);
   show(true);
   const begunAt = performance.now();
-  void Promise.all(fights.map(({ kind, n }) => fightOne(id, setup, kind, n))).then(() => {
+  void Promise.all(numbers.map((n) => fightOne(id, setup, n))).then(() => {
     asked.delete(id);
     change(id, (whatIf) => ({ ...whatIf, goesOn: false, elapsed: performance.now() - begunAt }), true);
     hold();

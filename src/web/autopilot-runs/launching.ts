@@ -138,7 +138,7 @@ async function fightFor(
 ): Promise<void> {
   const own = players;
   changeRun(run, (was) => ({ ...was, underWay: { setupSeed, standing: null } }));
-  const asked = combatPool().fight({ setupSeed, kind: 'tactical' }, (standing) => {
+  const asked = combatPool().fight({ setupSeed }, (standing) => {
     changeRun(run, (was) => ({ ...was, underWay: { setupSeed, standing } }));
   });
   own?.combats.set(run, asked);

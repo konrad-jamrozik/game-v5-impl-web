@@ -1,10 +1,9 @@
 /**
- * ASIM, Comparison: what many Combats of the same two sides came to: how far their ends lie apart within a kind of
- * Combat, and whether the two kinds end differently or only differ as chance has it. Nothing here reads a browser.
+ * ASIM, Comparison: what many Combats of the same two sides came to, and how far their ends lie apart; and whether two groups
+ * of numbers differ, or only as chance has it. Nothing here reads a browser.
  */
 import type { CombatOutcome } from '../../engine/index.ts';
-import type { CombatEnd, CombatKind, PersonAfter } from './run.ts';
-import type { WhatIfCombat } from './what-if.ts';
+import type { CombatEnd, PersonAfter } from './run.ts';
 
 export const OUTCOMES: readonly CombatOutcome[] = ['Won', 'Retreated', 'Wiped'];
 
@@ -118,7 +117,7 @@ export function spreadOf(values: readonly number[]): Spread | null {
   };
 }
 
-/* Whether two kinds differ */
+/* Whether two groups differ */
 
 /** Numbers from 0 to 1 as if by chance, but always the same ones. */
 function dealer(): () => number {
@@ -181,15 +180,15 @@ export function chanceOfSigns(gaps: readonly number[], flips = 4_000): number {
   return asFar / flips;
 }
 
-/** What `chanceOfGap` means for the two kinds: they differ, they probably do, or nothing shows that they do. */
+/** What `chanceOfGap` means for the two groups: they differ, they probably do, or nothing shows that they do. */
 export type Difference = 'certain' | 'probable' | 'none';
 
 export const differenceOf = (chance: number): Difference =>
   chance < 0.01 ? 'certain' : chance < 0.05 ? 'probable' : 'none';
 
-/* What the Combats of one kind have in common */
+/* What some Combats have in common */
 
-/** How far the Combats of one kind hang on chance. */
+/** How far some Combats of the same two sides hang on chance. */
 export interface Steadiness {
   readonly n: number;
   readonly outcomes: Readonly<Record<CombatOutcome, number>>;
@@ -232,10 +231,6 @@ export function steadinessOf(ends: readonly CombatEnd[]): Steadiness | null {
       apart <= HARDLY * agents ? 'hardly' : apart <= Math.max(1, SOMEWHAT * agents) ? 'somewhat' : 'wildly',
   };
 }
-
-/** The ends of the Combats of one kind. */
-export const endsOf = (combats: readonly WhatIfCombat[], kind: CombatKind): readonly CombatEnd[] =>
-  combats.filter((combat) => combat.kind === kind).map(({ end }) => end);
 
 /* What becomes of each Agent */
 

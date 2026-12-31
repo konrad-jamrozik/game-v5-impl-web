@@ -3,7 +3,7 @@
  * fights ended and what they left behind. Nobody fights a Tactical combat.
  */
 import { expect, it } from 'vite-plus/test';
-import { RATE_COMBATS, gdrsOfVariant, type CombatOutcome } from '../../src/engine/index.ts';
+import { gdrsOfVariant, type CombatOutcome } from '../../src/engine/index.ts';
 import { aftermathOf } from '../../src/engine/mechanics/missions/aftermath.ts';
 import { tacticalContentOf } from '../../src/engine/mechanics/tactical-combat/tactical-combat.ts';
 import type { AftermathNumbers, OddsNumbers, SideFares } from '../../src/gdr/index.ts';
@@ -11,8 +11,6 @@ import { aftermathModelFrom, fightsWithEnds, type FightWithEnds } from '../../sc
 import { oddsFightsOf } from '../../scripts/odds-fights.ts';
 import { oddsLeftOut, oddsModelFrom } from '../../scripts/odds-fitting.ts';
 import { foretoldOf, howExact, oddsByModel } from '../../scripts/odds-gaps.ts';
-import { chanceByShare } from '../../src/simulators/match-ups/comparing.ts';
-import type { FightForRate } from '../../src/simulators/match-ups/team-sizes.ts';
 import { teamsDrawn } from '../../src/simulators/odds-sample/drawing.ts';
 import type { OddsSample, SampleFight } from '../../src/simulators/odds-sample/odds-sample.ts';
 import { ok } from '../helpers/engine.ts';
@@ -20,29 +18,19 @@ import { ok } from '../helpers/engine.ts';
 const GAME = ok(gdrsOfVariant(null));
 const NOBODY = { dead: 0, incapacitated: 0, left: 1 };
 
-/** Quick combats that nobody fights: an Enemy is as good as an Agent, whatever anybody has. */
-const madeUp: FightForRate = (setups) =>
-  Promise.resolve(
-    setups.map(({ agents, enemies }) => ({
-      fought: RATE_COMBATS,
-      won: Math.round(RATE_COMBATS * chanceByShare(agents.length / enemies.length)),
-    })),
-  );
-
 /** Some fights that ended as an Odds model says that they would, but for the luck of each. */
-async function fightsBy(model: OddsNumbers, atEach = 45): Promise<Pick<OddsSample, 'fights'>> {
+function fightsBy(model: OddsNumbers, atEach = 45): Pick<OddsSample, 'fights'> {
   const draws = atEach * GAME.missionSiteArchetypes.length;
-  const drawn = await teamsDrawn(
+  const drawn = teamsDrawn(
     GAME,
     'fit',
     Array.from({ length: draws }, (_, at) => at + 1),
-    madeUp,
   );
   const fights = drawn.flatMap(({ teams, ...of }) =>
     teams.map((team): SampleFight => ({
       n: 0,
       ...of,
-      ...team,
+      team,
       combat: {
         outcome: 'Won',
         time: 1,
@@ -66,7 +54,7 @@ async function fightsBy(model: OddsNumbers, atEach = 45): Promise<Pick<OddsSampl
   };
 }
 
-it('ODDS: the fit finds the numbers by which made-up fights ended', async () => {
+it('ODDS: the fit finds the numbers by which made-up fights ended', () => {
   const sites = GAME.missionSiteArchetypes.map(({ id, enemies }) => {
     const count = enemies.reduce((sum, [, many]) => sum + many, 0);
     return [id, { even: count, slope: 4 + 0.5 * Math.log(count / 20) }] as const;
@@ -78,7 +66,7 @@ it('ODDS: the fit finds the numbers by which made-up fights ended', async () => 
     weapons: { ...GAME.oddsModel.weapons, rifle: 1, combat_pistol: 0.8, laser_pistol: 1.6 },
     missionSites: Object.fromEntries(sites),
   };
-  const sample = await fightsBy(model);
+  const sample = fightsBy(model);
   const learned = oddsModelFrom(oddsFightsOf(sample, GAME, 'learn'), GAME).model;
   const { level, weapons } = learned;
   expect(Math.abs(Math.log(level / 2.5))).toBeLessThan(0.3);
@@ -104,7 +92,7 @@ it('ODDS: the fit finds the numbers by which made-up fights ended', async () => 
   }
 });
 
-it('ODDS: the fit finds again what made-up fights left behind', async () => {
+it('ODDS: the fit finds again what made-up fights left behind', () => {
   const faring = (hurt: number, out: number, dead: number): SideFares => ({
     ...{ hurt, out, dead, strength: 0.6, alone: 0.5, aloneHurt: 0.8, toughness: 0.7, harshness: 0.3 },
   });
@@ -120,7 +108,7 @@ it('ODDS: the fit finds again what made-up fights left behind', async () => {
   };
   const { oddsModel } = GAME;
   const content = tacticalContentOf(GAME);
-  const { fights } = await fightsBy(oddsModel, 5);
+  const { fights } = fightsBy(oddsModel, 5);
   const head = { seed: 'made-up' } as OddsSample['head'];
   const endedBy = (all: readonly FightWithEnds[], aftermathModel: AftermathNumbers, seed: string) =>
     all.map((fight): FightWithEnds => ({

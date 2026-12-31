@@ -4,7 +4,7 @@
  * reads a browser.
  */
 import type { CombatantResult } from '../../engine/index.ts';
-import type { MatchUpCombat, QuickWins } from '../match-ups/match-up.ts';
+import type { MatchUpCombat } from '../match-ups/match-up.ts';
 import type { AlikeAgents } from '../teams.ts';
 import type { Variant } from '../variants/variant.ts';
 
@@ -51,8 +51,6 @@ export interface SampleFight {
   readonly stage: StageId;
   readonly kind: TeamKindId;
   readonly team: readonly AlikeAgents[];
-  /** Its Quick combats, by which its size was found. */
-  readonly quick: QuickWins;
   /** Null until it has been fought. */
   readonly combat: SampleCombat | null;
 }

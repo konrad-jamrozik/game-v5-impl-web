@@ -1,6 +1,6 @@
 /**
  * VALUES, How well the winner is foretold: lays how often the teams of a Match-up run should have won, by their Combat
- * ratings and by the Quick win rate, beside how often they won their Tactical combats, and tells which Combat rating each
+ * ratings, beside how often they won their Tactical combats, and tells which Combat rating each
  * Weapon would need for that. It tells the same as the Values screen of the game does.
  *
  * Usage: npm run rating:compare -- [name] [options]

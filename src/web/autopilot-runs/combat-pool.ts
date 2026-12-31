@@ -21,9 +21,8 @@ const MOST_WORKERS = 16;
 /** After a Combat of so many Combatants its Worker is closed, so that what it left behind is gone at once. */
 const LARGE = 60;
 
-/** What a Combat takes of the heap at most, in MB. */
-const heapOf = ({ kind }: CombatRequest, combatants: number): number =>
-  kind === 'quick' ? 60 : 100 + 0.3 * combatants;
+/** What a Combat of so many Combatants takes of the heap at most, in MB. */
+const heapOf = (combatants: number): number => 100 + 0.3 * combatants;
 
 /**
  * How many Web Workers may work at once: two of the computer's threads stay free for the page and for everything else,
@@ -97,7 +96,7 @@ export class CombatPool {
     this.most = most;
   }
 
-  /** Has a Combat fought once it is its turn. `onStanding` hears now and then how a Tactical combat stands. */
+  /** Has a Combat fought once it is its turn. `onStanding` hears now and then how it stands. */
   fight(
     request: CombatRequest,
     onStanding: (standing: CombatStanding) => void = () => undefined,
@@ -212,7 +211,7 @@ export class CombatPool {
         return;
       }
       const fought = [...this.workers.values()].flatMap((each) => (each === null ? [] : [each]));
-      const heap = [...fought, job].reduce((sum, each) => sum + heapOf(each.request, each.combatants), 0);
+      const heap = [...fought, job].reduce((sum, each) => sum + heapOf(each.combatants), 0);
       const idle = [...this.workers].find(([, each]) => each === null)?.[0];
       if ((fought.length > 0 && heap > HEAP) || (idle === undefined && this.workers.size >= this.most)) {
         return;
@@ -235,7 +234,7 @@ export class CombatPool {
         job.onStanding(data.standing);
         return;
       }
-      if (job.combatants >= LARGE && job.request.kind === 'tactical') {
+      if (job.combatants >= LARGE) {
         this.shut(worker);
       } else {
         this.workers.set(worker, null);

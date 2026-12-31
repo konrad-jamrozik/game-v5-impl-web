@@ -6,7 +6,7 @@
  * 2. Tactical combats in which the Agents always hit, or the Enemies, beside the same ones as they are in the game. They
  *    are those of some Campaigns that the Autopilot AI plays with the game as it is, and they also tell what the Agents
  *    usually lose in a Mission.
- * 3. Campaigns whose Missions dice decide, each case once with nothing happening to the Agents and once with their usual
+ * 3. Campaigns with Assumed odds, each case once with nothing happening to the Agents and once with their usual
  *    losses. The Autopilot AI plays them, so they only come close to a limit.
  *
  * Its Autopilot runs are launched as those of `npm run autopilot:run` are. So they stand in the list of the Autopilot
@@ -14,7 +14,7 @@
  *
  * Usage: npm run balance:limits -- [options]
  *
- * - `--cases 0,100-known,100,90,80,70,60,50`: the cases that dice decide: which share of the Missions is Won, in percent.
+ * - `--cases 0,100-known,100,90,80,70,60,50`: the cases with Assumed odds: which share of the Missions is Won, in percent.
  *   `-known` after it stands for an Autopilot AI that knows it, and deploys a single Agent on each Mission.
  * - `--runs 40`: how many Campaigns each case is played with, once without and once with losses. All cases have the same
  *   seeds. With fewer than 40, chance explains also that none of them is won in a case in which 1 of 10 can be.
@@ -22,7 +22,7 @@
  * - `--counted 12`: in how many Campaigns of 100 Turns the Tactical combats are fought. With 0, everything that needs them
  *   is left out: the second table, and the cases with losses.
  * - `--counted-in <launch>`: takes the Tactical combats of a launch that the folder holds, e.g. `k3f9`, in place of them.
- * - `--losses-of <launch>`: takes the usual losses from the dice of a launch that the folder holds, so that nothing is
+ * - `--losses-of <launch>`: takes the Usual losses from the Assumed odds of a launch that the folder holds, so that nothing is
  *   fought for them. The second table is left out then.
  * - `--variant <name or file>`: the Limit cases of a Variant in place of those of the game; `variant-file.ts` says how
  *   one is named.
@@ -93,7 +93,7 @@ const { values } = parseArgs({
   },
 });
 
-/** A case that dice decide. */
+/** A case with Assumed odds. */
 interface Case {
   readonly id: string;
   readonly name: string;
@@ -354,7 +354,7 @@ const tollText = (toll: Toll): string =>
     `${toll.rounds_used}% of the rounds and ${toll.explosives_used}% of the Explosives used`,
   ].join(', ');
 
-/** What the Agents usually lose, counted in Combats of the game as it is, as dice need it; null where there are none. */
+/** What the Agents usually lose, counted in Combats of the game as it is, as Assumed odds need it; null where there are none. */
 async function lossesIn(fought: readonly FoughtThrice[]): Promise<Omit<MissionsByDice, 'won'> | null> {
   if (fought.length === 0) {
     return null;
@@ -367,27 +367,27 @@ async function lossesIn(fought: readonly FoughtThrice[]): Promise<Omit<MissionsB
   const { counted: ends, ...usual } = usualLosses(asInTheGame, { rules: tacticalRules, armors: game.armors });
   const { losses } = usual;
   const line = (name: string, count: number, toll: Toll): string =>
-    `  ${name}: ${count === 0 ? 'no such Combat was counted, so the dice take nothing in one' : tollText(toll)}`;
+    `  ${name}: ${count === 0 ? 'no such Combat was counted, so nothing is assumed to happen in one' : tollText(toll)}`;
   say(
-    `The usual losses, counted in these Combats as they are in the game: ${several(ends.Won, 'Combat')} Won, ${ends.Retreated} Retreated, ${ends.Wiped} Wiped`,
+    `The Usual losses, counted in these Combats as they are in the game: ${several(ends.Won, 'Combat')} Won, ${ends.Retreated} Retreated, ${ends.Wiped} Wiped`,
     line('Won', ends.Won, losses.won),
     line('Retreated', ends.Retreated, losses.retreated),
     line('Wiped', ends.Wiped, losses.wiped),
     ends.Retreated + ends.Wiped === 0
-      ? '  None was Lost, so by the dice every Lost one ends Retreated, with nothing left of its Enemies'
+      ? '  None was Lost, so it is assumed that every Lost one ends Retreated, with nothing left of its Enemies'
       : `  Of the Lost ones, ${losses.wiped_of_lost}% end Wiped, and the Enemies keep ${usual.enemies_left}% of their Health`,
     '',
   );
   return usual;
 }
 
-/** What the Agents usually lose, by the dice of a launch that was played with it. */
+/** The Usual losses of a launch that was played with them. */
 function lossesOf(named: string): Omit<MissionsByDice, 'won'> {
   const { kept } = keptNamed(folder, named);
   const dice = kept.kind === 'launch' ? diceOf(kept.head.variant) : undefined;
   if (dice?.losses === undefined) {
     throw new Error(
-      `--losses-of takes a Limit case that was played with the usual losses, and ${named} is none.`,
+      `--losses-of takes a Limit case that was played with the Usual losses, and ${named} is none.`,
     );
   }
   const { won: _won, ...usual } = dice;
@@ -402,7 +402,7 @@ if (fought.length > 0) {
 }
 const losses = givenLosses ?? (await lossesIn(fought));
 
-/* The Campaigns that dice decide */
+/* The Campaigns with Assumed odds */
 
 const variantOf = ({ id, won, known }: Case, lost: typeof losses): Variant => ({
   name: variantName(`limit-${id}-${lost === null ? 'no-losses' : 'usual-losses'}`),
@@ -427,7 +427,7 @@ const rows: (Row & { readonly of: Case })[] = [];
 const threads = openRunThreads();
 for (const each of cases) {
   for (const lost of losses === null ? [null] : [null, losses]) {
-    const name = `${each.name}, ${lost === null ? 'no losses' : 'usual losses'}`;
+    const name = `${each.name}, ${lost === null ? 'no losses' : 'Usual losses'}`;
     const launch = launchFor(
       { combats: 'settled', turns, variant: variantOf(each, lost) },
       runs,
@@ -501,7 +501,7 @@ const asItIs: readonly Row[] =
       ];
 say(
   '',
-  'Campaigns whose Missions dice decide. The Autopilot AI plays them, so they only come close to a limit: somebody else',
+  'Campaigns with Assumed odds. The Autopilot AI plays them, so they only come close to a limit: somebody else',
   'could use the same Cheat better. A value stands in the middle of the Campaigns, with the range of the middle half',
   ...indented(
     columns(
@@ -540,7 +540,7 @@ for (const lost of ['none', 'usual']) {
   );
   if (least !== null) {
     say(
-      `With ${lost === 'none' ? 'no losses' : 'the usual losses'}, a Victory is possible in at least 1 of 10 Campaigns ${least.value === Infinity ? 'in none of these cases' : `with ${least.value}% of the Missions Won, and in no case with fewer`}.`,
+      `With ${lost === 'none' ? 'no losses' : 'the Usual losses'}, a Victory is possible in at least 1 of 10 Campaigns ${least.value === Infinity ? 'in none of these cases' : `with ${least.value}% of the Missions Won, and in no case with fewer`}.`,
     );
   }
 }

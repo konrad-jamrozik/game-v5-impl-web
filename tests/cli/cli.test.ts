@@ -219,28 +219,23 @@ describe('Terminal CLI', () => {
     expect(ok(engine.player.queries.getCurrentLiveWorldState()).agency.money).toBe(startingMoney + 5);
   });
 
-  it('fights Quick combats from a setup as JSON or a Tactical setup seed, without a Campaign or Dev mode', async () => {
+  it('fights a Quick combat from a setup as JSON or a Tactical setup seed, without a Campaign or Dev mode', async () => {
     const engine = await start(new MemoryStorage());
-    // The command that the usage of `fight` and of `fights` gives as its example.
-    const exampleOf = async (command: string): Promise<string> => {
-      const { error } = parse((await run(engine, [command]))[0]);
-      expect(error.code).toBe('invalid_command');
-      return (error.message as string).split('e.g. ')[1] ?? '';
-    };
-    const [one, many] = [await exampleOf('fight'), await exampleOf('fights')];
-    const lines = await run(engine, [one, many, 'fight {not json', 'fights 3', 'fight {"agents":[]}']);
+    // The command that the usage of `fight` gives as its example.
+    const { error } = parse((await run(engine, ['fight']))[0]);
+    expect(error.code).toBe('invalid_command');
+    const example = (error.message as string).split('e.g. ')[1] ?? '';
+    const lines = await run(engine, [example, 'fight {not json', 'fight {"agents":[]}']);
     const report = parse(lines[0]).value;
     expect(report.record.attacks.length).toBeGreaterThan(0);
-    expect(parse(lines[1]).value.fought).toBe(100);
-    expect(lines.slice(2).map((line) => parse(line).error.code)).toEqual([
-      'invalid_command',
+    expect(lines.slice(1).map((line) => parse(line).error.code)).toEqual([
       'invalid_command',
       'invalid_input',
     ]);
     const [again] = await run(engine, [`fight ${report.setupSeed}`]);
     expect(parse(again).value).toEqual(report);
     // The readable form carries the whole result, with every attack.
-    const [readable] = await run(engine, [one], false);
+    const [readable] = await run(engine, [example], false);
     expect(readable).toContain('attacks:');
   });
 

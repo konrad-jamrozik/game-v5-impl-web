@@ -2,13 +2,16 @@
  * VALUES, What follows from the values: the tabs of the Agents, of the money, and of the Leads, each with its values and
  * with the answers to what the Game designer asks of them.
  */
-import { requiredProgressRange } from '../../engine/index.ts';
+import { GAME_BUILD, requiredProgressRange } from '../../engine/index.ts';
+import { valuesAnswer } from '../../simulators/result-basis.ts';
 import { agentAnswers } from '../../simulators/values/agents.ts';
 import { STANDARD_START, economyAnswers } from '../../simulators/values/economy.ts';
 import { gainOf, leadAnswers, leadSteps, turnsOfLead, type LeadStep } from '../../simulators/values/leads.ts';
 import { groupOf } from '../../simulators/variants/values.ts';
 import { groupDigits } from '../format.ts';
 import { agentLines, leadLines, moneyLines, roundedText } from '../values/answer-lines.ts';
+import { useTried } from '../variants/tried.ts';
+import { ResultBasisTable } from './ResultBasis.tsx';
 import { SpanChart } from './SpanChart.tsx';
 import { armorChoices, weaponChoices } from './ValuesCombat.tsx';
 import { ValueTable, type ValueRow } from './ValueFields.tsx';
@@ -22,6 +25,7 @@ import {
 
 export function ValuesAgents({ editing, gdrs }: ValuesTabProps) {
   const answers = agentAnswers(gdrs);
+  const { chosen } = useTried();
   return (
     <div className="values-row">
       <div className="values-stack">
@@ -62,6 +66,7 @@ export function ValuesAgents({ editing, gdrs }: ValuesTabProps) {
             top={100}
             valueText={(value) => `${groupDigits(value)}%`}
           />
+          <ResultBasisTable bases={[{ part: 'The line', values: valuesAnswer(chosen, GAME_BUILD) }]} />
         </ValuesPane>
       </div>
     </div>

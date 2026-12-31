@@ -1,30 +1,21 @@
 /**
  * ODDS, Which teams fight: draws the teams of an Odds sample. The Mission sites take turns, so that they all have as many
- * fights at every moment. For each of them a stage, a kind of team, and a share of its Quick combats are drawn, and the team
- * gets as many Agents as it takes to win that share. So the teams lie on both sides of the Enemies, whatever they have.
+ * fights at every moment. For each of them a stage, a kind of team, and some odds are drawn, and the team gets as many Agents
+ * as it takes for these odds by the Odds model as it is until then. So the teams lie on both sides of the Enemies, whatever
+ * they have. Where that model is wrong, a team is only stronger or weaker than was meant.
  *
- * Nothing here asks for a Combat rating, for the Odds model, or for a team of an Autopilot AI, since the fights are there to
- * check all of them. A draw depends on the seed and on its number alone, so a sample can go on later. Nothing here reads a
+ * Nothing here asks for a Combat rating, or for a team of an Autopilot AI, since the fights are there to check both. A draw depends on the seed and on its number alone, so a sample can go on later. Nothing here reads a
  * browser.
  */
-import {
-  RATE_COMBATS,
-  nextU32,
-  seedRng,
-  type GdrCatalog,
-  type MissionSiteArchetypeGdr,
-} from '../../engine/index.ts';
-import type { QuickWins } from '../match-ups/match-up.ts';
-import { sizesFound, type FightForRate, type SizeSearch } from '../match-ups/team-sizes.ts';
-import type { RateSetup } from '../quick-rate.ts';
-import { agentsOf, enemiesAt, type AlikeAgent, type AlikeAgents } from '../teams.ts';
+import { nextU32, seedRng, type GdrCatalog, type MissionSiteArchetypeGdr } from '../../engine/index.ts';
+import { fewestFor, oddsOfAlike, type AlikeAgent, type AlikeAgents } from '../teams.ts';
 import { levelOfSite } from '../values/combat.ts';
 import { TEAM_KINDS, type SampleFight, type StageId, type TeamKindId } from './odds-sample.ts';
 import { stageOf, stagesFor, type PartOfTeam } from './team-kinds.ts';
 
 /** Of so many draws at a Mission site the last one is for the test. */
 const TEST_EVERY = 5;
-/** Between which shares of its Quick combats a team is to win. */
+/** Between which odds a team is to have. */
 const WANTED = { least: 0.02, most: 0.99 } as const;
 /** How often another team is drawn for a Mission site where the first one is no fight. */
 const ATTEMPTS = 10;
@@ -134,7 +125,7 @@ interface Plan {
   readonly part: SampleFight['part'];
   readonly stage: StageId;
   readonly kind: TeamKindId;
-  /** The share of its Quick combats that the team is to win. */
+  /** The odds that the team is to have. */
   readonly wanted: number;
   /** As many Agents as can be sent. */
   readonly most: number;
@@ -189,90 +180,45 @@ function planOf(draw: number, attempt: number, seed: string, gdrs: GdrCatalog): 
 
 /* How many Agents */
 
-const setupOf = (
-  { site }: Pick<Plan, 'site'>,
-  team: readonly AlikeAgents[],
-  gdrs: GdrCatalog,
-): RateSetup => ({
-  map: site.combatMap,
-  agents: agentsOf(team),
-  enemies: enemiesAt(site, gdrs),
-});
-
 /** The Weapon with which the size of a team is found that fights with several: the one in the middle. */
 const weaponSoughtWith = ({ weapons }: Pick<Plan, 'weapons'>): string | undefined =>
   weapons[Math.floor(weapons.length / 2)];
 
-const searchOf = (plan: Plan, gdrs: GdrCatalog): SizeSearch => ({
-  sought: {
-    most: plan.most,
-    combats: RATE_COMBATS,
-    needed: plan.wanted * RATE_COMBATS,
-    // It is only where the search begins, so a Combat rating is not needed for it.
-    even: plan.site.enemies.reduce((sum, [, count]) => sum + count, 0),
-  },
-  tried: [],
-  setupOf: (agents) => setupOf(plan, plan.teamOf(agents, weaponSoughtWith(plan)), gdrs),
-});
-
 /** How many Agents the team of a plan has; null where even the most seldom win, or where one alone wins nearly always. */
-function sizeOf({ most }: Plan, { tried }: SizeSearch, need: number | null): number | null {
-  const agents = need ?? most;
-  const { won = 0 } = tried.find((team) => team.agents === agents) ?? {};
-  const isHopeless = need === null && won < WANTED.least * RATE_COMBATS;
-  const isSettled = agents === 1 && won > WANTED.most * RATE_COMBATS;
-  return isHopeless || isSettled ? null : agents;
+function sizeOf(plan: Plan, gdrs: GdrCatalog): number | null {
+  const weapon = weaponSoughtWith(plan);
+  const oddsWith = (agents: number): number => oddsOfAlike(plan.teamOf(agents, weapon), plan.site.id, gdrs);
+  const agents = fewestFor(plan.wanted, { least: 1, most: plan.most }, oddsWith) ?? plan.most;
+  const odds = oddsWith(agents);
+  return odds < WANTED.least || (agents === 1 && odds > WANTED.most) ? null : agents;
 }
 
 /** The teams of one draw: several where they fight with one Weapon after the other. */
 interface Drawn extends Pick<SampleFight, 'draw' | 'site' | 'part' | 'stage' | 'kind'> {
-  readonly teams: readonly Pick<SampleFight, 'team' | 'quick'>[];
+  readonly teams: readonly SampleFight['team'][];
 }
 
 /**
  * The teams of some draws, given by their numbers, from 1 on, in the same order. A draw for which no team is worth a fight
  * has none.
  */
-export async function teamsDrawn(
-  gdrs: GdrCatalog,
-  seed: string,
-  draws: readonly number[],
-  fight: FightForRate,
-): Promise<readonly Drawn[]> {
-  const found = new Map<
-    number,
-    { readonly plan: Plan; readonly teams: readonly (readonly AlikeAgents[])[] }
-  >();
-  let plans: readonly Plan[] = [];
-  for (let attempt = 0; attempt < ATTEMPTS && found.size < draws.length; attempt += 1) {
-    plans = draws.filter((draw) => !found.has(draw)).map((draw) => planOf(draw, attempt, seed, gdrs));
-    const searches = plans.map((plan) => searchOf(plan, gdrs));
-    const needs = await sizesFound(searches, fight);
-    plans.forEach((plan, at) => {
-      const size = sizeOf(plan, searches[at] as SizeSearch, needs[at] ?? null);
-      if (size !== null) {
-        const weapons = plan.weapons.length === 0 ? [undefined] : plan.weapons;
-        found.set(plan.draw, { plan, teams: weapons.map((weapon) => plan.teamOf(size, weapon)) });
-      }
-    });
-  }
-  const left = new Map(plans.map((plan) => [plan.draw, plan]));
-  const all = draws.flatMap((draw) => {
-    const { plan, teams = [] } = found.get(draw) ?? { plan: left.get(draw) };
-    return plan === undefined ? [] : [{ plan, teams }];
-  });
-  const wins = await fight(all.flatMap(({ plan, teams }) => teams.map((team) => setupOf(plan, team, gdrs))));
-  let first = 0;
-  return all.map(({ plan: { draw, site, part, stage, kind }, teams }): Drawn => {
-    const own = wins.slice(first, first + teams.length);
-    first += teams.length;
+export const teamsDrawn = (gdrs: GdrCatalog, seed: string, draws: readonly number[]): readonly Drawn[] =>
+  draws.map((draw) => {
+    let plan = planOf(draw, 0, seed, gdrs);
+    let size = sizeOf(plan, gdrs);
+    for (let attempt = 1; size === null && attempt < ATTEMPTS; attempt += 1) {
+      plan = planOf(draw, attempt, seed, gdrs);
+      size = sizeOf(plan, gdrs);
+    }
+    const { site, part, stage, kind, weapons, teamOf } = plan;
+    const agents = size;
+    const armedWith = weapons.length === 0 ? [undefined] : weapons;
     return {
       draw,
       site: site.id,
       part,
       stage,
       kind,
-      teams: teams.map((team, at) => ({ team, quick: own[at] as QuickWins })),
+      teams: agents === null ? [] : armedWith.map((weapon) => teamOf(agents, weapon)),
     };
   });
-}

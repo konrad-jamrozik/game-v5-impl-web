@@ -16,8 +16,6 @@ import { askForRunsFolder, useKept, type KeptLaunch } from '../autopilot-runs/ke
 import type { Launch } from '../autopilot-runs/launching.ts';
 import { playedWithFacts, several, sizeText, speedUpText } from '../autopilot-runs/run-lines.ts';
 import {
-  COMBAT_KINDS,
-  COMBAT_KIND_NAMES,
   DECIDED_BY_NAMES,
   RESOLVED_BY,
   decidedBy,
@@ -54,8 +52,8 @@ export function LaunchForm(props: {
 }) {
   const { choices, onChoices, seed, goesOn } = props;
   const { chosen } = useTried();
-  const dice = diceOf(chosen ?? undefined);
-  /** Whether the Missions can be settled quickly, i.e. whether the odds hold with the Variant that is tried. */
+  const assumed = diceOf(chosen ?? undefined);
+  /** Whether the Modeled odds hold with the Variant that is tried. */
   const canSettle = useMemo(() => resolvedWith({ combats: 'settled' }, chosen) === 'settled', [chosen]);
   const typed = seed.trim();
   return (
@@ -121,7 +119,7 @@ export function LaunchForm(props: {
         </div>
       </div>
       <div className="field">
-        <span title="What each Mission comes to: its Tactical combat is fought, so that a run takes minutes, or it is settled quickly, i.e. nobody fights it and one draw against its odds tells whether it is Won, so that a run takes seconds">
+        <span title="What decides each Mission: its Tactical combat, so that a run takes minutes, or one draw against its Modeled odds, i.e. against its Odds of a Mission, so that nobody fights and a run takes seconds">
           Missions
         </span>
         <div className="auto-field-row">
@@ -130,10 +128,10 @@ export function LaunchForm(props: {
               key={combats}
               testId={`auto-combats-${combats}`}
               sound="select"
-              pressed={dice === undefined && (canSettle ? choices.combats : 'tactical') === combats}
+              pressed={assumed === undefined && (canSettle ? choices.combats : 'tactical') === combats}
               disabledReason={
-                dice !== undefined
-                  ? 'Dice decide the Missions of this Variant'
+                assumed !== undefined
+                  ? 'Assumed odds decide the Missions of this Variant'
                   : combats === 'settled' && !canSettle
                     ? 'The odds know nothing of what this Variant changes in a fight'
                     : null
@@ -228,10 +226,7 @@ const launchFacts = (head: LaunchHead, kept: KeptLaunch | null, replays: boolean
     .filter((fact) => fact !== null)
     .join(' · ');
 
-const whatIfFacts = ({ setup }: WhatIfHead): string =>
-  COMBAT_KINDS.filter((kind) => setup.counts[kind] > 0)
-    .map((kind) => several(setup.counts[kind], COMBAT_KIND_NAMES[kind]))
-    .join(' · ');
+const whatIfFacts = ({ setup }: WhatIfHead): string => several(setup.count, 'Tactical combat');
 
 export function KeptList(props: {
   /** The launch of this Session, which stands first while it is not kept yet. */

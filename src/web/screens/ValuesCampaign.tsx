@@ -3,7 +3,8 @@
  * assumes of the Player and the values on which most of it depends.
  */
 import { useMemo } from 'react';
-import { gdrsOfVariant } from '../../engine/index.ts';
+import { GAME_BUILD, gdrsOfVariant } from '../../engine/index.ts';
+import { ratingAnswer, valuesAnswer, type ResultBasis } from '../../simulators/result-basis.ts';
 import {
   USUAL_CAMPAIGN,
   WON_APART,
@@ -11,6 +12,8 @@ import {
   campaignEstimates,
   type CampaignAssumptions,
 } from '../../simulators/values/campaign-estimate.ts';
+import type { Variant } from '../../simulators/variants/variant.ts';
+import { several } from '../autopilot-runs/run-lines.ts';
 import { groupDigits } from '../format.ts';
 import { campaignCharts } from '../values/campaign-charts.ts';
 import { ASSUMED, campaignAnswers, campaignColumns, turnsTold } from '../values/campaign-lines.ts';
@@ -21,9 +24,24 @@ import { SeriesChart } from './SeriesChart.tsx';
 import { PropertyName } from './ValueFields.tsx';
 import { Answers, GroupValues, OptionNumber, ValuesPane, type ValuesTabProps } from './ValuesParts.tsx';
 
+/** On what the charts rest: the grey lines show the game as it is while a Variant is tried. */
+function basesOf(assumed: CampaignAssumptions, tried: Variant | null): readonly ResultBasis[] {
+  const set = ASSUMED.filter(({ key }) => assumed[key] !== USUAL_CAMPAIGN[key]).length;
+  const basisOf = (part: string, variant: Variant | null): ResultBasis => ({
+    part,
+    campaignMode: ['Campaign estimator'],
+    combatMode: ['Averages', ...(set === 0 ? [] : [`${several(set, 'of them', 'of them')} set otherwise`])],
+    rating: ratingAnswer(variant),
+    values: valuesAnswer(variant, GAME_BUILD),
+  });
+  return tried === null
+    ? [basisOf('Every line', null)]
+    : [basisOf('The coloured lines', tried), basisOf('The grey lines', null)];
+}
+
 export function ValuesCampaign({ editing, gdrs, options, onOptions }: ValuesTabProps) {
   const { assumed, campaignTurns: turns } = options;
-  const { rules } = useTried();
+  const { rules, chosen } = useTried();
   const estimates = useMemo(() => campaignEstimates(gdrs, assumed, turns), [gdrs, assumed, turns]);
   const inGame = useMemo(() => {
     const game = rules === null ? null : gdrsOfVariant(null);
@@ -86,7 +104,11 @@ export function ValuesCampaign({ editing, gdrs, options, onOptions }: ValuesTabP
           }
         >
           <Answers testId="values-campaign" lines={campaignAnswers(estimates, gdrs)} />
-          <ChartGrid testId="values-campaign-charts" className="values-charts">
+          <ChartGrid
+            testId="values-campaign-charts"
+            className="values-charts"
+            bases={basesOf(assumed, rules === null ? null : chosen)}
+          >
             {campaignCharts(estimates, inGame, gdrs).map((chart) => (
               <SeriesChart key={chart.key} chart={chart} fitted allTurns />
             ))}

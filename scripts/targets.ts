@@ -175,7 +175,7 @@ export function farthestOff(
 
 /* The Limit cases */
 
-/** Some Campaigns in which dice let such a share of the Missions be Won, in percent, and how many of them were won. */
+/** Some Campaigns with Assumed odds of so many percent, and how many of them were won. */
 interface CampaignsByDice {
   readonly won: number;
   readonly campaigns: number;

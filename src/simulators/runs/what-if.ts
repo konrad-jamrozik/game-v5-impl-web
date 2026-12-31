@@ -1,22 +1,23 @@
 /**
- * ASIM, What-if: one Combat of an Autopilot run fought again many times, each time with a seed of its own, as Tactical
- * combats, as Quick combats, or as some of each, to see how far its end hangs on chance and on the kind of Combat. It is
- * plain data, as a run is. Nothing here reads a browser.
+ * ASIM, What-if: one Combat of an Autopilot run fought again many times as a Tactical combat, each time with a seed of its
+ * own, to see how far its end hangs on chance. It is plain data, as a run is. Nothing here reads a browser.
  */
 import type { CombatOutcome } from '../../engine/index.ts';
 import { recordingId } from '../recordings/recording.ts';
-import { withSeed, type CombatEnd, type CombatKind, type DecidedBy } from './run.ts';
+import type { Variant } from '../variants/variant.ts';
+import { withSeed, type CombatEnd, type DecidedBy } from './run.ts';
 
-/** The most Combats that a What-if has, of both kinds together. */
+/** The most Combats that a What-if has. */
 export const MOST_COMBATS = 50;
 
 /** What a What-if is fought from: with the Game build, that is all on which it depends. */
 export interface WhatIfSetup {
   /** The Tactical setup seed that has the two sides and the Combat map of all its Combats. */
   readonly setupSeed: string;
-  /** The seed of its Combat number n of either kind is this one, a "-", and n. */
+  /** The seed of its Combat number n is this one, a "-", and n. */
   readonly seed: string;
-  readonly counts: Readonly<Record<CombatKind, number>>;
+  /** How many Combats it has. */
+  readonly count: number;
 }
 
 /** The Combat of an Autopilot run that a What-if asks about, as it was in the run. */
@@ -27,7 +28,10 @@ export interface AskedCombat {
   readonly turn: number;
   /** The name of its Mission site. */
   readonly name: string;
+  /** What decided it there. */
   readonly kind: DecidedBy;
+  /** The Variant that the run was played with: the Combat itself does not hold the Assumed odds of one. */
+  readonly variant?: Variant;
   readonly end: CombatEnd;
 }
 
@@ -42,14 +46,13 @@ export interface WhatIfHead {
   readonly gameBuild: string;
   readonly setup: WhatIfSetup;
   readonly asked: AskedCombat;
-  /** How many of its Combats of each kind ended with which Combat outcome. */
-  readonly outcomes: Readonly<Record<CombatKind, OutcomeCounts>>;
+  /** How many of its Combats ended with which Combat outcome. */
+  readonly outcomes: OutcomeCounts;
 }
 
 /** One of the Combats of a What-if, once it was fought. */
 export interface WhatIfCombat {
-  readonly kind: CombatKind;
-  /** Its number among those of its kind, from 1 on. */
+  /** Its number, from 1 on. */
   readonly n: number;
   readonly end: CombatEnd;
   /** How long a Web Worker worked on it, in milliseconds. */
@@ -57,7 +60,7 @@ export interface WhatIfCombat {
 }
 
 export interface WhatIfBody {
-  /** The Tactical combats first, each kind in the order of its numbers. */
+  /** In the order of their numbers. */
   readonly combats: readonly WhatIfCombat[];
 }
 
@@ -69,10 +72,8 @@ export interface WhatIf {
 /** The identifier of a What-if begun at `now`. */
 export const whatIfId = recordingId;
 
-const LETTERS: Readonly<Record<CombatKind, string>> = { tactical: 'T', quick: 'Q' };
-
-/** What one of the Combats of a What-if is called in it, e.g. "T7" for the seventh Tactical combat. */
-export const combatCalled = ({ kind, n }: Pick<WhatIfCombat, 'kind' | 'n'>): string => `${LETTERS[kind]}${n}`;
+/** What one of the Combats of a What-if is called in it, e.g. "T7" for the seventh. */
+export const combatCalled = ({ n }: Pick<WhatIfCombat, 'n'>): string => `T${n}`;
 
 /** The Tactical setup seed of one of the Combats of a What-if; null where that of the What-if is damaged. */
 export const setupSeedOf = (
@@ -80,12 +81,11 @@ export const setupSeedOf = (
   { n }: Pick<WhatIfCombat, 'n'>,
 ): string | null => withSeed(setupSeed, `${seed}-${n}`);
 
-/** How many Combats of each kind ended with which Combat outcome. */
-export function outcomesOf(combats: readonly WhatIfCombat[]): WhatIfHead['outcomes'] {
-  const none = (): Record<CombatOutcome, number> => ({ Won: 0, Retreated: 0, Wiped: 0 });
-  const counts: Record<CombatKind, Record<CombatOutcome, number>> = { tactical: none(), quick: none() };
-  for (const { kind, end } of combats) {
-    counts[kind][end.outcome] += 1;
+/** How many Combats ended with which Combat outcome. */
+export function outcomesOf(combats: readonly WhatIfCombat[]): OutcomeCounts {
+  const counts: Record<CombatOutcome, number> = { Won: 0, Retreated: 0, Wiped: 0 };
+  for (const { end } of combats) {
+    counts[end.outcome] += 1;
   }
   return counts;
 }
