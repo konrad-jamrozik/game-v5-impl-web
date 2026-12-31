@@ -1,5 +1,5 @@
 /**
- * BPASS, The report: what a command writes down while it plays, so that the report of a Balance pass can tell where the time
+ * BREP, Where the time went: what a command writes down while it plays, so that the report of a Balance pass can tell where the time
  * went: what its threads did, and the name of whatever it kept. `balance-pass.ts` names the file in an environment variable
  * for each command that it starts. Without that variable nothing is written.
  */
@@ -26,6 +26,21 @@ interface Slow {
   readonly took: number;
 }
 
+/**
+ * What the processor did while some jobs ran, in threads on average. Threads that have a job may still wait for the
+ * processor while other programs have it, so what they asked for and what they got are two numbers.
+ */
+export interface Processor {
+  /** All threads of the computer. */
+  readonly has: number;
+  /** How many of them a command may ask for. */
+  readonly allowed: number;
+  /** How many the other programs left free. */
+  readonly free: number;
+  /** How many this command really got. */
+  readonly got: number;
+}
+
 /** Jobs of one kind that threads did side by side. Every length of time is in milliseconds. */
 export interface Work {
   readonly kind: WorkKind;
@@ -40,6 +55,8 @@ export interface Work {
   /** How long they stood idle, all of them together, since no job was left while others still had one. */
   readonly idle: number;
   readonly slowest: readonly Slow[];
+  /** Missing in what was written down before 2026-12-30. */
+  readonly processor?: Processor;
 }
 
 /** What a command writes down: something that its threads did, or the name of what it kept, e.g. "k3f9" or "m-k3f9". */

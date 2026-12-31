@@ -68,7 +68,7 @@ interface Launched {
   readonly elapsed: number;
 }
 
-/** BPASS, The report: what the runs are, by what decides their Missions. */
+/** BREP, Where the time went: what the runs are, by what decides their Missions. */
 const WORK_BY = {
   tactical: 'foughtCampaigns',
   settled: 'settledCampaigns',

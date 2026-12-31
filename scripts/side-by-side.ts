@@ -13,6 +13,7 @@ import { availableParallelism, constants, setPriority } from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { writeDown, type WorkKind } from './journal.ts';
 import { myTurn } from './one-at-a-time.ts';
+import { startLoad } from './perf-records.ts';
 
 /** The most threads that a command plays with: a core, which has two of them, is left to the Game designer. */
 const MOST_THREADS = Math.max(1, availableParallelism() - 2);
@@ -31,7 +32,7 @@ type Reply<R> =
   | { readonly index: number; readonly result: R }
   | { readonly index: number; readonly error: string };
 
-/** BPASS, The report: what is written down of some jobs: what they are, and how each is called, where it has a name. */
+/** BREP, Where the time went: what is written down of some jobs: what they are, and how each is called, where it has a name. */
 interface Told {
   readonly kind: WorkKind;
   readonly nameOf?: (index: number) => string;
@@ -80,6 +81,8 @@ export function openThreads<R>(worker: URL, count = MOST_THREADS): Threads<R> {
       /** How long each job took, and when each thread found none any more. */
       const times: number[] = [];
       const idleSince: number[] = [];
+      const load = startLoad();
+      const usedBefore = process.cpuUsage();
       let next = 0;
       let reported = 0;
       const serve = async (thread: Worker): Promise<void> => {
@@ -117,6 +120,9 @@ export function openThreads<R>(worker: URL, count = MOST_THREADS): Threads<R> {
       if (told !== undefined) {
         const { kind, nameOf } = told;
         const over = Date.now();
+        const all = load();
+        const { user, system } = process.cpuUsage(usedBefore);
+        const got = (user + system) / 1000 / Math.max(1, over - began);
         const real = times.flatMap((took, index) => (results[index] === null ? [] : [{ took, index }]));
         writeDown({
           work: {
@@ -134,6 +140,12 @@ export function openThreads<R>(worker: URL, count = MOST_THREADS): Threads<R> {
                     .sort((a, b) => b.took - a.took)
                     .slice(0, SLOWEST)
                     .map(({ took, index }) => ({ name: nameOf(index), took })),
+            processor: {
+              has: availableParallelism(),
+              allowed: MOST_THREADS,
+              free: Math.min(availableParallelism(), availableParallelism() - all + got),
+              got,
+            },
           },
         });
       }

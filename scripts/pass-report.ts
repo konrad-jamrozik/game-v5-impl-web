@@ -7,7 +7,7 @@ import { keptName } from '../src/simulators/kept-files.ts';
 import { durationText, several, shareText } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
 import { CATEGORIES } from './balance-categories.ts';
-import type { Work, WorkKind } from './journal.ts';
+import type { Processor, Work, WorkKind } from './journal.ts';
 import {
   BALANCE_PASSES,
   GATES,
@@ -239,6 +239,18 @@ interface AtWork {
   /** How many threads worked on average, and for how long all of them would have stood idle at the ends. */
   readonly working: number;
   readonly idle: number;
+  /** How many threads the other programs left free, and how many were really got; "–" where nobody wrote it down. */
+  readonly free: string;
+  readonly got: string;
+}
+
+/** What the other programs left free, and what the commands got, over all runs that wrote it down. */
+function processorOf(work: readonly Work[]): { readonly free: string; readonly got: string } {
+  const known = work.flatMap(({ processor, took }) => (processor === undefined ? [] : [{ processor, took }]));
+  const took = sumOf(known, (each) => each.took);
+  const average = (value: (processor: Processor) => number): string =>
+    took === 0 ? '–' : (sumOf(known, (each) => value(each.processor) * each.took) / took).toFixed(1);
+  return { free: average(({ free }) => free), got: average(({ got }) => got) };
 }
 
 const atWork = (work: readonly Work[]): readonly AtWork[] =>
@@ -254,10 +266,22 @@ const atWork = (work: readonly Work[]): readonly AtWork[] =>
             jobs: sumOf(own, ({ jobs }) => jobs),
             threads: Math.max(...own.map(({ threads }) => threads)),
             working: sumOf(own, ({ busy }) => busy) / took,
+            ...processorOf(own),
             idle: sumOf(own, ({ idle, threads }) => idle / threads),
           },
         ];
   });
+
+/** How many threads there are at all, so that a reader sees what was not even asked for. */
+function computerLines(work: readonly Work[]): readonly string[] {
+  const processor = work.findLast((each) => each.processor !== undefined)?.processor;
+  return processor === undefined
+    ? []
+    : [
+        `The computer has ${several(processor.has, 'thread')}, and a command may ask for ${processor.allowed} of them. All numbers of threads are averages.`,
+        'It asks for no more than 12 where it fights, since more fights at once wait for the same memory.',
+      ];
+}
 
 function processorLines(pass: BalancePass): readonly string[] {
   const speed = pass.steps.findLast((step) => step.speed !== undefined)?.speed;
@@ -268,18 +292,30 @@ function processorLines(pass: BalancePass): readonly string[] {
   return [
     ...columns(
       [
-        ['', 'How many', 'In a minute', 'Threads allowed', 'At work on average', 'Idle at the ends'],
-        ...worked.map(({ kind, jobs, took, threads, working, idle }) => [
+        [
+          '',
+          'How many',
+          'In a minute',
+          'Threads asked for',
+          'Free',
+          'With a job',
+          'Really got',
+          'Idle at the ends',
+        ],
+        ...worked.map(({ kind, jobs, took, threads, free, working, got, idle }) => [
           WORK[kind],
           groupDigits(jobs),
           ((60_000 * jobs) / took).toFixed(1),
           String(threads),
+          free,
           working.toFixed(1),
+          got,
           durationText(idle),
         ]),
       ],
-      [1, 2, 3, 4, 5],
+      [1, 2, 3, 4, 5, 6, 7],
     ),
+    ...computerLines(workOf(pass)),
     speed === undefined
       ? 'How much it helps to work side by side was not tried: npm run balance:pass -- trial.'
       : `Side by side: ${speed.together.toFixed(1)} Tactical combats in a minute with ${several(speed.threads, 'thread')}, and ${speed.alone.toFixed(1)} with one, so ${(speed.together / speed.alone).toFixed(1)} times as many.`,

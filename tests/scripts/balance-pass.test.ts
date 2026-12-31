@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { categoriesOf, type Category } from '../../scripts/balance-categories.ts';
 import { nearerByBounds, nearerInPairs } from '../../scripts/pass-gates.ts';
-import { timeSpent } from '../../scripts/pass-report.ts';
+import { reportLines, timeSpent } from '../../scripts/pass-report.ts';
 import {
   beyondApproval,
   examChanges,
@@ -223,6 +223,16 @@ describe('BPASS: a Balance pass', () => {
       agent: 9 * MINUTE,
       waiting: 7 * MINUTE,
     });
+  });
+
+  it('tells how many threads a command asked for, how many were free, and how many it got', () => {
+    const processor = { has: 32, allowed: 30, free: 5.2, got: 3.1 };
+    const pass = passWith([
+      { plays: [playedFor(MINUTE, { work: [{ ...settled(20, MINUTE), processor }] })] },
+    ]);
+    const lines = reportLines(pass, after(5));
+    expect(lines).toContainEqual(expect.stringMatching(/ 12 +5\.2 +10\.0 +3\.1 /));
+    expect(lines).toContainEqual(expect.stringContaining('has 32 threads, and a command may ask for 30'));
   });
 });
 
