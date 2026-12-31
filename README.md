@@ -299,7 +299,7 @@ with it.
 they are, what they carry, and for how many of the Missions that is enough. It is worked out from the values of the game
 and from what is assumed of the Player, and plays nothing, so it needs no approval. The tab "Campaign" of the Values
 screen shows the same as lines, which move as soon as a value is changed. The Spec repo says
-[how far to trust it](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/design/ui/campaign-estimator.md).
+[how far to trust it](https://konrad-jamrozik.github.io/game-v5/specs/design/designer-tools/campaign-estimator.html#how-far-it-can-be-trusted).
 
 ```sh
 npm run balance:estimate                                             # a Player who wins 90% of their Missions
