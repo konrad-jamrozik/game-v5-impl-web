@@ -23,6 +23,7 @@ export interface BasicAiThresholds {
   readonly leastNetIncome: number;
   readonly recoverySharePct: number;
   readonly savingsFloorTurns: number;
+  readonly moneyOutlookTurns: number;
 }
 
 /** BASICAI, Tuning parameters: one of them, as whoever changes it reads it. */
@@ -161,6 +162,12 @@ export const TUNING_PARAMETERS: readonly TuningParameter[] = [
     'How many Turns of the projected upkeep after a purchase are kept as money',
     { step: 0.5 },
   ),
+  parameter(
+    'moneyOutlookTurns',
+    'Money outlook',
+    'Purchases',
+    'Over how many Turns the money has to last. Where it does not, some of the Strike team go to Contracting, and then the weakest who are without work are dismissed',
+  ),
 ];
 
 /** BASICAI, Game designer values. */
@@ -183,6 +190,7 @@ export const BASIC_AI_THRESHOLDS: BasicAiThresholds = {
   leastNetIncome: 25,
   recoverySharePct: 20,
   savingsFloorTurns: 2,
+  moneyOutlookTurns: 10,
 };
 
 /**

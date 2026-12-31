@@ -143,6 +143,72 @@ export interface Eligible {
 export const teamStrength = (members: readonly { readonly strength: number }[]): number =>
   members.reduce((sum, { strength }) => sum + strength, 0);
 
+/** ECON, Agency income: what an Agent brings on Contracting in a Turn, in money. */
+const earningsOf = (
+  { averageLevel, workCapacity }: AgentView,
+  { economy, agentArchetype }: GameDataView,
+): number =>
+  (((economy['contractingIncomePerAgent'] ?? 0) +
+    ((economy['contractingIncomePerLevel'] ?? 0) * (averageLevel - agentArchetype.level)) / 100) *
+    workCapacity) /
+  100;
+
+/**
+ * BASICAI, Glossary, Money outlook: the money that the Agency would have after `turns` Turns if those of `kept` stayed
+ * away from Contracting, while everybody else who can work filled its places once an Investigation has its team. Whoever
+ * is on Recovery, or too exhausted to start work, brings nothing.
+ */
+export function moneyOutlook(
+  { agency, agents }: CurrentLiveWorldStateView,
+  data: GameDataView,
+  { researchTeamSize }: Pick<BasicAiThresholds, 'researchTeamSize'>,
+  kept: ReadonlySet<string>,
+  turns: number,
+): number {
+  const working = agents.filter(({ id, assignment }) => assignment?.kind === 'Contracting' && !kept.has(id));
+  const researchers = agents.filter(({ assignment }) => assignment?.kind === 'Investigation').length;
+  const free = agents
+    .filter(
+      ({ id, assignment, canTakeOrders, fitForWork }) =>
+        (assignment?.kind === 'Standby' || assignment?.kind === 'Training') &&
+        canTakeOrders &&
+        fitForWork &&
+        !kept.has(id),
+    )
+    .sort((a, b) => b.averageLevel - a.averageLevel)
+    .slice(Math.max(0, researchTeamSize - researchers));
+  const income = [...working, ...free]
+    .slice(0, agency.contractingCap)
+    .reduce((sum, agent) => sum + earningsOf(agent, data), agency.funding);
+  return agency.money + turns * (income - agency.projectedUpkeep);
+}
+
+/**
+ * BASICAI, Roles: whom to dismiss because the money does not last although everybody works who can: the weakest Agents in
+ * base who are not `needed`, as few as make it last.
+ */
+export function toDismiss(
+  live: CurrentLiveWorldStateView,
+  data: GameDataView,
+  t: BasicAiThresholds,
+  needed: ReadonlySet<string>,
+): AgentView[] {
+  const outlook = moneyOutlook(live, data, t, new Set(), t.moneyOutlookTurns);
+  const savedByEach = t.moneyOutlookTurns * (data.economy['upkeepPerAgent'] ?? 0);
+  if (outlook >= 0 || savedByEach <= 0) {
+    return [];
+  }
+  return live.agents
+    .filter(
+      ({ id, canTakeOrders, assignment }) =>
+        canTakeOrders &&
+        (assignment?.kind === 'Standby' || assignment?.kind === 'Training') &&
+        !needed.has(id),
+    )
+    .sort((a, b) => a.averageLevel - b.averageLevel)
+    .slice(0, Math.ceil(-outlook / savedByEach));
+}
+
 /** What the Basic Autopilot AI derives from one World state. */
 export interface Plan {
   /** Serving Agents in Agent order. */
@@ -243,7 +309,7 @@ export function makePlan(
     }
   }
   const room = Math.max(0, live.agency.servingAgents - live.agency.contractingCap - t.researchTeamSize);
-  const size = Math.min(wanted, most, room);
+  const size = affordedSize(live, data, t, eligible, Math.min(wanted, most, room));
   const strike = eligible.slice(0, size).map((item) => item.agent);
   const strikeStrength = teamStrength(eligible.slice(0, size));
   return {
@@ -264,6 +330,43 @@ export function makePlan(
     strikeStrength,
     gap: goal !== null && (strikeStrength < goal.strength || size < needed),
   };
+}
+
+/**
+ * BASICAI, Glossary, Strike team: how many of the first Eligible Agents the Agency can afford to keep from Contracting, at
+ * most `most`: so many that its money lasts, or that it lasts as long as it can at all. Nobody is let go who would not
+ * find a place on Contracting.
+ */
+function affordedSize(
+  live: CurrentLiveWorldStateView,
+  data: GameDataView,
+  t: BasicAiThresholds,
+  eligible: readonly Eligible[],
+  most: number,
+): number {
+  const outlook = (size: number): number =>
+    moneyOutlook(
+      live,
+      data,
+      t,
+      new Set(eligible.slice(0, size).map(({ agent }) => agent.id)),
+      t.moneyOutlookTurns,
+    );
+  if (outlook(most) >= 0) {
+    return most;
+  }
+  const enough = Math.min(0, outlook(0));
+  // The more of them stay in base, the less money is left.
+  let [low, high] = [0, most];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (outlook(middle) >= enough) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return low;
 }
 
 /**

@@ -27,7 +27,15 @@ import {
 import { applyWorldStateChanges, type WorldStateViews } from '../world-state-changes.ts';
 import { byBestWeapon, explosivesToBuy, roomForArmor, roundsFor } from './equipping.ts';
 import { kitOn, memberOf } from './members.ts';
-import { leadsToInvestigate, makePlan, teamStrength, type Eligible, type Plan } from './strategy.ts';
+import {
+  leadsToInvestigate,
+  makePlan,
+  moneyOutlook,
+  teamStrength,
+  toDismiss,
+  type Eligible,
+  type Plan,
+} from './strategy.ts';
 import { agentsNeeded, BASIC_AI_THRESHOLDS, requiredOddsPct, type BasicAiThresholds } from './tuning.ts';
 
 /** Thrown inside a step when the Autopilot engagement has ended, so that the step makes no further call. */
@@ -58,6 +66,9 @@ const byDeployPreference = (a: Candidate, b: Candidate): number =>
 
 /** BASICAI, Glossary, Muster: its members and the Contractors among them that are recalled now. */
 type Muster = { readonly agents: ReadonlySet<string>; readonly recall: readonly string[] } | null;
+
+/** Whoever is called back from Contracting comes, fights, returns, and is back at work after so many Turns. */
+const TURNS_OF_A_RECALL = 4;
 
 const RATE_EFFECTS = ['training_gain', 'exhaustion_recovery', 'health_recovery'];
 
@@ -237,7 +248,12 @@ class Turn {
    * are the first Advance turn after which they are a Deployable Agent, none when that is beyond the lookahead. Nobody
    * who has only the Fallback Weapon is one, because with it they would have to come next to an Enemy to harm them.
    */
-  private projected(state: CurrentLiveWorldStateView, agent: AgentView, index: number): Candidate | null {
+  private projected(
+    state: CurrentLiveWorldStateView,
+    agent: AgentView,
+    index: number,
+    lookahead: number,
+  ): Candidate | null {
     const kind = agent.assignment?.kind;
     if (
       (kind !== 'Standby' && kind !== 'Training' && kind !== 'Recovery') ||
@@ -245,7 +261,6 @@ class Turn {
     ) {
       return null;
     }
-    const lookahead = this.t.recoveryLookaheadTurns;
     if (agent.deployable) {
       // A Deployable Agent now rests on Standby and keeps its values on Training.
       const exact =
@@ -383,12 +398,9 @@ class Turn {
    * BASICAI, Deploying and mustering, Muster: for the most urgent Initiative Mission site to which no team can be
    * deployed now, a Winning team of Projected Agents and Contractors whose last member becomes a Deployable Agent within
    * the Recovery lookahead and before the Mission site expires. Its Contractors are recalled only when every other
-   * member is a Deployable Agent within one Advance turn.
+   * member is a Deployable Agent within one Advance turn, and when the money lasts until they are back at work.
    */
-  private muster(state: CurrentLiveWorldStateView): Muster {
-    const reserve = state.agents
-      .map((agent, index) => this.projected(state, agent, index))
-      .filter((item): item is Candidate => item !== null);
+  private muster(state: CurrentLiveWorldStateView, plan: Plan): Muster {
     const contractors = state.agents
       .map((agent, index) => ({ agent, index }))
       .filter(({ agent }) => agent.assignment?.kind === 'Contracting' && agent.canTakeOrders)
@@ -397,17 +409,29 @@ class Turn {
       if (site.kind !== 'Initiative' || this.deployTeam(state, site) !== null) {
         continue;
       }
+      // On the last Turn of the Mission site it is too late for anybody but a Deployable Agent.
       const latest = Math.min(this.t.recoveryLookaheadTurns, site.turnsUntilExpiration - 1);
-      const candidates = [...reserve.filter((item) => item.turns <= latest), ...contractors].sort(
-        (a, b) => a.group - b.group || a.turns - b.turns || byDeployPreference(a, b),
-      );
+      const candidates = [
+        ...state.agents.flatMap((agent, index) => this.projected(state, agent, index, latest) ?? []),
+        ...contractors,
+      ]
+        .filter((item) => item.turns <= latest)
+        .sort((a, b) => a.group - b.group || a.turns - b.turns || byDeployPreference(a, b));
       const team = this.formTeam(state, candidates, this.placesAt(state, site), site);
       if (team === null) {
         continue;
       }
+      const agents = new Set(team.map((member) => member.agent.id));
+      const kept = new Set([...plan.strikeIds, ...agents]);
+      if (
+        team.some((member) => member.group === 2) &&
+        moneyOutlook(state, this.data, this.t, kept, TURNS_OF_A_RECALL) < 0
+      ) {
+        continue;
+      }
       const readySoon = team.every((member) => member.group === 2 || member.turns <= 1);
       return {
-        agents: new Set(team.map((member) => member.agent.id)),
+        agents,
         recall: readySoon ? team.filter((member) => member.group === 2).map((member) => member.agent.id) : [],
       };
     }
@@ -483,17 +507,22 @@ class Turn {
   // ---- Step 3: Strike team ------------------------------------------------------------------------
 
   /**
-   * BASICAI, Deploying and mustering, Hold for an existential site: whether an Active Response Mission site whose loss
-   * loses the Campaign has no Winning team now, so that step 3 recalls every Contractor and step 5 sends none to work.
+   * BASICAI, Deploying and mustering, Hold for an existential site: in how many Turns an Active Response Mission site
+   * expires whose loss loses the Campaign and for which there is no Winning team now, null where there is none. Step 5
+   * sends nobody to work meanwhile, and step 3 recalls every Contractor: at once, so that they rest until its last Turn,
+   * or, where the money would not last until then, just in time for that Turn.
    */
-  private existentialHold(state: CurrentLiveWorldStateView): boolean {
-    return state.missionSites.some(
-      (site) =>
-        site.lifecycle === 'Active' &&
-        site.kind === 'Response' &&
-        site.penalties.defeat &&
-        this.deployTeam(state, site) === null,
-    );
+  private existentialHold(state: CurrentLiveWorldStateView): number | null {
+    const turns = state.missionSites
+      .filter(
+        (site) =>
+          site.lifecycle === 'Active' &&
+          site.kind === 'Response' &&
+          site.penalties.defeat &&
+          this.deployTeam(state, site) === null,
+      )
+      .map((site) => site.turnsUntilExpiration);
+    return turns.length === 0 ? null : Math.min(...turns);
   }
 
   /** Step 3: recall the Contractors of a Muster that is due, then those of the Strike team. */
@@ -502,8 +531,13 @@ class Turn {
       const agent = state.agents.find((item) => item.id === id);
       return agent !== undefined && agent.canTakeOrders && agent.assignment?.kind === 'Contracting';
     };
-    if (this.existentialHold(state)) {
-      const all = state.agents.map((agent) => agent.id).filter(atWork);
+    const turnsLeft = this.existentialHold(state);
+    const everybody = new Set(state.agents.map((agent) => agent.id));
+    if (
+      turnsLeft !== null &&
+      (turnsLeft <= 2 || moneyOutlook(state, this.data, this.t, everybody, turnsLeft - 1) >= 0)
+    ) {
+      const all = [...everybody].filter(atWork);
       if (
         all.length > 0 &&
         (await this.act(`hold ${all.join(',')}`, () => this.player.actions.assignAgents(all, 'Standby')))
@@ -601,9 +635,10 @@ class Turn {
    * start work to Training while the Training cap has a place, the Strike team first, then the lowest Average level.
    */
   private async contractAndTrain(state: CurrentLiveWorldStateView, pass: Pass): Promise<boolean> {
-    const places = this.existentialHold(state)
-      ? 0
-      : Math.max(0, state.agency.contractingCap - state.agency.contractingAgents);
+    const places =
+      this.existentialHold(state) !== null
+        ? 0
+        : Math.max(0, state.agency.contractingCap - state.agency.contractingAgents);
     const contract = this.freeAgents(state, pass)
       .slice(0, places)
       .map((agent) => agent.id);
@@ -638,6 +673,29 @@ class Turn {
       train.length > 0 &&
       (await this.act(`train ${train.join(',')}`, () => this.player.actions.assignAgents(train, 'Training')))
     );
+  }
+
+  /**
+   * BASICAI, Roles: dismisses whoever is needed neither at work nor in the Strike team where the money does not last
+   * otherwise. Whoever is on Training is put on Standby first, since nobody else can be dismissed.
+   */
+  private async dismiss(state: CurrentLiveWorldStateView, pass: Pass): Promise<boolean> {
+    const places = Math.max(0, state.agency.contractingCap - state.agency.contractingAgents);
+    const needed = new Set([
+      ...pass.plan.strikeIds,
+      ...(pass.muster?.agents ?? []),
+      ...this.freeAgents(state, pass)
+        .slice(0, places)
+        .map(({ id }) => id),
+    ]);
+    const idle = toDismiss(state, this.data, this.t, needed);
+    const training = idle.filter(({ assignment }) => assignment?.kind === 'Training').map(({ id }) => id);
+    const ids = idle.map(({ id }) => id);
+    return training.length > 0
+      ? this.act(`stop training ${training.join(',')}`, () =>
+          this.player.actions.assignAgents(training, 'Standby'),
+        )
+      : ids.length > 0 && this.act(`dismiss ${ids.join(',')}`, () => this.player.actions.dismissAgents(ids));
   }
 
   // ---- Step 6: purchases --------------------------------------------------------------------------
@@ -977,6 +1035,7 @@ class Turn {
       (state) => this.deploy(state),
       (state, pass) => this.recall(state, pass),
       (state, pass) => this.research(state, pass),
+      (state, pass) => this.dismiss(state, pass),
       (state, pass) => this.contractAndTrain(state, pass),
       (state, pass) => this.purchase(state, pass),
       (state, pass) => this.sell(state, pass),
@@ -991,10 +1050,8 @@ class Turn {
       return this.state();
     };
     const first = enter(0);
-    const pass: Pass = {
-      plan: makePlan(first, this.retiredState(), this.data, this.t),
-      muster: this.muster(first),
-    };
+    const plan = makePlan(first, this.retiredState(), this.data, this.t);
+    const pass: Pass = { plan, muster: this.muster(first, plan) };
     for (const [index, step] of steps.entries()) {
       if (await step(enter(index), pass)) {
         return true;

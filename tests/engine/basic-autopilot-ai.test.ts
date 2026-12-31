@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { kitOn, memberOf } from '../../src/ai/basic/members.ts';
-import { nextRungs } from '../../src/ai/basic/strategy.ts';
+import { nextRungs, toDismiss } from '../../src/ai/basic/strategy.ts';
 import { requiredOddsPct } from '../../src/ai/basic/tuning.ts';
 import { BASIC_AI_THRESHOLDS, createBasicAutopilotAi, makePlan } from '../../src/ai/index.ts';
 import {
@@ -243,6 +243,42 @@ describe('BASICAI: Next rung and Strike team', () => {
     expect(plan.strike.map((agent) => agent.id)).toEqual(
       plan.order.slice(0, plan.strike.length).map((agent) => agent.id),
     );
+  });
+
+  it('lets some of the Strike team work where the money would not last', async () => {
+    const { engine, live, data } = await newCampaign('strike-money');
+    const retired = ok(engine.player.queries.getCurrentRetiredWorldState());
+    // Half of the Agents cannot work, so that the others do not fill Contracting without the Strike team.
+    const strikeWith = (money: number) =>
+      makePlan(
+        {
+          ...live,
+          agency: { ...live.agency, money, funding: 0, contractingCap: 4 },
+          agents: live.agents.map((agent, index) =>
+            index % 2 === 0 ? agent : { ...agent, fitForWork: false },
+          ),
+        },
+        retired,
+        data,
+        BASIC_AI_THRESHOLDS,
+      ).strike.length;
+    expect(strikeWith(0)).toBeLessThan(strikeWith(10_000));
+  });
+
+  it('dismisses as few of the weakest whom nothing needs as make the money last', async () => {
+    const { live, data } = await newCampaign('dismissing');
+    const turns = BASIC_AI_THRESHOLDS.moneyOutlookTurns;
+    const upkeep = data.economy['upkeepPerAgent'] ?? 0;
+    const [needed, ...others] = [...live.agents].sort((a, b) => a.averageLevel - b.averageLevel);
+    // Nobody can work, and the money lacks the upkeep of nearly two Agents.
+    const money = turns * (live.agency.projectedUpkeep - 1.5 * upkeep);
+    const agency = { ...live.agency, money, funding: 0, contractingCap: 0 };
+    const dismissed = (seen: typeof agency) =>
+      toDismiss({ ...live, agency: seen }, data, BASIC_AI_THRESHOLDS, new Set([needed!.id])).map(
+        ({ id }) => id,
+      );
+    expect(dismissed(agency)).toEqual(others.slice(0, 2).map(({ id }) => id));
+    expect(dismissed({ ...agency, money: 2 * money })).toEqual([]);
   });
 
   it('asks for the Agents of the more numerous Enemies of the Threat even when a stronger Next rung sets the goal', async () => {
