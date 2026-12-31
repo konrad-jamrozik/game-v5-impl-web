@@ -115,6 +115,17 @@ function tacticalTool(gdrs: GdrCatalog, tool: string, given: Given): unknown {
   return answer(given);
 }
 
+/** What the fight of a setup leaves behind where nobody fights it, and where it is given whether the Agents win. */
+function drawnAftermath(own: GdrCatalog, { setup: given, isWon }: Given): unknown {
+  const setup = quickSetupOf(given);
+  const gdrs = isRejection(setup) ? setup : catalogFor(own, setup.variant);
+  return isRejection(setup) || isRejection(gdrs)
+    ? isRejection(setup)
+      ? setup
+      : gdrs
+    : settledFight(setup, gdrs, isWon === true ? 'Won' : 'Lost');
+}
+
 /**
  * The operations on two sides that meet, without a Tactical combat: a Quick combat, the Combat ratings and the odds before
  * any fight, and what the fight comes to where it is settled quickly.
@@ -124,6 +135,9 @@ const MEETING_TOOLS: readonly string[] = ['fightQuickCombat', 'rateSides', 'getO
 /** Answers a call of one of the operations over the GDRs of whoever is called, or of the Variant that the call names. */
 export function answerCombatTool(own: GdrCatalog, tool: string, args: unknown): unknown {
   const given = isRecord(args) ? args : {};
+  if (tool === 'drawAftermath') {
+    return drawnAftermath(own, given);
+  }
   if (MEETING_TOOLS.includes(tool)) {
     const setup = quickSetupOf(args);
     const gdrs = isRejection(setup) ? setup : catalogFor(own, setup.variant);

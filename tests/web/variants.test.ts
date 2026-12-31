@@ -9,9 +9,10 @@ import { AUTOPILOT_AIS, BASIC_AI_THRESHOLDS } from '../../src/ai/index.ts';
 import {
   combatantOfArchetype,
   createCombatTools,
+  gdrsOfVariant,
   type TacticalCombatantSetup,
 } from '../../src/engine/index.ts';
-import { resultByDice, usualLosses, type SidesData } from '../../src/simulators/runs/dice.ts';
+import { resultByDice, type SidesData } from '../../src/simulators/runs/dice.ts';
 import { NOTHING_PLAYED, playRun, withNews } from '../../src/simulators/runs/playing.ts';
 import { readStatsData } from '../../src/simulators/runs/run-stats.ts';
 import { groupsInGame, valueAt, withValue } from '../../src/simulators/variants/values.ts';
@@ -21,7 +22,6 @@ import {
   tuningOf,
   variantIn,
   type Changes,
-  type MissionLosses,
   type MissionsByDice,
   type Variant,
 } from '../../src/simulators/variants/variant.ts';
@@ -37,40 +37,6 @@ import {
 } from '../../src/web/variants/tried-variant.ts';
 import { ok } from '../helpers/engine.ts';
 
-const LOSSES: MissionLosses = {
-  wiped_of_lost: 25,
-  won: {
-    dead: 4,
-    incapacitated: 9,
-    hurt: 20,
-    health_lost_incapacitated: 95,
-    health_lost_hurt: 40,
-    exhaustion: 6.5,
-    rounds_used: 30,
-    explosives_used: 50,
-  },
-  retreated: {
-    dead: 12,
-    incapacitated: 15,
-    hurt: 30,
-    health_lost_incapacitated: 96,
-    health_lost_hurt: 45,
-    exhaustion: 9,
-    rounds_used: 55,
-    explosives_used: 70,
-  },
-  wiped: {
-    dead: 60,
-    incapacitated: 40,
-    hurt: 0,
-    health_lost_incapacitated: 97,
-    health_lost_hurt: 0,
-    exhaustion: 10,
-    rounds_used: 80,
-    explosives_used: 90,
-  },
-};
-
 describe('VARIANT: Variant file', () => {
   it('holds a Variant whole, with every value and every Cheat', () => {
     const variant: Variant = {
@@ -81,7 +47,7 @@ describe('VARIANT: Variant file', () => {
         'mission_site_archetypes.raid_safehouse': { enemies: { handler: null }, on_win: [{ money: 750 }] },
         basic_autopilot_ai: { least_odds: 80 },
       },
-      cheats: { always_hit: 'agents', missions_by_dice: { won: 70, enemies_left: 40, losses: LOSSES } },
+      cheats: { always_hit: 'agents', missions_by_dice: { won: 70, aftermath: 'modeled' } },
     };
     expect(variantInText(textOfVariant(variant))).toEqual(variant);
     const { cheats, ...plain } = variant;
@@ -109,18 +75,7 @@ describe('VARIANT: Variant file', () => {
     ['a Cheat that there is not', { cheats: { always_win: 'agents' } }],
     ['a side that there is not', { cheats: { always_hit: 'everybody' } }],
     ['Assumed odds that win more than all Missions', { cheats: { missions_by_dice: { won: 101 } } }],
-    [
-      'losses that leave some out',
-      { cheats: { missions_by_dice: { won: 50, losses: { won: LOSSES.won } } } },
-    ],
-    [
-      'more dead and hurt than there are Agents',
-      {
-        cheats: {
-          missions_by_dice: { won: 50, losses: { ...LOSSES, wiped: { ...LOSSES.wiped, hurt: 1 } } },
-        },
-      },
-    ],
+    ['an Aftermath that there is not', { cheats: { missions_by_dice: { won: 50, aftermath: 'harsh' } } }],
   ])('is refused with %s', (_what, wrong) => {
     const right = { name: 'right', why: '', values: {} };
     expect(variantIn(right)).toEqual(right);
@@ -177,10 +132,12 @@ describe('VARIANT: What a Variant changes', () => {
 describe('VARIANT: Assumed odds in place of Combats', () => {
   let data: SidesData;
   let person: TacticalCombatantSetup;
+  const [site] = ok(gdrsOfVariant(null)).missionSiteArchetypes;
   beforeAll(async () => {
     const { rules, game } = await readStatsData(undefined);
-    data = { rules, armors: game.armors };
-    const [archetype] = ok(ok(createCombatTools(null)).getCombatantArchetypes());
+    const tools = ok(createCombatTools(null));
+    data = { rules, armors: game.armors, drawAftermath: (setup, isWon) => tools.drawAftermath(setup, isWon) };
+    const [archetype] = ok(tools.getCombatantArchetypes());
     person = {
       ...combatantOfArchetype(archetype!, 'Somebody'),
       rounds: 200,
@@ -191,24 +148,25 @@ describe('VARIANT: Assumed odds in place of Combats', () => {
   const thrown = (dice: MissionsByDice, missions: number) =>
     Array.from({ length: missions }, (_, mission) => {
       const held = {
+        map: site!.combatMap,
         agents: Array.from({ length: 10 }, () => person),
         enemies: Array.from({ length: 6 }, () => person),
         seed: `mission-${mission}`,
       };
       return { held, result: resultByDice(held, dice, data) };
     });
+  const wonWith = (dice: MissionsByDice) =>
+    thrown(dice, 400).flatMap(({ held, result }) => (result.outcome === 'Won' ? [held.seed] : []));
 
   it('win the share of the Missions that the Variant says, and with a higher share the same ones and more', () => {
-    const wonWith = (won: number) =>
-      thrown({ won }, 400).flatMap(({ held, result }) => (result.outcome === 'Won' ? [held.seed] : []));
-    expect(wonWith(0)).toEqual([]);
-    expect(wonWith(100)).toHaveLength(400);
-    const fewer = wonWith(40);
+    expect(wonWith({ won: 0 })).toEqual([]);
+    expect(wonWith({ won: 100 })).toHaveLength(400);
+    const fewer = wonWith({ won: 40 });
     expect(Math.abs(fewer.length - 160)).toBeLessThan(30);
-    expect(wonWith(70)).toEqual(expect.arrayContaining(fewer));
+    expect(wonWith({ won: 70 })).toEqual(expect.arrayContaining(fewer));
   });
 
-  it('let nothing happen to the Agents where the Variant has no losses', () => {
+  it('cost the Agents nothing with No aftermath', () => {
     const agents = thrown({ won: 50 }, 20).flatMap(({ result }) => result.agents);
     const [unhurt] = agents;
     expect(unhurt).toMatchObject({
@@ -221,23 +179,21 @@ describe('VARIANT: Assumed odds in place of Combats', () => {
     expect(agents).toEqual(agents.map(() => unhurt));
   });
 
-  it('let the Agents fare as the losses say, which are counted in Combats by the same measures', () => {
-    const {
-      counted,
-      enemies_left: left,
-      losses,
-    } = usualLosses(thrown({ won: 60, enemies_left: 55, losses: LOSSES }, 1500), data);
-    expect(counted.Won + counted.Retreated + counted.Wiped).toBe(1500);
-    const apart = (a: object, b: object): number =>
-      Math.max(
-        ...Object.entries(a).map(([name, value]) => Math.abs(value - (b as Record<string, number>)[name]!)),
-      );
-    // Chance alone brings them so far apart.
-    expect(Math.abs(losses.wiped_of_lost - LOSSES.wiped_of_lost)).toBeLessThan(6);
-    expect(Math.abs(left - 55)).toBeLessThan(1);
-    expect(apart(losses.won, LOSSES.won)).toBeLessThan(2);
-    expect(apart(losses.retreated, LOSSES.retreated)).toBeLessThan(3);
-    expect(apart(losses.wiped, LOSSES.wiped)).toBeLessThan(5);
+  it('win the same Missions with a Modeled aftermath, which says what each has cost', () => {
+    const modeled: MissionsByDice = { won: 40, aftermath: 'modeled' };
+    expect(wonWith(modeled)).toEqual(wonWith({ won: 40 }));
+    const results = thrown(modeled, 100).map(({ result }) => result);
+    expect(new Set(results.map(({ outcome }) => outcome))).toEqual(new Set(['Won', 'Retreated', 'Wiped']));
+    const deadIn = (outcome: string): number => {
+      const agents = results.filter((each) => each.outcome === outcome).flatMap((each) => each.agents);
+      return agents.filter(({ condition }) => condition === 'dead').length / agents.length;
+    };
+    expect(deadIn('Won')).toBeLessThan(deadIn('Retreated'));
+    expect(deadIn('Retreated')).toBeLessThan(deadIn('Wiped'));
+  });
+
+  it('are not played with what an earlier Game build let the Agents lose', () => {
+    expect(() => thrown({ won: 40, losses: {} }, 1)).toThrow(/Modeled aftermath/);
   });
 });
 

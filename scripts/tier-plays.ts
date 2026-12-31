@@ -10,7 +10,6 @@ import type { KeptKind, KeptRun } from '../src/simulators/kept-files.ts';
 import { keptName } from '../src/simulators/kept-files.ts';
 import { MATCH_UPS } from '../src/simulators/match-ups/match-up-files.ts';
 import { ODDS_SAMPLES } from '../src/simulators/odds-sample/odds-sample-files.ts';
-import { shortRunId } from '../src/simulators/runs/run.ts';
 import type { Variant } from '../src/simulators/variants/variant.ts';
 import { headNow } from './head-now.ts';
 import type { WorkKind } from './journal.ts';
@@ -21,9 +20,6 @@ import {
   ITEMS,
   LIMITS,
   SAMPLE_FIGHTS,
-  changedAfter,
-  launchThatMeasures,
-  targetsTold,
   type Asked,
   type ByCampaigns,
 } from './target-lines.ts';
@@ -115,41 +111,15 @@ function oddsSample(wanted: Wanted): Play {
   };
 }
 
-/** So many Tactical combats a Campaign has in the first Turns, about, and each is fought again in so many ways. */
-const COMBATS_EACH = 25;
-const WAYS = 3;
-
-/**
- * The Limit cases need Tactical combats of the game as it is, which those of tier 3 are, where they are there. A small
- * sample has the usual losses of the Limit cases that were played last, so that nothing is fought for it.
- */
-async function limits(wanted: Wanted): Promise<Play> {
-  const { folder, size = 'full' } = wanted;
+/** The Limit cases with Assumed odds, in which nobody fights. */
+function limits({ size = 'full' }: Wanted): Play {
   const { cases, runs } = LIMITS[size];
-  const options = ['--cases', cases, '--runs', String(runs)];
-  const diceCampaigns = 2 * cases.split(',').length * runs;
-  if (size === 'small') {
-    const { limitCases } = await targetsTold({ folder, tiers: ['limits'] });
-    const last = limitCases.find(({ dice }) => dice.losses !== undefined);
-    if (last !== undefined) {
-      return {
-        command: 'balance-limits',
-        options: [...options, '--losses-of', shortRunId(last.launch.id)],
-        needs: { diceCampaigns },
-      };
-    }
-  }
-  const launch = launchThatMeasures('3', { ...wanted, size: 'full' });
-  const isThere = launch !== undefined && changedAfter(launch.gameBuild)?.length === 0;
-  const { runs: counted } = CAMPAIGNS.full[3];
+  // Each has No aftermath once, and a Modeled aftermath once, but for the one that a single Agent wins.
+  const played = cases.split(',').reduce((sum, each) => sum + (each.endsWith('-known') ? 1 : 2), 0);
   return {
     command: 'balance-limits',
-    options: [...options, ...(isThere ? ['--counted-in', shortRunId(launch.id)] : [])],
-    needs: {
-      diceCampaigns,
-      tacticalCombats: counted * COMBATS_EACH * WAYS,
-      ...(isThere ? {} : { foughtCampaigns: counted }),
-    },
+    options: ['--cases', cases, '--runs', String(runs)],
+    needs: { diceCampaigns: played * runs },
   };
 }
 
@@ -167,7 +137,7 @@ export async function playOf(tier: Tier, wanted: Wanted): Promise<Play> {
   const { folder, seed, variantOption } = wanted;
   const play =
     tier === 'limits'
-      ? await limits(wanted)
+      ? limits(wanted)
       : tier === '1'
         ? matchUps(wanted)
         : tier === '2'

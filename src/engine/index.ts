@@ -476,7 +476,7 @@ export { gameBuildId } from './build-info.ts';
 /** VARIANT, Groups of values: what the game can be tried with in place of its own values. */
 export { groupsNamed, groupsOfTheGame, problemOfVariant } from './variants.ts';
 export type { GroupValue, GroupValues, RulesVariant, ValueGroups } from '../gdr/index.ts';
-/** VARIANT, Cheats, Dice in place of Combats: the random numbers of the engine, which are the same on every machine. */
+/** VARIANT, Cheats, Assumed odds: the random numbers of the engine, which are the same on every machine. */
 export { nextU32, seedRng } from '../kernel/index.ts';
 /** GUI, Digit grouping: shared with every user interface, so that each groups digits as the Compendium texts do. */
 export { deepEqual, deepFreeze, deepFreezeWhole, groupDigitString } from '../kernel/index.ts';
@@ -603,6 +603,11 @@ export interface Engine {
        * fights it, i.e. the Result that the end of the Turn gives the Mission of the same Tactical setup seed.
        */
       settleQuickly(setup: string | QuickSetup): Result<TacticalCombatResult>;
+      /**
+       * ODDS, Modeled aftermath: what such a fight comes to where nobody fights it either, but where it is given whether the
+       * Agents win.
+       */
+      drawAftermath(setup: string | QuickSetup, isWon: boolean): Result<TacticalCombatResult>;
       /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
       getCombatMaps(): Result<readonly CombatMap[]>;
       /**
@@ -983,6 +988,7 @@ const combatToolsBy = (run: Answerer): CombatTools => ({
   rateSides: (setup) => run('rateSides', setup) as Result<Record<Side, number>>,
   getOdds: (setup) => run('getOdds', setup) as Result<number | null>,
   settleQuickly: (setup) => run('settleQuickly', setup) as Result<TacticalCombatResult>,
+  drawAftermath: (setup, isWon) => run('drawAftermath', { setup, isWon }) as Result<TacticalCombatResult>,
   getCombatMaps: () => run('getCombatMaps', null) as Result<readonly CombatMap[]>,
   getWeaponHandlings: () => run('getWeaponHandlings', null) as Result<readonly WeaponHandling[]>,
   startTacticalCombat: (setup) => run('startTacticalCombat', setup) as Result<TacticalCombatState>,

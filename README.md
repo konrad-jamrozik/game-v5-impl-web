@@ -89,20 +89,7 @@ cheats:
   always_hit: agents # or enemies: every shot of this side hits
   missions_by_dice: # Assumed odds decide every Mission of a Campaign, so nobody fights
     won: 70 # so many percent of the Missions
-    enemies_left: 60 # so many percent of their Health the Enemies of a Lost Mission keep; all of it without this
-    losses: # how the Agents fare; without this nothing happens to them
-      wiped_of_lost: 30 # so many percent of the Lost Missions end Wiped, and the others Retreated
-      won: # so many percent of the Agents are dead, Incapacitated, or hurt, and the last two lose so much of their Health
-        dead: 5
-        incapacitated: 10
-        hurt: 20
-        health_lost_incapacitated: 90
-        health_lost_hurt: 40
-        exhaustion: 8 # points that everybody gains
-        rounds_used: 30 # percent of those carried
-        explosives_used: 40
-      retreated: # with the same eight values
-      wiped: # and these with them too
+    aftermath: modeled # what each Mission costs is drawn by the Aftermath model; without this no Mission costs anything
 ```
 
 ## Benchmarks

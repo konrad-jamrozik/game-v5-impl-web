@@ -57,7 +57,7 @@ export function basisOfTarget(
         ...basis,
         campaignMode: ['Autopilot run', ...beside],
         ai: ['Basic'],
-        combatMode: ['Assumed odds', 'with the Usual losses'],
+        combatMode: ['Assumed odds', 'Modeled aftermath'],
         rating,
         values: ['Variant', ...(variant === undefined ? [] : [variant.name]), 'with this Cheat', ...build],
       };

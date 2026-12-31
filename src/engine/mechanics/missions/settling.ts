@@ -85,13 +85,13 @@ export function oddsOfMeeting(meeting: Meeting, gdrs: GdrCatalog): number | null
 }
 
 /**
- * Settles the fight of a Tactical setup seed at a Mission site. `given`, where it says how the fight ends, has only the rest of
- * it drawn.
+ * Settles the fight of a Tactical setup seed at a Mission site. `given`, where it says how the fight ends, or only that the
+ * Agents lose it, has the rest of it drawn.
  */
 export function settledFight(
   held: Meeting & Pick<TacticalSetupSeed, 'seed'>,
   gdrs: GdrCatalog,
-  given?: CombatOutcome,
+  given?: CombatOutcome | 'Lost',
 ): TacticalCombatResult | Rejection {
   const found = atSite(held, gdrs);
   if (isRejection(found)) {
@@ -107,13 +107,13 @@ export function settledFight(
   const rules = oddsRulesOf(gdrs);
   const draw = drawsOf(`${held.seed}\u0000settled`);
   const isWon = draw() < oddsOfStrength(site.id, strength, rules);
-  const isWiped = draw() < wipedOf(gdrs.aftermathModel.wiped, sides.agents.length);
+  const lost = draw() < wipedOf(gdrs.aftermathModel.wiped, sides.agents.length) ? 'Wiped' : 'Retreated';
   return aftermathOf(
     {
       sides,
       site: site.id,
       above: log2(strength) - must(rules.ofSite.get(site.id), site.id).even,
-      outcome: given ?? (isWon ? 'Won' : isWiped ? 'Wiped' : 'Retreated'),
+      outcome: given === 'Lost' ? lost : (given ?? (isWon ? 'Won' : lost)),
       seed: held.seed,
     },
     gdrs,

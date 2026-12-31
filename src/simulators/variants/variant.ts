@@ -22,38 +22,17 @@ import {
   valueText,
 } from './values.ts';
 
-/**
- * How Agents fare in a Mission: how many of them are dead, Incapacitated, or hurt but able to fight, how much of their
- * Health the last two lost, and which part of the rounds and of the Explosives was used, all in percent, and the
- * exhaustion that everybody gained, in points.
- */
-export interface Toll {
-  readonly dead: number;
-  readonly incapacitated: number;
-  readonly hurt: number;
-  readonly health_lost_incapacitated: number;
-  readonly health_lost_hurt: number;
-  readonly exhaustion: number;
-  readonly rounds_used: number;
-  readonly explosives_used: number;
-}
-
-/** What Missions take of the Agents by their Combat outcomes, and how many of the Lost ones end Wiped, in percent. */
-export interface MissionLosses {
-  readonly wiped_of_lost: number;
-  readonly won: Toll;
-  readonly retreated: Toll;
-  readonly wiped: Toll;
-}
-
 /** VARIANT, Cheats, Assumed odds. */
 export interface MissionsByDice {
   /** How many of the Missions are Won, in percent. */
   readonly won: number;
-  /** How much of the Health of its Enemies a Lost Mission leaves, in percent; all of it where this does not say. */
-  readonly enemies_left?: number;
-  /** Absent where nothing happens to the Agents, Won or Lost. */
-  readonly losses?: MissionLosses;
+  /** ODDS, Modeled aftermath: that there is one. VARIANT, No aftermath: absent. */
+  readonly aftermath?: 'modeled';
+  /**
+   * What the Agents lost in a launch that an earlier Game build played, as one average for everybody. A kept launch still
+   * says so, but no Variant file holds it, and nothing is played with it.
+   */
+  readonly losses?: object;
 }
 
 /** VARIANT, Cheats: with the names and the values that a Variant file has. */
@@ -117,14 +96,16 @@ export const variantName = (text: string): string =>
     .replaceAll(/[^a-z0-9.]+/g, '-')
     .replaceAll(/^[-.]+|[-.]+$/g, '');
 
+/** What a Mission costs that Assumed odds decide, by its name. */
+export const aftermathName = ({ aftermath, losses }: MissionsByDice): string =>
+  losses !== undefined ? 'Usual losses' : aftermath === undefined ? 'No aftermath' : 'Modeled aftermath';
+
 /** What the Cheats of a Variant do, for a reader. */
 const cheatLines = ({ always_hit: side, missions_by_dice: dice }: Cheats = {}): readonly string[] => [
   ...(side === undefined ? [] : [`Every shot of the ${side === 'agents' ? 'Agents' : 'Enemies'} hits`]),
   ...(dice === undefined
     ? []
-    : [
-        `Assumed odds of ${dice.won}% decide every Mission, and ${dice.losses === undefined ? 'nothing happens to the Agents' : 'the Agents fare as the Variant says'}`,
-      ]),
+    : [`Assumed odds of ${dice.won}% decide every Mission (${aftermathName(dice)})`]),
 ];
 
 /** All that is otherwise than in the game, one line each, for a reader. */
@@ -151,7 +132,9 @@ export function nameOfChanges({
 }: Changes): string {
   const [first, ...others] = [
     ...(side === undefined ? [] : [`${side} always hit`]),
-    ...(dice === undefined ? [] : [`assumed odds ${dice.won}`]),
+    ...(dice === undefined
+      ? []
+      : [`assumed odds ${dice.won}${dice.aftermath === undefined ? '' : ' modeled aftermath'}`]),
     ...changesIn(values).map((change) => {
       const { value } = change;
       return `${nameOfPlace(change)} ${typeof value === 'object' ? 'changed' : String(value)}`;
@@ -189,57 +172,14 @@ function numberOf(held: Readonly<Record<string, unknown>>, name: string, what: s
   return value;
 }
 
-/** No Mission exhausts anybody by more points than this. */
-const MOST_EXHAUSTION = 1000;
-
-function tollIn(given: unknown, what: string): Toll {
-  const held = recordOf(given, what, [
-    'dead',
-    'incapacitated',
-    'hurt',
-    'health_lost_incapacitated',
-    'health_lost_hurt',
-    'exhaustion',
-    'rounds_used',
-    'explosives_used',
-  ]);
-  const percent = (name: keyof Toll): number => numberOf(held, name, what, 100);
-  const toll: Toll = {
-    dead: percent('dead'),
-    incapacitated: percent('incapacitated'),
-    hurt: percent('hurt'),
-    health_lost_incapacitated: percent('health_lost_incapacitated'),
-    health_lost_hurt: percent('health_lost_hurt'),
-    exhaustion: numberOf(held, 'exhaustion', what, MOST_EXHAUSTION),
-    rounds_used: percent('rounds_used'),
-    explosives_used: percent('explosives_used'),
-  };
-  if (toll.dead + toll.incapacitated + toll.hurt > 100) {
-    throw new Error(`${what} has more dead, incapacitated, and hurt than there are Agents.`);
-  }
-  return toll;
-}
-
 function diceIn(given: unknown): MissionsByDice {
-  const held = recordOf(given, 'missions_by_dice', ['won', 'enemies_left', 'losses']);
-  const { enemies_left: left, losses } = held;
-  const dice = {
-    won: numberOf(held, 'won', 'missions_by_dice', 100),
-    ...(left === undefined ? {} : { enemies_left: numberOf(held, 'enemies_left', 'missions_by_dice', 100) }),
-  };
-  if (losses === undefined) {
-    return dice;
+  const held = recordOf(given, 'missions_by_dice', ['won', 'aftermath']);
+  const won = numberOf(held, 'won', 'missions_by_dice', 100);
+  const { aftermath } = held;
+  if (aftermath !== undefined && aftermath !== 'modeled') {
+    throw new Error(`aftermath is modeled or left out, not ${JSON.stringify(aftermath)}.`);
   }
-  const by = recordOf(losses, 'losses', ['wiped_of_lost', 'won', 'retreated', 'wiped']);
-  return {
-    ...dice,
-    losses: {
-      wiped_of_lost: numberOf(by, 'wiped_of_lost', 'losses', 100),
-      won: tollIn(by['won'], 'losses.won'),
-      retreated: tollIn(by['retreated'], 'losses.retreated'),
-      wiped: tollIn(by['wiped'], 'losses.wiped'),
-    },
-  };
+  return { won, ...(aftermath === undefined ? {} : { aftermath }) };
 }
 
 function cheatsIn(given: unknown): Cheats {

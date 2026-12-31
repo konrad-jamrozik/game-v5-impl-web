@@ -6,7 +6,13 @@
 import { shortRunId, type DecidedBy, type PlayedWith, decidedBy } from './runs/run.ts';
 import { isOfRating } from './values/values-read.ts';
 import { changesIn } from './variants/values.ts';
-import { diceOf, type Changes, type MissionsByDice, type Variant } from './variants/variant.ts';
+import {
+  aftermathName,
+  diceOf,
+  type Changes,
+  type MissionsByDice,
+  type Variant,
+} from './variants/variant.ts';
 
 /** RBASIS, Combat modes: the name of each, with the section that says what it leaves out. */
 export const COMBAT_MODES = {
@@ -68,10 +74,10 @@ export const ratingAnswer = (changes: Pick<Changes, 'values'> | null | undefined
   changesIn(changes?.values ?? {}).some(isOfRating) ? 'Variant' : 'Baseline',
 ];
 
-const assumedOdds = ({ won, losses }: MissionsByDice): Answer<CombatModeName> => [
+const assumedOdds = (dice: MissionsByDice): Answer<CombatModeName> => [
   'Assumed odds',
-  `${won}%`,
-  losses === undefined ? 'no losses' : 'with losses',
+  `${dice.won}%`,
+  aftermathName(dice),
 ];
 
 /** What decided the Missions of Autopilot runs; `combats` is how many Tactical combats they had. */

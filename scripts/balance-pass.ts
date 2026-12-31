@@ -321,9 +321,7 @@ async function refuseBeyond(all: readonly Measuring[]): Promise<void> {
     for (const tier of missing) {
       const own = (await playOf(tier, askedOf(tier, measuring))).needs;
       for (const kind of LIMITED_KINDS) {
-        // The Limit cases count the Campaigns of tier 3 once these are there.
-        const isShared = tier === 'limits' && kind === 'foughtCampaigns' && missing.includes('3');
-        needs[kind] = (needs[kind] ?? 0) + (isShared ? 0 : (own[kind] ?? 0));
+        needs[kind] = (needs[kind] ?? 0) + (own[kind] ?? 0);
       }
     }
   }

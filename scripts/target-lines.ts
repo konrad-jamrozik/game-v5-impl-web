@@ -30,7 +30,7 @@ import {
   type RunHead,
 } from '../src/simulators/runs/run.ts';
 import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
-import { diceOf, rulesVariantOf, type Variant } from '../src/simulators/variants/variant.ts';
+import { aftermathName, diceOf, rulesVariantOf, type Variant } from '../src/simulators/variants/variant.ts';
 import { several } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
 import { goneLines, pairLines } from '../src/web/match-ups/lines.ts';
@@ -174,7 +174,7 @@ function gameBuildNow(): string {
   return buildNow;
 }
 /** The files by which a Campaign may go otherwise now; null where nobody can tell. */
-export function changedAfter(gameBuild: string): readonly string[] | null {
+function changedAfter(gameBuild: string): readonly string[] | null {
   return gameBuild === gameBuildNow() ? [] : changedSince(gameBuild);
 }
 
@@ -183,7 +183,7 @@ const hasSeed = ([head]: readonly RunHead[], { runs }: LaunchHead, seed: string 
   seed === undefined || (head !== undefined && seedOfLaunch(head, runs) === seed);
 
 /** The newest launch that measures a tier; undefined where there is none. `cutOff` hears of each that was stopped. */
-export function launchThatMeasures(
+function launchThatMeasures(
   tier: ByCampaigns,
   { folder, tried, seed, size = 'full' }: Asked,
   cutOff: (launch: LaunchHead) => void = () => undefined,
@@ -259,8 +259,8 @@ export async function targetsTold(asked: Asked): Promise<TargetsTold> {
 
   const byDice = tiers.includes('limits') ? limitLaunches(asked) : [];
   const limitLines = (): readonly TargetLine[] => {
-    const usual = byDice.filter(({ launch, dice }) => {
-      if (dice.losses === undefined || !hasValues(launch, tried)) {
+    const modeled = byDice.filter(({ launch, dice }) => {
+      if (dice.aftermath === undefined || !hasValues(launch, tried)) {
         return false;
       }
       const heads = headsOf(folder, launch);
@@ -270,12 +270,9 @@ export async function targetsTold(asked: Asked): Promise<TargetsTold> {
       }
       return isWhole && launch.runs >= LIMITS[size].runs && hasSeed(heads, launch, seed);
     });
-    const [newest] = usual;
-    // Cases with other losses were played for another reason, or before the usual ones were counted anew.
-    const cases = usual.filter(
-      ({ dice }, at) =>
-        deepEqual(dice.losses, newest?.dice.losses) &&
-        usual.findIndex((other) => other.dice.won === dice.won) === at,
+    const [newest] = modeled;
+    const cases = modeled.filter(
+      ({ dice: { won } }, at) => modeled.findIndex((other) => other.dice.won === won) === at,
     );
     const least = leastWonOf(
       cases.map(({ launch, dice: { won } }) => {
@@ -607,7 +604,7 @@ export function limitCheckLines(folder: string, { campaigns, limitCases }: Targe
   if (limitCases.length === 0 || played.length === 0) {
     return [];
   }
-  const best = limitCases.filter(({ dice }) => dice.won === 100 && dice.losses === undefined);
+  const best = limitCases.filter(({ dice }) => dice.won === 100 && aftermathName(dice) === 'No aftermath');
   const richest = best.flatMap(({ launch }) =>
     runsOfLaunch(folder, launch.id, (run) => earnedIn(run.body.turns)).flatMap((earned) => earned ?? []),
   );

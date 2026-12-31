@@ -10,6 +10,7 @@ import {
   MemoryStorage,
   createEngine,
   type CombatOutcome,
+  type CombatTools,
   type Engine,
   type Result,
   type RulesVariant,
@@ -154,13 +155,22 @@ async function playedIn(variant: Variant | undefined): Promise<Played> {
   return { rules, data: await dataOf(rules), thresholds: tuningOf(variant), dice: diceOf(variant) };
 }
 
-/** What the dice of a run make of the Combat that its engine asks for. */
-function thrown(setupSeed: string, dice: MissionsByDice, { rules, game }: StatsData): TacticalCombatResult {
+/** What the Assumed odds of a run make of the Combat that its engine asks for. */
+function thrown(
+  setupSeed: string,
+  dice: MissionsByDice,
+  { rules, game }: StatsData,
+  tools: Pick<CombatTools, 'drawAftermath'>,
+): TacticalCombatResult {
   const held = setupOf(setupSeed);
   if (held === null) {
     throw new Error('The Tactical setup seed of a Mission is damaged.');
   }
-  return resultByDice(held, dice, { rules, armors: game.armors });
+  return resultByDice(held, dice, {
+    rules,
+    armors: game.armors,
+    drawAftermath: (setup, isWon) => tools.drawAftermath(setup, isWon),
+  });
 }
 
 /** What is kept of the values with which a run was played. */
@@ -343,7 +353,7 @@ async function played(
   try {
     const game = await playedIn(setup.variant);
     const { dice, rules } = game;
-    engine = await createEngine(
+    const own = await createEngine(
       {
         storage: new MemoryStorage(),
         newId: () => `${run}-${(ids += 1)}`,
@@ -356,16 +366,18 @@ async function played(
         // One after the other, so that a run is one thread's work, as it is where it is played alone.
         fightTacticalCombats: async (setupSeeds) => {
           if (dice !== undefined) {
-            return setupSeeds.map((setupSeed) => thrown(setupSeed, dice, game.data));
+            return setupSeeds.map((setupSeed) =>
+              thrown(setupSeed, dice, game.data, own.session.combatSimulator),
+            );
           }
           // The run stands still until they are fought, so what it has not told yet is told before.
           tell(true);
           return clock.pause(async () => {
             const results: TacticalCombatResult[] = [];
             for (const setupSeed of setupSeeds) {
-              const own = await fight(setupSeed);
-              fought.set(setupSeed, own);
-              results.push(own.result);
+              const combat = await fight(setupSeed);
+              fought.set(setupSeed, combat);
+              results.push(combat.result);
             }
             return results;
           });
@@ -373,10 +385,11 @@ async function played(
       },
       { autopilotAis: autopilotAisWith(game.thresholds), ...(rules === undefined ? {} : { variant: rules }) },
     );
-    const { globalConfiguration, campaign, autopilot } = engine.session;
+    engine = own;
+    const { globalConfiguration, campaign, autopilot } = own.session;
     value(await globalConfiguration.set('autosaveLimit', 0));
     value(await campaign.create({ seed: setup.seed }));
-    reader = new Reader(engine, whole, game);
+    reader = new Reader(own, whole, game);
     const { engagementId } = value(
       await autopilot.engage(
         setup.ai,

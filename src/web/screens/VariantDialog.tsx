@@ -31,6 +31,16 @@ const ALWAYS_HITTING = [
   { side: 'enemies', name: 'Enemies' },
 ] as const;
 
+/** VARIANT, No aftermath, and ODDS, Modeled aftermath: what Missions that Assumed odds decide cost. */
+const AFTERMATHS = [
+  { aftermath: undefined, name: 'No aftermath', what: 'No Mission costs the Agents anything, Won or Lost' },
+  {
+    aftermath: 'modeled',
+    name: 'Modeled aftermath',
+    what: 'What a fight of the same team would have cost that ends in this way, as where a Mission is settled quickly',
+  },
+] as const;
+
 /** The Assumed odds until somebody says otherwise, in percent. */
 const WON_AT_FIRST = 70;
 
@@ -229,14 +239,26 @@ export function VariantDialog({ onClose }: { onClose: () => void }) {
                     />
                     % Won
                   </span>
-                  <span
-                    className="muted"
-                    title="Only the file of a Variant can say how the Agents fare in Missions that Assumed odds decide"
-                  >
-                    {dice.losses === undefined
-                      ? 'Nothing happens to the Agents'
-                      : 'The Agents fare as its file says'}
-                  </span>
+                  {AFTERMATHS.map(({ aftermath, name: called, what }) => (
+                    <Button
+                      key={called}
+                      testId={`variant-aftermath-${aftermath ?? 'none'}`}
+                      sound="select"
+                      tooltip={what}
+                      pressed={dice.aftermath === aftermath}
+                      onClick={() => {
+                        setCheats({
+                          always_hit: chosen?.cheats?.always_hit,
+                          missions_by_dice: {
+                            won: dice.won,
+                            ...(aftermath === undefined ? {} : { aftermath }),
+                          },
+                        });
+                      }}
+                    >
+                      {called}
+                    </Button>
+                  ))}
                 </>
               )}
             </div>

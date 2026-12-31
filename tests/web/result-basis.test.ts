@@ -22,7 +22,7 @@ describe('RBASIS: the Result basis of Autopilot runs', () => {
     [
       'Assumed odds, whatever the run would have had without them',
       { combats: 'tactical', variant: tried({ cheats: { missions_by_dice: { won: 70 } } }) },
-      'Assumed odds, 70%, no losses',
+      'Assumed odds, 70%, No aftermath',
       'Baseline',
       'Variant, tried, v1',
     ],
