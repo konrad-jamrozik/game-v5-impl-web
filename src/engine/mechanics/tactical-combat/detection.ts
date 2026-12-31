@@ -11,12 +11,13 @@ import { atan2, ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { beginAnew } from './tactical-ai/been.ts';
 import type { Body, Posture } from './bodies.ts';
+import { sightRangeOfLevel, type LevelRules } from './attributes.ts';
 import { sightOf } from './fire.ts';
-import { facingNearest, facingStep, type Facing } from './geometry.ts';
+import { facingNearest, facingStep, inFront, type Facing } from './geometry.ts';
 import { bodyOn, tileAt, tileIndex } from './ground.ts';
 import { otherSide, type Side, type TilePosition } from './map.ts';
 import type { StepType } from './movement.ts';
-import { distanceOf, floorDiv, tileDistance } from './shots.ts';
+import { distanceOf, floorDiv, tileDistance, withinRange } from './shots.ts';
 import {
   bodyOfUnit,
   clearShareOf,
@@ -141,10 +142,28 @@ export const hidingDistanceOf = (detection: TacticalDetectionRules, perception: 
  * shows themselves with the motion `motion`, and how much of what is hidden of them counts from there.
  */
 function openLook(sim: Sim, seer: Unit, tile: TilePosition, motion: number, stealth: number): OpenLook {
-  const { detection } = sim;
-  const dx = tile.x - seer.c.tile.x;
-  const dy = tile.y - seer.c.tile.y;
-  const reach = noticingDistance(detection, motion, seer.c.attributes.perception, stealth);
+  const { perception } = seer.c.attributes;
+  const looked = { perception, stealth, motion, facing: seer.c.facing };
+  return openLookAt(sim.detection, looked, tile.x - seer.c.tile.x, tile.y - seer.c.tile.y);
+}
+
+/** Who looks and who is looked at: the Perception of the one and the Stealth and the motion of the other. */
+export interface LookFrom {
+  readonly perception: number;
+  readonly stealth: number;
+  readonly motion: number;
+  /** The Facing of the one who looks. */
+  readonly facing: Facing;
+}
+
+/** The same, for somebody `dx` columns east and `dy` rows south of the one who looks. */
+function openLookAt(
+  detection: TacticalDetectionRules,
+  { perception, stealth, motion, facing }: LookFrom,
+  dx: number,
+  dy: number,
+): OpenLook {
+  const reach = noticingDistance(detection, motion, perception, stealth);
   if (10_000 * (dx * dx + dy * dy) > reach * reach) {
     return UNNOTICED;
   }
@@ -152,11 +171,31 @@ function openLook(sim: Sim, seer: Unit, tile: TilePosition, motion: number, stea
   const { certainAngle, angleFade, closeDistance, sideDistance } = detection;
   // The side loss is rounded up, so what it leaves is rounded down.
   const sideLoss =
-    100 - percent(100 * (angleFade + certainAngle - 100 * degreesAside(seer.c.facing, dx, dy)), angleFade);
+    100 - percent(100 * (angleFade + certainAngle - 100 * degreesAside(facing, dx, dy)), angleFade);
   return {
     open: floorDiv(10_000 - sideLoss * between(distance, closeDistance, sideDistance), 100),
-    cover: between(distance, closeDistance, hidingDistanceOf(detection, seer.c.attributes.perception)),
+    cover: between(distance, closeDistance, hidingDistanceOf(detection, perception)),
   };
+}
+
+/**
+ * TDETECT, Detection chance, on bare ground: in percent, that of somebody who looks for somebody `dx`
+ * columns east and `dy` rows south of them, of whose body the share `seen` is seen; null where that Tile lies outside
+ * their Line of sight. It is that of a Tactical combat, where no Piece stands between the two.
+ */
+export function bareDetectionChance(
+  detection: TacticalDetectionRules,
+  levels: LevelRules,
+  looked: LookFrom,
+  seen: number,
+  dx: number,
+  dy: number,
+): number | null {
+  const ahead = inFront({ x: 0, y: 0 }, looked.facing, { x: dx, y: dy });
+  if (!ahead || !withinRange(dx, dy, sightRangeOfLevel(levels, looked.perception))) {
+    return null;
+  }
+  return covered(openLookAt(detection, looked, dx, dy), seen);
 }
 
 /** The Detection chance of such a look at a body of which the share `seen` is seen, from 0 to 1. */

@@ -18,19 +18,23 @@ import { PanelTabs } from './PanelTabs.tsx';
 import { ChangedValues, ValuesHead } from './ValueFields.tsx';
 import { ValuesAgents, ValuesLeads, ValuesMoney } from './ValuesAgency.tsx';
 import { ValuesAll } from './ValuesAll.tsx';
+import { ValuesAttributePoints } from './ValuesAttributePoints.tsx';
 import { ValuesCampaign } from './ValuesCampaign.tsx';
 import { ValuesCombat, useSiteFights } from './ValuesCombat.tsx';
 import { ValuesFactions } from './ValuesFactions.tsx';
 import { ValuesMatchUps } from './ValuesMatchUps.tsx';
 import type { ValuesTabProps } from './ValuesParts.tsx';
 import { ValuesRating } from './ValuesRating.tsx';
+import { ValuesStealth } from './ValuesStealth.tsx';
 import { VariantChoice } from './VariantChoice.tsx';
 
 const TABS: Readonly<Record<ValuesTab, ComponentType<ValuesTabProps>>> = {
   combat: ValuesCombat,
+  stealth: ValuesStealth,
   rating: ValuesRating,
   matchUps: ValuesMatchUps,
   agents: ValuesAgents,
+  attributePoints: ValuesAttributePoints,
   money: ValuesMoney,
   leads: ValuesLeads,
   factions: ValuesFactions,

@@ -15,9 +15,11 @@ export const VALUES_OPTIONS_SETTING = 'valuesScreenOptions';
 
 export const VALUES_TABS = [
   { tab: 'combat', label: 'Combat' },
+  { tab: 'stealth', label: 'Stealth and Perception' },
   { tab: 'rating', label: 'Combat rating' },
   { tab: 'matchUps', label: 'Match-ups' },
   { tab: 'agents', label: 'Agents' },
+  { tab: 'attributePoints', label: 'Attribute points' },
   { tab: 'money', label: 'Money' },
   { tab: 'leads', label: 'Leads' },
   { tab: 'factions', label: 'Factions' },

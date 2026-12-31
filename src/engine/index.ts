@@ -190,6 +190,12 @@ export {
   type Facing,
 } from './mechanics/tactical-combat/geometry.ts';
 export {
+  bareDetectionChance,
+  hidingDistanceOf,
+  noticingDistance,
+  type LookFrom,
+} from './mechanics/tactical-combat/detection.ts';
+export {
   SHOT_TYPES,
   SHOT_TYPE_KEYS,
   SHOT_TYPE_NAMES,
@@ -226,6 +232,7 @@ export {
   levelWord,
   levelWounded,
   mostHealthOf,
+  pointsOfLevel,
   pointsOfMissions,
   pointsOfNextMission,
   type Attribute,

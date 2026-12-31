@@ -8,7 +8,10 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap, TilePosition } from '../../src/engine/mechanics/tactical-combat/map.ts';
 import { shotPicture } from '../../src/engine/mechanics/tactical-combat/shooting.ts';
-import { detectionChance } from '../../src/engine/mechanics/tactical-combat/detection.ts';
+import {
+  bareDetectionChance,
+  detectionChance,
+} from '../../src/engine/mechanics/tactical-combat/detection.ts';
 import { TICK, TIME_UNIT } from '../../src/engine/mechanics/tactical-combat/shots.ts';
 import {
   sightTiles,
@@ -28,6 +31,7 @@ import { gdrs } from '../helpers/game.ts';
 import {
   CONTENT,
   DETECTION,
+  RULES,
   SEED,
   TEST_FRAG,
   TEST_RIFLE,
@@ -224,6 +228,34 @@ describe('TDETECT: Noticing', () => {
       )?.chance;
     expect([20, 21, 30, 31].map((x) => chanceAt({ combatant: A1 }, x))).toEqual([100, 0, 0, undefined]);
     expect([22, 23].map((x) => chanceAt({ side: 'agents' }, x))).toEqual([100, 0]);
+  });
+
+  it('bareDetectionChance: on bare ground, that of getSightTiles on every Tile, and none where a Tile is out of sight', () => {
+    const width = 40;
+    const state = hidden(
+      field(width, 40),
+      [watcher],
+      [{ tile: at(width - 1, 0), values: { facing: 'south' } }],
+    );
+    const looking = combatant(state, A1);
+    const listed = new Map(
+      (sightTiles(CONTENT, state, { combatant: A1 }) as readonly SightTile[]).map(({ tile, chance }) => [
+        `${String(tile.x)},${String(tile.y)}`,
+        chance,
+      ]),
+    );
+    const look = {
+      perception: looking.attributes.perception,
+      stealth: looking.attributes.perception,
+      motion: DETECTION.standardNoticingDistance,
+      facing: looking.facing,
+    };
+    for (let y = 0; y < 40; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const bare = bareDetectionChance(DETECTION, RULES, look, 1, x - looking.tile.x, y - looking.tile.y);
+        expect([x, y, bare]).toEqual([x, y, listed.get(`${String(x)},${String(y)}`) ?? null]);
+      }
+    }
   });
 
   it('Given away: a Fire in sight of an opponent shows its shooter in that Tick, and one that nobody has in sight does not', () => {

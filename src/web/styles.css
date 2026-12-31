@@ -12682,7 +12682,7 @@ select.value-refused {
 }
 
 .osim-field .simulator-number {
-  width: 56px;
+  width: 68px;
   height: 28px;
   text-align: right;
 }
@@ -12695,8 +12695,13 @@ select.value-refused {
   margin: 8px 0;
 }
 
+.osim-levels td {
+  padding-block: 1px;
+}
+
 .osim-levels .simulator-number {
   width: 56px;
+  height: 24px;
 }
 
 .osim-attribute {
@@ -12725,7 +12730,7 @@ select.value-refused {
    out from the middle, and that of the better of the two is bright. */
 .osim-line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 300px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 2px 0;
@@ -12845,4 +12850,257 @@ select.value-refused {
   flex-wrap: wrap;
   gap: 4px 24px;
   font-size: 14px;
+}
+
+/* VALUES, Sliders: under the fields of a pane, one line each: the name, the slider, and what it holds. */
+.value-sliders {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+  gap: 4px;
+}
+
+.value-slider {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 70px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.value-slider .slider {
+  width: 100%;
+}
+
+.value-slider-value {
+  text-align: right;
+}
+
+.apts-ways {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.apts-ways .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* VALUES, Attribute points, The whole way on one bar: each level as wide as it costs, in the colour of its range. */
+.apts-way {
+  position: relative;
+  height: 96px;
+  margin: 6px 10px 0;
+}
+
+.apts-way-part {
+  position: absolute;
+  top: 26px;
+  height: 36px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 55%, var(--surface));
+  white-space: nowrap;
+  text-align: center;
+}
+
+.apts-way-part > span {
+  color: var(--text);
+  font: 600 13px / 36px var(--font-body);
+}
+
+.apts-notch {
+  position: absolute;
+  top: 20px;
+  width: 2px;
+  height: 48px;
+  margin-left: -1px;
+  background: var(--text);
+}
+
+.apts-way-level,
+.apts-way-sum {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.apts-way-level {
+  top: -2px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.apts-way-sum {
+  top: 72px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.apts-way-level.apts-start,
+.apts-way-sum.apts-start {
+  transform: none;
+}
+
+.apts-way-level.apts-end,
+.apts-way-sum.apts-end {
+  transform: translateX(-100%);
+}
+
+/* VALUES, Attribute points, Each level on its own bar. The figures stay near the names, so that a line reads across. */
+.apts-levels {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) auto auto auto;
+  align-items: center;
+  max-width: 1200px;
+  margin-top: 6px;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+
+.apts-levels + .values-answers {
+  margin-top: 10px;
+}
+
+.apts-level-line {
+  display: contents;
+}
+
+.apts-level-name {
+  white-space: nowrap;
+}
+
+.apts-head {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+.apts-bar {
+  display: block;
+}
+
+.apts-bar > i {
+  display: block;
+  min-width: 2px;
+  height: 13px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.apts-levels b,
+.apts-levels em {
+  font-style: normal;
+  text-align: right;
+}
+
+.apts-levels em {
+  color: var(--text-secondary);
+}
+
+.apts-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.apts-table td.figure {
+  text-align: right;
+}
+
+.apts-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* VALUES, Stealth and Perception: the cone, and beside it what it tells and who looks and who is looked at. */
+.stealth-tool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 440px;
+  align-items: start;
+  gap: 20px;
+}
+
+.stealth-readouts .values-answers {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stealth-cone canvas {
+  display: block;
+  margin-inline: auto;
+  background: var(--background);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.stealth-key {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 6px 0 0;
+  gap: 4px 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.stealth-key i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.stealth-key-certain {
+  background: var(--sight);
+}
+
+.stealth-key-faded {
+  background: color-mix(in srgb, var(--sight) 35%, var(--background));
+}
+
+.stealth-key-none {
+  background: var(--raised);
+}
+
+.stealth-key-out {
+  border: 1px solid var(--divider);
+  background: var(--surface);
+}
+
+.stealth-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stealth-big {
+  color: var(--accent-text);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stealth-readouts p {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+
+.stealth-steps td.figure {
+  text-align: right;
+}
+
+.stealth-step-on > td {
+  color: var(--accent-text);
+}
+
+.stealth-step-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stealth-step-choice .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
 }

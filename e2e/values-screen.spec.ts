@@ -56,6 +56,35 @@ test('VALUES, Layout: a value is changed where it is read, shows what follows fr
   await expect.poll(follows).toBe(before);
 });
 
+test('VALUES, What follows from the values: a slider moves the drawings while it is used, and its value becomes part of the Variant', async ({
+  page,
+}) => {
+  await page.goto('/?values');
+  const changed = id(page, 'values-changed');
+
+  // The one looked at stands 23 Tiles off, past the Noticing distance of 20 Tiles at equal Stealth and Perception.
+  await id(page, 'values-tab-stealth').click();
+  const chance = id(page, 'stealth-chance');
+  await expect(chance).toHaveText('0%');
+  const distance = 'tactical_detection_parameters.standard_noticing_distance';
+  const slider = id(page, `slider-${distance}`);
+  for (let step = 0; step < 5; step += 1) {
+    await slider.press('ArrowRight');
+  }
+  await expect(chance).toHaveText('100%');
+  await expect(changed.getByTestId(`value-${distance}`)).toHaveValue('25');
+  await id(page, 'stealth-stealth').fill('8');
+  await expect(chance).toHaveText('0%');
+
+  // What a level costs follows the growth of the cost.
+  await id(page, 'values-tab-attributePoints').click();
+  const last = id(page, 'apts-level-13');
+  const before = await last.innerText();
+  await id(page, 'slider-attribute_parameters.level_cost_growth').press('ArrowLeft');
+  await expect.poll(() => last.innerText()).not.toBe(before);
+  await expect(changed.getByTestId('value-attribute_parameters.level_cost_growth')).toHaveValue('1.45');
+});
+
 test('VALUES, The Test team: has odds at every kind of Mission site but where a changed value has it fight otherwise, and fights Tactical combats on request', async ({
   page,
 }) => {
