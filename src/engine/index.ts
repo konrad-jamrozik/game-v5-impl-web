@@ -254,6 +254,7 @@ export {
   upkeep,
 } from './mechanics/economy/economy.ts';
 export { applyPendingPanicChange } from './mechanics/endings/endings.ts';
+export { spoilsOf, worthOf } from './mechanics/equipment/equipment.ts';
 export {
   progressGain,
   progressOf,

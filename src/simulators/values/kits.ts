@@ -18,6 +18,10 @@ type Kits = readonly [Kit, ...Kit[]];
 const ratingOf = ({ weapon, armor, explosives }: Kit, level: number, gdrs: GdrCatalog): number =>
   ratingOfTeam([{ agents: 1, level, weapon, armor, explosives }], gdrs);
 
+/** The Combat rating of a Recruit with a kit, by which one kit is better than another. */
+export const ratingOfKit = (kit: Kit, gdrs: GdrCatalog): number =>
+  ratingOf(kit, gdrs.agentArchetype.level, gdrs);
+
 /** The kits that there are once the Initiative Missions up to an Initiative operation level are Won. */
 export function kitsBy(operationLevel: number, gdrs: GdrCatalog): Kits {
   const { agentArchetype, weapons, armors, explosives } = gdrs;
@@ -40,9 +44,9 @@ export function kitsBy(operationLevel: number, gdrs: GdrCatalog): Kits {
       ),
   );
   const kits: [Kit, ...Kit[]] = [first];
-  let most = ratingOf(first, agentArchetype.level, gdrs);
+  let most = ratingOfKit(first, gdrs);
   for (const kit of all.sort((a, b) => a.price - b.price)) {
-    const rating = ratingOf(kit, agentArchetype.level, gdrs);
+    const rating = ratingOfKit(kit, gdrs);
     if (rating > most) {
       most = rating;
       kits.push(kit);

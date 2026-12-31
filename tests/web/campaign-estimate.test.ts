@@ -54,6 +54,12 @@ describe('ESTIM: How a Campaign goes on average', () => {
       ({ rating }) => rating,
       'more',
     ],
+    [
+      'more rounds in the Spoils of war',
+      { equipment_parameters: { spoils_ammo_max: 10_000 } },
+      ({ income }) => income,
+      'more',
+    ],
   ])('%s change what there is', (_, values, of, way) => {
     const at = (catalog: typeof gdrs) => of(lastOf(campaignEstimate(catalog, USUAL_CAMPAIGN, 40)));
     const [changed, own] = [at(withValues(values)), at(gdrs)];

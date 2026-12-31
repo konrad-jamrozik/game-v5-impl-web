@@ -90,7 +90,7 @@ export function campaignColumns(gdrs: GdrCatalog): readonly CampaignColumn[] {
     },
     {
       head: 'Money each',
-      note: 'What the equipment of each of them has cost on average',
+      note: 'What the equipment of each of them costs on average, bought or out of the Spoils of war',
       of: ({ equipmentEach }) => whole(equipmentEach),
     },
     { head: 'Combat rating', note: 'Of all who go', of: ({ rating }) => whole(rating) },
@@ -114,7 +114,7 @@ export function campaignColumns(gdrs: GdrCatalog): readonly CampaignColumn[] {
     { head: 'Panic', of: ({ panic }) => `${whole(panic)}%` },
     {
       head: 'Money in a Turn',
-      note: 'The Funding, Contracting, and the Won Missions, less the upkeep',
+      note: 'The Funding, Contracting, the Won Missions, and what is sold of their Spoils of war, less the upkeep',
       of: ({ income }) => whole(income),
     },
     { head: 'Funding', of: ({ funding }) => whole(funding) },

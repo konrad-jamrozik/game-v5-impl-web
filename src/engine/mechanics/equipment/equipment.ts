@@ -249,7 +249,7 @@ export const isTraded = (gdrs: GdrCatalog, id: string): boolean =>
   gdrs.ammoTypes.has(id) || (equipmentGdr(gdrs, id)?.price ?? null) !== null;
 
 /** What an entry costs before any rounding: the `price` of an AmmoType is that of `ammo_pack_rounds` rounds. */
-function worthOf({ id, count }: ItemEntry, gdrs: GdrCatalog): Rational {
+export function worthOf({ id, count }: ItemEntry, gdrs: GdrCatalog): Rational {
   const ammoType = gdrs.ammoTypes.get(id);
   return ammoType === undefined
     ? q((equipmentGdr(gdrs, id)?.price ?? 0) * count)
@@ -333,6 +333,33 @@ interface LeftByEnemy {
   readonly explosives: Readonly<Record<string, number>>;
 }
 
+/**
+ * EQUIP, Spoils of war: what an Enemy of a Won Mission brings, each with how many: their Weapon with some rounds, and the
+ * Explosives that they have left, as far as the Agency can use them.
+ */
+export function spoilsOf(
+  { weapon: id, explosives }: Pick<LeftByEnemy, 'weapon' | 'explosives'>,
+  roundsOfWeapon: () => number,
+  gdrs: GdrCatalog,
+): readonly (readonly [id: string, count: number])[] {
+  const weapon = gdrs.weapons.get(id);
+  const spoils: [string, number][] = [];
+  if (weapon !== undefined && isItem(weapon)) {
+    spoils.push([weapon.id, 1]);
+    const rounds = roundsOfWeapon();
+    if (weapon.ammoType !== null) {
+      spoils.push([weapon.ammoType, rounds]);
+    }
+  }
+  for (const [explosiveId, count] of Object.entries(explosives)) {
+    const explosive = equipmentGdr(gdrs, explosiveId);
+    if (explosive !== undefined && isItem(explosive)) {
+      spoils.push([explosiveId, count]);
+    }
+  }
+  return spoils;
+}
+
 /** Counts by identifier that a record is made of. */
 const add = (into: Record<string, number>, id: string, count: number): void => {
   if (count > 0) {
@@ -400,25 +427,13 @@ export function settleMissionEquipment(input: {
 
   // EQUIP, Spoils of war.
   if (outcome === 'Won') {
-    const bring = (id: string, count: number): void => {
-      addToStorage(world, id, count);
-      add(spoils, id, count);
-    };
-    for (const { enemy, weapon: id, explosives } of input.enemies) {
-      const weapon = gdrs.weapons.get(id);
-      if (weapon !== undefined && isItem(weapon)) {
-        bring(weapon.id, 1);
-        // The spoils ammo outcome: uniform from 0 to spoils_ammo_max.
-        const rounds = random.uniform(`equipment.spoilsAmmo.${enemy}`, 0, gdrs.equipment.spoilsAmmoMax);
-        if (weapon.ammoType !== null) {
-          bring(weapon.ammoType, rounds);
-        }
-      }
-      for (const [explosiveId, count] of Object.entries(explosives)) {
-        const explosive = equipmentGdr(gdrs, explosiveId);
-        if (explosive !== undefined && isItem(explosive)) {
-          bring(explosiveId, count);
-        }
+    for (const left of input.enemies) {
+      // The spoils ammo outcome: uniform from 0 to spoils_ammo_max.
+      const rounds = (): number =>
+        random.uniform(`equipment.spoilsAmmo.${left.enemy}`, 0, gdrs.equipment.spoilsAmmoMax);
+      for (const [id, count] of spoilsOf(left, rounds, gdrs)) {
+        addToStorage(world, id, count);
+        add(spoils, id, count);
       }
     }
   }

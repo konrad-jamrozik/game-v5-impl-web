@@ -28,6 +28,7 @@ import { standardStart, workerAt } from './economy.ts';
 import { operationsByTurn, ratingsNotExceeded, responseSites, sitesOfOperations } from './factions.ts';
 import { carriedFor, kitsBy, type Kit } from './kits.ts';
 import { gainOf, victoryWay } from './leads.ts';
+import { spoilsByKit } from './spoils.ts';
 
 /** What depends on the Player and is assumed. Every share is in percent. */
 export interface CampaignAssumptions {
@@ -82,7 +83,7 @@ export interface EstimatedTurn {
   readonly agents: number;
   /** The Average level of an Agent, in hundredths. */
   readonly level: number;
-  /** The money of the Turn less the upkeep: the Funding, Contracting, and the Won Missions. */
+  /** The money of the Turn less the upkeep: the Funding, Contracting, the Won Missions, and the Spoils of war sold. */
   readonly income: number;
   readonly funding: number;
   readonly transportCap: number;
@@ -246,6 +247,7 @@ export function campaignEstimate(
   const responses = responseSites(gdrs);
   const { rungs, closing } = ladderOf(gdrs);
   const upgrades = upgradesOf(gdrs, largestTeam);
+  const spoilsOfSite = spoilsByKit(gdrs);
   const start = standardStart(gdrs);
   // Before the Leads of the Factions comes the one that unlocks Contracting, and then those for which these wait.
   const beforeFactions = progressFor(victoryWay(gdrs).before, gdrs);
@@ -259,7 +261,7 @@ export function campaignEstimate(
   let agents = agentParameters.initialRosterSize;
   // The Attribute points that an Agent has more than a Recruit, on average over all of them.
   let gained = 0;
-  // What the equipment of a team has cost.
+  // What the equipment of a team has cost, or would have cost where it comes from the Spoils of war.
   let equipment = 0;
   let killed = 0;
   let panicHundredths = 0;
@@ -305,7 +307,8 @@ export function campaignEstimate(
     agents += hires;
     const others = left - hires * economy.hireCost;
     const ofTeam = Math.min((agents * assumed.team) / 100, caps.transportCap, largestTeam);
-    const lacking = Math.max(0, ofTeam * (kits.at(-1)?.price ?? 0) - equipment);
+    const lackedBy = (count: number): number => Math.max(0, count * (kits.at(-1)?.price ?? 0) - equipment);
+    const lacking = lackedBy(ofTeam);
     const ofOthers = assumed.equipment / Math.max(1, 100 - assumed.hiring);
     const onUpgrades = Math.min(upgrades.price(), Math.max(others * (1 - ofOthers), others - lacking));
     const onEquipment = between(0, others - onUpgrades, lacking);
@@ -350,6 +353,7 @@ export function campaignEstimate(
         const goes = isStrongFor(response) ? 1 : 0;
         const notWon = 1 - goes * won;
         return {
+          site: response.site,
           count: response.count,
           goes,
           going: goes * goingTo(response.site),
@@ -360,6 +364,7 @@ export function campaignEstimate(
         };
       }),
       ...(goal === undefined ? [] : [goal.site]).map((site) => ({
+        site,
         count: visited,
         goes: 1,
         going: goingTo(site),
@@ -374,7 +379,12 @@ export function campaignEstimate(
     missions.won += won * fought;
     missions.lost += (1 - won) * fought;
     missions.expired += over(({ goes }) => 1 - goes);
-    const income = regularWith(agents) + over((visit) => visit.money);
+    // Of the Spoils of war, the team takes what is better than its own equipment, until it lacks nothing. All else is sold.
+    const spoils = (of: 'all' | 'wanted'): number =>
+      over(({ site, goes }) => (goes > 0 ? won * spoilsOfSite(site, kit)[of] : 0));
+    const taken = Math.min(lackedBy(team), spoils('wanted'));
+    const sold = numberOf(gdrs.equipment.salePriceFraction) * (spoils('all') - taken);
+    const income = regularWith(agents) + over((visit) => visit.money) + sold;
     money += income;
     funding = Math.max(0, funding + over((visit) => visit.funding));
     panicHundredths = applyPendingPanicChange(
@@ -393,7 +403,7 @@ export function campaignEstimate(
         numberOf(trainingGainProbability(worker, agentParameters)) +
       (going - killedNow) * attributeParameters.missionPoints;
     gained += agents > 0 ? learned / agents : 0;
-    equipment = Math.max(0, equipment - killedLost * equipmentEach);
+    equipment = Math.max(0, equipment - killedLost * equipmentEach) + taken;
     agents -= killedNow;
     killed += killedNow;
     if (money < 0) {
