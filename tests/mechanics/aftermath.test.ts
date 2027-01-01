@@ -117,6 +117,40 @@ describe('ODDS: the Aftermath', () => {
   });
 });
 
+describe('ODDS: who has harmed whom in the Aftermath', () => {
+  const MIXED = [
+    { ...RECRUITS, agents: 4 },
+    { ...VETERANS, agents: 3 },
+  ];
+  const wonBy = (team: readonly AlikeAgents[]): readonly TacticalCombatResult[] =>
+    SEEDS.map((seed) => accepted(settledFight({ ...meetingAt('raid_outpost', team), seed }, GAME, 'Won')));
+
+  it('is as likely to be a weak Agent as a strong one', () => {
+    const named = MIXED.flatMap(({ agents }) => Array.from({ length: agents }, () => 0));
+    for (const { killedBy } of wonBy(MIXED).flatMap(({ enemies }) => enemies)) {
+      if (killedBy !== null) {
+        named[killedBy.place]! += 1;
+      }
+    }
+    const even = named.reduce((sum, each) => sum + each, 0) / named.length;
+    for (const each of named) {
+      expect(Math.abs(each - even)).toBeLessThan(4 * Math.sqrt(even));
+    }
+  });
+
+  it('does not depend on how good anybody is', () => {
+    const swapped = wonBy(MIXED.toReversed());
+    wonBy(MIXED).forEach(({ enemies }, fight) => {
+      enemies.forEach(({ killedBy }, place) => {
+        const other = swapped[fight]!.enemies[place]!.killedBy;
+        if (killedBy !== null && other !== null) {
+          expect(other).toEqual(killedBy);
+        }
+      });
+    });
+  });
+});
+
 describe('MISSION: Settling a Mission quickly', () => {
   it('wins as often as the odds say, and the stronger team with every seed with which the weaker one does', () => {
     const team = (agents: number) =>

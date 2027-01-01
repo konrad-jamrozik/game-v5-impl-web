@@ -9,7 +9,7 @@
 import { exp, exp2, log2, must, nextU32, seedRng } from '../../../kernel/index.ts';
 import type { FightEnd, GdrCatalog, SideFares } from '../../../gdr/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
-import { ratingOfPerson, type RatedPerson } from '../combat/combat-rating.ts';
+import type { RatedPerson } from '../combat/combat-rating.ts';
 import type { CombatantResult, TacticalCombatResult } from '../tactical-combat/combat-result.ts';
 import type { Side } from '../tactical-combat/map.ts';
 import { ratedOf, type SuppliedPerson, type SuppliedSides } from '../tactical-combat/supplied-sides.ts';
@@ -89,16 +89,6 @@ export const wipedOf = (ofLargest: number, agents: number): number =>
 export const useOfExplosives = (forOne: number, carried: number, agents: number): number =>
   carried === 0 ? 0 : 1 - exp(-(forOne * Math.sqrt(agents)) / carried);
 
-/** Whom a draw picks, where each has a chance by their weight. */
-function picked(weights: readonly number[], draw: number): number {
-  let left = draw * weights.reduce((sum, weight) => sum + weight, 0);
-  const place = weights.findIndex((weight) => {
-    left -= weight;
-    return left < 0;
-  });
-  return place === -1 ? weights.length - 1 : place;
-}
-
 /** What became of somebody. */
 type Fate = 'unhurt' | 'hurt' | 'out' | 'dead';
 
@@ -130,7 +120,7 @@ interface UnfoughtFight {
 export function aftermathOf(
   { sides, site, above, outcome, seed }: UnfoughtFight,
   { aftermathModel: model }: Pick<GdrCatalog, 'aftermathModel'>,
-  { rules, strain, rating }: Pick<TacticalContent, 'rules' | 'strain' | 'rating'>,
+  { rules, strain }: Pick<TacticalContent, 'rules' | 'strain'>,
 ): TacticalCombatResult {
   const isWon = outcome === 'Won';
   const agents = sides.agents.length;
@@ -187,11 +177,9 @@ export function aftermathOf(
     return Math.max(outAt + 1, Math.min(start - 1, outAt + Math.round((start - outAt) * left)));
   };
 
-  /** Who of the other side harmed whom: the higher their Combat rating, the likelier. */
+  /** Who of the other side harmed whom: everybody there is equally likely. */
   const other = { agents: 'enemies', enemies: 'agents' } as const;
-  const weights = (side: Side): readonly number[] =>
-    sides[side].map((person) => ratingOfPerson(ratedOf(person), rating));
-  const strikers = { agents: weights('enemies'), enemies: weights('agents') };
+  const strikerOf = (side: Side, draw: number): number => Math.floor(draw * sides[other[side]].length);
 
   const harmOf = (side: Side) =>
     sides[side].map((person, place) => {
@@ -199,7 +187,7 @@ export function aftermathOf(
       const { health: draw, by } = at(luck[side], place);
       const health = healthOf(person, fate, draw);
       const taken = person.healthHundredths - health;
-      return { fate, health, taken, by: taken > 0 ? picked(strikers[side], by) : null };
+      return { fate, health, taken, by: taken > 0 ? strikerOf(side, by) : null };
     });
   const harm = { agents: harmOf('agents'), enemies: harmOf('enemies') };
 
