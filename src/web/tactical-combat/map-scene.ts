@@ -112,6 +112,9 @@ import {
   type SymbolId,
 } from './symbols.ts';
 
+/** Demolition simulator, Roofs: no roof is open but where a Blast opened it. */
+const NO_HOLES: readonly Burst[] = [];
+
 /**
  * MAPED, Strokes, and CSIM, Combatants on the Map view: what the pointer does on the Map view while the Map editor is
  * open or a Tactical combat is acted on, with the point of the floor under it, in metres east and south of the
@@ -621,6 +624,9 @@ export async function mountMapScene(
    */
   let bursts: readonly Burst[] = [];
   let burstsKey = '';
+  /** Demolition simulator, Roofs: where the roofs are open besides, and those places after the Blasts. */
+  let roofHoles: readonly Burst[] = [];
+  let opened: readonly Burst[] = bursts;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -1794,7 +1800,7 @@ export async function mountMapScene(
   const showPieces = (): void => {
     looks.setSoot(map, bursts);
     if (look !== 'flat') {
-      looks.setPieces(shown, { cutWalls, view: viewDirection(view) }, bursts);
+      looks.setPieces(shown, { cutWalls, view: viewDirection(view) }, opened);
     } else {
       buildPieces();
     }
@@ -2684,6 +2690,9 @@ export async function mountMapScene(
       (blast) => blast.burst && view !== null && view.time >= blast.burstsAt,
     );
     const nextKey = burst.map((blast) => blast.index).join(',');
+    const holes = view?.roofHoles ?? NO_HOLES;
+    const isOpenedElsewhere = holes !== roofHoles;
+    roofHoles = holes;
     if (nextKey !== burstsKey) {
       burstsKey = nextKey;
       bursts = burst.map((blast) => ({
@@ -2692,6 +2701,10 @@ export async function mountMapScene(
         breachRadius: blast.breachRadius,
         blastRadius: blast.blastRadius,
       }));
+      opened = holes.length === 0 ? bursts : [...bursts, ...holes];
+      piecesStale = true;
+    } else if (isOpenedElsewhere) {
+      opened = [...bursts, ...holes];
       piecesStale = true;
     }
     symbolsPut = 0;
@@ -2706,7 +2719,15 @@ export async function mountMapScene(
     const blasts =
       view === null
         ? null
-        : blastParts(view.blasts, view.flames, view.scorched, view.time, stillFrames, blastRoom);
+        : blastParts(
+            view.blasts,
+            view.flames,
+            view.scorched,
+            view.time,
+            stillFrames,
+            blastRoom,
+            view.thrown ?? [],
+          );
 
     if (view !== null) {
       for (const figure of view.figures) {

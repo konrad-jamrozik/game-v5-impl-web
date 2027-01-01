@@ -1,8 +1,9 @@
 /**
  * CSIM, Demolition simulator: the Tactical combat behind it, in which one Combatant breaks a Combat map. It goes by the
  * rules, and only what would end the show is taken away: the Combatant is invincible, their Explosives never run out, and
- * the time limit is never reached. The rules know no Tactical combat with one side alone, so an opponent stands somewhere
- * on the Combat map whom nothing shows and who does nothing. Nothing here reads a browser.
+ * the time limit is never reached. The Combatant also has Explosives that the Game build does not have; the weapons of
+ * which that holds are in `rail-weapons.ts`. The rules know no Tactical combat with one side alone, so an opponent stands
+ * somewhere on the Combat map whom nothing shows and who does nothing. Nothing here reads a browser.
  */
 import {
   LEVEL_MAX,
@@ -39,6 +40,41 @@ const NO_TIME_LIMIT = 1_000_000_000;
 
 /** The random outcomes do not matter here: the Combatant throws as exactly as anybody can. */
 const SEED = '1';
+
+/**
+ * The Explosives of this screen alone: each is an Explosive of the Game build of which the Blast reaches so many times as
+ * far as that of the C4 charge. They are no GDRs, since what the game has of them, e.g. a price, nobody has decided.
+ */
+const ELERIUM = [
+  { id: 'elerium_grenade', name: 'Elerium grenade', thrownAs: 'frag_grenade', larger: 1.5 },
+  { id: 'elerium_bomb', name: 'Elerium bomb', thrownAs: 'c4_charge', larger: 2 },
+] as const;
+const LARGER_THAN = 'c4_charge';
+
+/** The Explosives that the Combatant has: those of the Game build, and those of this screen alone. */
+export function demolitionExplosives(ofGame: readonly Explosive[]): readonly Explosive[] {
+  const charge = ofGame.find(({ id }) => id === LARGER_THAN);
+  return [
+    ...ofGame,
+    ...ELERIUM.flatMap(({ id, name, thrownAs, larger }): Explosive[] => {
+      const thrown = ofGame.find((explosive) => explosive.id === thrownAs);
+      return thrown === undefined || charge === undefined
+        ? []
+        : [
+            {
+              ...thrown,
+              id,
+              name,
+              breachRadius: charge.breachRadius * larger,
+              blastRadius: charge.blastRadius * larger,
+              damage: charge.damage,
+              stun: charge.stun,
+              blast: charge.blast,
+            },
+          ];
+    }),
+  ];
+}
 
 const carriedOf = (explosives: readonly Explosive[]): Readonly<Record<string, number>> =>
   Object.fromEntries(explosives.map(({ id }) => [id, CARRIED]));
@@ -220,6 +256,15 @@ export function demolitionOn(
   ] as const) {
     begun = begun.ok ? tools.applyTacticalInput(begun.value, input) : begun;
   }
+  if (!begun.ok) {
+    return begun;
+  }
+  // A setup takes only Explosives of the Game build, so the others are added to the state.
+  const explosives = demolitionExplosives(begun.value.explosives);
+  begun = tools.advanceTacticalCombat(
+    withCombatant({ ...begun.value, explosives }, DEMOLISHER, { explosives: carriedOf(explosives) }),
+    0,
+  );
   if (!begun.ok) {
     return begun;
   }

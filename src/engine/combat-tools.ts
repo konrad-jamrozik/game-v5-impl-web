@@ -19,6 +19,7 @@ import {
   exposures,
   pieceBreaking,
   pieceVoxels,
+  piercingShots,
   sightLines,
   sightTiles,
   startTacticalCombat,
@@ -91,6 +92,7 @@ function tacticalToolsOf(gdrs: GdrCatalog): Tools {
     getTacticalOutlook: ({ state, combatant, tile }) => tacticalOutlook(content, state, combatant, tile),
     getTacticalBlast: ({ state, combatant, explosive, tile }) =>
       tacticalBlast(content, state, combatant, explosive, tile),
+    getPiercingShots: ({ state, combatant, shots }) => piercingShots(content, state, combatant, shots),
     getSightTiles: ({ state, who }) => sightTiles(content, state, who),
     getVoxelsOfFire: ({ state, combatant }) => tacticalVoxelsOfFire(content, state, combatant),
     getSightLines: ({ state, combatant }) => sightLines(content, state, combatant),

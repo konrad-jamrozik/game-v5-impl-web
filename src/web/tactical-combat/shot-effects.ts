@@ -47,6 +47,8 @@ export interface ShotEffect {
   readonly targetId: string | null;
   /** What a hit took of the Combatant it hit, by which its figure flashes; null where it took nothing. */
   readonly harm: ShotHarm | null;
+  /** How many times as fast as that of any other shot everything of it passes, e.g. of a rail minigun; 1 where left out. */
+  readonly pace?: number;
 }
 
 /**
@@ -481,7 +483,7 @@ function energyParts(parts: EffectParts, shot: ShotEffect, look: Energy, age: nu
 }
 
 function addShot(parts: EffectParts, shot: ShotEffect, time: number): void {
-  const age = time - shot.firedAt;
+  const age = (time - shot.firedAt) * (shot.pace ?? 1);
   if (age < 0 || age >= SHOT_EFFECT_TIME) {
     return;
   }

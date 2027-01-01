@@ -116,6 +116,11 @@ interface FightOn {
   readonly isTaken?: (input: TacticalInput) => boolean;
   /** The Tactical inputs that are made right after Begin, e.g. those of a Drill. */
   readonly atBegin?: (begun: TacticalCombatState) => readonly TacticalInput[];
+  /**
+   * CSIM, Demolition simulator: what else happens to the Tactical combat as it goes on, e.g. a shot of a rail weapon: given
+   * the state to which its Ticks led, it answers the one that shows. Nothing else happens where it is left out.
+   */
+  readonly onTicks?: (state: TacticalCombatState) => TacticalCombatState;
   /** TSUITE: whether each is over where it was stopped, also when it has not ended. */
   readonly stopped?: boolean;
   /** TSUITE: why nothing of the one with this number can be watched yet, or at all; null where it can. */
@@ -739,7 +744,7 @@ export function useFight(on: FightOn) {
           if (later === null || !result.ok) {
             return;
           }
-          const combat = result.value.state;
+          const combat = on.onTicks?.(result.value.state) ?? result.value.state;
           keyframes.current = withKeyframe(keyframes.current, combat);
           // End and replay: the end does not cut the fight off; the Map view plays on from it.
           moveOn(

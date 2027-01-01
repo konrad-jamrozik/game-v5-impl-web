@@ -3,7 +3,12 @@
  * Tile, what they broke stays broken, nothing harms them, and their Explosives never run out.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import type { CombatTools, TacticalCombatState, TilePosition } from '../../src/engine/index.ts';
+import {
+  TIME_UNIT,
+  type CombatTools,
+  type TacticalCombatState,
+  type TilePosition,
+} from '../../src/engine/index.ts';
 import { pieceCatalogOfTools } from '../../src/simulators/pieces.ts';
 import { setupContentOf } from '../../src/simulators/team-rows.ts';
 import {
@@ -14,6 +19,8 @@ import {
   ordered,
   putOn,
 } from '../../src/web/tactical-combat/demolition.ts';
+import { mapShown } from '../../src/web/tactical-combat/map-model.ts';
+import { NO_RAIL_FIRE, RAIL_WEAPONS, pulled, railFired } from '../../src/web/tactical-combat/rail-weapons.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 /** The Tactical combat once the Combatant has sent the Explosive and it has burst. */
@@ -72,5 +79,52 @@ describe('CSIM: Demolition simulator', () => {
     const whole = ok(demolitionOn(tools, content, map, pieces, target)!);
     expect(whole.broken).toEqual([]);
     expect(demolisherIn(whole)!.tile).toEqual(target);
+  });
+
+  it('the Elerium grenade breaks Pieces 1.5 times and the Elerium bomb twice as far as the C4 charge', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const pieces = pieceCatalogOfTools(tools);
+    const map = ok(tools.getCombatMaps())[0]!;
+    const state = ok(demolitionOn(tools, setupContentOf(tools)!, map, pieces, null)!);
+    const target = breakableTile(tools, state);
+    const { breachRadius, blastRadius } = state.explosives.find(({ id }) => id === 'c4_charge')!;
+    for (const [id, larger] of [
+      ['elerium_grenade', 1.5],
+      ['elerium_bomb', 2],
+    ] as const) {
+      expect(state.explosives.find((explosive) => explosive.id === id)).toMatchObject({
+        breachRadius: larger * breachRadius,
+        blastRadius: larger * blastRadius,
+      });
+      const burst = afterBlast(
+        tools,
+        ok(ordered(tools, state, { kind: 'bomb', explosive: id, tile: target }, pieces)),
+      );
+      expect(burst.broken.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('a rail weapon goes on firing and breaking for as long as it is told to, and the Combat map stays broken', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const pieces = pieceCatalogOfTools(tools);
+    const map = ok(tools.getCombatMaps())[0]!;
+    const opened = ok(demolitionOn(tools, setupContentOf(tools)!, map, pieces, null)!);
+    const target = breakableTile(tools, opened);
+    const pointed = { point: { x: target.x + 0.5, z: target.y + 0.5 }, lean: { x: 0, z: 0 } };
+    const shown = mapShown(map, pieces);
+    for (const weapon of RAIL_WEAPONS) {
+      let state = opened;
+      let fire = pulled(NO_RAIL_FIRE, weapon, state.time);
+      const spent = 20 * TIME_UNIT;
+      for (let ticks = 0; ticks < spent; ticks += 2) {
+        state = ok(tools.advanceTacticalCombat(state, 2));
+        ({ state, fire } = railFired(tools, state, { combatant: DEMOLISHER, weapon, pointed, shown }, fire));
+      }
+      expect(fire.made).toBe(1 + Math.floor((spent - weapon.spinUp) / weapon.every));
+      expect(state.broken.length).toBeGreaterThan(0);
+      expect(ok(tools.advanceTacticalCombat(state, TIME_UNIT)).broken).toEqual(state.broken);
+    }
   });
 });

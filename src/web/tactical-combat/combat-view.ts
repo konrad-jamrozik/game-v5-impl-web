@@ -21,11 +21,11 @@ import {
   type VoxelPoint,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../shots.ts';
-import type { BlastEffect, BlastHarm, FlameTile, ScorchedTile } from './blast-effects.ts';
+import type { BlastEffect, BlastHarm, FlameTile, ScorchedTile, ThrownChunks } from './blast-effects.ts';
 import type { Mat3 } from './figure-kit.ts';
 import type { FigureBuild } from './figure-parts.ts';
 import { muzzlePoint } from './figure-rig.ts';
-import { heightOfVoxels } from './map-model.ts';
+import { heightOfVoxels, type Burst } from './map-model.ts';
 import type { ShotEffect } from './shot-effects.ts';
 import type { ContactMark, FigureLabel, FigureSymbols, GoToMark } from './symbols.ts';
 
@@ -708,6 +708,9 @@ export interface CombatView {
    * under way, its Blast, and the rubble and the scorch it left.
    */
   readonly blasts: readonly BlastEffect[];
+  /** Demolition simulator: the chunks of what its rail weapons broke and of the roofs that fell, and where those are open. */
+  readonly thrown?: readonly ThrownChunks[];
+  readonly roofHoles?: readonly Burst[];
   /** Blasts on the Map view, Flames: the Burning Tiles, over each of which flames stand. */
   readonly flames: readonly FlameTile[];
   /** Blasts on the Map view, Flames: the Tiles that burn or have burned, whose floor stays scorched. */

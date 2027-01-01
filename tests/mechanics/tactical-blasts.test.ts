@@ -28,6 +28,7 @@ import {
   type Explosive,
 } from '../../src/engine/mechanics/tactical-combat/explosives.ts';
 import { traceShot } from '../../src/engine/mechanics/tactical-combat/fire.ts';
+import { shotsThrough, type PiercingShotAsked } from '../../src/engine/mechanics/tactical-combat/piercing.ts';
 import { groundOf } from '../../src/engine/mechanics/tactical-combat/ground.ts';
 import {
   edgeOf,
@@ -43,6 +44,7 @@ import { TICK, aimTime } from '../../src/engine/mechanics/tactical-combat/shots.
 import {
   advanceTacticalCombat,
   pieceBreaking,
+  piercingShots,
   startTacticalCombat,
   tacticalBlast,
   tacticalContentOf,
@@ -76,6 +78,7 @@ import {
   at,
   begun,
   begunByHand,
+  boxPart,
   combatant,
   combatants,
   field,
@@ -84,6 +87,7 @@ import {
   goTo,
   open,
   ordered,
+  piecesWith,
   reasonOf,
   rejected,
   scene,
@@ -1730,6 +1734,91 @@ describe('TCOMBAT: Explosives in the Session API', () => {
     );
     expect(ok(tools.getPieceBreaking(game, handedBack, middle, 2000))).toEqual([]);
     expect(tools.getPieceBreaking({} as CombatMap, [], middle, 20).ok).toBe(false);
+  });
+});
+
+describe('CSIM: Rail weapons of the Demolition simulator', () => {
+  /** A shot without a stray at the middle of a Tile, by whoever looks at it from straight above. */
+  const shotAt = (tile: TilePosition, radius: number): PiercingShotAsked => ({
+    at: middleOf(tile),
+    lean: { x: 0, y: 0 },
+    radius,
+    aside: 0,
+    upward: 0,
+  });
+
+  it('getPiercingShots breaks the Voxel columns on the way of each shot through every Piece that is as high as the weapon', () => {
+    const near = edgeOf(at(5, 2), 'west');
+    const far = edgeOf(at(8, 2), 'west');
+    let map = withObject(field(), at(3, 2));
+    for (const [tile, kind] of [
+      [at(5, 2), 'wall'],
+      [at(6, 2), 'half_wall'],
+      [at(8, 2), 'wall'],
+    ] as const) {
+      map = withPiece(map, tile, 'west', kind);
+    }
+    const state = begunByHand(scene(map, [carrier(at(1, 2), TEST_FRAG)], [AWAY]));
+    const shots = (...asked: readonly PiercingShotAsked[]) => {
+      const answer = piercingShots(CONTENT, state, A1, asked);
+      if (isRejection(answer)) {
+        throw new Error(answer.message);
+      }
+      return answer;
+    };
+    // The line runs from west to east through the middle of row 2, so it breaks what lies within 0.2 Tiles of that.
+    const reached = WHOLE_EDGE.filter(
+      (column) => Math.abs(columnMiddle(near, column).y - middleOf(at(5, 2)).y) <= 0.2 * TILE_VOXELS,
+    );
+    const one = shots(shotAt(at(10, 2), 20));
+    expect(one.shots[0]).toMatchObject({ to: { x: map.width * TILE_VOXELS, y: middleOf(at(5, 2)).y } });
+    expect(one.shots[0]!.pieces).toMatchObject([
+      { edge: near, piece: 'wall', columns: reached, fell: false },
+      { edge: far, piece: 'wall', columns: reached, fell: false },
+    ]);
+    expect(one.broken).toEqual([
+      { edge: near, columns: reached },
+      { edge: far, columns: reached },
+    ]);
+    // The next shot finds what the one before left, and a Piece of which more than half is broken falls.
+    const two = shots(shotAt(at(10, 2), 20), shotAt(at(10, 2), 50));
+    expect(two.shots[1]!.pieces).toMatchObject([
+      { edge: near, columns: WHOLE_EDGE.filter((column) => !reached.includes(column)), fell: true },
+      { edge: far, fell: true },
+    ]);
+    // Only what is pointed at brings a shot down to something lower than the weapon, and the ground ends it there.
+    const low = shots(shotAt(at(3, 2), 20)).shots[0]!;
+    expect(low.pieces).toMatchObject([{ tile: at(3, 2), piece: 'sandbags' }]);
+    expect(low.to.z).toBe(0);
+    expect(low.to.x).toBeLessThan(near.x * TILE_VOXELS);
+    expect(shots(shotAt(at(10, 2), 0)).broken).toEqual([]);
+    expect(isRejection(piercingShots(CONTENT, state, A1, [{ ...shotAt(at(10, 2), 20), radius: -1 }]))).toBe(
+      true,
+    );
+  });
+
+  it('a Piece falls once none of its Voxel columns that stand on the ground is left, e.g. a tree by its trunk', () => {
+    const pieces = piecesWith([
+      {
+        id: 'tree',
+        name: 'Tree',
+        standsOn: 'tiles',
+        size: [1, 1],
+        movement: null,
+        sight: 'open',
+        shelters: true,
+        opensAs: null,
+        parts: [boxPart([6, 0, 6], [9, 30, 9], 'test_stone'), boxPart([0, 30, 0], [15, 40, 15], 'test_leaf')],
+        variants: [],
+      },
+    ]);
+    const map = withObject(open(12, 8), at(5, 2), 'tree', 0, pieces);
+    const { fire } = groundOf(map, [], GROUND_RULES, [], pieces);
+    const from = { ...middleOf(at(1, 2)), z: 20 };
+    const fellBy = (radius: number) =>
+      shotsThrough(fire, [], from, [shotAt(at(5, 2), radius)]).shots[0]!.pieces;
+    expect(fellBy(5)).toMatchObject([{ piece: 'tree', fell: false }]);
+    expect(fellBy(20)).toMatchObject([{ piece: 'tree', fell: true }]);
   });
 });
 

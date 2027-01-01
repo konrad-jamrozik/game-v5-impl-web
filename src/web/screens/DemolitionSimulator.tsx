@@ -1,14 +1,14 @@
 /**
  * CSIM, Demolition simulator: one Combatant on a Combat map, whom the Game designer puts on any free Tile and tells which
- * Explosive to use on which, to see how the ground breaks. The Tactical combat behind it is made in
- * `tactical-combat/demolition.ts`; what shows of it are the parts in `fight/`, of which every screen is made on which one
+ * Explosive to use on which, or where to fire a rail weapon, to see how the ground breaks. The Tactical combat behind it is
+ * made in `tactical-combat/demolition.ts`, and the shots in `tactical-combat/rail-weapons.ts`; what shows of it are the parts in `fight/`, of which every screen is made on which one
  * shows. The screen keeps nothing, so that it always opens whole, with the time running.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CombatMap, Explosive, TilePosition } from '../../engine/index.ts';
+import { TIME_UNIT, type CombatMap, type Explosive, type TilePosition } from '../../engine/index.ts';
 import { CROWNS_KEY, LEGEND_KEY, LOOK_KEY, ROOFS_KEY, WALLS_KEY } from '../combat-simulator.ts';
 import { mapGroupsOf, missionNamesOn } from '../map-selection.ts';
-import { playSound } from '../sound-player.ts';
+import { playReplaySound, playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import {
   PAUSE_KEY_CODE,
@@ -23,6 +23,7 @@ import type { CombatView, TileTint } from '../tactical-combat/combat-view.ts';
 import {
   DEMOLISHER,
   demolisherIn,
+  demolitionExplosives,
   demolitionOn,
   isUsingExplosive,
   openingExplosive,
@@ -32,6 +33,18 @@ import {
 import { fightContentOf } from '../tactical-combat/fight-content.ts';
 import { mapShown } from '../tactical-combat/map-model.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../tactical-combat/map-scene.ts';
+import {
+  NO_RAIL_FIRE,
+  RAIL_WEAPONS,
+  pulled,
+  railAim,
+  railFired,
+  railPose,
+  railShotEffects,
+  type Pointed,
+  type RailWeapon,
+} from '../tactical-combat/rail-weapons.ts';
+import { NO_ROOF_FALLS, roofsFallen } from '../tactical-combat/roof-falls.ts';
 import {
   OPENING_VIEW_OPTIONS,
   VIEW_OPTIONS_SETTING,
@@ -90,11 +103,15 @@ const FIGHT_KEYS: ReadonlySet<string> = new Set([
 const HELP = [
   {
     heading: 'Pointer',
-    text: 'A click on a Tile has the Combatant use the chosen Explosive on it. Clicks made meanwhile wait, and are followed one after another. A right-click on a Tile sends the Combatant there on foot, and drops the clicks that wait.',
+    text: 'A click on a Tile has the Combatant use the chosen Explosive on it. Clicks made meanwhile wait, and are followed one after another. With a rail weapon, hold the mouse button: the Combatant fires at the pointer for as long as it is held, also while the pointer moves. A right-click on a Tile sends the Combatant there on foot, and drops the clicks that wait.',
   },
   {
     heading: 'Explosives',
-    text: 'Only a Blast breaks a Piece: a shot of a Weapon is stopped by it and breaks nothing. The Map view shows what the Blast would do at the Tile under the pointer: the ring in Accent marks how far it would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. A Rocket bursts on the first Piece in its way, and a thrown Explosive flies over every Piece.',
+    text: 'The Elerium grenade and the Elerium bomb are not in the game: their Blasts reach 1.5 times and twice as far as that of the C4 charge. The Map view shows what the Blast would do at the Tile under the pointer: the ring in Accent marks how far it would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. A Rocket bursts on the first Piece in its way, and a thrown Explosive flies over every Piece.',
+  },
+  {
+    heading: 'Rail weapons',
+    text: 'The Rail gun and the Rail minigun are not in the game. A shot of theirs pierces everything on its way to the rim of the Combat map, and breaks each Voxel column that it goes through. It goes level, and only toward something lower than the weapon it goes down. A Piece falls once more than half of its Voxel columns are broken, or none that stands on the ground is left. A shot of any other Weapon is stopped by a Piece and breaks nothing.',
   },
   {
     heading: 'Combatant',
@@ -102,7 +119,7 @@ const HELP = [
   },
   {
     heading: 'Combat map',
-    text: 'Restore map makes everything whole again and leaves the Combatant where they stand. The button with the name of the Combat map selects another one.',
+    text: 'A roof falls in over each wall that falls, and comes down whole once more than half of what carries it has fallen. Restore map makes everything whole again and leaves the Combatant where they stand. The button with the name of the Combat map selects another one.',
   },
   { heading: 'Run', text: 'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause.' },
   {
@@ -127,7 +144,7 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
   const builtIn = useBuiltInMaps(tools);
   const customs = useCustomMaps();
   const setupContent = useSetupContent(content);
-  const explosives = setupContent?.explosives ?? [];
+  const explosives = useMemo(() => demolitionExplosives(setupContent?.explosives ?? []), [setupContent]);
   const [options, setAllOptions] = useState(OPENING_OPTIONS);
   const setOptions = (change: Partial<ViewOptions>) => {
     setAllOptions((was) => ({ ...was, ...change }));
@@ -147,7 +164,14 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
   );
 
   const [chosen, setChosen] = useState<string | null>(null);
-  const explosive = chosen ?? openingExplosive(explosives);
+  const rail = RAIL_WEAPONS.find(({ id }) => id === chosen) ?? null;
+  const explosive = rail === null ? (chosen ?? openingExplosive(explosives)) : null;
+  /** Where the pointer is, the rail weapon that is fired at it, and what the rail weapons have done. */
+  const pointed = useRef<Pointed | null>(null);
+  const firing = useRef<RailWeapon | null>(null);
+  const railFire = useRef(NO_RAIL_FIRE);
+  /** What has come down of the roofs. */
+  const roofFalls = useRef(NO_ROOF_FALLS);
   const [isPlacing, setPlacing] = useState(false);
   const [waiting, setWaiting] = useState(NOTHING_WAITS);
   /** Why the Combat map cannot be fought on, e.g. one of the Game designer that is not done yet. */
@@ -158,6 +182,27 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
     speed: options.speed,
     scene,
     recording: { content: setupContent, screen: 'combatSimulator', onMission: false, records: false },
+    onTicks: (ticked) => {
+      if (mapPlain === null) {
+        return ticked;
+      }
+      let state = ticked;
+      if (firing.current !== null && pointed.current !== null) {
+        const fired = railFired(
+          tools,
+          state,
+          { combatant: DEMOLISHER, weapon: firing.current, pointed: pointed.current, shown: mapPlain },
+          railFire.current,
+        );
+        railFire.current = fired.fire;
+        for (const sound of fired.sounds) {
+          playReplaySound(sound, fired.fire.made);
+        }
+        ({ state } = fired);
+      }
+      roofFalls.current = roofsFallen(mapPlain, state.broken, roofFalls.current, state.time / TIME_UNIT);
+      return state;
+    },
   });
   const { tactical, orders } = held;
 
@@ -169,6 +214,9 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
     const begun = demolitionOn(tools, setupContent, on, pieces, at);
     setWaiting(NOTHING_WAITS);
     setPlacing(false);
+    firing.current = null;
+    railFire.current = NO_RAIL_FIRE;
+    roofFalls.current = NO_ROOF_FALLS;
     setRefusal(begun === null || begun.ok ? null : begun.error.message);
     if (begun?.ok !== true) {
       held.drop();
@@ -183,6 +231,17 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
       begin(map, null);
     }
   }, [tools, setupContent, map, pieces]);
+
+  // Whoever leaves the window while they fire does not release the mouse button over it.
+  useEffect(() => {
+    const cease = () => {
+      firing.current = null;
+    };
+    window.addEventListener('blur', cease);
+    return () => {
+      window.removeEventListener('blur', cease);
+    };
+  }, []);
 
   // The Explosive stays marked for the pointer, click after click, but for while the Combatant is put somewhere.
   const fightNumber = held.fight?.number ?? null;
@@ -251,6 +310,18 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
     const tile =
       event.kind === 'cancel' ? null : pointedTile(view.inView(view.shown), event.point, event.lean);
     setHover((was) => (was !== null && tile !== null && sameTile(was, tile) ? was : tile));
+    if (event.point !== null) {
+      pointed.current = { point: event.point, lean: event.lean };
+    }
+    if (event.kind === 'release' || event.kind === 'cancel') {
+      firing.current = null;
+    }
+    if (event.kind === 'press' && rail !== null && !isPlacing) {
+      orders.setRejection(null);
+      firing.current = rail;
+      railFire.current = pulled(railFire.current, rail, view.shown.time);
+      return true;
+    }
     if (event.kind === 'click' && tile !== null) {
       clicked(tile, event.button === 'primary');
     }
@@ -300,12 +371,26 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
       isPlacing && hover !== null ? [{ tile: hover, colour: 'positive', strength: 1 }] : [],
     [isPlacing, hover],
   );
+  // A rail weapon is held at the shoulder and pointed at the pointer, and its shots and what they broke are drawn.
+  const [figure] = view.combat?.figures ?? [];
+  const time = view.combat?.time ?? 0;
+  const aim =
+    rail === null || isPlacing || tactical === null || pointed.current === null
+      ? null
+      : railAim(tools, tactical, DEMOLISHER, pointed.current);
   /** What a fight shows besides, e.g. which side of a Tile gives cover, tells nothing here. */
   const combat: CombatView | null =
     view.combat === null
       ? null
       : {
           ...view.combat,
+          figures:
+            rail === null || figure === undefined || (figure.release ?? null) !== null
+              ? view.combat.figures
+              : [railPose(figure, rail, aim, railFire.current, time)],
+          shots: figure === undefined ? [] : railShotEffects(railFire.current, figure, time),
+          thrown: [...railFire.current.thrown, ...roofFalls.current.thrown],
+          roofHoles: roofFalls.current.holes,
           destinationTiles: marked,
           tints: placeTints,
           bars: [],
@@ -366,7 +451,8 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
         <DemolitionPanel
           explosives={explosives}
           explosive={explosive}
-          onExplosive={(id) => {
+          rail={rail}
+          onChoose={(id) => {
             orders.setRejection(null);
             setChosen(id);
             setPlacing(false);
@@ -406,13 +492,21 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
   );
 }
 
+/** How many shots a rail weapon makes, as the panel tells it. */
+const shotsText = ({ every }: RailWeapon): string =>
+  every > TIME_UNIT
+    ? `1 every ${every / TIME_UNIT} Time Units`
+    : `${Math.round((10 * TIME_UNIT) / every)} every 10 Time Units`;
+
 const tilesText = (hundredths: number): string => `${hundredths / 100} Tiles`;
 
 /** What is chosen, what can be done beside the clicks on the Map view, and what came of them. */
 function DemolitionPanel(props: {
   explosives: readonly Explosive[];
   explosive: string | null;
-  onExplosive: (id: string) => void;
+  rail: RailWeapon | null;
+  /** An Explosive or a rail weapon is chosen. */
+  onChoose: (id: string) => void;
   isPlacing: boolean;
   onPlacing: () => void;
   onRestore: () => void;
@@ -424,28 +518,31 @@ function DemolitionPanel(props: {
   const { broken, blast, refusal } = props;
   const chosen = props.explosives.find(({ id }) => id === props.explosive) ?? null;
   const noCombat = broken === null ? 'Nobody is on this Combat map' : null;
+  const choice = (id: string, name: string, isChosen: boolean, testId: string) => (
+    <button
+      key={id}
+      type="button"
+      role="radio"
+      className={`map-editor-brush${isChosen ? ' selected' : ''}`}
+      aria-checked={isChosen}
+      data-testid={testId}
+      data-sound="select"
+      onClick={(event) => {
+        event.currentTarget.blur();
+        props.onChoose(id);
+      }}
+    >
+      {name}
+    </button>
+  );
   return (
     <aside className="map-editor" data-testid="demolition-panel" aria-label="Demolition">
       <section className="map-editor-part" aria-label="Explosive">
         <h2 className="label">Explosive</h2>
         <div className="map-editor-brushes" role="radiogroup" aria-label="Explosive">
-          {props.explosives.map(({ id, name }) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              className={`map-editor-brush${id === props.explosive ? ' selected' : ''}`}
-              aria-checked={id === props.explosive}
-              data-testid={`demolition-explosive-${id}`}
-              data-sound="select"
-              onClick={(event) => {
-                event.currentTarget.blur();
-                props.onExplosive(id);
-              }}
-            >
-              {name}
-            </button>
-          ))}
+          {props.explosives.map(({ id, name }) =>
+            choice(id, name, id === props.explosive, `demolition-explosive-${id}`),
+          )}
         </div>
         {chosen === null ? null : (
           <dl className="pcat-facts" data-testid="demolition-facts">
@@ -463,6 +560,24 @@ function DemolitionPanel(props: {
                 <dd>{tilesText(chosen.burnRadius)}</dd>
               </>
             )}
+          </dl>
+        )}
+      </section>
+      <section className="map-editor-part" aria-label="Rail weapon">
+        <h2 className="label">Rail weapon</h2>
+        <div className="map-editor-brushes" role="radiogroup" aria-label="Rail weapon">
+          {RAIL_WEAPONS.map(({ id, name }) =>
+            choice(id, name, id === props.rail?.id, `demolition-rail-${id}`),
+          )}
+        </div>
+        {props.rail === null ? null : (
+          <dl className="pcat-facts" data-testid="demolition-rail-facts">
+            <dt title="How far a shot goes, through everything on its way">Range</dt>
+            <dd>To the rim</dd>
+            <dt title="How far from its line a shot breaks Voxel columns">Breaks within</dt>
+            <dd>{tilesText(props.rail.radius)}</dd>
+            <dt title="How often it fires while the mouse button is held">Shots</dt>
+            <dd>{shotsText(props.rail)}</dd>
           </dl>
         )}
       </section>

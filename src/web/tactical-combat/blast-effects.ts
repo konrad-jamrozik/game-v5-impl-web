@@ -272,9 +272,86 @@ export function chunksOf(
   },
   bounds: { readonly width: number; readonly height: number },
 ): BlastChunk[] {
+  return cutIntoChunks(
+    boxes,
+    { seed: blast.seed, most: CHUNKS_OF_A_BLAST, longest: 4, power: BURSTS[blast.look].throw },
+    bounds,
+    (from, chance) => {
+      const dx = from.x - blast.point.x;
+      const dz = from.z - blast.point.z;
+      const far = Math.hypot(dx, dz);
+      return {
+        // 1 at the Blast point, and 0 from the breach radius on, where a Voxel column only fell with its Piece.
+        near: clamp01(1 - far / Math.max(0.01, blast.breachRadius)),
+        away: (far > 0.01 ? Math.atan2(dz, dx) : chance(1) * FULL_TURN) + (chance(2) - 0.5) * 1.1,
+      };
+    },
+  );
+}
+
+/** Rail weapons: a shot throws what stands this near to its line, in metres, and the rest only falls. */
+const CUT_REACH = 0.8;
+/** Rail weapons: of what a shot throws this share comes back toward the shooter; the rest flies on along its line. */
+const CUT_BACK = 0.25;
+
+/**
+ * CSIM, Demolition simulator, Rail weapons: the chunks of the Voxel columns that a shot broke which no Piece stops, as
+ * `chunksOf` cuts those of a Blast. What stands at its line, which goes from `from` along `toward`, one metre long, is
+ * thrown out on the far side, `power` times as hard as a `frag` throws it, and what stands over and under it only falls.
+ */
+export function chunksOfCut(
+  boxes: readonly Box[],
+  cut: {
+    readonly seed: number;
+    readonly from: ScenePoint;
+    readonly toward: ScenePoint;
+    readonly power: number;
+    readonly most: number;
+  },
+  bounds: { readonly width: number; readonly height: number },
+): BlastChunk[] {
+  const { from: start, toward } = cut;
+  const ahead = Math.atan2(toward.z, toward.x);
+  return cutIntoChunks(boxes, { ...cut, longest: CHUNK_LENGTH * 1.5 }, bounds, (from, chance) => {
+    const way = { x: from.x - start.x, y: from.y - start.y, z: from.z - start.z };
+    const along = way.x * toward.x + way.y * toward.y + way.z * toward.z;
+    const off = Math.sqrt(Math.max(0, way.x ** 2 + way.y ** 2 + way.z ** 2 - along ** 2));
+    return {
+      near: clamp01(1 - off / CUT_REACH),
+      away: ahead + (chance(1) < CUT_BACK ? Math.PI : 0) + (chance(2) - 0.5) * 1.2,
+    };
+  });
+}
+
+/** CSIM, Demolition simulator, Roofs: the chunks of what comes down by itself, at most `most` of them. */
+export const chunksOfFall = (
+  boxes: readonly Box[],
+  fall: { readonly seed: number; readonly most: number },
+  bounds: { readonly width: number; readonly height: number },
+): BlastChunk[] =>
+  cutIntoChunks(boxes, { ...fall, longest: 4, power: 1 }, bounds, (_, chance) => ({
+    near: 0,
+    away: chance(1) * FULL_TURN,
+  }));
+
+/**
+ * Cuts boxes into chunks, at most `most` of them and none much longer than `longest` metres. `flies` tells of a chunk,
+ * by where its middle stands, which way over the floor it flies, and how hard it is thrown, from 0, where it only falls,
+ * to 1.
+ */
+function cutIntoChunks(
+  boxes: readonly Box[],
+  cut: { readonly seed: number; readonly most: number; readonly longest: number; readonly power: number },
+  bounds: { readonly width: number; readonly height: number },
+  flies: (
+    from: ScenePoint,
+    chance: (salt: number) => number,
+  ) => { readonly near: number; readonly away: number },
+): BlastChunk[] {
   if (boxes.length === 0) {
     return [];
   }
+  const { seed, most, longest, power } = cut;
   // A box that is longer toward the south than toward the east is cut along that length, and its chunks are turned.
   const columns = boxes.map((box) => ({ box, turned: box.sizeZ > box.sizeX }));
   // As long as the chunks may be for the Blast to throw no more than it may; then only some boxes are thrown.
@@ -286,11 +363,10 @@ export function chunksOf(
       (sum, { box, turned }) => sum + cuts(box.sizeY) * across(turned ? box.sizeZ : box.sizeX),
       0,
     );
-  while (count() > CHUNKS_OF_A_BLAST && length < 4) {
+  while (count() > most && length < longest) {
     length *= 1.25;
   }
-  const every = Math.max(1, Math.ceil(count() / CHUNKS_OF_A_BLAST));
-  const power = BURSTS[blast.look].throw;
+  const every = Math.max(1, Math.ceil(count() / most));
   const chunks: BlastChunk[] = [];
   let place = 0;
   for (const { box, turned } of columns) {
@@ -305,18 +381,13 @@ export function chunksOf(
       }
       const part = piece % parts;
       const along = -long / 2 + (long / wide) * (Math.floor(piece / parts) + 0.5);
-      const chance = (salt: number): number => hash(blast.seed * 977 + chunks.length, salt);
+      const chance = (salt: number): number => hash(seed * 977 + chunks.length, salt);
       const from: ScenePoint = {
         x: box.x + (turned ? 0 : along),
         y: box.y - box.sizeY / 2 + high * (part + 0.5),
         z: box.z + (turned ? along : 0),
       };
-      const dx = from.x - blast.point.x;
-      const dz = from.z - blast.point.z;
-      const far = Math.hypot(dx, dz);
-      // 1 at the Blast point, and 0 from the breach radius on, where a Voxel column only fell with its Piece.
-      const near = clamp01(1 - far / Math.max(0.01, blast.breachRadius));
-      const away = (far > 0.01 ? Math.atan2(dz, dx) : chance(1) * FULL_TURN) + (chance(2) - 0.5) * 1.1;
+      const { near, away } = flies(from, chance);
       const chunk = {
         sizeX: (long / wide) * Math.min(every, 2),
         sizeY: high,
@@ -341,7 +412,7 @@ export function chunksOf(
         z: Math.min(bounds.height - 0.15, Math.max(0.15, from.z + Math.sin(away) * speed * flown)),
       };
       const shade = clamp01(1 - 0.5 * near * (0.5 + 0.5 * chance(9)) - 0.1 * chance(11));
-      const own = blast.seed * 977 + chunks.length;
+      const own = seed * 977 + chunks.length;
       chunks.push({
         colour: box.colour,
         material: box.material,
@@ -1775,12 +1846,19 @@ function addFlames(parts: BlastParts, flames: readonly FlameTile[], time: number
 // ---------------------------------------------------------------------------------------------------------------
 // The whole of it
 
+/** CSIM, Demolition simulator: the chunks of what no Blast broke, and when it broke, in Time Units. */
+export interface ThrownChunks {
+  readonly at: number;
+  readonly chunks: readonly BlastChunk[];
+}
+
 /**
  * CSIM, Blasts on the Map view: everything drawn of some Explosives, of the flames over the Burning Tiles, and of the
  * scorched Tiles, at a time of the Tactical combat. Of an Explosive nothing is drawn before its Release took effect.
  * It is drawn under way until it bursts, and then its Blast, and from then on the rubble and the scorch it left. While
  * `still`, the camera stays where it is: the system asks for reduced motion. The puffs and the sparks of the Blasts
- * are written into `room`, which a caller that draws at every frame keeps, so that no frame makes them anew.
+ * are written into `room`, which a caller that draws at every frame keeps, so that no frame makes them anew. `thrown`
+ * are chunks that no Blast threw.
  */
 export function blastParts(
   effects: readonly BlastEffect[],
@@ -1789,8 +1867,14 @@ export function blastParts(
   time: number,
   still = false,
   room: { readonly puffs: Puffs; readonly sparks: Sparks } = { puffs: puffsOf(), sparks: sparksOf() },
+  thrown: readonly ThrownChunks[] = [],
 ): BlastParts {
   const parts = noParts(room.puffs, room.sparks);
+  for (const { at, chunks } of thrown) {
+    for (const chunk of chunks) {
+      parts.chunks.push(chunkSolid(chunk, time - at));
+    }
+  }
   // Of the rubble of more chunks than the Map view draws, that of the earliest Blasts is thinned out.
   let rubbleRoom = RUBBLE_MOST;
   const thinned = new Map<BlastEffect, number>();

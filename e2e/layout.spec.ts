@@ -482,6 +482,11 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
       await expect(id(page, 'demolition-facts')).toBeVisible();
       await expectFits(page, 'the Demolition simulator');
     }
+    for (const weapon of await page.locator('[data-testid^="demolition-rail-rail_"]').all()) {
+      await weapon.click();
+      await expect(id(page, 'demolition-rail-facts')).toBeVisible();
+      await expectFits(page, 'the Demolition simulator with a rail weapon');
+    }
     await id(page, 'demolition-place').click();
     await expectFits(page, 'the Demolition simulator while the Combatant is placed');
   });

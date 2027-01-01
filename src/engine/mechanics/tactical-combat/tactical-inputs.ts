@@ -31,19 +31,20 @@ export const NO_SUCH_COMBATANT = 'The Tactical combat has no such Combatant.';
 /** Why a Release cannot start, for whoever gives the Use explosive. */
 export function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive): string {
   const { name } = unit.c;
+  const one = `${/^[aeiou]/i.test(explosive.name) ? 'An' : 'A'} ${explosive.name}`;
   switch (reason) {
     case 'releasedAlready':
       return `${name} has sent an Explosive in this Phase already.`;
     case 'notCarried':
       return `${name} carries no ${explosive.name}.`;
     case 'tileObject':
-      return `A ${explosive.name} is sent to a Tile that holds no Tile object.`;
+      return `${one} is sent to a Tile that holds no Tile object.`;
     case 'outOfRange':
-      return `A ${explosive.name} is sent to a Tile at a distance of at most ${explosive.range ?? 0} from ${name}.`;
+      return `${one} is sent to a Tile at a distance of at most ${explosive.range ?? 0} from ${name}.`;
     case 'ownTile':
-      return `A ${explosive.name} is sent to another Tile than the one ${name} stands on.`;
+      return `${one} is sent to another Tile than the one ${name} stands on.`;
     case 'anotherTile':
-      return `A ${explosive.name} is set on the Tile ${name} stands on.`;
+      return `${one} is set on the Tile ${name} stands on.`;
   }
 }
 
