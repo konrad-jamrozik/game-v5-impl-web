@@ -167,18 +167,14 @@ function Equipment({ editing, gdrs }: ValuesTabProps) {
           <GroupValues
             editing={editing}
             group="combat_parameters"
-            names={[
-              'weapon_damage_range',
-              'retreat_below_agent_rating_fraction',
-              'retreat_at_enemy_to_agent_rating',
-            ]}
+            names={['weapon_damage_range', 'retreat_below_health_share', 'retreat_enemy_loss_margin']}
             notes={{
               weapon_damage_range:
                 'By which part of the damage of a Weapon that of a single hit lies below or above it at most',
-              retreat_below_agent_rating_fraction:
-                'The Agents consider retreating once what is left of their Combat rating is below this part of it',
-              retreat_at_enemy_to_agent_rating:
-                'They then do where the Combat rating of the Enemies is at least this part of theirs',
+              retreat_below_health_share:
+                'The Agents consider retreating once what is left of their Health is below this part of it',
+              retreat_enemy_loss_margin:
+                'They then fight on only where the Enemies have lost a part of their Health that is larger by more than this',
             }}
           />
         </ValuesPane>

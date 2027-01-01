@@ -65,24 +65,19 @@ function thingOf({ group }: ValuePlace): string {
   return typeof weapon === 'string' ? weapon : group.slice(group.indexOf('.') + 1);
 }
 
-/** Whether a value is one of the formula of the Combat rating, by which a side only decides when it retreats. */
+/** Whether a value is one of the formula of the Combat rating, by which nothing in a Tactical combat goes otherwise. */
 export const isOfRating = ({ group, path }: ValuePlace): boolean =>
   kindOf(group) === 'combat_rating_parameters' || path[0] === 'combat_rating';
 
 /**
  * Tells of the Tactical combats of some people, as one text, all of the changed values and of the Cheats that they can read: as
- * long as it stays the same, each of them goes the same way. With `butRating`, the formula of the Combat rating is left
- * out.
+ * long as it stays the same, each of them goes the same way.
  */
-export function valuesReadWith(
-  { values, cheats }: Changes,
-  butRating = false,
-): (fighters: Fighters) => string {
+export function valuesReadWith({ values, cheats }: Changes): (fighters: Fighters) => string {
   const alwaysHit = cheats?.always_hit ?? null;
-  const changes = changesIn(values).filter((change) => {
-    const of = kindOf(change.group);
-    return !NOT_READ.has(of) && !(butRating && isOfRating(change));
-  });
+  const changes = changesIn(values).filter(
+    (change) => !NOT_READ.has(kindOf(change.group)) && !isOfRating(change),
+  );
   return ({ map, people }) => {
     const there = new Set([
       map,

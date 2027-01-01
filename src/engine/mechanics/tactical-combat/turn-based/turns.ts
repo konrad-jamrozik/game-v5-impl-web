@@ -167,7 +167,6 @@ function stateShown(turns: Turns, before: TacticalCombatState): TacticalCombatSt
     },
     retreating: sim.retreating,
     aiMayRetreat: sim.aiMayRetreat,
-    startRating: sim.startRating,
     shots: sim.shots,
     inputs: copiedList(sim.inputs, before.inputs),
     outcome: shown.outcome,

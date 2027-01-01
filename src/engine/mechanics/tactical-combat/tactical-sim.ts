@@ -143,7 +143,6 @@ export interface Sim {
   readonly tokensSpent: Record<Side, number>;
   retreating: boolean;
   aiMayRetreat: boolean;
-  startRating: number;
   shots: number;
   readonly inputs: TacticalInputRecord[];
   outcome: TacticalCombatState['outcome'];
@@ -247,7 +246,6 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     tokensSpent: { agents: 0, enemies: 0 },
     retreating: state.retreating,
     aiMayRetreat: state.aiMayRetreat,
-    startRating: state.startRating,
     shots: state.shots,
     inputs: [...state.inputs],
     outcome: state.outcome,
@@ -293,7 +291,6 @@ export function stateOf(sim: Sim): TacticalCombatState {
     tacticians: sim.tacticians,
     retreating: sim.retreating,
     aiMayRetreat: sim.aiMayRetreat,
-    startRating: sim.startRating,
     shots: sim.shots,
     inputs: sim.inputs,
     outcome: sim.outcome,

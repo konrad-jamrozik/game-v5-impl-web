@@ -508,16 +508,16 @@ const schemas = {
       id,
       type: z.literal('CombatParameters'),
       weapon_damage_range: decimal,
-      retreat_below_agent_rating_fraction: decimal,
-      retreat_at_enemy_to_agent_rating: decimal,
+      retreat_below_health_share: decimal,
+      retreat_enemy_loss_margin: decimal,
       fallback_weapon: id,
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
       weaponDamageRange: g.weapon_damage_range,
-      retreatBelowAgentRatingFraction: g.retreat_below_agent_rating_fraction,
-      retreatAtEnemyToAgentRating: g.retreat_at_enemy_to_agent_rating,
+      retreatBelowHealthShare: g.retreat_below_health_share,
+      retreatEnemyLossMargin: g.retreat_enemy_loss_margin,
       fallbackWeapon: g.fallback_weapon,
     })),
   CombatRatingParameters: z
@@ -3039,11 +3039,9 @@ function combatParametersProblems(combatParameters: CombatParametersGdr): string
   if (combatParameters.weaponDamageRange.lt(0) || combatParameters.weaponDamageRange.gt(1)) {
     problems.push('CombatParameters: weapon_damage_range must be from 0 to 1');
   }
-  if (
-    combatParameters.retreatBelowAgentRatingFraction.lt(0) ||
-    combatParameters.retreatAtEnemyToAgentRating.lt(0)
-  ) {
-    problems.push('CombatParameters: the retreat thresholds must be at least 0');
+  const { retreatBelowHealthShare, retreatEnemyLossMargin } = combatParameters;
+  if ([retreatBelowHealthShare, retreatEnemyLossMargin].some((share) => share.lt(0) || share.gt(1))) {
+    problems.push('CombatParameters: the retreat thresholds must be from 0 to 1');
   }
   return problems;
 }

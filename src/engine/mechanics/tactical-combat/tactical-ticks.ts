@@ -18,9 +18,9 @@ import {
   damageEffects,
   resolveHit,
   retreatedCheckHolds,
+  type SideHealth,
   type HitResolution,
 } from '../combat/combat.ts';
-import { ratingOfSide } from '../combat/combat-rating.ts';
 import {
   blastHarm,
   blastPlaceOf,
@@ -143,6 +143,7 @@ import {
 import {
   isDucking,
   type TacticalAction,
+  type TacticalCombatant,
   type TacticalBlastPiece,
   type TacticalHarmRecord,
   type TacticalShotRecord,
@@ -182,9 +183,8 @@ export interface Standing {
   readonly facing: Facing;
   readonly kneeling: boolean;
   readonly action: TacticalAction | null;
-  /** Its current Health, in hundredths, and its exhaustion in whole points, rounded up, as a Combat rating reads it. */
+  /** Its current Health, in hundredths. */
   readonly health: number;
-  readonly exhaustion: number;
 }
 
 export const standingOf = (sim: Sim, unit: Unit): Standing => ({
@@ -195,7 +195,6 @@ export const standingOf = (sim: Sim, unit: Unit): Standing => ({
   kneeling: unit.c.kneeling,
   action: unit.c.action,
   health: unit.c.healthHundredths,
-  exhaustion: Math.ceil(unit.c.exhaustionHundredths / 100),
 });
 
 /** What a shot of a Tick is made with: what its shooter sees of its target, and how far it may stray. */
@@ -467,23 +466,18 @@ function givenAway(
 }
 
 /**
- * TAI, Retreat of the Agents' side: the Combat rating (COMBAT, Combat rating) of a side of a Tactical combat as it
- * stands, i.e. of its Combatants Able to fight, with the Health, the armor, and the Explosives they have left.
+ * TAI, Retreat of the Agents' side: the Health of a side as Begin found it and as it is now. It is that of all of its
+ * Combatants who are Able to fight, whether the other side knows of them or not.
  */
-export const ratingOf = (sim: Sim, side: Side): number =>
-  ratingOfSide(
-    sim.units
-      .filter((unit) => unit.able && !unit.standIn && unit.c.side === side)
-      .map(({ c }) => ({
-        attributes: c.attributes,
-        healthHundredths: c.healthHundredths,
-        armorPoints: c.currentArmor,
-        exactExhaustionHundredths: c.exhaustionHundredths,
-        weapon: c.weapon,
-        explosives: c.explosives,
-      })),
-    sim.build.rating,
-  );
+function healthOfSide(sim: Sim, side: Side): SideHealth {
+  const healthOf = (combatants: readonly Readonly<TacticalCombatant>[]): number =>
+    combatants.reduce(
+      (sum, { side: own, condition, healthHundredths }) =>
+        own === side && condition === 'ableToFight' ? sum + healthHundredths : sum,
+      0,
+    );
+  return { start: healthOf(sim.from.begun ?? []), left: healthOf(sim.units.map(({ c }) => c)) };
+}
 
 function end(sim: Sim, outcome: CombatOutcome): void {
   sim.stage = 'ended';
@@ -1871,17 +1865,15 @@ export function takeEffect(
 
 /**
  * TAI, Retreat of the Agents' side: starts the retreat of a side of Agents that its Tactical AI plays when the
- * Retreated check of a Combat holds for the Combat rating of the Agents' side as it stands and that of the opponents it
- * knows of.
+ * Retreated check of a Combat holds for the Health of both sides.
  */
 export function retreatWhenBeaten(sim: Sim): void {
   if (!sim.aiMayRetreat || sim.retreating || !sim.aiOn.agents) {
     return;
   }
   const holds = retreatedCheckHolds(
-    ratingOf(sim, 'agents'),
-    ratingOf(pictureOf(sim, 'agents'), 'enemies'),
-    sim.startRating,
+    healthOfSide(sim, 'agents'),
+    healthOfSide(sim, 'enemies'),
     sim.build.combatParameters,
   );
   if (holds) {
@@ -1934,12 +1926,10 @@ function tick(sim: Sim, randomOf: ShotRandom): void {
     sim.aiMayRetreat &&
     !sim.retreating &&
     sim.aiOn.agents &&
-    (sim.learned.agents !== learned.agents ||
-      sim.units.some((unit) => {
-        const was = before[unit.place];
-        const is = standingOf(sim, unit);
-        return was?.able !== is.able || was.health !== is.health || was.exhaustion !== is.exhaustion;
-      }) ||
+    (sim.units.some((unit) => {
+      const was = before[unit.place];
+      return was?.able !== unit.able || was.health !== unit.c.healthHundredths;
+    }) ||
       found === 0 ||
       agentsAiTurnedOnAt(sim, found))
   ) {

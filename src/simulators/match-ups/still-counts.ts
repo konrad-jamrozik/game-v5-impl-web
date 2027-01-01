@@ -1,8 +1,7 @@
 /**
  * VALUES, How well the winner is foretold: which Tactical combats of a Match-up run still tell of the game with the values
  * that are tried now. Those of a team no longer do once something is otherwise by which they would go otherwise, e.g. the
- * damage of a Weapon that somebody there has. The formula of the Combat rating is left out of this: it only foretells how
- * they end, but for the moment at which a side retreats.
+ * damage of a Weapon that somebody there has. The formula of the Combat rating is none of this: no fight depends on it.
  *
  * A later Game build may fight otherwise in a way that no value tells. So a few of the Combats are fought again to find
  * out. Nothing here reads a browser.
@@ -52,7 +51,7 @@ export function countingWith(
     return () => false;
   }
   const read = [run.head.variant ?? NOTHING_CHANGED, tried ?? NOTHING_CHANGED].map((changes) =>
-    valuesReadWith(changes, true),
+    valuesReadWith(changes),
   );
   /** Whom a team meets, and on which Combat map, before and now. */
   const sites = new Map(

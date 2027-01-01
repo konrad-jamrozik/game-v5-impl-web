@@ -83,7 +83,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 33;
+export const TACTICAL_COMBAT_FORMAT = 34;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -100,7 +100,7 @@ export const COMBAT_MODE_NAMES: Readonly<Record<CombatMode, string>> = {
 export interface TacticalBuild {
   /** COMBAT, CombatParameters: for the damage outcome and the Retreated check. */
   readonly combatParameters: CombatParametersGdr;
-  /** COMBAT, Combat rating: for the same check. */
+  /** COMBAT, Combat rating: for what is told of a side. No rule of a Tactical combat reads it. */
   readonly rating: RatingRules;
   /** TCOMBAT, PieceKind and PieceMaterial: the kinds of Piece of the Game build, with the Voxels of each. */
   readonly pieces: PieceCatalog;
@@ -1078,8 +1078,6 @@ export interface TacticalCombatState {
   readonly retreating: boolean;
   /** TAI, Retreat of the Agents' side: whether the Tactical AI may still start a retreat. */
   readonly aiMayRetreat: boolean;
-  /** The Combat rating the Agents' side had at Begin; 0 during Placement. */
-  readonly startRating: number;
   /** The number of Fires made, from which the random outcomes of the shots of the next derive. */
   readonly shots: number;
   /** The Tactical inputs made after Placement, in order. */
@@ -2575,7 +2573,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const strain = strainRulesOfValue(value['strain']);
   const log = timedOf(value['log'], null) as TacticalLogEntry[] | null;
   const inputs = timedOf(value['inputs'], 'input') as TacticalInputRecord[] | null;
-  const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, startRating, shots, outcome } = value;
+  const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, shots, outcome } = value;
   const { plainView, mode } = value;
   const turn = value['turn'] === null ? null : phaseOfValue(value['turn']);
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
@@ -2607,7 +2605,6 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     typeof aiOn['enemies'] !== 'boolean' ||
     typeof retreating !== 'boolean' ||
     typeof aiMayRetreat !== 'boolean' ||
-    !isWhole(startRating, 0) ||
     !isWhole(shots, 0)
   ) {
     return null;
@@ -2672,7 +2669,6 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     tacticians: { agents: agentsTactician, enemies: enemiesTactician },
     retreating,
     aiMayRetreat,
-    startRating,
     shots,
     inputs,
     outcome: ended ? (outcome as CombatOutcome) : null,

@@ -7,7 +7,6 @@
  * played only to see that it ends and how its Combatants walk; nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
 import type { WeaponCarry } from '../../src/engine/mechanics/tactical-combat/bodies.ts';
 import {
   estimateOf,
@@ -65,7 +64,6 @@ import {
   type Stance,
   type TacticalCombatState,
 } from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
-import { ratingOf } from '../../src/engine/mechanics/tactical-combat/tactical-ticks.ts';
 import { q, ratio } from '../../src/kernel/index.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
@@ -674,24 +672,15 @@ describe('TAI: Stance Fall back', () => {
 });
 
 describe('TAI: Retreat of the Agents side', () => {
-  // The Retreated check as Fixture values: the Agents retreat below half the Combat rating they started with, when
-  // the Combat rating of the Enemies is at least theirs.
+  // The Retreated check as Fixture values: the Agents retreat below half the Health they started with, unless the Enemies
+  // have lost a larger share of theirs.
   const content: TacticalContent = {
     ...CONTENT,
     combatParameters: {
       ...gdrs.combatParameters,
-      retreatBelowAgentRatingFraction: ratio(1, 2),
-      retreatAtEnemyToAgentRating: q(1),
+      retreatBelowHealthShare: ratio(1, 2),
+      retreatEnemyLossMargin: q(0),
     },
-  };
-  const holds = (state: TacticalCombatState): boolean => {
-    const sim = simOf(state, content);
-    return retreatedCheckHolds(
-      ratingOf(sim, 'agents'),
-      ratingOf(sim, 'enemies'),
-      state.startRating,
-      content.combatParameters,
-    );
   };
   /**
    * A fight of 4 Agents and 4 Enemies, far apart, the Enemies by hand, in which only `alive` Agents are still alive, and
@@ -710,10 +699,8 @@ describe('TAI: Retreat of the Agents side', () => {
 
   it('the Tactical AI starts it after the first Tick after which the Retreated check of a Combat holds', () => {
     const even = outnumbered(4);
-    expect(holds(even)).toBe(false);
     expect(next(even).retreating).toBe(false);
     const lost = outnumbered(1);
-    expect(holds(lost)).toBe(true);
     const retreating = next(lost);
     expect(retreating.retreating).toBe(true);
     expect(retreating.log.at(-1)).toEqual({ time: TICK, kind: 'retreat' });
@@ -721,6 +708,21 @@ describe('TAI: Retreat of the Agents side', () => {
     const ended = next(retreating, 100 * STEPS.standard.straight);
     expect(ended).toMatchObject({ stage: 'ended', outcome: 'Retreated' });
     expect(startingAreaAt(layout(ended.map), combatant(ended, A1).tile)).toBe('agents');
+  });
+
+  it('weighs all Enemies, also whom the Agents have not met, and nobody who is out of the fight', () => {
+    // 3 of 4 Agents are lost. The Agents know of no Enemy yet, and the losses of the Enemies count all the same.
+    const withEnemiesAt = (healthHundredths: number, count: number): TacticalCombatState => {
+      let state = outnumbered(1);
+      for (let place = 1; place <= count; place += 1) {
+        state = withValues(state, `enemies-${place}`, { healthHundredths });
+      }
+      return state;
+    };
+    expect(next(withEnemiesAt(0, 3)).retreating).toBe(true);
+    // All four as good as out of the fight have lost more than the Agents, and whoever is out of it has lost everything.
+    const { mostHealthHundredths } = combatant(outnumbered(1), 'enemies-1');
+    expect(next(withEnemiesAt(mostHealthHundredths / 5, 4)).retreating).toBe(false);
   });
 
   it('only while the Tactical AI of the Agents side is on, and not again after a Cancel retreat input', () => {

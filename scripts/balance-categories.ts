@@ -77,8 +77,8 @@ const BY_KIND: Readonly<Record<string, Sorted | Readonly<Record<string, Sorted |
   combat_maps: 'maps_and_team_limits',
   combat_parameters: {
     weapon_damage_range: 'combat',
-    retreat_below_agent_rating_fraction: 'combat',
-    retreat_at_enemy_to_agent_rating: 'combat',
+    retreat_below_health_share: 'combat',
+    retreat_enemy_loss_margin: 'combat',
     fallback_weapon: 'equipment',
   },
   combat_rating_parameters: 'combat_rating',

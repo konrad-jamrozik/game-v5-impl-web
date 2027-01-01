@@ -23,7 +23,7 @@ import {
   valueAt,
 } from '../../../kernel/index.ts';
 import { ratingOfWorth, worthOf } from '../combat/combat-rating.ts';
-import { damageBounds, damageEffects, retreatedCheckHolds } from '../combat/combat.ts';
+import { damageBounds, damageEffects, retreatedCheckHolds, type SideHealth } from '../combat/combat.ts';
 import {
   averageLevel,
   levelFactor,
@@ -376,7 +376,10 @@ export function foughtQuickly(
     isAble ? Math.round(ratingOfWorth(worth, health, armor, exhaustion, content.rating)) : 0;
   const ratingOf = (side: Side): number =>
     members[side].reduce((sum, fighter) => sum + ratingOfFighter(fighter), 0);
-  const startRating = ratingOf('agents');
+  const healthOf = (side: Side): number =>
+    members[side].reduce((sum, fighter) => sum + (fighter.able ? fighter.health : 0), 0);
+  const startHealth = { agents: healthOf('agents'), enemies: healthOf('enemies') };
+  const sideHealth = (side: Side): SideHealth => ({ start: startHealth[side], left: healthOf(side) });
 
   let round = 0;
   /** Of one who is dead, nothing else counts any more. */
@@ -792,7 +795,7 @@ export function foughtQuickly(
     }
     if (retreating !== null) {
       retreating -= 1;
-    } else if (retreatedCheckHolds(ratingOf('agents'), ratingOf('enemies'), startRating, combat)) {
+    } else if (retreatedCheckHolds(sideHealth('agents'), sideHealth('enemies'), combat)) {
       retreating = wholeOf(ground.retreatRounds);
     }
     if (retreating === 0 || round * rules.phaseTime >= rules.timeLimit) {

@@ -279,8 +279,8 @@ export const EXAMPLE_VALUES: Readonly<Record<string, Readonly<Record<string, unk
   tactical_combat_parameters: { health_per_level: 10, incapacitated_health_share: { $decimal: '0.1' } },
   combat_parameters: {
     weapon_damage_range: { $decimal: '0.5' },
-    retreat_below_agent_rating_fraction: { $decimal: '0.5' },
-    retreat_at_enemy_to_agent_rating: { $decimal: '0.8' },
+    retreat_below_health_share: { $decimal: '0.5' },
+    retreat_enemy_loss_margin: { $decimal: '0.1' },
   },
   // Only Shooting accuracy counts, so that the Combat ratings of a test can be worked out by hand.
   combat_rating_parameters: {

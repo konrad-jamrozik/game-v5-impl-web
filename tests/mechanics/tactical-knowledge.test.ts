@@ -41,7 +41,6 @@ import {
   type TacticalContact,
   type TacticalOrderRequest,
 } from '../../src/engine/mechanics/tactical-combat/tactical-state.ts';
-import { ratingOf } from '../../src/engine/mechanics/tactical-combat/tactical-ticks.ts';
 import { command } from '../../src/engine/mechanics/tactical-combat/tactical-ai/tactician.ts';
 import {
   AI,
@@ -225,7 +224,6 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
     const own = ownOf(sim, side);
     const fights = own.map((unit) => choicesOf(state, unit.c.id, content));
     const shots = own.map((unit) => tacticalShots(content, state, unit.c.id, unit.c.tile));
-    const rating = ratingOf(pictureOf(sim, side), otherSide(side));
     command(sim);
     own.forEach((unit, place) => {
       unit.c.ai = { ...UNDECIDED, decided: state.time, decideAt: state.time - ((place + turn) % own.length) };
@@ -238,7 +236,6 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
       fights,
       decided: decided.map(({ unit, order, way }) => [unit.c.id, order, way]),
       shots,
-      rating,
       tactician: sim.tacticians[side],
       tasks: own.map((unit) => [unit.c.task, unit.c.fireTeam, unit.c.ai]),
     };

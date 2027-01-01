@@ -132,8 +132,8 @@ export interface CombatParametersGdr {
   readonly type: 'CombatParameters';
   readonly id: string;
   readonly weaponDamageRange: Rational;
-  readonly retreatBelowAgentRatingFraction: Rational;
-  readonly retreatAtEnemyToAgentRating: Rational;
+  readonly retreatBelowHealthShare: Rational;
+  readonly retreatEnemyLossMargin: Rational;
   /** COMBAT, Ammo: the Fallback Weapon, a Weapon with no price and no ammo_type. */
   readonly fallbackWeapon: string;
 }

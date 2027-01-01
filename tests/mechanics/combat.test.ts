@@ -47,18 +47,19 @@ describe('COMBAT: What damage does', () => {
 });
 
 describe('COMBAT: Combat end', () => {
-  it('the Agents retreat once they are far below where they started and the Enemies are nearly their match', () => {
-    const parameters = {
-      retreatBelowAgentRatingFraction: ratio(2, 5),
-      retreatAtEnemyToAgentRating: ratio(9, 10),
-    };
-    const holds = (agents: number, enemies: number) => retreatedCheckHolds(agents, enemies, 1000, parameters);
-    expect(holds(399, 360)).toBe(true);
-    // Exactly at the fraction of the start is not below it.
-    expect(holds(400, 10_000)).toBe(false);
-    // Weak as they are, they fight on against Enemies who are weaker still.
-    expect(holds(200, 179)).toBe(false);
-    expect(holds(200, 180)).toBe(true);
+  it('the Agents retreat once they have little Health left and the Enemies have not lost clearly more of theirs', () => {
+    const parameters = { retreatBelowHealthShare: ratio(2, 5), retreatEnemyLossMargin: ratio(1, 10) };
+    // The Agents start with a Health of 1,000 and the Enemies with 3,000, so that only the shares can be compared.
+    const holds = (agents: number, enemies: number) =>
+      retreatedCheckHolds({ start: 1000, left: agents }, { start: 3000, left: enemies }, parameters);
+    expect(holds(399, 3000)).toBe(true);
+    // Exactly at the share of the start is not below it.
+    expect(holds(400, 3000)).toBe(false);
+    // They have lost 70%, and fight on only against Enemies who have lost more than 80%.
+    expect(holds(300, 600)).toBe(true);
+    expect(holds(300, 599)).toBe(false);
+    // Nobody can have lost more than all, so a team that has lost 90% always retreats.
+    expect(holds(100, 1)).toBe(true);
   });
 });
 

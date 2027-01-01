@@ -166,10 +166,28 @@ describe('QCOMBAT: how a Quick combat goes', () => {
     let retreats = 0;
     for (const setup of missions) {
       const { result, record } = accepted(foughtQuickly(build, setup, true));
-      const start = record.start.slice(0, setup.agents.length).reduce((sum, { rating }) => sum + rating, 0);
-      const held = record.rounds.findIndex(({ ratings: { agents, enemies } }) =>
-        retreatedCheckHolds(agents, enemies, start, combatParameters),
-      );
+      // How everybody is as each Combat round ends, by what changed in it.
+      const states = [...record.start];
+      const healthOf = (isAgent: boolean): number =>
+        states.reduce(
+          (sum, { condition, healthHundredths }, place) =>
+            place < setup.agents.length === isAgent && condition === 'ableToFight'
+              ? sum + healthHundredths
+              : sum,
+          0,
+        );
+      const start = { agents: healthOf(true), enemies: healthOf(false) };
+      const held = record.rounds.findIndex(({ changed }, place) => {
+        const attacks = record.attacks.filter(({ round }) => round === place + 1);
+        for (const { combatant, now } of [...attacks.flatMap((attack) => attack.changed), ...changed]) {
+          states[combatant] = now;
+        }
+        return retreatedCheckHolds(
+          { start: start.agents, left: healthOf(true) },
+          { start: start.enemies, left: healthOf(false) },
+          combatParameters,
+        );
+      });
       if (result.outcome !== 'Retreated') {
         continue;
       }

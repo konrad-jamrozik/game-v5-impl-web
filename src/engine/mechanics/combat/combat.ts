@@ -6,20 +6,29 @@ import { q, ratio, roundDown, roundUp } from '../../../kernel/index.ts';
 import type { CombatParametersGdr } from '../../../gdr/index.ts';
 import type { Random } from '../../random.ts';
 
+/** COMBAT, Combat end: the Health of those of a side who are Able to fight, in hundredths, at Combat start and now. */
+export interface SideHealth {
+  readonly start: number;
+  readonly left: number;
+}
+
 /**
- * COMBAT, Combat end, the Retreated check: whether the Agents' side retreats, given the Combat rating of each side as it
- * stands and the Combat rating the Agents' side started with. Every fight makes it after each Combat round, a Tactical
- * combat while its automatic retreat is on (TCOMBAT, End of a Tactical combat).
+ * COMBAT, Combat end, the Retreated check: whether the Agents' side retreats. It does once it has less than a share of its
+ * Health left, unless the share of theirs that the Enemies have lost is larger than its own by more than a margin. All
+ * Enemies of the fight count, whether the Agents have met them or not. A Quick combat makes the check after each Combat
+ * round, a Tactical combat while its automatic retreat is on (TCOMBAT, End of a Tactical combat).
  */
 export function retreatedCheckHolds(
-  agentsRating: number,
-  enemiesRating: number,
-  startRating: number,
-  combat: Pick<CombatParametersGdr, 'retreatBelowAgentRatingFraction' | 'retreatAtEnemyToAgentRating'>,
+  agents: SideHealth,
+  enemies: SideHealth,
+  combat: Pick<CombatParametersGdr, 'retreatBelowHealthShare' | 'retreatEnemyLossMargin'>,
 ): boolean {
+  // Both shares are multiplied by both starts, so that nothing is divided.
+  const agentsLost = (agents.start - agents.left) * enemies.start;
+  const enemiesLost = (enemies.start - enemies.left) * agents.start;
   return (
-    q(agentsRating).lt(combat.retreatBelowAgentRatingFraction.mul(startRating)) &&
-    q(enemiesRating).gte(combat.retreatAtEnemyToAgentRating.mul(agentsRating))
+    q(agents.left).lt(combat.retreatBelowHealthShare.mul(agents.start)) &&
+    q(enemiesLost - agentsLost).lte(combat.retreatEnemyLossMargin.mul(agents.start * enemies.start))
   );
 }
 

@@ -14,7 +14,7 @@ const NOTHING_CHANGED: Changes = { values: {} };
 /** A run with only those meetings that would go the same way with the values that are tried. */
 export function countedOf(run: RatingDuelRun, tried: Changes | undefined): RatingDuelRun {
   const [was, now] = [run.head.variant ?? NOTHING_CHANGED, tried ?? NOTHING_CHANGED].map((changes) =>
-    valuesReadWith(changes, true),
+    valuesReadWith(changes),
   ) as [ReturnType<typeof valuesReadWith>, ReturnType<typeof valuesReadWith>];
   return {
     ...run,

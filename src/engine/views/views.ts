@@ -1437,8 +1437,8 @@ export function gameDataView(gdrs: GdrCatalog): GameDataView {
       agentParameters: numbers(gdrs.agentParameters),
       combatParameters: {
         weaponDamageRange: decimalText(gdrs.combatParameters.weaponDamageRange),
-        retreatBelowAgentRatingFraction: decimalText(gdrs.combatParameters.retreatBelowAgentRatingFraction),
-        retreatAtEnemyToAgentRating: decimalText(gdrs.combatParameters.retreatAtEnemyToAgentRating),
+        retreatBelowHealthShare: decimalText(gdrs.combatParameters.retreatBelowHealthShare),
+        retreatEnemyLossMargin: decimalText(gdrs.combatParameters.retreatEnemyLossMargin),
       },
       combatRatingParameters: {
         baseRating: gdrs.combatRatingParameters.baseRating,

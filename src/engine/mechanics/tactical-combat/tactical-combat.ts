@@ -154,7 +154,6 @@ import {
   checkEnd,
   fireSpreadOf,
   firstFireSpreadOf,
-  ratingOf,
   seededShotRandom,
   type ShotRandom,
 } from './tactical-ticks.ts';
@@ -776,7 +775,6 @@ export function startTacticalCombat(
       tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
       retreating: false,
       aiMayRetreat: true,
-      startRating: 0,
       shots: 0,
       inputs: [],
       outcome: null,
@@ -847,13 +845,11 @@ function place(
 /**
  * Placement, Begin: ends Placement and starts the fight at the time 0. Every Combatant then has its weapon lowered
  * and no Tactical order, and is Kneeling and has the Lean as it was placed,
- * and has the Stance and the Task that are its own at Begin, a decision falls due for each at once, and the Agents'
- * side has the Combat rating it starts with. A Tactical combat in which a side has no Combatant Able to fight ends at
- * once, as a Combat does at its start.
+ * and has the Stance and the Task that are its own at Begin, and a decision falls due for each at once. A Tactical combat
+ * in which a side has no Combatant Able to fight ends at once, as a Combat does at its start.
  */
 function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombatState {
   const sim = simOf({ ...state, stage: 'fight', begun: state.combatants }, build);
-  sim.startRating = ratingOf(sim, 'agents');
   // TAI, Fire teams: at Begin the Tactician divides each side into its Fire teams.
   for (const side of SIDES) {
     const own = sim.units.filter((unit) => unit.c.side === side);
@@ -1056,7 +1052,6 @@ export function tacticalStateAt(
       tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
       retreating: false,
       aiMayRetreat: true,
-      startRating: 0,
       shots: 0,
       inputs: [],
       outcome: null,
