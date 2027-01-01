@@ -23,7 +23,10 @@ import {
   goesOnAfter,
   otherwiseIn,
   setupOf,
+  shortRunId,
+  withNote,
   type CombatEnd,
+  type LaunchHead,
   type PersonAfter,
   type RunCombat,
   type RunHead,
@@ -32,6 +35,12 @@ import {
 } from '../../src/simulators/runs/run.ts';
 import { seenFileName, seenFileOf, seenInFile, seenToDrop } from '../../src/simulators/runs/seen-file.ts';
 import { digestOf, lossShareOf } from '../../src/simulators/runs/summary.ts';
+import {
+  LOOKING_FOR_ALL,
+  foundAmong,
+  recordedRuns,
+  type Looking,
+} from '../../src/web/autopilot-runs/recorded-runs.ts';
 import { summaryTables } from '../../src/web/autopilot-runs/summary-lines.ts';
 import { verdictsOf } from '../../src/web/autopilot-runs/what-if-lines.ts';
 import { setupSeedOf, type WhatIf, type WhatIfCombat } from '../../src/simulators/runs/what-if.ts';
@@ -59,6 +68,67 @@ const ended = (outcome: CombatOutcome, out: number): CombatEnd => ({
   time: 1_000,
   agents: Array.from({ length: 10 }, (_, place) => person(place < out ? 1 : 0)),
   enemies: [person(outcome === 'Won' ? 2 : 0)],
+});
+
+describe('ASIM: Recordings', () => {
+  const launch: LaunchHead = {
+    ...{ id: '20270131-120000-k3f9', begun: '2027-01-31T12:00:00.000Z', gameBuild: 'test', times: null },
+    ...{ combats: 'settled', ai: 'basic', runs: 12, why: 'Whether cheaper Armor helps' },
+    pass: {
+      name: 'b-p2w8',
+      number: 2,
+      date: '2027-01-31',
+      step: 6,
+      part: 'Whole Campaigns, the full sample',
+    },
+  };
+  const run = (place: number, turn: number): RunHead => ({
+    ...{
+      id: `${launch.id}-${place}`,
+      launch: launch.id,
+      place,
+      seed: `k3f9-${place}`,
+      campaignSetupSeed: '',
+    },
+    ...{ combats: 'settled', ai: 'basic', gameBuild: 'test', ended: launch.begun, failure: null },
+    ...{ state: 'stopped', turn, ending: null, replayOf: null },
+    outcomes: { Won: 0, Retreated: 0, Wiped: 0 },
+    ms: { turns: 1_000, combats: 0 },
+  });
+  const noted = [
+    { place: 2, text: 'Bad luck' },
+    { place: 2, combat: 7, text: 'One Lieutenant' },
+  ].reduce(withNote, launch);
+  const others = { ...launch, id: '20270130-120000-m2x1' };
+  delete (others as { pass?: unknown }).pass;
+  const all = recordedRuns([
+    { head: noted, runs: [run(1, 30), run(2, 200), run(10, 9)] },
+    { head: others, runs: [{ ...run(1, 50), id: `${others.id}-1`, launch: others.id }] },
+  ]);
+  const found = (looking: Partial<Looking>): readonly string[] =>
+    foundAmong(all, { ...LOOKING_FOR_ALL, by: 'run', down: false, ...looking }).map(({ head }) =>
+      shortRunId(head.id),
+    );
+
+  it('are searched by words, by Balance pass, and by notes, and stand in the order of any column', () => {
+    expect(found({})).toEqual(['m2x1-1', 'k3f9-1', 'k3f9-2', 'k3f9-10']);
+    expect(found({ by: 'turns', down: true })).toEqual(['k3f9-2', 'm2x1-1', 'k3f9-1', 'k3f9-10']);
+    expect(found({ pass: 'b-p2w8' })).toEqual(['k3f9-1', 'k3f9-2', 'k3f9-10']);
+    expect(found({ onlyNoted: true })).toEqual(['k3f9-2']);
+    expect(found({ words: 'armor LIEUTENANT' })).toEqual(['k3f9-2']);
+    // What has nothing in a column stands last, whichever way the others stand.
+    expect(found({ by: 'notes', down: true })[0]).toBe('k3f9-2');
+  });
+
+  it('have one note of each run and of each Combat, and an empty one takes it away', () => {
+    expect(withNote(noted, { place: 2, text: 'Worse luck' }).notes).toEqual([
+      { place: 2, text: 'Worse luck' },
+      { place: 2, combat: 7, text: 'One Lieutenant' },
+    ]);
+    expect(withNote(withNote(noted, { place: 2, text: '' }), { place: 2, combat: 7, text: '' })).toEqual(
+      launch,
+    );
+  });
 });
 
 describe('ASIM: Speed-up', () => {

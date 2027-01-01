@@ -44,7 +44,7 @@ import { several } from '../src/web/autopilot-runs/run-lines.ts';
 import { LEARNED } from './balance-categories.ts';
 import { countOption } from './count-option.ts';
 import { headNow } from './head-now.ts';
-import { JOURNAL_VARIABLE, writtenDown } from './journal.ts';
+import { JOURNAL_VARIABLE, PASS_VARIABLE, writtenDown } from './journal.ts';
 import { keepRun, keptIds, keptIn, keptRunNamed } from './kept-files.ts';
 import type { MatchUpDone, TacticalJob } from './match-ups-fight.ts';
 import { missionFightOf } from './odds-fights.ts';
@@ -57,12 +57,14 @@ import {
   examChanges,
   reasonsToStop,
   refusalsOf,
+  passOfRuns,
   requestInText,
   testsIn,
   timeLeft,
   usedRuns,
   warningOf,
   type BalancePass,
+  type PartPlayed,
   type GateDone,
   type PassStep,
   type Played,
@@ -210,10 +212,14 @@ async function writtenDownOf(
   what: string,
   work: () => Promise<boolean>,
   kind: Pick<Played, 'findsNumbers'> = {},
+  part?: PartPlayed,
 ): Promise<Played> {
   const own = mkdtempSync(join(tmpdir(), 'balance-pass-'));
   const journal = join(own, 'journal.jsonl');
   process.env[JOURNAL_VARIABLE] = journal;
+  if (part !== undefined) {
+    process.env[PASS_VARIABLE] = JSON.stringify(passOfRuns(pass, part));
+  }
   const began = new Date().toISOString();
   say(`${what} …`, '');
   try {
@@ -235,16 +241,17 @@ async function writtenDownOf(
     return played;
   } finally {
     delete process.env[JOURNAL_VARIABLE];
+    delete process.env[PASS_VARIABLE];
     rmSync(own, { recursive: true, force: true });
   }
 }
 
 /** Has a command play, within what is left of the approval. */
-async function played(what: string, { command, options, needs }: Play): Promise<Played> {
+async function played(what: string, { command, options, needs }: Play, part?: PartPlayed): Promise<Played> {
   const now = Date.now();
   refuse(`${what}: this goes beyond the approval`, beyondApproval(pass, needs, now));
   const { runs } = pass.head.request;
-  return await writtenDownOf(what, async () => {
+  const work = async (): Promise<boolean> => {
     const code = await ended(command, [
       ...options,
       ...['--minutes', String(Math.floor(timeLeft(pass, now) / 60_000))],
@@ -255,7 +262,8 @@ async function played(what: string, { command, options, needs }: Play): Promise<
     ]);
     say('');
     return code === 0;
-  });
+  };
+  return await writtenDownOf(what, work, {}, part);
 }
 
 /* What is measured */
@@ -338,6 +346,7 @@ async function measured(tiers: readonly Tier[], measuring: Measuring): Promise<T
     await played(
       `${TIERS[tier]}, ${SIZES[size]}, with ${name}`,
       await playOf(tier, askedOf(tier, measuring)),
+      { tier, size: SIZES[size] },
     );
   }
   const told: TargetsTold[] = [];
@@ -396,7 +405,9 @@ async function begin(): Promise<void> {
       `${keptName(BALANCE_PASSES, last)} is not over yet. An approval holds for one Balance pass.`,
     );
   }
-  const request = requestInText(readFileSync(given, 'utf8'));
+  const asked = requestInText(readFileSync(given, 'utf8'));
+  // A further lap of a Balance pass has a name of its own, so that its request has to say which Balance pass it is.
+  const request = { ...asked, number: asked.number ?? keptIds(folder, BALANCE_PASSES).length + 1 };
   const now = headNow(values.by);
   pass = {
     head: {

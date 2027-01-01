@@ -11,7 +11,11 @@ import {
   createEngine,
   type CombatOutcome,
   type CombatTools,
+  type CurrentLiveWorldStateView,
+  type CurrentRetiredWorldStateView,
   type Engine,
+  type GameDataView,
+  type HistoryEntry,
   type Result,
   type RulesVariant,
   type TacticalCombatResult,
@@ -37,6 +41,7 @@ import {
   type RunTurn,
   type SettledSite,
   type TurnMeasures,
+  type TurnTold,
 } from './run.ts';
 import { readStatsData, statsOf, type RunStats, type StatsData } from './run-stats.ts';
 import { chartEntryOf } from './turn-entry.ts';
@@ -89,8 +94,17 @@ export interface RunOver {
   readonly msOfTurns: number;
 }
 
+/** A Campaign as it stands, from which the names come that are told of its Turns. */
+export interface NamedIn {
+  readonly live: CurrentLiveWorldStateView;
+  readonly retired: CurrentRetiredWorldStateView;
+  readonly game: GameDataView;
+}
+
 /** What a run leaves to whoever has it played. */
 interface RunHost {
+  /** Gives what puts the Turns of a Campaign into words, by how it stands now. The words are those of the game's screens. */
+  readonly tellTurns: (names: NamedIn) => (entry: HistoryEntry) => TurnTold;
   /** Whether it tells what was seen of its Combats, so that they are kept from beginning to end. */
   readonly whole: boolean;
   /** Fights a Tactical combat of the run. */
@@ -210,6 +224,7 @@ class Reader {
   private readonly engine: Engine;
   private readonly whole: boolean;
   private readonly game: Played;
+  private readonly tellTurns: RunHost['tellTurns'];
   private readonly initialAgents: number;
   private readonly turnReader: TurnReader;
   private turns = 0;
@@ -220,9 +235,10 @@ class Reader {
   private seen: SeenCombat[] = [];
   private toldAt = -Infinity;
 
-  constructor(engine: Engine, whole: boolean, game: Played) {
+  constructor(engine: Engine, { whole, tellTurns }: Pick<RunHost, 'whole' | 'tellTurns'>, game: Played) {
     this.engine = engine;
     this.whole = whole;
+    this.tellTurns = tellTurns;
     this.game = game;
     this.initialAgents = value(engine.player.queries.getCurrentLiveWorldState()).agents.length;
     this.turnReader = new TurnReader(game.data.game, game.thresholds);
@@ -290,6 +306,7 @@ class Reader {
     const fresh = history.entries.slice(this.turns);
     this.turns += fresh.length;
     const { openEntry } = history;
+    const tell = fresh.length === 0 ? null : this.tellTurns({ live, retired, game: this.game.data.game });
     const { combats, seen, measures } = this;
     this.combats = [];
     this.seen = [];
@@ -302,6 +319,7 @@ class Reader {
           entry: chartEntryOf(entry),
           moneyAtStart: money.get(entry.turn) ?? null,
           panicAfterHundredths: entry.report.panicAfterHundredths,
+          ...(tell === null ? {} : { told: tell(entry) }),
           ...(measured === undefined ? {} : { measures: { ...measured, actions: entry.actions.length } }),
         };
       }),
@@ -329,7 +347,7 @@ interface Stopping {
 async function played(
   run: string,
   setup: RunSetup,
-  { whole, fight, hear, rest }: RunHost,
+  { whole, tellTurns, fight, hear, rest }: RunHost,
   stopping: Stopping,
 ): Promise<RunOver> {
   const clock = new Clock();
@@ -389,7 +407,7 @@ async function played(
     const { globalConfiguration, campaign, autopilot } = own.session;
     value(await globalConfiguration.set('autosaveLimit', 0));
     value(await campaign.create({ seed: setup.seed }));
-    reader = new Reader(own, whole, game);
+    reader = new Reader(own, { whole, tellTurns }, game);
     const { engagementId } = value(
       await autopilot.engage(
         setup.ai,

@@ -10819,7 +10819,9 @@ input.ssim-seed {
 
 /* ASIM, Launched by a command: who made the launch, and what for. */
 .auto-by {
+  display: inline-block;
   margin-left: 4px;
+  white-space: nowrap;
   padding: 1px 6px;
   border: 1px solid var(--accent);
   color: var(--accent-text);
@@ -12167,6 +12169,123 @@ select.value-refused {
   .auto-run-body .auto-charts {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ASIM, Recordings: every kept run as a line of one table, and below it the one that is selected. */
+.auto-columns[hidden] {
+  display: none;
+}
+
+.auto-recorded {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+  background: var(--surface);
+}
+
+.auto-recorded h2 {
+  font-size: 18px;
+}
+
+.auto-recorded p {
+  margin: 0;
+}
+
+.auto-recorded-words {
+  width: 300px;
+  height: 36px;
+}
+
+.auto-recorded .auto-beside {
+  flex: none;
+  margin-left: 0;
+}
+
+.auto-recorded .auto-beside select {
+  width: 190px;
+}
+
+.auto-recorded .auto-combats table {
+  min-width: 2100px;
+}
+
+/* As high as `LINE` in AutopilotRecordings.tsx. */
+.auto-recorded tbody td {
+  box-sizing: border-box;
+  height: 28px;
+}
+
+.auto-recorded tbody .auto-recorded-space {
+  height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.auto-recorded-by {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.auto-recorded-by:hover {
+  color: var(--text);
+}
+
+.auto-recorded-chosen {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.auto-notes {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--raised);
+  list-style: none;
+}
+
+.auto-run-part {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+
+/* ASIM, Keeping: each Turn is as tall as what is told of it. */
+.auto-turns tbody :is(th, td) {
+  height: auto;
+  padding-block: 6px;
+  vertical-align: top;
+  white-space: normal;
+}
+
+.auto-told {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auto-told .figure {
+  font-size: 12px;
+}
+
+.auto-col-money {
+  width: 76px;
+}
+
+.auto-col-events {
+  width: 40%;
 }
 
 .auto-col-faction {

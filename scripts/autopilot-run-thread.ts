@@ -18,6 +18,7 @@ import {
   type RunSetup,
 } from '../src/simulators/runs/run.ts';
 import { seenFileName, seenFileOf } from '../src/simulators/runs/seen-file.ts';
+import { tellTurns } from '../src/web/autopilot-runs/told-turns.ts';
 import { writeWhole } from './folder-here.ts';
 import { serveJobs } from './side-by-side.ts';
 
@@ -46,6 +47,7 @@ serveJobs(async ({ folder, launch, place, setup, until }: RunJob): Promise<RunDo
   let msOfCombats = 0;
   const played = playRun(id, setup, {
     whole: place <= WHOLE_RUNS,
+    tellTurns,
     fight: async (setupSeed) => {
       const fought = await foughtWhole({ setupSeed });
       msOfCombats += fought.ms;

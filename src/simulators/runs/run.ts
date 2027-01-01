@@ -174,9 +174,34 @@ export interface TurnMeasures {
   readonly armoredPct?: number | null;
 }
 
+/** One line of what the Autopilot AI did in a Turn, as the History View of the game words it. */
+export interface ToldAction {
+  /** The number of the Player action in the Turn, or of the first and last of several that are told as one. */
+  readonly numbers: string;
+  readonly text: string;
+  readonly moneyChange: number;
+}
+
+/** Something that came of a Turn, and whether it is good or bad news. */
+export interface ToldEvent {
+  readonly text: string;
+  readonly tone: 'good' | 'notice' | 'bad';
+}
+
+/**
+ * ASIM, Keeping: a Turn in words: every Player action of the Autopilot AI in its order, and what came of the Turn. The
+ * words are kept and not what they are made of, so that they still read the same when a later Game build has other names.
+ */
+export interface TurnTold {
+  readonly actions: readonly ToldAction[];
+  readonly events: readonly ToldEvent[];
+}
+
 /** An ended Turn of a run: what the game's charts read of it, and Panic after its Advance turn, in hundredths. */
 export interface RunTurn {
   readonly entry: ChartEntry;
+  /** Absent in a run that an earlier Game build kept. */
+  readonly told?: TurnTold;
   readonly moneyAtStart: number | null;
   readonly panicAfterHundredths: number;
   /** Absent in a run that an earlier Game build kept. */
@@ -352,6 +377,27 @@ export interface LaunchTimes {
   readonly atOnce?: number;
 }
 
+/** ASIM, Recordings: for which Balance pass runs were played, and as which part of it. */
+export interface PassOfRuns {
+  /** E.g. "b-k3f9". */
+  readonly name: string;
+  /** Which one it is, counted from the first Balance pass, and the day on which it began, e.g. "2026-12-31". */
+  readonly number: number;
+  readonly date: string;
+  /** BPASS, Balance pass loop: the number of the step; absent for what was played between two laps, e.g. to study an AI. */
+  readonly step?: number;
+  /** What was played, e.g. "Whole Campaigns, the full sample". */
+  readonly part: string;
+}
+
+/** ASIM, Recordings: what a report says of a run, or of one of its Combats. */
+export interface RunNote {
+  /** The number of the run in its launch. */
+  readonly place: number;
+  readonly combat?: number;
+  readonly text: string;
+}
+
 /** Autopilot runs that were started together. */
 export interface LaunchHead extends PlayedWith {
   readonly id: string;
@@ -364,6 +410,19 @@ export interface LaunchHead extends PlayedWith {
   readonly by?: string;
   /** What for, as whoever launched them by a command said. */
   readonly why?: string;
+  /** Absent for those that were played for no Balance pass. */
+  readonly pass?: PassOfRuns;
+  /** They stand here and not with the runs, so that a list that reads only the launches has all of them. */
+  readonly notes?: readonly RunNote[];
+}
+
+/** A launch with one more note, in place of the one about the same run or Combat; an empty one only takes that away. */
+export function withNote({ notes = [], ...launch }: LaunchHead, note: RunNote): LaunchHead {
+  const others = notes.filter(({ place, combat }) => place !== note.place || combat !== note.combat);
+  const all = [...others, ...(note.text === '' ? [] : [note])].sort(
+    (a, b) => a.place - b.place || (a.combat ?? 0) - (b.combat ?? 0),
+  );
+  return { ...launch, ...(all.length === 0 ? {} : { notes: all }) };
 }
 
 /** The identifier of a launch made at `now`, e.g. "20261228-091500-k3f9". */

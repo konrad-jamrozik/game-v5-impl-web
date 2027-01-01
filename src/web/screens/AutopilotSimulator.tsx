@@ -39,12 +39,14 @@ import {
   type PlayedRun,
   type RunPlan,
 } from '../autopilot-runs/launching.ts';
+import { LOOKING_FOR_ALL } from '../autopilot-runs/recorded-runs.ts';
 import { playedWithFacts, several } from '../autopilot-runs/run-lines.ts';
 import { fileNameOf } from '../../simulators/runs/run-files.ts';
 import {
   decidedBy,
   goesOnAfter,
   isFought,
+  playedWith,
   resolvedToday,
   seedOfLaunch,
   seedOfRun,
@@ -54,6 +56,7 @@ import {
   type PlayedWith,
   type Run,
   type RunCombat,
+  type RunHead,
 } from '../../simulators/runs/run.ts';
 import { watchedCombat, type ToWatch } from '../autopilot-runs/watching.ts';
 import type { MissionWatched } from '../missions/mission-on-screen.ts';
@@ -76,8 +79,9 @@ import { notify, setSetting, settingValue, useSnapshot } from '../store.ts';
 import { newSeed } from '../tactical-combat/combat-model.ts';
 import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { tryVariant, useTried } from '../variants/tried.ts';
-import { KeptList, LaunchForm, LaunchedBy } from './AutopilotLaunches.tsx';
-import { RunPane } from './AutopilotRun.tsx';
+import { KeptList, LaunchForm, LaunchedBy, PassOf } from './AutopilotLaunches.tsx';
+import { Recordings } from './AutopilotRecordings.tsx';
+import { RunPane, type RunPart } from './AutopilotRun.tsx';
 import { GainTiles, OutcomeKey, RunsTable } from './AutopilotRuns.tsx';
 import { BesideChoice, LaunchSummary } from './AutopilotSummary.tsx';
 import { CombatPane, type Asked } from './AutopilotWhatIf.tsx';
@@ -144,6 +148,15 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
   // What the middle pane shows of a launch: its runs one by one, or all together, with another launch beside it or none.
   const [view, setView] = useState<'runs' | 'summary'>('runs');
   const [beside, setBeside] = useState<string | null>(null);
+  // What is shown of the chosen run, which stays as it is while the user goes from run to run.
+  const [part, setPart] = useState<RunPart>(
+    opening?.kind === 'run' && opening.combat !== null ? 'combats' : 'turns',
+  );
+
+  // ASIM, Recordings: whether they show, and what the user looked for there, which is still there when they come back.
+  const [showsRecordings, setShowsRecordings] = useState(false);
+  const [looking, setLooking] = useState(LOOKING_FOR_ALL);
+  const [recorded, setRecorded] = useState<string | null>(null);
 
   const [chosen, setChosen] = useState<{ readonly run: string; readonly combat: number | null } | null>(null);
   const [shown, setShown] = useState<CombatShown | null>(null);
@@ -278,13 +291,33 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
     }
   }, [kept.read, allRead, opening]);
 
-  const begin = (plans: readonly RunPlan[]) => {
+  const begin = (plans: readonly RunPlan[], why?: string) => {
     nothingOpensItself();
+    setShowsRecordings(false);
     closeKeptLaunch();
     setShown(null);
     setChosen(null);
     setView('runs');
-    launchRuns(plans);
+    launchRuns(plans, why);
+  };
+  /** ASIM, Replay: plays one more run with all that another one was played with, on another seed. */
+  const playOnAnotherSeed = (played: PlayedWith, id: string) => {
+    void openFolder(false);
+    const setup = { ...playedWith(played), combats: resolvedToday(played), seed: newSeed(Math.random(), '') };
+    begin([{ setup, was: null }], `Another seed of ${shortRunId(id)}`);
+  };
+  /** ASIM, Recordings: shows a kept run as it was played. */
+  const load = ({ id, launch: of }: RunHead, combat: number | null) => {
+    const held = kept.launches.find((each) => each.id === of);
+    if (held === undefined) {
+      return;
+    }
+    nothingOpensItself();
+    setShowsRecordings(false);
+    setView('runs');
+    setPart(combat === null ? 'turns' : 'combats');
+    openKeptLaunch(held);
+    setChosen({ run: id, combat });
   };
   /** Puts into the form all with which some runs were played, so that they are played again with whatever is changed there. */
   const copyToForm = (played: PlayedWith, from: string, runs: number) => {
@@ -396,22 +429,27 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
     onClose();
   };
 
-  // Escape goes back from a Combat to the runs. It never closes the simulator, whose runs may have taken long.
+  // Escape goes back from a Combat, or from the Recordings, to the runs. It never closes the simulator, whose runs may have
+  // taken long.
   useEffect(() => {
-    if (shown === null || watched !== null) {
+    if ((shown === null && !showsRecordings) || watched !== null) {
       return undefined;
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !typingIn(event.target)) {
         event.preventDefault();
-        setShown(null);
+        if (showsRecordings) {
+          setShowsRecordings(false);
+        } else {
+          setShown(null);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [shown, watched]);
+  }, [shown, showsRecordings, watched]);
 
   const watchCombat = useCallback((combat: RunCombat, of: PlayedRun) => {
     if (!isFought(decidedBy(of.setup))) {
@@ -449,8 +487,42 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
       <header className="simulator-head">
         <h1>Autopilot simulator</h1>
         <VariantChoice />
+        <Button
+          testId="auto-open-recordings"
+          tooltip="Every kept Autopilot run in one table, with what it was played for and what was noted of it"
+          pressed={showsRecordings}
+          onClick={() => {
+            setShowsRecordings(!showsRecordings);
+          }}
+        >
+          Recordings
+        </Button>
       </header>
-      <div className={shown === null ? 'auto-columns' : 'auto-columns auto-columns-combat'}>
+      {!showsRecordings ? null : (
+        <Recordings
+          launches={kept.launches}
+          read={allRead}
+          looking={looking}
+          onLooking={setLooking}
+          selected={recorded}
+          onSelect={setRecorded}
+          playRefused={goesOn === null ? null : 'The runs of the last launch still go on'}
+          onLoad={load}
+          onReplay={({ id }) => {
+            void replay([{ id }]);
+          }}
+          onAnotherSeed={(head) => {
+            playOnAnotherSeed(head, head.id);
+          }}
+          onBack={() => {
+            setShowsRecordings(false);
+          }}
+        />
+      )}
+      <div
+        hidden={showsRecordings}
+        className={shown === null ? 'auto-columns' : 'auto-columns auto-columns-combat'}
+      >
         <div className="auto-left">
           <LaunchForm
             choices={choices}
@@ -599,6 +671,7 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
                   <span className="auto-id">{shortRunId(launch.head.id)}</span>
                 </h2>
                 <LaunchedBy head={launch.head} />
+                <PassOf head={launch.head} />
                 {launch.head.why === undefined ? null : (
                   <span className="auto-why" title={launch.head.why} data-testid="auto-launch-why">
                     {launch.head.why}
@@ -698,6 +771,9 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
             <RunPane
               key={run.id}
               run={run}
+              notes={launch.head.notes?.filter(({ place }) => place === run.place) ?? []}
+              part={part}
+              onPart={setPart}
               kept={isKept(run.id)}
               selectedCombat={chosen?.run === run.id ? chosen.combat : null}
               replayRefused={
@@ -740,6 +816,9 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
               }}
               onReplay={() => {
                 void replay([{ id: keptAs(run) }]);
+              }}
+              onAnotherSeed={() => {
+                playOnAnotherSeed(run.setup, keptAs(run));
               }}
               onCopy={() => {
                 copyToForm(run.setup, run.setup.seed, 1);

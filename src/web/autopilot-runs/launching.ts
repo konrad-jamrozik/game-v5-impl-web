@@ -309,8 +309,8 @@ export interface RunPlan {
   readonly was: Run | null;
 }
 
-/** Launches Autopilot runs, unless a launch still goes on. */
-export function launchRuns(plans: readonly RunPlan[]): void {
+/** Launches Autopilot runs, unless a launch still goes on; `why` is what they are to show, where that is known. */
+export function launchRuns(plans: readonly RunPlan[], why?: string): void {
   const first = plans[0];
   if (first === undefined || (current !== null && current.state !== 'over')) {
     return;
@@ -337,6 +337,7 @@ export function launchRuns(plans: readonly RunPlan[]): void {
       runs: runs.length,
       gameBuild: GAME_BUILD,
       times: null,
+      ...(why === undefined ? {} : { why }),
     },
     replays: runs.some(({ replay }) => replay !== null),
     state: 'starting',

@@ -13,6 +13,7 @@ import {
   type RunPlayed,
 } from '../../simulators/runs/playing.ts';
 import type { RunSetup } from '../../simulators/runs/run.ts';
+import { tellTurns } from './told-turns.ts';
 
 export type RunRequest =
   /** Whether it is `whole` says if it tells what was seen of its Combats, so that they are kept. */
@@ -80,6 +81,7 @@ scope.addEventListener('message', ({ data }: MessageEvent<RunRequest>) => {
       const { run, setup, whole } = data;
       const own = playRun(run, setup, {
         whole,
+        tellTurns,
         fight: (setupSeed) => foughtByThePage(run, setupSeed),
         hear: (news, msOfTurns) => {
           tell(

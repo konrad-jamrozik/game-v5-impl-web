@@ -6,15 +6,17 @@
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
 import { deepEqual } from '../src/engine/index.ts';
-import type { KeptKind } from '../src/simulators/kept-files.ts';
+import { keptName, type KeptKind } from '../src/simulators/kept-files.ts';
 import { ODDS_SAMPLES, oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
 import { changesIn, nameOfPlace, valueText, withoutValue } from '../src/simulators/variants/values.ts';
 import type { Variant } from '../src/simulators/variants/variant.ts';
+import type { PassOfRuns } from '../src/simulators/runs/run.ts';
 import { durationText, several } from '../src/web/autopilot-runs/run-lines.ts';
+import { localDay } from '../src/web/campaign-name.ts';
 import { CATEGORIES, LEARNED, categoriesOf, type Category } from './balance-categories.ts';
 import type { Work } from './journal.ts';
 import { keptIds, keptIn } from './kept-files.ts';
-import type { Target, TargetId } from './targets.ts';
+import { TIERS, type Target, type TargetId, type Tier } from './targets.ts';
 import { LIMITED, LIMITED_KINDS, type LimitedKind } from './tier-plays.ts';
 
 /** BALANCE, Permission levels. */
@@ -24,6 +26,8 @@ const TRY_OUT = 2;
 
 /** BALANCE, Balancing request: what the Game designer has approved, once for each Balance pass. */
 interface PassRequest {
+  /** Which Balance pass it is, counted from the first; a further lap has that of the lap before. */
+  readonly number?: number;
   /** The question, and the words with which the Game designer approved the request. */
   readonly why: string;
   readonly approved: string;
@@ -141,6 +145,27 @@ export const BALANCE_PASSES: KeptKind<BalancePass> = {
   lists: ['steps'],
 };
 
+/** What of a Balance pass some Autopilot runs are: a Balance tier, and e.g. "the full sample" of it. */
+export interface PartPlayed {
+  readonly tier: Tier;
+  readonly size: string;
+}
+
+/** BPASS, Balance pass loop: the step in which each Balance tier is played. */
+const STEP_OF: Readonly<Record<Tier, number>> = { limits: 4, 1: 5, 2: 5, 3: 6, 4: 6 };
+
+/** ASIM, Recordings: what the launches of a Balance pass say of it. */
+export const passOfRuns = (
+  { head: { id, begun, request } }: Pick<BalancePass, 'head'>,
+  { tier, size }: PartPlayed,
+): PassOfRuns => ({
+  name: keptName(BALANCE_PASSES, id),
+  number: request.number ?? 1,
+  date: localDay(new Date(begun)),
+  step: STEP_OF[tier],
+  part: `${TIERS[tier].replace(/^\d\. /, '')}, ${size}`,
+});
+
 /* The Balancing request */
 
 const isRecord = (given: unknown): given is Readonly<Record<string, unknown>> =>
@@ -178,12 +203,14 @@ function countOf(given: unknown, what: string, most = Infinity): number {
  *     variants: 4
  *     runs: { fought_campaigns: 60, settled_campaigns: 1000 }
  *     minutes: 180
+ *
+ * A further lap of a Balance pass that is still open also says which one that is, e.g. `number: 2`.
  */
 export function requestInText(text: string): PassRequest {
-  const { why, approved, levels, variants, runs, minutes, until } = recordOf(
+  const { number, why, approved, levels, variants, runs, minutes, until } = recordOf(
     parse(text),
     'A Balancing request',
-    ['why', 'approved', 'levels', 'variants', 'runs', 'minutes', 'until'],
+    ['number', 'why', 'approved', 'levels', 'variants', 'runs', 'minutes', 'until'],
   );
   if (typeof why !== 'string' || why.trim() === '') {
     throw new Error('A Balancing request says in why what the Game designer will know afterwards.');
@@ -200,6 +227,7 @@ export function requestInText(text: string): PassRequest {
     throw new Error(`until is a time like 2027-01-31T18:00-08:00, not ${JSON.stringify(until)}.`);
   }
   return {
+    ...(number === undefined ? {} : { number: countOf(number, 'number') }),
     why: why.trim(),
     approved: approved.trim(),
     levels: Object.fromEntries(

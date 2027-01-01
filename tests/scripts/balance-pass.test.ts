@@ -14,6 +14,7 @@ import { reportLines, timeSpent } from '../../scripts/pass-report.ts';
 import {
   beyondApproval,
   examChanges,
+  passOfRuns,
   reasonsToStop,
   refusalsOf,
   requestInText,
@@ -37,6 +38,9 @@ minutes: 10
 const MINUTE = 60_000;
 const began = '2027-01-31T12:00:00.000Z';
 const after = (minutes: number): number => Date.parse(began) + minutes * MINUTE;
+
+/** ASIM, Recordings: of a further lap, the request says which Balance pass it belongs to. */
+const lap = { ...requestInText(`${REQUEST}number: 2\n`) };
 
 const passWith = (steps: readonly Partial<PassStep>[]): BalancePass => ({
   head: {
@@ -304,5 +308,20 @@ describe('npm run balance:pass', () => {
     });
     expect(readdirSync(folder).sort()).toEqual(['balance_passes', 'request.yaml', 'variants']);
     expect(pass().said).toMatch(/Tactical combats +0 +of 0/);
+  });
+});
+
+describe('ASIM: Recordings', () => {
+  it('have every launch of a Balance pass say which step and which part of it was played', () => {
+    const { head } = passWith([]);
+    const part = passOfRuns(
+      { head: { ...head, request: lap } },
+      { tier: 'limits', size: 'the small sample' },
+    );
+    expect(part).toMatchObject({ name: 'b-k3f9', number: 2, step: 4, part: 'Limit cases, the small sample' });
+    expect(passOfRuns({ head }, { tier: '4', size: 'the full sample' })).toMatchObject({
+      step: 6,
+      part: 'Whole Campaigns, the full sample',
+    });
   });
 });

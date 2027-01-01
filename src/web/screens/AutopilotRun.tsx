@@ -36,6 +36,7 @@ import {
   shortRunId,
   type RunBody,
   type RunCombat,
+  type RunNote,
 } from '../../simulators/runs/run.ts';
 import { combatMapCalled } from '../combat-maps.ts';
 import { decimalText, groupDigits } from '../format.ts';
@@ -43,7 +44,9 @@ import { ratingsRatioText } from '../quick-combat/replay.ts';
 import { useCalm } from '../calm.ts';
 import { Button } from '../ui.tsx';
 import { ChartGrid } from './AutopilotCharts.tsx';
+import { Notes, PlayAgain } from './AutopilotRecordings.tsx';
 import { Parts, useRoundTime } from './AutopilotRuns.tsx';
+import { TurnsTold } from './AutopilotTurns.tsx';
 import { CopyLink } from './FightTimeline.tsx';
 import { LineChart } from './LineChart.tsx';
 import { SeriesChart } from './SeriesChart.tsx';
@@ -393,6 +396,9 @@ const Charts = memo(function Charts({
 
 /* The run */
 
+/** What the left half of a run shows: what the Autopilot AI did in each Turn, or the Combats. */
+export type RunPart = 'turns' | 'combats';
+
 /** What a Replay came to against the run that it plays again; null for a run that is none. */
 function ReplayLine({ run }: { run: PlayedRun }) {
   const of = run.replay?.of.head ?? null;
@@ -429,6 +435,9 @@ function ReplayLine({ run }: { run: PlayedRun }) {
 export function RunPane(props: {
   run: PlayedRun;
   selectedCombat: number | null;
+  notes: readonly RunNote[];
+  part: RunPart;
+  onPart: (part: RunPart) => void;
   /** Whether it is kept, so that it has an address and can be deleted. */
   kept: boolean;
   /** Why a Replay cannot begin now; null where it can. */
@@ -438,6 +447,7 @@ export function RunPane(props: {
   onWhatIf: (combat: RunCombat) => void;
   onStop: () => void;
   onReplay: () => void;
+  onAnotherSeed: () => void;
   onCopy: () => void;
   onDownload: (() => void) | null;
   onDelete: () => void;
@@ -471,14 +481,12 @@ export function RunPane(props: {
               Stop
             </Button>
           ) : (
-            <Button
-              testId="auto-replay"
-              tooltip="Play the run again from its seed, and compare each Turn and each Combat with what they were"
-              disabledReason={props.replayRefused}
-              onClick={props.onReplay}
-            >
-              Replay
-            </Button>
+            <PlayAgain
+              testId="auto"
+              refused={props.replayRefused}
+              onReplay={props.onReplay}
+              onAnotherSeed={props.onAnotherSeed}
+            />
           )}
           <Button
             testId="auto-copy-run"
@@ -544,16 +552,53 @@ export function RunPane(props: {
         ) : null}
       </p>
       <ReplayLine run={run} />
+      <Notes
+        notes={props.notes}
+        onCombat={(n) => {
+          props.onPart('combats');
+          props.onCombat(n);
+        }}
+      />
       {run.failure === null ? null : <p className="tone-bad">{run.failure}</p>}
       <Stats body={body} />
       <div className="auto-run-body">
-        <Combats
-          run={run}
-          selected={props.selectedCombat}
-          onSelect={props.onCombat}
-          onWatch={props.onWatch}
-          onWhatIf={props.onWhatIf}
-        />
+        <div className="auto-run-part">
+          <div className="auto-field-row">
+            <Button
+              testId="auto-part-turns"
+              sound="select"
+              tooltip="What the Autopilot AI did in each Turn, and what came of it"
+              pressed={props.part === 'turns'}
+              onClick={() => {
+                props.onPart('turns');
+              }}
+            >
+              Turn by Turn
+            </Button>
+            <Button
+              testId="auto-part-combats"
+              sound="select"
+              tooltip="Each Combat of the run, to be watched or fought again"
+              pressed={props.part === 'combats'}
+              onClick={() => {
+                props.onPart('combats');
+              }}
+            >
+              Combats
+            </Button>
+          </div>
+          {props.part === 'turns' ? (
+            <TurnsTold body={body} />
+          ) : (
+            <Combats
+              run={run}
+              selected={props.selectedCombat}
+              onSelect={props.onCombat}
+              onWatch={props.onWatch}
+              onWhatIf={props.onWhatIf}
+            />
+          )}
+        </div>
         <Charts id={run.id} setup={setup} gameBuild={head?.gameBuild ?? GAME_BUILD} body={body} />
       </div>
     </section>

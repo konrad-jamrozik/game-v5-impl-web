@@ -2,9 +2,16 @@
  * HVIEW, Turn by Turn table and Player actions list: the Expenditures of a Turn and the lines that list its Player
  * actions, from the Action record of its History entry. Pure presentation; no gameplay rule.
  */
-import type { ActionRecordItem } from '../engine/index.ts';
+import type {
+  ActionRecordItem,
+  CurrentLiveWorldStateView,
+  CurrentRetiredWorldStateView,
+  GameDataView,
+} from '../engine/index.ts';
+import type { ToldAction } from '../simulators/runs/run.ts';
+import { agentNameOf, agentNames } from './agent-names.ts';
 import { groupDigits } from './format.ts';
-import { countedItem } from './item-names.ts';
+import { countedItem, itemNamesOf } from './item-names.ts';
 
 /** HVIEW, Expenditures: the sum of the money changes below 0, as a positive amount. */
 export function expenditures(actions: readonly ActionRecordItem[]): number {
@@ -25,6 +32,34 @@ export interface ActionNames {
   agent(id: string): string;
 }
 
+/** The names of a Campaign by how it stands now, which hold for all of its Turns so far. */
+export function actionNamesIn(
+  live: CurrentLiveWorldStateView | null,
+  retired: CurrentRetiredWorldStateView | null,
+  game: GameDataView | null | undefined,
+): ActionNames {
+  const investigations = new Map(
+    [...(retired?.investigations ?? []), ...(live?.investigations ?? [])].map((each) => [each.id, each]),
+  );
+  const leadNames = new Map([...investigations.values()].map(({ lead, leadName }) => [lead, leadName]));
+  for (const { id, name } of retired?.leads ?? []) {
+    leadNames.set(id, name);
+  }
+  const siteNames = new Map(
+    [...(retired?.missionSites ?? []), ...(live?.missionSites ?? [])].map(({ id, name }) => [id, name]),
+  );
+  const upgradeNames = new Map(live?.agency.upgrades.map(({ id, name }) => [id, name]));
+  const agentNamesById = agentNames(live?.agents, retired?.agents);
+  return {
+    lead: (id) => leadNames.get(id) ?? id,
+    investigationLead: (id) => investigations.get(id)?.leadName ?? id,
+    missionSite: (id) => siteNames.get(id) ?? id,
+    upgrade: (id) => upgradeNames.get(id) ?? id,
+    agent: (id) => agentNameOf(agentNamesById, id),
+    item: itemNamesOf(game),
+  };
+}
+
 /** HVIEW, `buyItems` and `sellItems`: each entry's count and `name`, joined by ", ", e.g. "2 Rifles, 100 Pistol ammo". */
 function entriesText(item: ActionRecordItem, names: ActionNames): string {
   const items = arg(item, 'items');
@@ -38,14 +73,6 @@ function entriesText(item: ActionRecordItem, names: ActionNames): string {
       return `${groupDigits(count)} ${name}`;
     })
     .join(', ');
-}
-
-/** One line of the Player actions list. */
-interface ActionLine {
-  /** The number of the Player action in the Turn, from 1, or of the first and last of the grouped ones, e.g. "1–4". */
-  readonly numbers: string;
-  readonly text: string;
-  readonly moneyChange: number;
 }
 
 function plural(count: number, one: string, many = `${one}s`): string {
@@ -162,8 +189,8 @@ function lineText(
  * the same operation with the same arguments as one line, and so consecutive `hireAgents` items whatever their
  * `count`, whose count and money change are their totals.
  */
-export function actionLines(actions: readonly ActionRecordItem[], names: ActionNames): ActionLine[] {
-  const lines: ActionLine[] = [];
+export function actionLines(actions: readonly ActionRecordItem[], names: ActionNames): ToldAction[] {
+  const lines: ToldAction[] = [];
   let start = 0;
   while (start < actions.length) {
     const first = actions[start] as ActionRecordItem;

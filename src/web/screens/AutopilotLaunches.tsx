@@ -26,6 +26,7 @@ import {
 import { RUNS_FOLDER } from '../../simulators/runs/run-files.ts';
 import type { WhatIfHead } from '../../simulators/runs/what-if.ts';
 import { diceOf } from '../../simulators/variants/variant.ts';
+import { passText, stepText } from '../autopilot-runs/recorded-runs.ts';
 import type { ShownWhatIf } from '../autopilot-runs/what-ifs.ts';
 import { groupDigits } from '../format.ts';
 import { whenText } from '../recordings/recording-lines.ts';
@@ -146,8 +147,8 @@ export function LaunchForm(props: {
         </div>
       </div>
       <label className="field">
-        <span title="The Campaign seed. The same seed gives the same run again. Of several runs, each has this seed with its own number after it, e.g. 4711-3">
-          Seed
+        <span title="The same Campaign seed gives the same run again. Of several runs, each has this seed with its own number after it, e.g. 4711-3. For a single run, a Campaign setup seed does as well">
+          Campaign seed
         </span>
         <span className="auto-field-row">
           <input
@@ -210,6 +211,19 @@ export const LaunchedBy = ({ head }: { head: LaunchHead | null }) =>
   head?.by === undefined ? null : (
     <span className="auto-by" title="Launched by a command">
       {head.by}
+    </span>
+  );
+
+/** ASIM, Launched by a command: the Balance pass to which a launch belongs, beside its name. */
+export const PassOf = ({ head }: { head: LaunchHead | null }) =>
+  head?.pass === undefined ? null : (
+    <span
+      className="auto-by"
+      title={[passText(head.pass), head.pass.name, stepText(head.pass), head.pass.part]
+        .filter((part) => part !== '')
+        .join(' · ')}
+    >
+      Balance pass {head.pass.number}
     </span>
   );
 
@@ -288,6 +302,7 @@ export function KeptList(props: {
               >
                 <strong>
                   {shortRunId(launch.id)} <LaunchedBy head={head} />
+                  <PassOf head={head} />
                 </strong>
                 <span className="num secondary">{whenText(head?.begun ?? first.ended)}</span>
                 {head?.why === undefined ? null : (

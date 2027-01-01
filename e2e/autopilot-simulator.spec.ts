@@ -36,6 +36,9 @@ test('ASIM: whole Campaigns are played, a Replay goes as its run did, and a What
   }
   await expect(id(page, 'auto-speed-up')).toContainText('×', { timeout: 30_000 });
   await expect(id(page, 'auto-run-seed')).toHaveText('browser-1');
+  // Turn by Turn: what the Autopilot AI did is there without playing anything again.
+  await expect(id(page, 'auto-turn-1')).toContainText('Agents');
+  await id(page, 'auto-part-combats').click();
   const combats = await id(page, 'auto-combats').innerText();
 
   // Replay: it plays the same Campaign again, so that there is nothing new to keep.
@@ -93,6 +96,21 @@ test('TREC, ASIM: on the computer that holds the folder, the game shows a run of
   // One seed gives the same Campaign on the screen and by a command.
   await id(page, 'auto-replay').click();
   await expect(id(page, 'auto-replay-line')).toContainText('went exactly the same', { timeout: 60_000 });
+
+  // Recordings: what a command notes of a run stands beside it, also where the browser had the run before.
+  const [, name = ''] = /([a-z0-9]{4}-1)\b/.exec(await said('autopilot-read')) ?? [];
+  await said('autopilot-note', name, 'Worth a look');
+  await page.reload();
+  await id(page, 'auto-open-recordings').click();
+  await id(page, 'auto-recorded-noted').click();
+  await expect(id(page, `auto-recorded-${name}`)).toContainText('Worth a look');
+  await id(page, `auto-recorded-${name}`).click();
+  await id(page, 'auto-recorded-load').click();
+  await expect(id(page, 'auto-notes')).toHaveText('Worth a look');
+  await expect(id(page, 'auto-turn-1')).toContainText('Agents');
+  await id(page, 'auto-another-seed').click();
+  await expect(id(page, 'auto-run-1')).toHaveAttribute('data-state', 'stopped', { timeout: 60_000 });
+  await expect(id(page, 'auto-run-seed')).not.toHaveText('command');
 
   await id(page, 'auto-runs-count').fill('1');
   await id(page, 'auto-combats-settled').click();

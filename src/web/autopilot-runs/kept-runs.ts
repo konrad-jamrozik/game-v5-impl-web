@@ -260,7 +260,12 @@ async function meetFolder(): Promise<void> {
   const isPlayed = (each: Listed | undefined): boolean =>
     each?.kind === 'launch' && each.head.by !== undefined && each.head.times === null;
   for (const name of listed.keys()) {
-    if (!there.has(name)) {
+    if (there.has(name)) {
+      // Those of the runs are only looked at once they are opened, since there are thousands.
+      if (listed.get(name)?.kind === 'launch') {
+        await takeChanged(name, folder);
+      }
+    } else {
       const bytes = await database.read('files', name);
       if (bytes instanceof Uint8Array) {
         await folder.write(name, bytes as Uint8Array<ArrayBuffer>);
@@ -308,10 +313,37 @@ export async function askForRunsFolder(another: boolean): Promise<void> {
   await queued(NOT_WRITTEN, meetFolder);
 }
 
+/**
+ * Takes a file from the folder again where the one there is another: a command may have added something to it since the
+ * browser took it, e.g. a note to a launch, or the Player actions to a run that an earlier Game build kept without them.
+ */
+async function takeChanged(name: string, folder: Folder): Promise<void> {
+  const own = listed.get(name);
+  // That of a launch is small, and a note of the same length leaves its size as it was, so it is read in any case.
+  const size = own?.kind === 'launch' ? null : await folder.bytes(name).catch(() => own?.bytes);
+  if (own === undefined || size === own.bytes) {
+    return;
+  }
+  const bytes = await folder.read(name);
+  const held = bytes === null ? null : keptInFile(await unpacked(bytes).catch(() => ''));
+  // A launch whose end only the browser knows stays as the browser has it.
+  const isOlder =
+    held?.kind === 'launch' && held.head.times === null && own.kind === 'launch' && own.head.times !== null;
+  const isSame = held?.kind === 'launch' && JSON.stringify(held.head) === JSON.stringify(own.head);
+  if (bytes !== null && held !== null && !isOlder && !isSame) {
+    show(new Map([...listed, await take(name, held, bytes)]));
+  }
+}
+
 /** What is kept with an identifier, once the steps before it are done; null where nothing is. */
 async function kept(kind: KeptKind, id: string): Promise<Kept | null> {
   return queued('The browser could not read an Autopilot run', async () => {
-    const bytes = await database.read('files', fileNameOf(kind, id));
+    const name = fileNameOf(kind, id);
+    const folder = await ownFolder();
+    if (folder !== null) {
+      await takeChanged(name, folder);
+    }
+    const bytes = await database.read('files', name);
     return bytes instanceof Uint8Array ? keptInFile(await unpacked(bytes as Uint8Array<ArrayBuffer>)) : null;
   });
 }

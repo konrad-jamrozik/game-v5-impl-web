@@ -8,6 +8,9 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 /** The environment variable that names the file. */
 export const JOURNAL_VARIABLE = 'GAME_V5_JOURNAL';
 
+/** The one that says for which part of a Balance pass a command plays, as the JSON of a `PassOfRuns`. */
+export const PASS_VARIABLE = 'GAME_V5_BALANCE_PASS';
+
 /**
  * What threads do. The Game designer approves how many there may be of the first four. What is fought again was
  * approved when it was fought first.

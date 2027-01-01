@@ -16,7 +16,7 @@
  * - `--folder <folder>`: the folder that was chosen in the game; `recordings-folder.ts` says where it is looked for
  *   without it.
  * - `--runs`: the runs of a launch one by one also where they are more than 50.
- * - `--turns`: a run Turn by Turn as well.
+ * - `--turns`: a run Turn by Turn as well, with every Player action of the Autopilot AI and what came of each Turn.
  * - `--log`: what went on in a Combat, as it went, and whether the code of this checkout fights it the same, or else from
  *   when on it goes otherwise. Where the Combat is not kept from beginning to end, it tells how the code here fights it.
  * - `--json`: what is named as the JSON that its file holds, for a script that computes with it.
@@ -81,6 +81,7 @@ import {
   statGroupsOf,
   textOf,
 } from '../src/web/autopilot-runs/run-lines.ts';
+import { noteText, passText, stepText } from '../src/web/autopilot-runs/recorded-runs.ts';
 import {
   GAP_KEY,
   cellText,
@@ -154,6 +155,20 @@ const linesOfVariant = ({ variant }: Pick<LaunchHead, 'variant'>): readonly stri
 const launchedBy = ({ by, why }: LaunchHead): string | null =>
   by === undefined ? null : `Launched by ${by}${why === undefined ? '' : `: ${why}`}`;
 
+/** The Balance pass for which runs were played, and as which part of it; null for all others. */
+const passLine = ({ pass }: LaunchHead): string | null =>
+  pass === undefined
+    ? null
+    : [`Balance pass ${passText(pass)}, ${pass.name}`, stepText(pass), pass.part]
+        .filter((part) => part !== '')
+        .join(' · ');
+
+/** ASIM, Recordings: what was noted of the runs of a launch, or of one of them. */
+const noteLines = ({ id, notes = [] }: LaunchHead, of?: number): readonly string[] =>
+  notes
+    .filter(({ place }) => of === undefined || place === of)
+    .map((note) => `Note of ${shortRunId(id)}-${note.place}: ${noteText(note)}`);
+
 /** What the runs of a launch gained by going on at once; null where that was not measured. */
 function gainLine({ times, runs }: LaunchHead): string | null {
   const gain = times === null ? null : gainOf(times, runs);
@@ -219,7 +234,7 @@ function tellLaunchInList(launch: LaunchHead, runs: readonly RunHead[]): void {
   const own = runs.filter((run) => run.launch === launch.id);
   say(
     launchLine(launch),
-    ...indented([launchedBy(launch), gainLine(launch)].filter((line) => line !== null)),
+    ...indented([launchedBy(launch), passLine(launch), gainLine(launch)].filter((line) => line !== null)),
     ...indented(own.length > MANY_IN_LIST ? [endsText(own)] : columns(own.map(runRow))),
   );
 }
@@ -256,6 +271,8 @@ function tellLaunches(folder: string, launches: readonly LaunchHead[]): void {
       ...indented(
         [
           launchedBy(launch),
+          passLine(launch),
+          ...noteLines(launch),
           ...linesOfVariant(launch),
           gainLine(launch),
           heads.length === 0 ? null : `The computer worked ${durationText(work / heads.length)} on a run`,
@@ -341,6 +358,21 @@ function turnLines({ body: { turns } }: Run): string[] {
   );
 }
 
+/** What the Autopilot AI did in each Turn, and what came of it. */
+const toldLines = ({ body: { turns } }: Run): string[] =>
+  turns.every(({ told }) => told === undefined)
+    ? ['An earlier Game build kept this run without its Player actions.']
+    : turns.flatMap(({ entry: { turn }, told }) => [
+        `Turn ${turn}`,
+        ...indented([
+          ...(told?.actions ?? []).map(
+            ({ numbers, text, moneyChange }) =>
+              `${numbers}. ${text}${moneyChange === 0 ? '' : `, ${moneyChange < 0 ? '−' : '+'}${groupDigits(Math.abs(moneyChange))} money`}`,
+          ),
+          ...(told?.events ?? []).map(({ text }) => `= ${text}`),
+        ]),
+      ]);
+
 function tellRun(folder: string, run: Run): void {
   const { head, body } = run;
   const { stats, game, combats } = body;
@@ -383,6 +415,11 @@ function tellRun(folder: string, run: Run): void {
   }
   if (values.turns) {
     say('', 'Turn by Turn, as each ended', ...indented(turnLines(run)));
+    say(
+      '',
+      'What the Autopilot AI did in each Turn, and after = what came of it',
+      ...indented(toldLines(run)),
+    );
   }
   say(
     '',

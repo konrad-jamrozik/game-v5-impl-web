@@ -15,6 +15,7 @@ import {
   seedOfRun,
   shortRunId,
   type LaunchHead,
+  type PassOfRuns,
   type PlayedWith,
   type RunHead,
 } from '../src/simulators/runs/run.ts';
@@ -22,7 +23,7 @@ import { isSeenFile, seenToDrop } from '../src/simulators/runs/seen-file.ts';
 import type { RunDone, RunJob } from './autopilot-run-thread.ts';
 import { writeWhole } from './folder-here.ts';
 import { headNow } from './head-now.ts';
-import { writeDown, type WorkKind } from './journal.ts';
+import { PASS_VARIABLE, writeDown, type WorkKind } from './journal.ts';
 import { FIGHT_THREADS, openThreads, type Threads } from './side-by-side.ts';
 
 /** Runs that a command launches: with what, how many, and what they are to show. */
@@ -35,13 +36,17 @@ interface Wanted {
 }
 
 /** The head of a launch that begins now. */
-export const newLaunch = ({ played, runs, why, by }: Wanted): LaunchHead => ({
-  ...played,
-  ...headNow(by),
-  runs,
-  times: null,
-  why,
-});
+export const newLaunch = ({ played, runs, why, by }: Wanted): LaunchHead => {
+  const pass = process.env[PASS_VARIABLE] ?? '';
+  return {
+    ...played,
+    ...headNow(by),
+    runs,
+    times: null,
+    why,
+    ...(pass === '' ? {} : { pass: JSON.parse(pass) as PassOfRuns }),
+  };
+};
 
 /** On how many threads so many runs go on at once. */
 export const threadsFor = (runs: number): number => Math.min(FIGHT_THREADS, runs);

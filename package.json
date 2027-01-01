@@ -37,6 +37,7 @@
     "ai:film": "node scripts/ai-film.ts",
     "ai:flag": "node scripts/ai-flag.ts",
     "ai:same": "node scripts/ai-same.ts",
+    "autopilot:note": "node scripts/autopilot-note.ts",
     "autopilot:read": "node scripts/autopilot-read.ts",
     "autopilot:run": "node scripts/autopilot-run.ts",
     "balance:estimate": "node scripts/balance-estimate.ts",

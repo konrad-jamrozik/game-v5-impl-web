@@ -35,6 +35,7 @@ import {
   triedOf,
   trying,
 } from '../../src/web/variants/tried-variant.ts';
+import { tellTurns } from '../../src/web/autopilot-runs/told-turns.ts';
 import { ok } from '../helpers/engine.ts';
 
 describe('VARIANT: Variant file', () => {
@@ -116,6 +117,7 @@ describe('VARIANT: What a Variant changes', () => {
       { seed: 'variant', combats: 'settled', ai: AUTOPILOT_AIS[0]!.id, turns: 1, variant },
       {
         whole: false,
+        tellTurns,
         fight: () => Promise.reject(new Error('Nobody fights its Missions.')),
         hear: (news) => {
           body = withNews(body, news);
