@@ -515,6 +515,8 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await id(page, 'auto-view-summary').click();
     await expect(id(page, 'auto-summary')).toBeVisible();
     await expectFits(page, 'the Summary of a Launch');
+    await id(page, 'auto-part-combats').click();
+    await expectFits(page, 'the Combats of an Autopilot run');
     await id(page, 'auto-what-if-1').click();
     await expect(id(page, 'auto-count')).toBeVisible();
     await expectFits(page, 'the What-ifs of a Combat');
