@@ -162,11 +162,15 @@ export function standingText(standing: Standing): string {
   }[state];
 }
 
+/** To which end a run came, whatever the Turn was: a Campaign ending, the Turns it was to be played, or its state. */
+export const endOf = (run: Standing): string =>
+  run.ending?.ending ?? (limitOf(run) === null ? run.state : standingOf(run).text);
+
 /** How often some runs came to each end, e.g. "Victory 12, Defeat 7, stopped 1". */
 export function endsText(runs: readonly Standing[]): string {
   const counts = new Map<string, number>();
   for (const run of runs) {
-    const end = run.ending?.ending ?? (limitOf(run) === null ? run.state : standingOf(run).text);
+    const end = endOf(run);
     counts.set(end, (counts.get(end) ?? 0) + 1);
   }
   return [...counts].map(([end, count]) => `${end} ${groupDigits(count)}`).join(', ');

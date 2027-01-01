@@ -12198,19 +12198,6 @@ select.value-refused {
   height: 36px;
 }
 
-.auto-recorded .auto-beside {
-  flex: none;
-  margin-left: 0;
-}
-
-.auto-recorded .auto-beside select {
-  width: 190px;
-}
-
-.auto-recorded .auto-combats table {
-  min-width: 2100px;
-}
-
 /* As high as `LINE` in AutopilotRecordings.tsx. */
 .auto-recorded tbody td {
   box-sizing: border-box;
@@ -12223,8 +12210,22 @@ select.value-refused {
   border: 0;
 }
 
+/* The name of a column gives way before its funnel does. */
+.auto-recorded-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.num > .auto-recorded-head {
+  justify-content: flex-end;
+}
+
 .auto-recorded-by {
+  min-width: 0;
+  overflow: hidden;
   padding: 0;
+  text-overflow: ellipsis;
   border: 0;
   background: none;
   color: inherit;
@@ -12236,6 +12237,83 @@ select.value-refused {
 
 .auto-recorded-by:hover {
   color: var(--text);
+}
+
+.auto-filter {
+  display: block;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.auto-filter:hover,
+.auto-filter[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.auto-filter svg {
+  display: block;
+}
+
+.auto-filter-on,
+.auto-filter-on:hover {
+  color: var(--accent);
+}
+
+.auto-filter-on path {
+  fill: currentColor;
+}
+
+.auto-filter-list {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) 1fr;
+  min-width: 220px;
+  max-height: 60vh;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  background: var(--background);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+  overflow: hidden auto;
+}
+
+.auto-filter-list > label {
+  display: grid;
+  align-items: center;
+  padding: 4px 10px;
+  column-gap: 10px;
+  color: var(--text);
+  font: 13px var(--font-body);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  cursor: pointer;
+}
+
+.auto-filter-list > label:hover {
+  background: var(--raised);
+}
+
+.auto-filter-list .figure {
+  font-size: 12px;
+  text-align: right;
+}
+
+/* It is pulled from both sides of the line between two columns, but the cell clips what lies beyond it. */
+.auto-recorded-edge {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 7px;
+  border-right: 1px solid var(--border);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.auto-recorded-edge:hover,
+.auto-recorded-edge:active {
+  border-right: 2px solid var(--accent);
 }
 
 .auto-recorded-chosen {

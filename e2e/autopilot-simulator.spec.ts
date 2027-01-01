@@ -102,8 +102,20 @@ test('TREC, ASIM: on the computer that holds the folder, the game shows a run of
   await said('autopilot-note', name, 'Worth a look');
   await page.reload();
   await id(page, 'auto-open-recordings').click();
-  await id(page, 'auto-recorded-noted').click();
+  await id(page, 'auto-recorded-filter-notes').click();
+  await id(page, 'auto-recorded-choices').getByText('With notes').click();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'auto-recorded-choices')).toHaveCount(0);
   await expect(id(page, `auto-recorded-${name}`)).toContainText('Worth a look');
+  // A column keeps the width that its edge was pulled to.
+  const edge = id(page, 'auto-recorded-edge-run');
+  await edge.scrollIntoViewIfNeeded();
+  const { x, y } = (await edge.boundingBox())!;
+  await page.mouse.move(x + 3, y + 5);
+  await page.mouse.down();
+  await page.mouse.move(x + 103, y + 5);
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - x)).toBe(100);
   await id(page, `auto-recorded-${name}`).click();
   await id(page, 'auto-recorded-load').click();
   await expect(id(page, 'auto-notes')).toHaveText('Worth a look');

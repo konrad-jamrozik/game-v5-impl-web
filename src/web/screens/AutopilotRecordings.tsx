@@ -1,15 +1,16 @@
 /**
  * ASIM, Recordings: every kept Autopilot run in one table, in which the user finds the one that a report names or that
- * looks interesting, loads it, has it played again, or plays another Campaign like it on another seed.
+ * looks interesting, loads it, has it played again, or plays another Campaign like it on another seed. Unlike in the
+ * tables of the game, the user sets how wide each column is.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LEAST_WIDTH, MOST_WIDTH, within, type Choices } from '../autopilot-runs/choices.ts';
 import type { KeptLaunch } from '../autopilot-runs/kept-runs.ts';
 import {
   RECORDED_COLUMNS,
+  filtersOf,
   foundAmong,
   noteText,
-  passText,
-  passesIn,
   recordedRuns,
   type Looking,
   type RecordedRun,
@@ -18,6 +19,7 @@ import { several, standingText } from '../autopilot-runs/run-lines.ts';
 import { shortRunId, type RunHead } from '../../simulators/runs/run.ts';
 import { groupDigits } from '../format.ts';
 import { Button } from '../ui.tsx';
+import { ColumnHead } from './AutopilotRecordingsHead.tsx';
 
 /** How high a line is, in pixels; `.auto-recorded` in `styles.css` has the same. */
 const LINE = 28;
@@ -30,6 +32,8 @@ export function Recordings(props: {
   read: boolean;
   looking: Looking;
   onLooking: (looking: Looking) => void;
+  widths: Choices['widths'];
+  onWidths: (widths: Choices['widths']) => void;
   selected: string | null;
   onSelect: (id: string) => void;
   /** Why no run can be played now; null where one can. */
@@ -42,8 +46,8 @@ export function Recordings(props: {
 }) {
   const { launches, looking, onLooking } = props;
   const all = useMemo(() => recordedRuns(launches), [launches]);
-  const passes = useMemo(() => passesIn(all), [all]);
   const found = useMemo(() => foundAmong(all, looking), [all, looking]);
+  const filters = filtersOf(looking);
   const selected = all.find(({ head }) => head.id === props.selected) ?? null;
   return (
     <section className="pane auto-recorded" aria-label="Recordings" data-testid="auto-recordings">
@@ -64,41 +68,24 @@ export function Recordings(props: {
             onLooking({ ...looking, words: event.target.value });
           }}
         />
-        <label className="auto-beside">
-          <span className="secondary">Balance pass</span>
-          <select
-            data-testid="auto-recorded-pass"
-            value={looking.pass ?? ''}
-            onChange={(event) => {
-              onLooking({ ...looking, pass: event.target.value === '' ? null : event.target.value });
+        {filters.length === 0 ? null : (
+          <Button
+            testId="auto-recorded-clear"
+            tooltip={filters.map(({ column, chosen }) => `${column.name}: ${chosen.join(', ')}`).join('\n')}
+            onClick={() => {
+              onLooking({ ...looking, chosen: {} });
             }}
           >
-            <option value="">All runs</option>
-            {passes.map((pass) => (
-              <option key={pass.name} value={pass.name}>
-                {passText(pass)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          testId="auto-recorded-noted"
-          sound="select"
-          tooltip="Only the runs of which a report says something"
-          pressed={looking.onlyNoted}
-          onClick={() => {
-            onLooking({ ...looking, onlyNoted: !looking.onlyNoted });
-          }}
-        >
-          With notes
-        </Button>
+            {filters.length === 1 ? 'Clear the filter' : `Clear ${filters.length} filters`}
+          </Button>
+        )}
         <span className="auto-run-buttons">
           <Button testId="auto-recorded-back" onClick={props.onBack}>
             Back
           </Button>
         </span>
       </header>
-      <Table {...props} found={found} />
+      <Table {...props} all={all} found={found} />
       {found.length === 0 ? (
         <p className="muted">{props.read ? 'No run is found.' : 'Reading the kept runs.'}</p>
       ) : null}
@@ -109,15 +96,26 @@ export function Recordings(props: {
 
 /** The table. Thousands of lines would take long to draw, so only those in sight are there, and space for the others. */
 function Table(props: {
+  all: readonly RecordedRun[];
   found: readonly RecordedRun[];
   looking: Looking;
   onLooking: (looking: Looking) => void;
+  widths: Choices['widths'];
+  onWidths: (widths: Choices['widths']) => void;
   selected: string | null;
   onSelect: (id: string) => void;
   onLoad: (run: RunHead, combat: number | null) => void;
 }) {
-  const { found, looking, onLooking } = props;
+  const { found, looking } = props;
   const scrolled = useRef<HTMLDivElement>(null);
+  // The column whose edge is being pulled. Its width is kept once the edge is let go.
+  const [pulled, setPulled] = useState<Choices['widths']>({});
+  const widths = { ...props.widths, ...pulled };
+  const widthOf = ({ key, width }: (typeof RECORDED_COLUMNS)[number]): number => widths[key] ?? width;
+  const keepWidth = (key: string, width: number) => {
+    setPulled({});
+    props.onWidths({ ...props.widths, [key]: within(width, LEAST_WIDTH, MOST_WIDTH, LEAST_WIDTH) });
+  };
   const [top, setTop] = useState(0);
   // Another search or order begins at its first line.
   useEffect(() => {
@@ -146,37 +144,47 @@ function Table(props: {
         setTop(Math.floor(currentTarget.scrollTop / (4 * LINE)) * 4 * LINE);
       }}
     >
-      <table data-testid="auto-recorded" aria-rowcount={found.length}>
+      <table
+        data-testid="auto-recorded"
+        aria-rowcount={found.length}
+        style={{ minWidth: RECORDED_COLUMNS.reduce((sum, column) => sum + widthOf(column), 0) }}
+      >
         <colgroup>
-          {RECORDED_COLUMNS.map(({ key, width }) => (
-            <col key={key} {...(width === undefined ? {} : { style: { width } })} />
+          {RECORDED_COLUMNS.map((column, place) => (
+            // The last one also takes what the others leave, so that none of them becomes wider than it was made.
+            <col
+              key={column.key}
+              {...(place === RECORDED_COLUMNS.length - 1 ? {} : { style: { width: widthOf(column) } })}
+            />
           ))}
         </colgroup>
         <thead>
           <tr>
-            {RECORDED_COLUMNS.map(({ key, name, help, isNumber }) => {
-              const isBy = looking.by === key;
-              return (
-                <th
-                  key={key}
-                  className={isNumber === true ? 'num' : undefined}
-                  title={help}
-                  aria-sort={isBy ? (looking.down ? 'descending' : 'ascending') : 'none'}
-                >
-                  <button
-                    type="button"
-                    className="auto-recorded-by"
-                    data-testid={`auto-recorded-by-${key}`}
-                    onClick={() => {
-                      onLooking({ ...looking, by: key, down: isBy ? !looking.down : false });
-                    }}
-                  >
-                    {name}
-                    {isBy ? (looking.down ? ' ▼' : ' ▲') : ''}
-                  </button>
-                </th>
-              );
-            })}
+            {RECORDED_COLUMNS.map((column, place) => (
+              <ColumnHead
+                key={column.key}
+                column={column}
+                runs={props.all}
+                looking={looking}
+                onLooking={props.onLooking}
+                onWidth={(width, isSet) => {
+                  if (isSet) {
+                    keepWidth(column.key, width);
+                  } else {
+                    setPulled({ [column.key]: within(width, LEAST_WIDTH, MOST_WIDTH, LEAST_WIDTH) });
+                  }
+                }}
+                onFit={() => {
+                  const [head, cell] = ['thead tr', 'tbody .auto-row'].map(
+                    (row) => scrolled.current?.querySelector(row)?.children[place],
+                  );
+                  if (head !== undefined && cell !== undefined) {
+                    const texts = new Set(found.map((run) => column.text(run)));
+                    keepWidth(column.key, Math.max(widthOfHead(head), widestIn(cell, texts)));
+                  }
+                }}
+              />
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -221,6 +229,23 @@ function Table(props: {
       </table>
     </div>
   );
+}
+
+/** How wide a header has to be for its name, for the arrow that stands there once the lines are in its order, and its funnel. */
+const widthOfHead = (head: Element): number =>
+  [...head.querySelectorAll('button')].reduce((sum, { scrollWidth }) => sum + scrollWidth, 32);
+
+/** How wide a cell has to be for the widest of some texts. Most of them stand in lines that are not drawn. */
+function widestIn(cell: Element, texts: ReadonlySet<string>): number {
+  const { font, letterSpacing, wordSpacing, paddingLeft, paddingRight } = getComputedStyle(cell);
+  const pen = document.createElement('canvas').getContext('2d');
+  if (pen === null) {
+    return cell.scrollWidth;
+  }
+  Object.assign(pen, { font, letterSpacing, wordSpacing });
+  const widest = [...texts].reduce((most, text) => Math.max(most, pen.measureText(text).width), 0);
+  // One more pixel, since a text that is cut short by a part of one ends in "…" as well.
+  return Math.ceil(widest + Number.parseFloat(paddingLeft) + Number.parseFloat(paddingRight)) + 1;
 }
 
 /** The run that is selected: all that was noted of it, and what can be done with it. */

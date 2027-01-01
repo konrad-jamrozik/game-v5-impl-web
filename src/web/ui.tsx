@@ -311,6 +311,19 @@ export function SortMark<K extends string>(props: { tiers: readonly SortTier<K>[
   );
 }
 
+/** VIS, Tables: what stands on the control that filters a table by a column. */
+export const FunnelIcon = ({ size = 14 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+    <path
+      d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 /** The value of `aria-sort` for a column: only the first tier is announced as the table's sort. */
 export function ariaSort<K extends string>(
   tiers: readonly SortTier<K>[],

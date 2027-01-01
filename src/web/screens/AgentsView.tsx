@@ -32,7 +32,7 @@ import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { act, settingValue, theEngine, type Snapshot } from '../store.ts';
 import type { SortTier } from '../table-sort.ts';
-import { Button, withShortcut } from '../ui.tsx';
+import { Button, FunnelIcon, withShortcut } from '../ui.tsx';
 import {
   agentLine,
   assignmentColumn,
@@ -109,20 +109,6 @@ function CapFigure(props: { label: string; testId: string; model: CapBarModel })
 /** Instance IDs in their creation order, e.g. agent-9 before agent-10. */
 function byId(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true });
-}
-
-function FunnelIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 export function AgentsView(props: {

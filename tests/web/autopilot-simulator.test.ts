@@ -37,6 +37,8 @@ import { seenFileName, seenFileOf, seenInFile, seenToDrop } from '../../src/simu
 import { digestOf, lossShareOf } from '../../src/simulators/runs/summary.ts';
 import {
   LOOKING_FOR_ALL,
+  RECORDED_COLUMNS,
+  choicesIn,
   foundAmong,
   recordedRuns,
   type Looking,
@@ -110,14 +112,29 @@ describe('ASIM: Recordings', () => {
       shortRunId(head.id),
     );
 
-  it('are searched by words, by Balance pass, and by notes, and stand in the order of any column', () => {
+  it('are searched by words, and stand in the order of any column', () => {
     expect(found({})).toEqual(['m2x1-1', 'k3f9-1', 'k3f9-2', 'k3f9-10']);
     expect(found({ by: 'turns', down: true })).toEqual(['k3f9-2', 'm2x1-1', 'k3f9-1', 'k3f9-10']);
-    expect(found({ pass: 'b-p2w8' })).toEqual(['k3f9-1', 'k3f9-2', 'k3f9-10']);
-    expect(found({ onlyNoted: true })).toEqual(['k3f9-2']);
     expect(found({ words: 'armor LIEUTENANT' })).toEqual(['k3f9-2']);
     // What has nothing in a column stands last, whichever way the others stand.
     expect(found({ by: 'notes', down: true })[0]).toBe('k3f9-2');
+  });
+
+  it('are filtered by what stands in any column, and each filter offers what the others leave', () => {
+    const offered = (key: string, chosen: Looking['chosen'] = {}) =>
+      choicesIn(
+        RECORDED_COLUMNS.find((column) => column.key === key)!,
+        all,
+        { ...LOOKING_FOR_ALL, chosen },
+      ).map(({ text, runs }) => `${text}: ${runs}`);
+    // Of one column a run needs one of the choices, and it has to pass the filters of all columns.
+    expect(found({ chosen: { run: ['m2x1', 'k3f9'], notes: ['Without notes'] } })).toEqual([
+      ...['m2x1-1', 'k3f9-1', 'k3f9-10'],
+    ]);
+    expect(offered('step')).toEqual(['6. Play Campaigns: 3', 'None: 1']);
+    expect(offered('run', { step: ['6. Play Campaigns'] })).toEqual(['k3f9: 3']);
+    // What is chosen is still offered where nothing is left of it, so that it can be taken back.
+    expect(offered('run', { run: ['m2x1'], notes: ['With notes'] })).toEqual(['k3f9: 1', 'm2x1: 0']);
   });
 
   it('have one note of each run and of each Combat, and an empty one takes it away', () => {

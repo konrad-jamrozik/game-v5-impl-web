@@ -2,6 +2,7 @@
  * AVIEW, Equipment picker and Assignment picker: a dropdown whose list hangs in a layer over the whole window, so that
  * a table's scroll box, e.g. the Agents table's, never clips it. It opens below the cell it hangs from, or above it when
  * there is more room there, and closes on a press outside it, on the Escape key, and when what it hangs from moves.
+ * ASIM, Recordings: so does the list of a column's filter, which hangs from the header row.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { currentScreenSpan } from '../screen-limit.ts';
@@ -10,11 +11,12 @@ import { SOUND } from '../sounds.ts';
 
 export function useDropdown() {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const from = useRef<Element | null>(null);
   const open = anchor !== null;
   const root = useRef<HTMLSpanElement>(null);
   const list = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!open) {
+    if (anchor === null) {
       return undefined;
     }
     const close = (event: MouseEvent) => {
@@ -23,9 +25,12 @@ export function useDropdown() {
         setAnchor(null);
       }
     };
-    // The list is fixed to the window, so it closes when what it hangs from moves.
+    // The list is fixed to the window, so it closes when what it hangs from moves. A header row stays where it is while
+    // the rows below it scroll, and so does its list.
     const dismiss = (event: Event) => {
-      if (list.current?.contains(event.target as Node) !== true) {
+      const place = from.current?.getBoundingClientRect();
+      const stays = place?.top === anchor.top && place.left === anchor.left;
+      if (event.type === 'resize' || !stays) {
         setAnchor(null);
       }
     };
@@ -48,7 +53,7 @@ export function useDropdown() {
       window.removeEventListener('scroll', dismiss, true);
       window.removeEventListener('resize', dismiss);
     };
-  }, [open]);
+  }, [anchor]);
   // VIS, Screen limit: the room is that of the area the screen is drawn in.
   const span = currentScreenSpan();
   const below = anchor === null || span.bottom - anchor.bottom >= Math.min(anchor.top - span.top, 260);
@@ -68,6 +73,7 @@ export function useDropdown() {
         ? { position: 'fixed', top: anchor.bottom + 4, ...horizontal }
         : { position: 'fixed', bottom: window.innerHeight - anchor.top + 4, top: 'auto', ...horizontal };
   const toggle = (element: Element) => {
+    from.current = element;
     setAnchor(open ? null : element.getBoundingClientRect());
   };
   const close = () => {

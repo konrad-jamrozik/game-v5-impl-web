@@ -504,6 +504,10 @@ export function AutopilotSimulator({ opening, onClose }: { opening: Named | null
           read={allRead}
           looking={looking}
           onLooking={setLooking}
+          widths={choices.widths}
+          onWidths={(widths) => {
+            setChoices({ ...choices, widths });
+          }}
           selected={recorded}
           onSelect={setRecorded}
           playRefused={goesOn === null ? null : 'The runs of the last launch still go on'}

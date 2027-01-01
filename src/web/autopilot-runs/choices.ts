@@ -1,6 +1,6 @@
 /**
- * ASIM, Launch and What-if: what the controls of the Autopilot simulator were last set to, which the Global configuration
- * keeps. Nothing here reads a browser.
+ * ASIM, Launch, What-if, and Recordings: what the controls of the Autopilot simulator were last set to, which the Global
+ * configuration keeps. Nothing here reads a browser.
  */
 import { MOST_COMBATS } from '../../simulators/runs/what-if.ts';
 import { RESOLVED_BY, resolvedToday, type PlayedWith, type ResolvedBy } from '../../simulators/runs/run.ts';
@@ -23,13 +23,20 @@ export interface Choices {
   readonly combats: ResolvedBy;
   /** How many Combats a What-if has. */
   readonly whatIf: number;
+  /** By their keys, how wide the user made columns of the Recordings, in pixels. */
+  readonly widths: Readonly<Record<string, number>>;
 }
+
+/** How narrow and how wide a column of the Recordings can be made, in pixels. */
+export const LEAST_WIDTH = 48;
+export const MOST_WIDTH = 2_400;
 
 const FIRST: Choices = {
   runs: 10,
   turns: null,
   combats: 'tactical',
   whatIf: 25,
+  widths: {},
 };
 
 /** A whole number from `least` to `most`, the nearest to what was given; `otherwise` for what is no number. */
@@ -72,6 +79,7 @@ export function choicesOf(stored: unknown): Choices {
     turns?: unknown;
     combats?: unknown;
     whatIf?: unknown;
+    widths?: unknown;
   } = {};
   try {
     held = JSON.parse(typeof stored === 'string' && stored !== '' ? stored : '{}') as typeof held;
@@ -86,5 +94,10 @@ export function choicesOf(stored: unknown): Choices {
         ? 'settled'
         : (RESOLVED_BY.find((resolved) => resolved === held.combats) ?? FIRST.combats),
     whatIf: within(held.whatIf, 1, MOST_COMBATS, FIRST.whatIf),
+    widths: Object.fromEntries(
+      Object.entries(held.widths ?? {}).flatMap(([key, width]) =>
+        typeof width === 'number' ? [[key, within(width, LEAST_WIDTH, MOST_WIDTH, LEAST_WIDTH)]] : [],
+      ),
+    ),
   };
 }
