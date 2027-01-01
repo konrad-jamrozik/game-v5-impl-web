@@ -7,19 +7,19 @@
  *
  * - `--play limits,3,4`: plays these before it tells of them, the quickest first:
  *   - `limits`: the Limit cases, as `npm run balance:limits` plays them.
- *   - `1`: Match-ups in which the Weapons, the Armors, and the Explosives change. What still counts of the Match-up run that
- *     was begun last is taken over, unless `--seed` names another seed than it has.
- *   - `2`: an Odds sample of 300 teams. It tells how far the Combat rating and the odds are off, and `npm run odds:fit` finds
+ *   - `1`: Rating duels, which judge the Weapons, the Armors, the Explosives, and the Combatants one against one, as
+ *     `npm run rating:duels` has them fought.
+ *   - `2`: an Odds sample of 300 teams. It tells how far the odds are off, and `npm run odds:fit` finds
  *     the numbers of the Odds model in a larger one.
  *   - `3`: 12 Campaigns with Tactical combats, 100 Turns of each.
  *   - `4`: an Expectations run, i.e. 200 Campaigns with Modeled odds, each of at most 400 Turns.
  * - `--variant <name or file>`: with a Variant in place of the game; `variant-file.ts` says how one is named.
  * - `--seed <seed>`: that of whatever is played, so that two Variants meet the same luck.
  * - `--minutes 120`: how long all of it is played at most.
- * - `--fights 4`: how many Tactical combats each team of the Match-ups fights.
+ * - `--fights 1`: how often two with different Items meet in each Rating duel.
  * - `--by <name>` and `--folder <folder>`: as for `npm run autopilot:run`.
  *
- * Without `--play` it plays nothing, so it needs no approval, but for a few Tactical combats of a Match-up run or an Odds
+ * Without `--play` it plays nothing, so it needs no approval, but for a few fights of a Rating duel run or an Odds
  * sample since which the rules or the values of the game have changed: they are fought again to find out whether they still end
  * alike. With `--play` it is a Balancing run, which nobody starts before the Game designer has approved the Balancing request
  * for it. A whole Balance pass goes by `npm run balance:pass`, which keeps to what was approved.
@@ -42,7 +42,7 @@ const { values } = parseArgs({
     variant: { type: 'string' },
     seed: { type: 'string' },
     minutes: { type: 'string', default: '120' },
-    fights: { type: 'string', default: '4' },
+    fights: { type: 'string', default: '1' },
     by: { type: 'string' },
     folder: { type: 'string' },
   },
@@ -122,5 +122,5 @@ say(
     : [
         `Not all measured: ${unknown.map((tier) => TIERS[tier]).join(', ')}. Once the Game designer has approved it, --play ${unknown.join(',')} plays them.`,
       ]),
-  'More of a launch: npm run autopilot:read -- <name>. More of a Match-up run: npm run rating:compare -- <name>. More of an Odds sample: npm run odds:compare -- <name>',
+  'More of a launch: npm run autopilot:read -- <name>. More of a Rating duel run: npm run rating:duels -- <name>. More of an Odds sample: npm run odds:compare -- <name>',
 );

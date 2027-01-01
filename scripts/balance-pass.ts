@@ -61,7 +61,6 @@ import {
   requestInText,
   testsIn,
   timeLeft,
-  usedRuns,
   warningOf,
   type BalancePass,
   type PartPlayed,
@@ -250,15 +249,11 @@ async function writtenDownOf(
 async function played(what: string, { command, options, needs }: Play, part?: PartPlayed): Promise<Played> {
   const now = Date.now();
   refuse(`${what}: this goes beyond the approval`, beyondApproval(pass, needs, now));
-  const { runs } = pass.head.request;
   const work = async (): Promise<boolean> => {
     const code = await ended(command, [
       ...options,
       ...['--minutes', String(Math.floor(timeLeft(pass, now) / 60_000))],
       ...['--by', pass.head.by],
-      ...(command === 'match-ups'
-        ? ['--most', String(Math.max(0, runs.tacticalCombats - usedRuns(pass, 'tacticalCombats')))]
-        : []),
     ]);
     say('');
     return code === 0;

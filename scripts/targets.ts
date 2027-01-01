@@ -60,6 +60,10 @@ const ratedNoHigher = (kind: string) =>
     target: { most: 0 },
   }) as const;
 
+/** Of the pairs of Items of a kind of which one has the higher Combat rating. */
+const ratedWrong = (kind: string) =>
+  ({ tier: '1', what: `${kind}: rated higher, but does not win more`, target: { most: 0 } }) as const;
+
 /** Every Balance target, by the name by which a command is told of it. The last three are the Expectations of AIEXPECT. */
 export const TARGETS = {
   'least-won': {
@@ -74,10 +78,13 @@ export const TARGETS = {
   'weapons-rated-lower': ratedNoHigher('Weapons'),
   'armors-rated-lower': ratedNoHigher('Armors'),
   'explosives-rated-lower': ratedNoHigher('Explosives'),
-  'rating-off': {
-    tier: '2',
-    what: 'Combat rating off the most, in wins of 100 Combats',
-    target: { most: 10 },
+  'weapons-rated-wrong': ratedWrong('Weapons'),
+  'armors-rated-wrong': ratedWrong('Armors'),
+  'explosives-rated-wrong': ratedWrong('Explosives'),
+  'combatants-rated-wrong': {
+    tier: '1',
+    what: 'Groups of Combatants: rated higher, but does not win more',
+    target: { most: 0 },
   },
   'odds-off': {
     tier: '2',
@@ -107,8 +114,17 @@ export const TARGETS = {
 } as const satisfies Readonly<Record<string, BalanceTarget>>;
 export type TargetId = keyof typeof TARGETS;
 
+/** BPASS, Former Balance targets: those that are measured no more, which a kept Balance pass may still tell of. */
+const FORMER: Readonly<Record<string, BalanceTarget>> = {
+  'rating-off': {
+    tier: '2',
+    what: 'Combat rating of a team off the most, in wins of 100 Combats (no Balance target any more)',
+    target: { most: 10 },
+  },
+};
+
 /** A Balance target by its name, as all of them are alike. */
-export const targetOf = (id: TargetId): BalanceTarget => TARGETS[id];
+export const targetOf = (id: TargetId): BalanceTarget => FORMER[id] ?? TARGETS[id];
 
 /** What was measured, and between which values the true one lies in 95 of 100 cases. */
 export interface Measured {

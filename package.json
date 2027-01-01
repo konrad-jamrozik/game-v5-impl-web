@@ -48,6 +48,7 @@
     "missions:fight": "node scripts/mission-fights.ts",
     "match-ups:fight": "node scripts/match-ups.ts",
     "rating:compare": "node scripts/rating-compare.ts",
+    "rating:duels": "node scripts/rating-duels.ts",
     "rating:fit": "node scripts/rating-fit.ts",
     "odds:fight": "node scripts/odds-sample.ts",
     "odds:fit": "node scripts/odds-fit.ts",

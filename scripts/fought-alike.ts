@@ -10,7 +10,11 @@ import type { MatchUpRun } from '../src/simulators/match-ups/match-up.ts';
 import { combatsToFightAgain, endedAlike } from '../src/simulators/match-ups/still-counts.ts';
 import { oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
 import type { OddsSample } from '../src/simulators/odds-sample/odds-sample.ts';
-import { answered } from '../src/simulators/tactics/test-fights.ts';
+import { ratingDuelRunName } from '../src/simulators/rating-duels/rating-duel-files.ts';
+import type { RatingDuelRun } from '../src/simulators/rating-duels/rating-duel-run.ts';
+import { areFoughtAlike } from '../src/simulators/rating-duels/still-counts.ts';
+import { answered, openArena } from '../src/simulators/tactics/test-fights.ts';
+import { rulesVariantOf } from '../src/simulators/variants/variant.ts';
 import { changedSince } from './build-here.ts';
 import type { MatchUpDone, TacticalJob } from './match-ups-fight.ts';
 import { fightsToFightAgain, missionFightOf } from './odds-fights.ts';
@@ -43,6 +47,26 @@ function isRunFoughtAlike(run: MatchUpRun): boolean {
   }
   sayAgain(matchUpRunName(id), gameBuild);
   return again.every(({ setupSeed, was }) => endedAlike(answered(fightTacticalCombat(setupSeed)), was));
+}
+
+export async function areRatingDuelsFoughtAlike(run: RatingDuelRun): Promise<boolean> {
+  const { id, gameBuild, variant } = run.head;
+  const before = known.get(id);
+  if (before !== undefined) {
+    return before;
+  }
+  let alike = changedSince(gameBuild)?.length === 0;
+  if (!alike) {
+    sayAgain(ratingDuelRunName(id), gameBuild);
+    try {
+      alike = areFoughtAlike(await openArena(rulesVariantOf(variant) ?? null), run);
+    } catch {
+      // This Game build has a Weapon, an Armor, or an Explosive of the run no longer.
+      alike = false;
+    }
+  }
+  known.set(id, alike);
+  return alike;
 }
 
 export async function isSampleFoughtAlike(sample: OddsSample): Promise<boolean> {

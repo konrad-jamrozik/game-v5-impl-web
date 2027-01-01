@@ -371,6 +371,24 @@ npm run rating:compare -- m-k3f9 --variant plain-formula                      # 
 npm run rating:fit -- m-k3f9 --free weapon                                    # what each Weapon should be rated
 ```
 
+## Rating duels
+
+Whether a Combat rating is right is checked one against one. Two who differ in one Item, or in everything, fight on small
+ground that favours neither. Both follow a Fixed behaviour, so the Tactical AI has no part in it. The Spec repo says
+[which Rating duels there are](https://github.com/konrad-jamrozik/game-v5/blob/main/docs/specs/implementation/mandatory/combat-rating-evaluation.md).
+No number of a Combat rating is ever taken from them.
+
+`npm run rating:duels` has them fought with `--judge`, which needs the approval of the Game designer, and keeps them as one
+Rating duel run, e.g. `r-k3f9`. Everything else plays nothing that tells of balance.
+
+```sh
+npm run rating:duels -- --judge attributes,weapons --dry                      # how many would be fought
+npm run rating:duels -- --judge attributes --why "Whether every one matters"  # which Rating duels each Attribute wins
+npm run rating:duels                                                          # what the newest run tells
+npm run rating:duels -- r-k3f9 --show 12/3                                    # a link to one of its fights in the game
+npm run rating:duels -- --ground corner                                       # a link to look at one of the grounds
+```
+
 ## Balance targets
 
 `npm run balance:targets` tells how far the game is from being balanced. It lays each
@@ -383,7 +401,7 @@ named, by the commands of the sections above. That needs the approval of the Gam
 npm run balance:targets                                                       # what was measured last
 npm run balance:targets -- --variant lasers-cost-more                         # the same with the values of a Variant
 npm run balance:targets -- --play limits,3,4 --minutes 40                     # first the Limit cases and all Campaigns
-npm run balance:targets -- --play 1,2                                         # first the Match-ups and an Odds sample
+npm run balance:targets -- --play 1,2                                         # first the Rating duels and an Odds sample
 ```
 
 ## Balance pass

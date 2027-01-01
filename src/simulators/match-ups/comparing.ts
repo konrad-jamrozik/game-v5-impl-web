@@ -308,23 +308,31 @@ function partOfThird(team: readonly AlikeAgents[], third: number, gdrs: GdrCatal
   return ratingOfTeam(those, gdrs) / ratingOfTeam(team, gdrs);
 }
 
-/** The Combat rating of a Standard Agent with a thing, where it makes an Agent of the Match-ups worth so many times as much. */
-function ratingWith(kind: ChangedKind, what: string, times: number, gdrs: GdrCatalog): number {
+/** The Combat rating of an Item, i.e. that of a Standard Agent with it. */
+export function ratingOfItem(
+  kind: 'weapons' | 'armors' | 'explosives',
+  item: string,
+  gdrs: GdrCatalog,
+): number {
   const { baseRating } = gdrs.combatRatingParameters;
   switch (kind) {
     case 'weapons':
-      return gdrs.weapons.get(what)?.combatRating ?? baseRating;
+      return gdrs.weapons.get(item)?.combatRating ?? baseRating;
     case 'armors':
-      return ratingOfArmor(gdrs.armors.get(what)?.armor ?? 0, ratingRulesOf(gdrs));
+      return ratingOfArmor(gdrs.armors.get(item)?.armor ?? 0, ratingRulesOf(gdrs));
     case 'explosives':
-      return gdrs.explosives.find(({ id }) => id === what)?.combatRating ?? baseRating;
-    default:
-      return baseRating * times;
+      return gdrs.explosives.find(({ id }) => id === item)?.combatRating ?? baseRating;
   }
 }
 
+/** The Combat rating of a Standard Agent with a thing, where it makes an Agent of the Match-ups worth so many times as much. */
+const ratingWith = (kind: ChangedKind, what: string, times: number, gdrs: GdrCatalog): number =>
+  kind === 'weapons' || kind === 'armors' || kind === 'explosives'
+    ? ratingOfItem(kind, what, gdrs)
+    : gdrs.combatRatingParameters.baseRating * times;
+
 /** The things of a kind that are Items which a Campaign offers, by their prices; none for a kind that has no price. */
-const pricesOf = (kind: ChangedKind, gdrs: GdrCatalog): ReadonlyMap<string, number> =>
+export const pricesOf = (kind: ChangedKind, gdrs: GdrCatalog): ReadonlyMap<string, number> =>
   new Map(
     [
       ...(kind === 'weapons' ? gdrs.weapons.values() : []),

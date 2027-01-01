@@ -31,7 +31,10 @@ const PARTS: Readonly<Partial<Record<TargetId, string>>> = {
   'weapons-rated-lower': 'its Combat rating',
   'armors-rated-lower': 'its Combat rating',
   'explosives-rated-lower': 'its Combat rating',
-  'rating-off': 'Combat rating',
+  'weapons-rated-wrong': 'wins more',
+  'armors-rated-wrong': 'wins more',
+  'explosives-rated-wrong': 'wins more',
+  'combatants-rated-wrong': 'wins more',
   'odds-off': 'Odds of a Mission',
 };
 
@@ -64,12 +67,20 @@ export function basisOfTarget(
     case '1':
       return id.endsWith('-rated-lower')
         ? { ...basis, rating }
-        : { ...basis, combatMode: ['Tactical – Simultaneous', ...beside], rating };
+        : {
+            ...basis,
+            combatMode: [
+              'Tactical – Simultaneous',
+              'half of them Turn-based',
+              'Fixed behaviours on both sides',
+              ...beside,
+            ],
+            rating,
+          };
     case '2':
       return {
         ...basis,
         combatMode: ['Tactical – Simultaneous', ...beside],
-        ...(id === 'rating-off' ? { rating } : {}),
       };
     case '3':
     case '4':

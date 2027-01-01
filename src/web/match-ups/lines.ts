@@ -39,7 +39,7 @@ import { groupDigits } from '../format.ts';
 import { whenText } from '../recordings/recording-lines.ts';
 
 /** What the things of a kind are called, and one of them. */
-const KIND_NAMES: Readonly<Record<ChangedKind, string>> = {
+export const KIND_NAMES: Readonly<Record<ChangedKind, string>> = {
   weapons: 'Weapons',
   armors: 'Armors',
   explosives: 'Explosives',
@@ -80,7 +80,7 @@ export const sharesText = ({ from, to }: SharesBetween): string =>
       : `${shareText(from)} to ${shareText(to)}`;
 
 /** The thing that somebody had, e.g. "Rifle", or how many Agents went. */
-function thingText(kind: ChangedKind, what: string, gdrs: GdrCatalog): string {
+export function thingText(kind: ChangedKind, what: string, gdrs: GdrCatalog): string {
   switch (kind) {
     case 'weapons':
       return gdrs.weapons.get(what)?.name ?? what;

@@ -1,26 +1,32 @@
 /**
  * BPASS, Balance targets: lays each Balance target beside what the folder holds that was played with the same values: the
- * Limit cases, the Tactical combats of a Match-up run and of an Odds sample that still count, and the Campaigns of a launch
+ * Limit cases, the Rating duels and the Tactical combats of an Odds sample that still count, and the Campaigns of a launch
  * that has as many of them as a Balance tier needs. `balance-targets.ts` prints it, and `balance-pass.ts` tells by it
  * whether a Variant is closer to a Balance target than the game. It plays nothing but a few of the kept Tactical combats,
  * where the rules or the values of the game have changed since they were fought.
  */
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
-import { deepEqual } from '../src/engine/index.ts';
+import { ATTRIBUTE_NAMES, deepEqual } from '../src/engine/index.ts';
 import type { GdrCatalog } from '../src/gdr/index.ts';
-import {
-  comparisonOf,
-  goneOf,
-  pairsRated,
-  teamsCompared,
-  type Comparison,
-  type TeamCompared,
-} from '../src/simulators/match-ups/comparing.ts';
-import { MATCH_UPS, matchUpRunName } from '../src/simulators/match-ups/match-up-files.ts';
-import type { ChangedKind, MatchUpRun, MatchUpTeam } from '../src/simulators/match-ups/match-up.ts';
-import { countingWith } from '../src/simulators/match-ups/still-counts.ts';
+import { pairsRated } from '../src/simulators/match-ups/comparing.ts';
 import { ODDS_SAMPLES, oddsSampleName } from '../src/simulators/odds-sample/odds-sample-files.ts';
 import type { OddsSample, SampleFight } from '../src/simulators/odds-sample/odds-sample.ts';
+import { FULL_AMOUNT, type Amount } from '../src/simulators/rating-duels/building.ts';
+import {
+  attributesChecked,
+  combatantsCompared,
+  itemsByPrice,
+  itemsByRating,
+  type ItemsCompared,
+} from '../src/simulators/rating-duels/comparing.ts';
+import { RATING_DUEL_RUNS, ratingDuelRunName } from '../src/simulators/rating-duels/rating-duel-files.ts';
+import {
+  ITEM_KINDS,
+  JUDGED_KINDS,
+  type JudgedKind,
+  type RatingDuelRun,
+} from '../src/simulators/rating-duels/rating-duel-run.ts';
+import { countedOf } from '../src/simulators/rating-duels/still-counts.ts';
 import {
   isPlayedToItsLimit,
   seedOfLaunch,
@@ -33,10 +39,10 @@ import { digestOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import { aftermathName, diceOf, rulesVariantOf, type Variant } from '../src/simulators/variants/variant.ts';
 import { several } from '../src/web/autopilot-runs/run-lines.ts';
 import { groupDigits } from '../src/web/format.ts';
-import { goneLines, pairLines } from '../src/web/match-ups/lines.ts';
+import { pairLines } from '../src/web/match-ups/lines.ts';
 import { filesIn, readHead, runFilesOf, runsOfLaunch } from './autopilot-files.ts';
 import { changedSince } from './build-here.ts';
-import { isFoughtAlike, isSampleFoughtAlike } from './fought-alike.ts';
+import { areRatingDuelsFoughtAlike, isSampleFoughtAlike } from './fought-alike.ts';
 import { headNow } from './head-now.ts';
 import { keptIds, keptIn } from './kept-files.ts';
 import { FIRST_TURNS, earnedIn, valuesOfCase } from './limit-cases.ts';
@@ -94,14 +100,17 @@ export const LIMITS: Readonly<Record<Size, { readonly cases: string; readonly ru
   full: { cases: '0,100-known,100,90,80,70,60,50', runs: 40 },
 };
 
-/** So many Tactical combats of each team, at every kind of Mission site, tell of the Items. */
-export const FIGHTS_EACH: Readonly<Record<Size, number>> = { small: 1, full: 4 };
+/** CREVAL: with so many Rating duels the Items and the Combatants are judged. */
+export const RATING_DUELS_EACH: Readonly<Record<Size, Amount>> = {
+  small: { ...FULL_AMOUNT, attributes: 25, pairs: 200 },
+  full: FULL_AMOUNT,
+};
 
 /** So many teams of an Odds sample fight: the full one shows what is badly wrong. */
 export const SAMPLE_FIGHTS: Readonly<Record<Size, number>> = { small: 100, full: 300 };
 
 /** The kinds of Items that have prices. */
-export const ITEMS = ['weapons', 'armors', 'explosives'] as const;
+export const ITEMS = ITEM_KINDS;
 
 /** What was measured of a Balance target. */
 export interface TargetLine {
@@ -305,7 +314,7 @@ export async function targetsTold(asked: Asked): Promise<TargetsTold> {
   };
 
   const within = { folder, tried, seed, size, gdrs, notes };
-  const itemsTold = tiers.includes('1') ? itemLines({ ...within, outOfLine }) : null;
+  const itemsTold = tiers.includes('1') ? await itemLines({ ...within, outOfLine }) : null;
   if (itemsTold?.isWhole === true) {
     whole.add('1');
   }
@@ -372,19 +381,19 @@ interface LinesOfTier {
   readonly isWhole: boolean;
 }
 
-/* The Match-ups */
+/* The Rating duels */
 
-/** What a Match-up run tells of the values that are asked about. */
-interface ToldByRun {
+/** What a Rating duel run tells of the values that are asked about. */
+interface ToldByDuels {
   readonly name: string;
   readonly gameBuild: string;
-  readonly comparison: Comparison;
-  readonly isFull: (kind: ChangedKind) => boolean;
-  /** What of it no longer counts. */
-  readonly gone: readonly string[];
+  /** With only those Rating duels that still count. */
+  readonly run: RatingDuelRun;
+  /** Whether all of a kind that it judges was fought, and still counts. */
+  readonly isFull: (kind: JudgedKind) => boolean;
 }
 
-function itemLines({
+async function itemLines({
   folder,
   tried,
   seed,
@@ -392,128 +401,127 @@ function itemLines({
   gdrs,
   notes,
   outOfLine,
-}: Within & { readonly outOfLine: string[] }): LinesOfTier {
-  /** Whether a run is full of a kind, by how many Combats each of the teams has that show it. */
-  const isFull = (
-    { matchUps: fought, leftOut }: MatchUpRun,
-    teams: readonly { readonly team: MatchUpTeam; readonly combats: number }[],
-    kind: ChangedKind,
-  ): boolean =>
-    gdrs.missionSiteArchetypes.every(({ id }) => [...fought, ...leftOut].some(({ site }) => site === id)) &&
-    teams.every(
-      ({ team, combats }) =>
-        combats >= FIGHTS_EACH[size] || team.shows.every((change) => change.kind !== kind),
-    );
-  const runs = keptIds(folder, MATCH_UPS)
-    .flatMap((id) => keptIn(folder, MATCH_UPS, id) ?? [])
-    .filter(({ head }) => (seed ?? head.seed) === head.seed);
-  const told = new Map<MatchUpRun, ToldByRun | null>();
-  /** Null where none of the Combats of a run still counts. */
-  const toldBy = (run: MatchUpRun): ToldByRun | null => {
-    const before = told.get(run);
-    if (before !== undefined) {
-      return before;
+}: Within & { readonly outOfLine: string[] }): Promise<LinesOfTier> {
+  const told = new Map<JudgedKind, ToldByDuels>();
+  for (const id of keptIds(folder, RATING_DUEL_RUNS)) {
+    const run = keptIn(folder, RATING_DUEL_RUNS, id);
+    if (run === null || (seed ?? run.head.seed) !== run.head.seed) {
+      continue;
     }
-    const name = matchUpRunName(run.head.id);
-    let own: ToldByRun | null = null;
-    if (isFoughtAlike(run)) {
-      const teams = teamsCompared(run, gdrs, countingWith(run, tried ?? null, gdrs));
-      const comparison = comparisonOf(teams, gdrs);
-      const counted = teams.map(({ team, fought }: TeamCompared) => ({ team, combats: fought }));
-      own =
-        comparison === null
-          ? null
-          : {
-              name,
-              gameBuild: run.head.gameBuild,
-              comparison,
-              isFull: (kind) => isFull(run, counted, kind),
-              gone: goneLines(goneOf(teams)).map((line) => `${name}: ${line}`),
-            };
-    } else {
-      notes.add(`${name} does not count: this Game build fights otherwise than ${run.head.gameBuild}.`);
-    }
-    told.set(run, own);
-    return own;
-  };
-  /** The newest run that is full of a kind with all that still counts of it, and else the one of which the most counts. */
-  const matchUpsWith = (kind: ChangedKind): ToldByRun | null => {
-    let best: ToldByRun | null = null;
-    for (const run of runs.filter(({ head }) => head.kinds.includes(kind))) {
-      const all = run.matchUps.flatMap(({ teams }) =>
-        teams.map((team) => ({ team, combats: team.combats.length })),
+    const counted = countedOf(run, tried);
+    const isWholeOf = (kind: JudgedKind): boolean => {
+      const all = run.meetings.filter(({ differs }) => differs.kind === kind);
+      const own = counted.meetings.filter(({ differs }) => differs.kind === kind);
+      return (
+        own.length === all.length &&
+        own.every(({ ended }) => !ended.includes(null)) &&
+        (kind !== 'combatants' || own.length >= RATING_DUELS_EACH[size].pairs) &&
+        (kind !== 'attributes' || own.every(({ times }) => times >= RATING_DUELS_EACH[size].attributes))
       );
-      const most = best?.comparison.all.fought ?? 0;
-      // Whether the Combats of a run still count may take a while to find out, so it is asked only where it matters.
-      if (!isFull(run, all, kind) && all.reduce((sum, { combats }) => sum + combats, 0) <= most) {
-        continue;
-      }
-      const own = toldBy(run);
-      if (own?.comparison.things.some((things) => things.kind === kind) !== true) {
-        continue;
-      }
-      if (own.isFull(kind)) {
-        best = own;
-        break;
-      }
-      if (own.comparison.all.fought > most) {
-        best = own;
-      }
+    };
+    // The newest run that has all of a kind tells of it, and nobody asks a run whether it counts that is not needed.
+    const wanted = run.head.judges.filter((kind) => !told.has(kind) && isWholeOf(kind));
+    if (wanted.length === 0) {
+      continue;
     }
-    best?.gone.forEach((line) => notes.add(line));
-    return best;
+    const name = ratingDuelRunName(id);
+    if (!(await areRatingDuelsFoughtAlike(run))) {
+      notes.add(`${name} does not count: this Game build fights otherwise than ${run.head.gameBuild}.`);
+      continue;
+    }
+    for (const kind of wanted) {
+      told.set(kind, { name, gameBuild: run.head.gameBuild, run: counted, isFull: isWholeOf });
+    }
+  }
+  const byOf = (own: ToldByDuels | undefined, kind: JudgedKind): Pick<TargetLine, 'by' | 'gameBuild'> => {
+    const fights =
+      own?.run.meetings.reduce(
+        (sum, { differs, ended }) => sum + (differs.kind === kind ? ended.length : 0),
+        0,
+      ) ?? 0;
+    return own === undefined
+      ? {}
+      : { by: `${own.name}, ${several(fights, 'Rating duel')}`, gameBuild: own.gameBuild };
   };
   const listed = (title: string, some: Parameters<typeof pairLines>[0]): void => {
     if (some.length > 0) {
       outOfLine.push(`${title}:`, ...indented(pairLines(some, gdrs)));
     }
   };
-  const all = ITEMS.map((kind) => {
-    const pairs = pairsRated(kind, gdrs);
-    const found = matchUpsWith(kind);
-    const compared = found?.comparison.pairs.filter((pair) => pair.kind === kind) ?? [];
-    return { kind, pairs, found, compared, isAll: found?.isFull(kind) === true };
-  });
-  const lines = [
-    ...all.map(({ kind, pairs, found, compared, isAll }): TargetLine => {
-      const id = `${kind}-win-less` as const;
-      const { what } = targetOf(id);
-      const less = compared.filter(({ winsLess }) => winsLess);
-      const sure = less.filter(({ isSure }) => isSure);
-      listed(what, sure);
-      listed(
-        `${what}, perhaps only by chance`,
-        less.filter(({ isSure }) => !isSure),
-      );
-      return {
-        id,
-        measured:
-          found === null
-            ? null
-            : { value: less.length, from: sure.length, to: isAll ? less.length : pairs.length },
-        text: `${less.length} of ${several(compared.length, 'pair')}`,
-        ...(found === null
-          ? {}
+  /** The line of a Balance target that counts pairs of Items of which the better one does not win more. */
+  const lineOf = (
+    id: TargetId,
+    kind: (typeof ITEMS)[number],
+    compare: (run: RatingDuelRun) => readonly ItemsCompared[],
+  ): TargetLine => {
+    const own = told.get(kind);
+    const pairs = own === undefined ? [] : compare(own.run);
+    const fails = pairs.filter((pair) => pair.fails);
+    const sure = fails.filter(({ isSure }) => isSure);
+    const { what } = targetOf(id);
+    const named = (some: readonly ItemsCompared[]) =>
+      some.map(({ better, other }) => ({ kind, costlier: better, cheaper: other }));
+    listed(what, named(sure));
+    listed(`${what}, perhaps only by chance`, named(fails.filter(({ isSure }) => !isSure)));
+    return {
+      id,
+      measured:
+        own === undefined
+          ? null
           : {
-              by: `${found.name}, ${several(found.comparison.all.fought, 'Tactical combat')}`,
-              gameBuild: found.gameBuild,
-            }),
-      };
-    }),
-    ...all.map(({ kind, pairs }): TargetLine => {
-      const id = `${kind}-rated-lower` as const;
-      const no = pairs.filter(({ isRatedNoHigher }) => isRatedNoHigher);
-      listed(targetOf(id).what, no);
-      return {
-        id,
-        measured: exactly(no.length),
-        text: `${no.length} of ${several(pairs.length, 'pair')}`,
-        by: 'the values themselves',
-        gameBuild: gameBuildNow(),
-      };
-    }),
+              value: fails.length,
+              from: sure.length,
+              to: pairs.filter(({ mayFail }) => mayFail).length,
+            },
+      text: `${fails.length} of ${several(pairs.length, 'pair')}`,
+      ...byOf(own, kind),
+    };
+  };
+  const ratedNoHigher = (kind: (typeof ITEMS)[number]): TargetLine => {
+    const pairs = pairsRated(kind, gdrs);
+    const id = `${kind}-rated-lower` as const;
+    const no = pairs.filter(({ isRatedNoHigher }) => isRatedNoHigher);
+    listed(targetOf(id).what, no);
+    return {
+      id,
+      measured: exactly(no.length),
+      text: `${no.length} of ${several(pairs.length, 'pair')}`,
+      by: 'the values themselves',
+      gameBuild: gameBuildNow(),
+    };
+  };
+  // No Combatant is judged before every Attribute is known to matter.
+  const checked = told.get('attributes');
+  const mattering = checked === undefined ? [] : attributesChecked(checked.run);
+  const nowhere = mattering.filter(({ helpsIn }) => helpsIn.length === 0);
+  const combatants = told.get('combatants');
+  const areJudged = mattering.length > 0 && nowhere.length === 0;
+  const parts = combatants === undefined || !areJudged ? [] : combatantsCompared(combatants.run, gdrs);
+  if (nowhere.length > 0) {
+    notes.add(
+      `No Combatants are judged, because more of these Attributes helps in none of the Rating duels: ${nowhere.map(({ attribute }) => ATTRIBUTE_NAMES[attribute]).join(', ')}.`,
+    );
+  }
+  const fails = parts.filter((part) => part.fails);
+  const lines = [
+    ...ITEMS.map((kind) => lineOf(`${kind}-win-less`, kind, (run) => itemsByPrice(run, kind, gdrs))),
+    ...ITEMS.map(ratedNoHigher),
+    ...ITEMS.map((kind) => lineOf(`${kind}-rated-wrong`, kind, (run) => itemsByRating(run, kind, gdrs))),
+    {
+      id: 'combatants-rated-wrong',
+      measured:
+        parts.length === 0
+          ? null
+          : {
+              value: fails.length,
+              from: parts.filter(({ isSure }) => isSure).length,
+              to: parts.filter(({ mayFail }) => mayFail).length,
+            },
+      text: `${fails.length} of ${several(parts.length, 'group')}`,
+      ...(parts.length === 0 ? {} : byOf(combatants, 'combatants')),
+    } satisfies TargetLine,
   ];
-  return { lines, isWhole: all.every(({ isAll }) => isAll) };
+  return { lines, isWhole: JUDGED_KINDS.every((kind) => told.has(kind)) };
 }
 
 /* The Odds samples */
@@ -557,10 +565,7 @@ async function forecastLines({ folder, tried, seed, size, gdrs, notes }: Within)
   }
   const foretold = foretoldOf(tests, oddsByModel(tests, gdrs.oddsModel), gdrs);
   return {
-    lines: [
-      { id: 'rating-off', measured: largestGap(foretold, 'rating'), ...by },
-      { id: 'odds-off', measured: largestGap(foretold, 'odds'), ...by },
-    ],
+    lines: [{ id: 'odds-off', measured: largestGap(foretold, 'odds'), ...by }],
     isWhole: tests.length >= SAMPLE_FIGHTS[size],
   };
 }

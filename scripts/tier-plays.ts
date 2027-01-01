@@ -8,22 +8,23 @@ import { join } from 'node:path';
 import { deepEqual } from '../src/engine/index.ts';
 import type { KeptKind, KeptRun } from '../src/simulators/kept-files.ts';
 import { keptName } from '../src/simulators/kept-files.ts';
-import { MATCH_UPS } from '../src/simulators/match-ups/match-up-files.ts';
 import { ODDS_SAMPLES } from '../src/simulators/odds-sample/odds-sample-files.ts';
-import type { Variant } from '../src/simulators/variants/variant.ts';
+import { builtMeetings } from '../src/simulators/rating-duels/building.ts';
+import { JUDGED_KINDS, fightsOf } from '../src/simulators/rating-duels/rating-duel-run.ts';
+import { rulesVariantOf, type Variant } from '../src/simulators/variants/variant.ts';
 import { headNow } from './head-now.ts';
 import type { WorkKind } from './journal.ts';
 import { keptIds, keptIn } from './kept-files.ts';
 import {
   CAMPAIGNS,
-  FIGHTS_EACH,
-  ITEMS,
   LIMITS,
+  RATING_DUELS_EACH,
   SAMPLE_FIGHTS,
   type Asked,
   type ByCampaigns,
 } from './target-lines.ts';
 import { TIERS, type Tier } from './targets.ts';
+import { gdrsWith } from './variant-file.ts';
 
 /** BALANCE, Balancing request: the runs of which the Game designer approves how many there may be. */
 export const LIMITED = {
@@ -48,7 +49,7 @@ export const QUICKEST_FIRST: readonly Tier[] = ['4', '3', 'limits', '1', '2'];
 interface Wanted extends Asked {
   /** How the Variant that is tried is named for a command. */
   readonly variantOption?: string | undefined;
-  /** How often each team of the Match-ups fights, in place of what the size asks. */
+  /** How often two with different Items meet in each Rating duel, in place of what the size asks. */
   readonly fights?: number;
   /** Only what was begun after this ISO time is gone on with, so that nothing older changes. */
   readonly since?: string;
@@ -78,25 +79,20 @@ function toGoOnWith<
   return null;
 }
 
-function matchUps(wanted: Wanted): Play {
-  const { folder, seed, size = 'full', fights = FIGHTS_EACH[size] } = wanted;
-  const each = ['--fights', String(fights)];
-  const own = toGoOnWith(MATCH_UPS, wanted);
-  if (own !== null) {
-    return { command: 'match-ups', options: ['--go-on', own, ...each], needs: {} };
-  }
-  const [last] = keptIds(folder, MATCH_UPS);
-  const before = last === undefined ? undefined : keptIn(folder, MATCH_UPS, last)?.head;
+/** CREVAL: all that the Rating duels judge. What has to be fought is counted by who meets whom. */
+function ratingDuels({ size = 'full', tried, seed = '', fights }: Wanted): Play {
+  const amount = { ...RATING_DUELS_EACH[size], ...(fights === undefined ? {} : { items: fights }) };
+  const meetings = builtMeetings(gdrsWith(rulesVariantOf(tried)), JUDGED_KINDS, amount, seed);
   return {
-    command: 'match-ups',
+    command: 'rating-duels',
     options: [
-      ...['--change', ITEMS.join(','), ...each],
-      ...(before === undefined || (seed ?? before.seed) !== before.seed
-        ? []
-        : ['--take-over', keptName(MATCH_UPS, before.id)]),
+      ...['--judge', JUDGED_KINDS.join(',')],
+      ...['--times', String(amount.items), '--checks', String(amount.attributes)],
+      ...['--pairs', String(amount.pairs)],
     ],
-    // How many are fought is known only once the Match-ups are built, so `--most` limits them.
-    needs: {},
+    needs: {
+      tacticalCombats: meetings.reduce((sum, meeting) => sum + fightsOf(meeting, seed).length, 0),
+    },
   };
 }
 
@@ -139,7 +135,7 @@ export async function playOf(tier: Tier, wanted: Wanted): Promise<Play> {
     tier === 'limits'
       ? limits(wanted)
       : tier === '1'
-        ? matchUps(wanted)
+        ? ratingDuels(wanted)
         : tier === '2'
           ? oddsSample(wanted)
           : campaigns(tier, wanted);
