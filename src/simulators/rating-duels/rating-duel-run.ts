@@ -85,7 +85,8 @@ export const fightsOf = (
             sidesExchanged,
             partsExchanged,
             mode,
-            // Each fight has luck of its own, so that many of them tell more than one.
+            // Each fight has luck of its own, so that many of them tell more than one. Only the two Combat modes share it,
+            // which use it in different ways. Never change a seed, because a kept run is shown again by it.
             seed: `${seed}-${n}-${time}-${duel}-${[partsExchanged, sidesExchanged].map(Number).join('')}`,
           })),
         ),

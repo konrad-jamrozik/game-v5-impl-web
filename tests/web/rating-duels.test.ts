@@ -132,6 +132,25 @@ describe('CREVAL: what Rating duels tell', () => {
     expect(wrong.every(({ fails, isSure }) => fails && isSure)).toBe(true);
   });
 
+  it('is that an Item is rated wrongly where each of the two wins exactly half, however that is spread over the Rating duels', () => {
+    // In the computer, 6, 20, and 10 of 24 fights come to a little more than a half.
+    const wins = new Map([
+      ['near', 6],
+      ['middle', 20],
+      ['far', 10],
+    ]);
+    const fought = new Map<string, number>();
+    const pairs = pairsOf(['weapons'], ({ pair }, { duel }) => {
+      const key = `${pair} ${duel}`;
+      const before = fought.get(key) ?? 0;
+      fought.set(key, before + 1);
+      return before < wins.get(duel.replace(/^.*-/u, ''))! ? 1 : 0;
+    });
+    const compared = itemsByRating(pairs, 'weapons', BY_GAME);
+    expect(compared.length).toBeGreaterThan(0);
+    expect(compared.filter(({ share, fails }) => share.won !== 0.5 || !fails)).toEqual([]);
+  });
+
   it('judges by the price only what a Player can buy', () => {
     const prices = pricesOf('weapons', GAME);
     const pairs = itemsByPrice(

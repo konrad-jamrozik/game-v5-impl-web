@@ -60,10 +60,13 @@ const GROUPS: ReadonlyMap<string, DuelGroup> = new Map(RATING_DUELS.map(({ id, g
 
 const sum = (all: readonly number[]): number => all.reduce((added, each) => added + each, 0);
 
+/** A share without what the computer adds to it by rounding, so that two who each win exactly half are found to do so. */
+const exact = (share: number): number => Math.round(share * 1e12) / 1e12;
+
 /** Several shares of which each counts the same. */
 const together = (shares: readonly Share[]): Share => ({
   fought: sum(shares.map(({ fought }) => fought)),
-  won: sum(shares.map(({ won }) => won)) / shares.length,
+  won: exact(sum(shares.map(({ won }) => won)) / shares.length),
   luck: Math.sqrt(sum(shares.map(({ luck }) => luck ** 2))) / shares.length,
 });
 
