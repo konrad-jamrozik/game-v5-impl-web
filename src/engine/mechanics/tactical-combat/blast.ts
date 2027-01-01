@@ -15,7 +15,6 @@ import { lineIsFree, traceShot, walkPieces, type ColumnVisit } from './fire.ts';
 import { FACINGS, NORTH_SIGHT, WEST_SIGHT, facingNearest, inFront, type Facing } from './geometry.ts';
 import { hasSight, tileAt, tileIndex, weaponOn, type Ground } from './ground.ts';
 import { hasTile, type EdgePosition, type TilePosition } from './map.ts';
-import type { PieceForm } from './pieces.ts';
 import { tileDistance } from './shots.ts';
 import { bodyOfUnit, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalBlastPiece } from './tactical-state.ts';
@@ -284,38 +283,6 @@ export function mayBreak(piece: PlacedPiece, point: VoxelPoint, radius: number):
 }
 
 /**
- * TCOMBAT, Blast, Breaking: breaks standing Voxel columns of a Piece, and the others too where the Piece falls, which
- * `falls` tells by all of its Voxel columns that are broken then. It writes them into `next`, the broken Voxel columns
- * of the Pieces, and tells what broke now.
- */
-export function breakColumns(
-  next: BrokenPiece[],
-  piece: PlacedPiece,
-  breaking: readonly number[],
-  falls: (form: PieceForm, broken: readonly number[]) => boolean,
-): TacticalBlastPiece {
-  const { form, edge } = piece;
-  const tile = piece.object === null ? null : { x: piece.object.x, y: piece.object.y };
-  const index = next.findIndex((entry) =>
-    'edge' in entry
-      ? edge !== null && sameEdge(entry.edge, edge)
-      : tile !== null && entry.tile.x === tile.x && entry.tile.y === tile.y,
-  );
-  const earlier = index < 0 ? [] : (next[index] as BrokenPiece).columns;
-  const before = new Set(earlier);
-  const fell = falls(form, [...earlier, ...breaking]);
-  const fresh = fell ? form.columns.filter((column) => !before.has(column)) : breaking;
-  const columns = [...earlier, ...fresh].sort((a, b) => a - b);
-  const now: BrokenPiece = edge !== null ? { edge, columns } : { tile: tile as TilePosition, columns };
-  if (index < 0) {
-    next.push(now);
-  } else {
-    next[index] = now;
-  }
-  return { edge, tile, piece: form.kind.id, columns: fresh, fell };
-}
-
-/**
  * TCOMBAT, Blast, Breaking: every Voxel column whose middle lies at most `radius` from the Blast point breaks. Then
  * each Piece of which more than half of the Voxel columns are broken, by this Blast or by earlier ones, falls: its
  * other Voxel columns break too. `ground` is the ground as it stands, and `broken` the broken Voxel columns it was
@@ -368,9 +335,27 @@ export function breakingOf(
     if (inReach.length === 0) {
       continue;
     }
-    const broke = breakColumns(next, piece, inReach, fallsWith);
-    pieces.push(broke);
-    changes.push({ place, columns: broke.columns, fell: broke.fell });
+    const edge = piece.edge;
+    const tile = piece.object === null ? null : { x: piece.object.x, y: piece.object.y };
+    const index = next.findIndex((entry) =>
+      'edge' in entry
+        ? edge !== null && sameEdge(entry.edge, edge)
+        : tile !== null && entry.tile.x === tile.x && entry.tile.y === tile.y,
+    );
+    const earlier = index < 0 ? [] : (next[index] as BrokenPiece).columns;
+    const before = new Set(earlier);
+    // Falls: more than half of its Voxel columns are broken.
+    const fell = fallsWith(form, [...earlier, ...inReach]);
+    const fresh = fell ? form.columns.filter((column) => !before.has(column)) : inReach;
+    const columns = [...earlier, ...fresh].sort((a, b) => a - b);
+    const now: BrokenPiece = edge !== null ? { edge, columns } : { tile: tile as TilePosition, columns };
+    if (index < 0) {
+      next.push(now);
+    } else {
+      next[index] = now;
+    }
+    pieces.push({ edge, tile, piece: form.kind.id, columns: fresh, fell });
+    changes.push({ place, columns: fresh, fell });
   }
   return pieces.length === 0 ? { broken, pieces, changes } : { broken: next, pieces, changes };
 }

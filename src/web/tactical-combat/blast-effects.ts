@@ -10,6 +10,7 @@
 import type { BlastLook, Delivery, PieceRubble, TilePosition } from '../../engine/index.ts';
 import { hash } from '../../simulators/hash.ts';
 import type { FloorPoint, ScenePoint, Solid } from './combat-view.ts';
+import { ELERIUM_GLOWS, eleriumShapes, isEleriumBody, type EleriumBody } from './elerium-shapes.ts';
 import type { Box } from './map-model.ts';
 import { FLASH_LEAST, SHOT_TIMES, type ShotHarm } from './shot-effects.ts';
 
@@ -100,7 +101,7 @@ interface BlastScorch {
  * A light that a Blast or flames throw on what is around them: `strength` is the intensity of a point light, `reach`
  * in metres, and `decay` how fast it falls off within that reach. It has the colour given, or else that of its heat.
  */
-interface BlastLight {
+export interface BlastLight {
   readonly at: ScenePoint;
   readonly strength: number;
   readonly reach: number;
@@ -116,7 +117,7 @@ interface BlastLight {
  * turned, a number of its own, how far through its life it is, from 0 to 1, and 1 where its rim billows or 0 where
  * it is a soft glow. Only the first `count` are drawn.
  */
-interface Puffs {
+export interface Puffs {
   count: number;
   readonly most: number;
   readonly position: Float32Array;
@@ -126,7 +127,7 @@ interface Puffs {
 }
 
 /** CSIM, Blasts on the Map view: the sparks, each a streak from its head to its tail, with the colour of each end. */
-interface Sparks {
+export interface Sparks {
   count: number;
   readonly most: number;
   readonly position: Float32Array;
@@ -154,14 +155,27 @@ export const sparksOf = (most = SPARKS_MOST): Sparks => ({
 });
 
 /** What a part of an Explosive, or of what a figure holds over a Release, is made of, by which it has its colour. */
-export type ShapeColour = 'frag' | 'can' | 'canister' | 'rocket' | 'nose' | 'pack' | 'tube';
+export type ShapeColour =
+  | 'frag'
+  | 'can'
+  | 'canister'
+  | 'rocket'
+  | 'nose'
+  | 'pack'
+  | 'tube'
+  | 'shell'
+  | 'brace'
+  | 'elerium';
+
+/** What an Explosive is shaped by: its `blast`, or for one that the Game build does not have a body of its own. */
+export type ExplosiveBody = BlastLook | EleriumBody;
 
 /**
- * One solid of an Explosive: a ball around `from`, or a box, a cylinder, or a cone whose axis runs from `from` to
- * `to`, the cone with its point at `to`. `width` is how wide it is across that axis.
+ * One solid of an Explosive: a ball around `from`, or a box, a cylinder, a cone, or a crystal whose axis runs from `from`
+ * to `to`, the cone with its point at `to`. `width` is how wide it is across that axis. A crystal glows.
  */
 export interface BlastShape {
-  readonly shape: 'ball' | 'box' | 'cylinder' | 'cone';
+  readonly shape: 'ball' | 'box' | 'cylinder' | 'cone' | 'crystal';
   readonly from: ScenePoint;
   readonly to: ScenePoint;
   readonly width: number;
@@ -289,39 +303,31 @@ export function chunksOf(
   );
 }
 
-/** Rail weapons: a shot throws what stands this near to its line, in metres, and the rest only falls. */
-const CUT_REACH = 0.8;
-/** Rail weapons: of what a shot throws this share comes back toward the shooter; the rest flies on along its line. */
-const CUT_BACK = 0.25;
+/** Rail weapons: of what a shot throws this share comes back toward the shooter, half as fast; the rest flies on along its line. */
+const SHOT_BACK = 0.25;
 
 /**
- * CSIM, Demolition simulator, Rail weapons: the chunks of the Voxel columns that a shot broke which no Piece stops, as
- * `chunksOf` cuts those of a Blast. What stands at its line, which goes from `from` along `toward`, one metre long, is
- * thrown out on the far side, `power` times as hard as a `frag` throws it, and what stands over and under it only falls.
+ * CSIM, Demolition simulator, Rail weapons: the chunks of the lumps that a shot tore out of a Piece, at most `most` of
+ * them. They are thrown out on the far side, toward `toward`, one metre long, at about `speed` metres a Time Unit.
  */
-export function chunksOfCut(
-  boxes: readonly Box[],
-  cut: {
-    readonly seed: number;
-    readonly from: ScenePoint;
-    readonly toward: ScenePoint;
-    readonly power: number;
-    readonly most: number;
-  },
+export const chunksOfShot = (
+  lumps: readonly Box[],
+  shot: { readonly seed: number; readonly toward: ScenePoint; readonly speed: number; readonly most: number },
   bounds: { readonly width: number; readonly height: number },
-): BlastChunk[] {
-  const { from: start, toward } = cut;
-  const ahead = Math.atan2(toward.z, toward.x);
-  return cutIntoChunks(boxes, { ...cut, longest: CHUNK_LENGTH * 1.5 }, bounds, (from, chance) => {
-    const way = { x: from.x - start.x, y: from.y - start.y, z: from.z - start.z };
-    const along = way.x * toward.x + way.y * toward.y + way.z * toward.z;
-    const off = Math.sqrt(Math.max(0, way.x ** 2 + way.y ** 2 + way.z ** 2 - along ** 2));
-    return {
-      near: clamp01(1 - off / CUT_REACH),
-      away: ahead + (chance(1) < CUT_BACK ? Math.PI : 0) + (chance(2) - 0.5) * 1.2,
-    };
-  });
-}
+): BlastChunk[] =>
+  cutIntoChunks(
+    lumps,
+    { ...shot, longest: CHUNK_LENGTH, power: 1, rises: [0.08, 0.26] },
+    bounds,
+    (_, chance) => {
+      const isBack = chance(1) < SHOT_BACK;
+      return {
+        near: 1,
+        away: Math.atan2(shot.toward.z, shot.toward.x) + (isBack ? Math.PI : 0) + (chance(2) - 0.5) * 0.9,
+        speed: shot.speed * (0.35 + chance(12)) * (isBack ? 0.5 : 1),
+      };
+    },
+  );
 
 /** CSIM, Demolition simulator, Roofs: the chunks of what comes down by itself, at most `most` of them. */
 export const chunksOfFall = (
@@ -337,21 +343,28 @@ export const chunksOfFall = (
 /**
  * Cuts boxes into chunks, at most `most` of them and none much longer than `longest` metres. `flies` tells of a chunk,
  * by where its middle stands, which way over the floor it flies, and how hard it is thrown, from 0, where it only falls,
- * to 1.
+ * to 1. How fast it then flies over the floor and upward follows from that, unless `speed` and `rises`, the least and
+ * how much more by chance, tell it, in metres a Time Unit.
  */
 function cutIntoChunks(
   boxes: readonly Box[],
-  cut: { readonly seed: number; readonly most: number; readonly longest: number; readonly power: number },
+  cut: {
+    readonly seed: number;
+    readonly most: number;
+    readonly longest: number;
+    readonly power: number;
+    readonly rises?: readonly [least: number, more: number];
+  },
   bounds: { readonly width: number; readonly height: number },
   flies: (
     from: ScenePoint,
     chance: (salt: number) => number,
-  ) => { readonly near: number; readonly away: number },
+  ) => { readonly near: number; readonly away: number; readonly speed?: number },
 ): BlastChunk[] {
   if (boxes.length === 0) {
     return [];
   }
-  const { seed, most, longest, power } = cut;
+  const { seed, most, longest, power, rises } = cut;
   // A box that is longer toward the south than toward the east is cut along that length, and its chunks are turned.
   const columns = boxes.map((box) => ({ box, turned: box.sizeZ > box.sizeX }));
   // As long as the chunks may be for the Blast to throw no more than it may; then only some boxes are thrown.
@@ -387,7 +400,7 @@ function cutIntoChunks(
         y: box.y - box.sizeY / 2 + high * (part + 0.5),
         z: box.z + (turned ? along : 0),
       };
-      const { near, away } = flies(from, chance);
+      const { near, away, speed: thrown } = flies(from, chance);
       const chunk = {
         sizeX: (long / wide) * Math.min(every, 2),
         sizeY: high,
@@ -400,13 +413,16 @@ function cutIntoChunks(
       const turn = turned ? Math.PI / 2 : 0;
       const low = clearOf(chunk, lyingPitch);
       // It flies up and out, lands, and hops once, a third as fast as it came down.
-      const rise = power * (0.08 + 0.3 * near * chance(4)) + 0.04 * chance(5);
+      const rise =
+        rises === undefined
+          ? power * (0.08 + 0.3 * near * chance(4)) + 0.04 * chance(5)
+          : rises[0] + rises[1] * chance(4);
       const lands = (rise + Math.sqrt(rise * rise + 2 * GRAVITY * Math.max(0, from.y - low))) / GRAVITY;
       const hop = 0.3 * Math.abs(rise - GRAVITY * lands);
       const rests = lands + (2 * hop) / GRAVITY;
       // Over the floor it slides half as fast while it hops, and it comes to lie on the Combat map.
       const flown = lands + (rests - lands) / 2;
-      const speed = power * (0.03 + 0.3 * near) * (0.5 + chance(3));
+      const speed = thrown ?? power * (0.03 + 0.3 * near) * (0.5 + chance(3));
       const rest = {
         x: Math.min(bounds.width - 0.15, Math.max(0.15, from.x + Math.cos(away) * speed * flown)),
         z: Math.min(bounds.height - 0.15, Math.max(0.15, from.z + Math.sin(away) * speed * flown)),
@@ -565,8 +581,9 @@ function chunkSolid(chunk: BlastChunk, age: number): BlastSolid {
 export interface BlastEffect {
   /** The place of its Release in the Tactical log, from which what differs from one Explosive to another follows. */
   readonly index: number;
-  /** The `blast` and the `delivery` of the Explosive. */
+  /** The `blast`, the body, and the `delivery` of the Explosive. */
   readonly look: BlastLook;
+  readonly body: ExplosiveBody;
   readonly delivery: Delivery;
   /** When its Release took effect, when its flight ended, and when it bursts. */
   readonly releasedAt: number;
@@ -828,7 +845,7 @@ function scaleOf(effect: Pick<BlastEffect, 'look' | 'breachRadius' | 'blastRadiu
 }
 
 /** The Blasts are drawn as the Blast lab draws them, a second of whose is this many Time Units: a second at the Speed 1×. */
-const LAB_SECOND = 10;
+export const LAB_SECOND = 10;
 
 /** CSIM, Blasts on the Map view: how long parts of a Blast are seen, in Time Units from the Blast. */
 const BLAST_TIMES = {
@@ -1028,7 +1045,15 @@ const plus = (a: ScenePoint, b: ScenePoint, times: number): ScenePoint => ({
  * pale one, a rocket, or a pack. It rests on `at`, a rocket flies along `toward`, and a can has turned end over end by
  * `spin`, in radians.
  */
-export function explosiveShapes(look: BlastLook, at: ScenePoint, toward: ScenePoint, spin = 0): BlastShape[] {
+export function explosiveShapes(
+  look: ExplosiveBody,
+  at: ScenePoint,
+  toward: ScenePoint,
+  spin = 0,
+): BlastShape[] {
+  if (isEleriumBody(look)) {
+    return eleriumShapes(look, at, toward, spin);
+  }
   if (look === 'frag') {
     const middle = { x: at.x, y: at.y + BODY.ball, z: at.z };
     return [{ shape: 'ball', from: middle, to: middle, width: BODY.ball * 2, colour: 'frag' }];
@@ -1092,7 +1117,7 @@ function addUnderWay(parts: BlastParts, effect: BlastEffect, time: number): void
   const { at, toward } = underWayAt(effect, now);
   const flies = now < effect.landsAt;
   // A can turns end over end while it flies, and lies on its side after.
-  parts.shapes.push(...explosiveShapes(effect.look, at, toward, flies ? (now - effect.releasedAt) * 1.4 : 0));
+  parts.shapes.push(...explosiveShapes(effect.body, at, toward, flies ? (now - effect.releasedAt) * 1.4 : 0));
   if (effect.look === 'rocket' && flies) {
     // The flame at its tail flickers.
     const tail = plus(
@@ -1113,7 +1138,9 @@ function addUnderWay(parts: BlastParts, effect: BlastEffect, time: number): void
       glow: 0.7,
     });
   }
-  if (effect.look === 'charge') {
+  if (isEleriumBody(effect.body)) {
+    addEleriumGlow(parts, effect.body, at, effect.burstsAt - now);
+  } else if (effect.look === 'charge') {
     // The light of a pack blinks.
     parts.balls.push({
       at: { x: at.x, y: at.y + BODY.pack.wide + 0.03, z: at.z },
@@ -1125,13 +1152,68 @@ function addUnderWay(parts: BlastParts, effect: BlastEffect, time: number): void
 }
 
 /**
- * CSIM, Blasts on the Map view: whether the light of a pack is lit, this many Time Units before its Blast: it blinks
- * the faster the nearer the Blast is, about once in 4 Time Units at 30 before it and once in 1 at 5 before it.
+ * CSIM, Blasts on the Map view: how many times the light of an Explosive has blinked, this many Time Units before its
+ * Blast: it blinks the faster the nearer the Blast is, about once in 4 Time Units at 30 before it and once in 1 at 5
+ * before it. What it has made by a time grows by 1 / (0.4 + left / 8) a Time Unit, so it is a logarithm of what is left.
  */
+const blinksBy = (left: number): number => -8 * Math.log(0.4 + Math.max(0, left) / 8);
+
+/** Whether the light of a pack is lit, this many Time Units before its Blast. */
 function packLit(left: number): boolean {
-  // The blinks made by a time grow by 1 / (0.4 + left / 8) a Time Unit, so their number is a logarithm of what is left.
-  const blinks = -8 * Math.log(0.4 + Math.max(0, left) / 8);
+  const blinks = blinksBy(left);
   return blinks - Math.floor(blinks) < 0.5;
+}
+
+/** A puff that hangs where it is and stays as it is. */
+const STILL_PUFF = {
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  delay: 0,
+  life: 1,
+  drag: 0,
+  lift: 0,
+  heat: 0,
+  grey: 0,
+  opacity: 0,
+  turn: 0,
+  spin: 0,
+  seed: 0,
+} as const;
+
+/** The glow around the crystal of Elerium: red, green, and blue, from 0 to 1, and the light it throws. */
+const ELERIUM_GLOW = { puff: [0.42, 1, 0.2], light: '#8dff4f' } as const;
+
+/**
+ * CSIM, Demolition simulator: the glow of the Elerium in an Explosive under way and the light it throws on the floor,
+ * which swell as the light of a pack blinks, and grow toward its Blast.
+ */
+function addEleriumGlow(parts: BlastParts, body: EleriumBody, at: ScenePoint, left: number): void {
+  const glow = ELERIUM_GLOWS[body];
+  const swell = 0.5 + 0.5 * Math.cos(blinksBy(left) * 2 * Math.PI);
+  const nearing = 1 + 0.8 * Math.exp(-Math.max(0, left) / 3);
+  const middle = { x: at.x, y: at.y + glow.high, z: at.z };
+  if (parts.puffs.count < parts.puffs.most) {
+    const puff: PuffPlan = {
+      ...STILL_PUFF,
+      ...middle,
+      kind: GLOW,
+      colour: ELERIUM_GLOW.puff,
+      from: glow.wide,
+      to: glow.wide,
+      bright: (0.22 + 0.3 * swell) * nearing,
+    };
+    putPuff(parts.puffs, parts.puffs.count, puff, { x: 0, z: 0 }, 1, 0);
+    parts.puffs.count += 1;
+  }
+  parts.lights.push({
+    at: { ...middle, y: middle.y + 0.35 },
+    strength: glow.strength * (0.5 + 0.5 * swell) * nearing,
+    reach: glow.reach,
+    decay: 1.6,
+    heat: 0,
+    colour: ELERIUM_GLOW.light,
+  });
 }
 
 /** A rocket leaves a puff of its trail of smoke about this often along its line, in metres, and at most this many. */
@@ -1168,12 +1250,13 @@ function addTrail(parts: BlastParts, effect: BlastEffect, time: number): void {
 // ---------------------------------------------------------------------------------------------------------------
 // The Blast
 
-/** What a puff is: fire that glows and turns to smoke, smoke, dust, the white flash, or an ember. */
+/** What a puff is: fire that glows and turns to smoke, smoke, dust, the white flash, an ember, or a glow of its own colour. */
 const FIRE = 0;
 const SMOKE = 1;
-const DUST = 2;
+export const DUST = 2;
 const FLASH = 3;
 const EMBER = 4;
+export const GLOW = 5;
 
 /**
  * One puff of a Blast, as the Blast lab sends it off, in metres and seconds of the lab: where it starts, beside the
@@ -1181,8 +1264,10 @@ const EMBER = 4;
  * starts and as it ends, how fast it slows, and how fast it rises (or falls); and how it looks: for how much of its
  * life fire glows, how light smoke is, how opaque dust or smoke is, how bright the flash is, and how it is turned.
  */
-interface PuffPlan {
+export interface PuffPlan {
   readonly kind: number;
+  /** Rail weapons: the colour of a glow: red, green, and blue, from 0 to 1. */
+  readonly colour?: readonly [number, number, number];
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -1205,7 +1290,7 @@ interface PuffPlan {
 }
 
 /** One spark, as the Blast lab sends it off from the Blast point: how fast, and how long it lives. */
-interface SparkPlan {
+export interface SparkPlan {
   readonly vx: number;
   readonly vy: number;
   readonly vz: number;
@@ -1442,7 +1527,7 @@ function speedAt(speed: number, drag: number, lift: number, since: number): numb
  * `puffs` at `place`: where it is, as wide as `scale` times its plan, and its colour: fire glows from pale yellow over
  * orange to a dark red and turns to smoke, smoke and dust come and thin, the flash fades, and an ember glimmers.
  */
-function putPuff(
+export function putPuff(
   puffs: Puffs,
   place: number,
   plan: PuffPlan,
@@ -1502,6 +1587,9 @@ function putPuff(
     red = bright;
     green = 0.9 * bright;
     blue = 0.68 * bright;
+  } else if (plan.kind === GLOW) {
+    const bright = (1 - share) ** 2 * plan.bright;
+    [red, green, blue] = (plan.colour ?? [1, 1, 1]).map((each) => each * bright) as [number, number, number];
   } else {
     const bright = (1 - share) * (0.6 + 0.4 * Math.sin(since * 30 + plan.turn));
     red = bright;
@@ -1519,7 +1607,7 @@ function putPuff(
   puffs.fx[place * 4] = plan.turn + plan.spin * since;
   puffs.fx[place * 4 + 1] = plan.seed;
   puffs.fx[place * 4 + 2] = share;
-  puffs.fx[place * 4 + 3] = plan.kind === FLASH || plan.kind === EMBER ? 0 : 1;
+  puffs.fx[place * 4 + 3] = plan.kind >= FLASH ? 0 : 1;
 }
 
 /** The colour of dust. */
@@ -1530,7 +1618,7 @@ const DUST_COLOUR = [0.45, 0.42, 0.36] as const;
  * at `place`: it flies from the Blast point, slows, falls, and hops off the floor, a streak bright at its head that
  * fades as it dies, orange from an Incendiary grenade and from white to orange from any other.
  */
-function putSpark(
+export function putSpark(
   sparks: Sparks,
   place: number,
   plan: SparkPlan,

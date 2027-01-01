@@ -22,7 +22,7 @@ import { isRejection, malformed, reject, type Rejection } from '../../result.ts'
 import { ratingRulesOf } from '../combat/combat-rating.ts';
 
 import { LEVEL_MAX, TERROR_MAX, levelFactor, mostHealthOf } from './attributes.ts';
-import { breakingOf, foreseenBlast, middleOf, releaseRefusal, type ReleaseRefusal } from './blast.ts';
+import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
 import {
   BODY_BUILDS,
   BODY_HOLDS,
@@ -65,7 +65,6 @@ import {
   type TilePosition,
 } from './map.ts';
 import { pieceCatalogOfGdrs, type PieceVoxels } from './pieces.ts';
-import { shotsThrough, type PiercingShotAsked, type PiercingShots } from './piercing.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
 import {
   ROUNDS_MAX,
@@ -99,7 +98,6 @@ import {
   liesLow,
   lineOfFire,
   pictureOf,
-  postureOf,
   seenOf,
   simOf,
   stateOf,
@@ -127,7 +125,6 @@ import {
   isDucking,
   isFacing,
   isLean,
-  isMeasure,
   isRecord,
   isSide,
   isStepType,
@@ -1791,64 +1788,6 @@ export function pieceBreaking(
     columns,
     falls: fell,
   }));
-}
-
-/** CSIM, Demolition simulator, Rail weapons: how many shots that no Piece stops are asked for at once at most. */
-const PIERCING_SHOTS_MOST = 64;
-
-/** A shot that no Piece stops as a value asks for it, or null. */
-function piercingShotOfValue(value: unknown, map: CombatMap): PiercingShotAsked | null {
-  if (!isRecord(value) || !isRecord(value['at']) || !isRecord(value['lean'])) {
-    return null;
-  }
-  const { radius, aside, upward } = value;
-  const at = pointOfValue({ ...value['at'], z: 0 }, map);
-  const { x, y } = value['lean'];
-  return at !== null &&
-    isMeasure(x, -100, 100) &&
-    isMeasure(y, -100, 100) &&
-    isWhole(radius, 0, BREACH_RADIUS_MOST) &&
-    isMeasure(aside, -1, 1) &&
-    isMeasure(upward, -1, 1)
-    ? { at, lean: { x, y }, radius, aside, upward }
-    : null;
-}
-
-/**
- * CSIM, Demolition simulator, Rail weapons, `getPiercingShots`: what shots that no Piece stops would break, were the
- * Combatant to make them one after another from where they stand, as high as they hold a raised weapon.
- */
-export function piercingShots(
-  build: TacticalBuild,
-  stateValue: unknown,
-  id: unknown,
-  askedValue: unknown,
-): PiercingShots | Rejection {
-  const state = readState(stateValue, build);
-  if (state === null) {
-    return malformed(NOT_A_STATE);
-  }
-  const sim = settledSim(state, build);
-  const unit = combatantOf(sim, id);
-  if (isRejection(unit)) {
-    return unit;
-  }
-  const asked = Array.isArray(askedValue)
-    ? askedValue.slice(0, PIERCING_SHOTS_MOST).map((each) => piercingShotOfValue(each, state.map))
-    : [null];
-  if (asked.includes(null)) {
-    return malformed(
-      'A shot that no Piece stops is asked for with what it is pointed at, its radius, and its stray.',
-    );
-  }
-  const { tile, facing } = unit.c;
-  const from = { ...middleOf(tile), z: weaponOn(sim.ground, tile, postureOf(unit), facing).z };
-  return shotsThrough(
-    sim.ground.fire,
-    sim.broken,
-    from,
-    asked.filter((each) => each !== null),
-  );
 }
 
 /**

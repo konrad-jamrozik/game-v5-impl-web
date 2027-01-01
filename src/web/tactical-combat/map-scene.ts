@@ -74,6 +74,7 @@ import { inDrawing } from './frame-profile.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
 import type { OutlineBox, VoxelBox } from './piece-catalogue.ts';
 import { FIRE_VOXEL_KINDS, type FireVoxelBox, type FireVoxelKind } from './voxels-of-fire.ts';
+import { railParts } from './rail-effects.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
   AIM_FILL_OPACITY,
@@ -940,6 +941,8 @@ export async function mountMapScene(
     }),
     /** Blasts on the Map view: the chunks, the rubble, and the Explosives are lit as the Pieces are. */
     lit: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
+    /** Demolition simulator: Elerium, which is as bright in the dark as in the light. */
+    crystal: new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true }),
     /** Fire: what glows adds its light to what lies behind it, so a fading part is a darker one. */
     glow: new THREE.MeshBasicMaterial({
       color: '#ffffff',
@@ -1001,6 +1004,26 @@ export async function mountMapScene(
   // ring of a Blast, 1 in radius; and the picture of a mark of soot, which fades toward its ragged rim.
   const cylinderGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
   const coneGeometry = new THREE.ConeGeometry(0.5, 1, 14).rotateX(Math.PI / 2);
+  // Demolition simulator: a crystal of Elerium, 1 long along +z and 1 wide, with six sides and two points. It glows, so no
+  // light tells its faces apart: each has a brightness of its own.
+  const crystalGeometry = new THREE.LatheGeometry(
+    [
+      [0.001, -0.5],
+      [0.5, -0.16],
+      [0.42, 0.2],
+      [0.001, 0.5],
+    ].map(([out, along]) => new THREE.Vector2(out, along)),
+    6,
+  )
+    .rotateX(Math.PI / 2)
+    .toNonIndexed();
+  const crystalShades = new Float32Array(crystalGeometry.getAttribute('position').count * 3);
+  for (let corner = 0; corner < crystalShades.length / 3; corner += 1) {
+    // Two triangles make one side, and six corners one pair of them.
+    const side = Math.floor(corner / 6);
+    crystalShades.fill([0.62, 1, 0.8, 1.25, 0.7, 1.1, 0.9][(side * 3) % 7] ?? 1, corner * 3, corner * 3 + 3);
+  }
+  crystalGeometry.setAttribute('color', new THREE.BufferAttribute(crystalShades, 3));
   const blastRingGeometry = new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2);
   const scorchTexture = ((): Three.CanvasTexture => {
     const size = 256;
@@ -1101,6 +1124,9 @@ export async function mountMapScene(
       pack: colourOf(palette.combat.blast.shapes.pack),
       tube: colourOf(palette.combat.blast.shapes.tube),
       canister: colourOf(palette.combat.blast.shapes.canister),
+      shell: colourOf(palette.combat.blast.shapes.shell),
+      brace: colourOf(palette.combat.blast.shapes.brace),
+      elerium: colourOf(palette.combat.blast.shapes.elerium),
     } satisfies Record<BlastShape['colour'], Three.Color>,
   };
   /** Breaking: a chunk has the `color` of the PieceMaterial it is of. */
@@ -1360,12 +1386,15 @@ export async function mountMapScene(
     // Fire: what glows is drawn last, and a wall in front hides it as it hides a figure.
     streaks: poolOf(unitBox, combatMaterials.glow, { order: 10 }),
     balls: poolOf(ballGeometry, combatMaterials.glow, { order: 10 }),
+    // Demolition simulator: the beams of the rail weapons.
+    beams: poolOf(cylinderGeometry, combatMaterials.glow, { order: 10 }),
     // Blasts on the Map view: the chunks, the rubble, and the solids of the Explosives, which cast shadows; the scorch
     // on the floor, under every tint; and the ring of a Blast, which glows on the floor.
     chunks: poolOf(unitBox, combatMaterials.lit, { shadows: true }),
     shapeBalls: poolOf(ballGeometry, combatMaterials.lit, { shadows: true }),
     cylinders: poolOf(cylinderGeometry, combatMaterials.lit, { shadows: true }),
     cones: poolOf(coneGeometry, combatMaterials.lit, { shadows: true }),
+    crystals: poolOf(crystalGeometry, combatMaterials.crystal),
     scorch: poolOf(unitTile, blastMaterials.scorch, { order: -1 }),
     blastRings: poolOf(blastRingGeometry, combatMaterials.glow, { order: 2 }),
     // Flames: the glow on the floor of a Burning Tile, and the tongues of flame over it.
@@ -2191,7 +2220,9 @@ export async function mountMapScene(
       return;
     }
     putBetween(
-      shape.shape === 'box' ? pools.chunks : shape.shape === 'cone' ? pools.cones : pools.cylinders,
+      { box: pools.chunks, cone: pools.cones, cylinder: pools.cylinders, crystal: pools.crystals }[
+        shape.shape
+      ],
       shape.from,
       shape.to,
       shape.width,
@@ -2728,6 +2759,8 @@ export async function mountMapScene(
             blastRoom,
             view.thrown ?? [],
           );
+    // Demolition simulator, Rail weapons: the beams, and the puffs, the sparks, and the lights after those of the Blasts.
+    const rail = railParts(view?.rail ?? [], view?.time ?? 0, blastRoom);
 
     if (view !== null) {
       for (const figure of view.figures) {
@@ -3208,6 +3241,15 @@ export async function mountMapScene(
         );
       }
     }
+    for (const { from, to, width, colour, glow } of rail.beams) {
+      putBetween(
+        pools.beams,
+        from,
+        to,
+        width,
+        drawn.colour.set(colour).convertLinearToSRGB().multiplyScalar(glow).convertSRGBToLinear(),
+      );
+    }
     // The puffs and the sparks of the Blasts, as many as were written.
     const puffCount = blasts?.puffs.count ?? 0;
     const sparkCount = blasts?.sparks.count ?? 0;
@@ -3215,7 +3257,7 @@ export async function mountMapScene(
     sparkGeometry.setDrawRange(0, sparkCount * 2);
     sendFirst(puffAttributes, puffCount);
     sendFirst(sparkAttributes, sparkCount * 2);
-    const lamps = [...(blasts?.lights ?? [])].sort((a, b) => b.strength - a.strength);
+    const lamps = [...(blasts?.lights ?? []), ...rail.lights].sort((a, b) => b.strength - a.strength);
     blastLights.forEach((light, index) => {
       const from = lamps[index];
       light.intensity = from === undefined ? 0 : from.strength;

@@ -37,6 +37,9 @@ export function configureSounds(on: boolean, volume: number): void {
   soundsVolume = volume;
 }
 
+/** How loud a Sound is that starts now, from 0 to 1, for one that no file holds; 0 while Sounds are off. */
+export const soundLevel = (): number => (soundsOn ? soundGain(soundsVolume) : 0);
+
 /**
  * Plays a Sound once, from its beginning to its end, over the music and any Sound already playing. `at` plays it at
  * that Sounds volume whatever Sounds on holds, for a Sound that answers a change of the Sound settings themselves

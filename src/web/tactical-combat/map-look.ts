@@ -29,6 +29,7 @@ import {
   type PiecePart,
   type TileObject,
 } from '../../engine/index.ts';
+import type { ScenePoint } from './combat-view.ts';
 import {
   STUB_HEIGHT,
   VOXEL,
@@ -44,6 +45,8 @@ import {
   objectVoxel,
   standingOf,
   brokenColumnsAt,
+  brokenPlace,
+  columnsLeft,
   type Box,
   type Burst,
   type Column,
@@ -51,6 +54,7 @@ import {
   type MapShown,
 } from './map-model.ts';
 import { PATTERNS, PATTERN_SIZE, SEEN_THROUGH, hasFlatTexels, materialTexels } from './patterns.ts';
+import type { ShotLine } from './voxel-holes.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Layers: the texels of each PieceMaterial
@@ -1199,6 +1203,7 @@ const BESIDE: readonly (readonly [number, number])[] = [
  *
  * - Where some Voxel columns of a Piece are broken, its shape is cut along those that stand, in flat faces darkened
  *   by soot: one on each side of a standing Voxel column that faces a broken one of its Piece.
+ *   A Piece with holes of the rail weapons has the sides of its Voxels instead (`hole-look.ts`).
  * - A Piece that is cut down has the top of its stub, over each of its Voxel columns that stands higher.
  * - An Open Door has its leaf, swung open against the Edge piece beside it.
  */
@@ -1334,6 +1339,8 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
       }
     }
   };
+  const isHoled = (where: Parameters<typeof brokenPlace>[0]): boolean =>
+    shown.holes?.pieces.has(brokenPlace(where)) === true;
   for (const { edge } of geometry.edges) {
     const piece = edgePieceOn(standing, edge);
     if (piece === null) {
@@ -1344,9 +1351,15 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
     const gone = new Set(broken);
     const place = (l: number, w: number): readonly [number, number] => edgeVoxel(edge, l, w);
     if (cut) {
-      addStubTops(columnsOf(pieces, piece.kind, piece.variant, (number) => !gone.has(number), place));
+      addStubTops(
+        columnsLeft(
+          shown,
+          { edge },
+          columnsOf(pieces, piece.kind, piece.variant, (number) => !gone.has(number), place),
+        ),
+      );
     }
-    if (broken.length > 0) {
+    if (broken.length > 0 && !isHoled({ edge })) {
       addCutFaces(piece.kind, piece.variant, broken, `e${edge.line}${edge.x},${edge.y}`, place, cut);
     }
     if (piece.open) {
@@ -1370,7 +1383,7 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
   }
   for (const object of standing.objects) {
     const broken = brokenColumnsAt(shown.broken, { tile: object });
-    if (broken.length > 0) {
+    if (broken.length > 0 && !isHoled({ tile: object })) {
       addCutFaces(
         object.kind,
         object.variant,
@@ -1439,6 +1452,50 @@ export function roofBoxes(shown: MapShown, blast: Burst, before: readonly Burst[
     }
   }
   return boxes;
+}
+
+/** How far apart the points are at which a line is looked at, in metres, for whether it goes into a roof. */
+const ROOF_STEP = 0.04;
+
+/**
+ * CSIM, Demolition simulator, Rail weapons: where a line goes into each roof of the Combat map shown that is not open there.
+ * `toward` is one metre long, and `length` is how far the line goes, in metres.
+ */
+export function roofsOn(
+  shown: MapShown,
+  { from, toward, length }: ShotLine,
+  isOpen: (x: number, z: number) => boolean,
+): ScenePoint[] {
+  const points: { point: ScenePoint; along: number }[] = [];
+  for (const roof of lookRoofs(shown)) {
+    let start = 0;
+    let end = length;
+    for (const [at, way, low, high] of [
+      [from.x, toward.x, roof.x0, roof.x1],
+      [from.y, toward.y, roof.base, roof.base + Math.max(ROOF.slab, roof.rise)],
+      [from.z, toward.z, roof.z0, roof.z1],
+    ] as const) {
+      const sides = [low * VOXEL - at, high * VOXEL - at] as const;
+      if (Math.abs(way) < 1e-9) {
+        end = sides[0] > 0 || sides[1] < 0 ? -1 : end;
+      } else {
+        start = Math.max(start, Math.min(sides[0] / way, sides[1] / way));
+        end = Math.min(end, Math.max(sides[0] / way, sides[1] / way));
+      }
+    }
+    for (let along = start; along <= end; along += ROOF_STEP) {
+      const point = {
+        x: from.x + toward.x * along,
+        y: from.y + toward.y * along,
+        z: from.z + toward.z * along,
+      };
+      if (point.y <= roofTopAt(roof, point.x / VOXEL, point.z / VOXEL) * VOXEL && !isOpen(point.x, point.z)) {
+        points.push({ point, along });
+        break;
+      }
+    }
+  }
+  return points.sort((a, b) => a.along - b.along).map(({ point }) => point);
 }
 
 /**

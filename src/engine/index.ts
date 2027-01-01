@@ -80,7 +80,6 @@ import {
   type PieceMaterial,
   type PieceVoxels,
 } from './mechanics/tactical-combat/pieces.ts';
-import type { PiercingShotAsked, PiercingShots } from './mechanics/tactical-combat/piercing.ts';
 import {
   decodeTacticalSetupSeed as decodedSetupSeed,
   foughtAgain,
@@ -381,7 +380,6 @@ export {
   type Explosive,
 } from './mechanics/tactical-combat/explosives.ts';
 export type { CombatantResult, TacticalCombatResult } from './mechanics/tactical-combat/combat-result.ts';
-export type { PiercingShot, PiercingShotAsked } from './mechanics/tactical-combat/piercing.ts';
 export {
   encodeTacticalSetupSeed,
   isTacticalSetupSeedText,
@@ -855,16 +853,6 @@ export interface Engine {
         point: VoxelPoint,
         breachRadius: number,
       ): Result<readonly TacticalBlastBreak[]>;
-      /**
-       * What shots that no Piece stops would do, were the Combatant to make them one after another from where they
-       * stand: the line of each, each Piece of which it would break Voxel columns, and the broken Voxel columns of all
-       * the Pieces after the last of them. No Weapon of the game makes such a shot, so the state stays as it is.
-       */
-      getPiercingShots(
-        state: TacticalCombatState,
-        combatant: string,
-        shots: readonly PiercingShotAsked[],
-      ): Result<PiercingShots>;
     };
   };
   /** Player API, as the Session controller holds it. */
@@ -1144,8 +1132,6 @@ const combatToolsBy = (run: Answerer): CombatTools => ({
       point,
       breachRadius,
     }) as Result<readonly TacticalBlastBreak[]>,
-  getPiercingShots: (state, combatant, shots) =>
-    run('getPiercingShots', { state, combatant, shots }) as Result<PiercingShots>,
 });
 
 /** What an operation that belongs to no Session returns, by the values of a Variant, or for null by those of the game. */

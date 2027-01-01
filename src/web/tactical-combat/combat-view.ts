@@ -11,7 +11,6 @@ import {
   BODY_HEIGHT,
   TILE_VOXELS,
   facingStep,
-  type BlastLook,
   type Delivery,
   type Direction,
   type Facing,
@@ -21,11 +20,19 @@ import {
   type VoxelPoint,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../shots.ts';
-import type { BlastEffect, BlastHarm, FlameTile, ScorchedTile, ThrownChunks } from './blast-effects.ts';
+import type {
+  BlastEffect,
+  BlastHarm,
+  ExplosiveBody,
+  FlameTile,
+  ScorchedTile,
+  ThrownChunks,
+} from './blast-effects.ts';
 import type { Mat3 } from './figure-kit.ts';
 import type { FigureBuild } from './figure-parts.ts';
 import { muzzlePoint } from './figure-rig.ts';
 import { heightOfVoxels, type Burst } from './map-model.ts';
+import type { RailEffect } from './rail-effects.ts';
 import type { ShotEffect } from './shot-effects.ts';
 import type { ContactMark, FigureLabel, FigureSymbols, GoToMark } from './symbols.ts';
 
@@ -182,8 +189,8 @@ export interface FigurePose {
  */
 export interface FigureRelease {
   readonly delivery: Delivery;
-  /** The `blast` of the Explosive, by which the Explosive in its hand is shaped. */
-  readonly look: BlastLook;
+  /** What the Explosive in its hand is shaped by. */
+  readonly look: ExplosiveBody;
   /** How far the Release has come, from 0 as it starts to 1 as it takes effect, when the Explosive leaves the figure. */
   readonly share: number;
   /** How far the figure has come back to how it holds itself after the Release took effect, from 0 to 1. */
@@ -710,6 +717,8 @@ export interface CombatView {
   readonly blasts: readonly BlastEffect[];
   /** Demolition simulator: the chunks of what its rail weapons broke and of the roofs that fell, and where those are open. */
   readonly thrown?: readonly ThrownChunks[];
+  /** Demolition simulator: what is seen of the shots of its rail weapons, and of what fell after them. */
+  readonly rail?: readonly RailEffect[];
   readonly roofHoles?: readonly Burst[];
   /** Blasts on the Map view, Flames: the Burning Tiles, over each of which flames stand. */
   readonly flames: readonly FlameTile[];

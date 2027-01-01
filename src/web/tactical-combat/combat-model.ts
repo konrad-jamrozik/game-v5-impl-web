@@ -132,6 +132,7 @@ import {
 import { columnBoxes, heightOfVoxels, mapShown, type Box, type Burst, type MapShown } from './map-model.ts';
 import { glassNear, roofBoxes } from './map-look.ts';
 import { groupDigits } from '../format.ts';
+import { bodyOf } from './elerium-shapes.ts';
 import { playedOn } from './tactical-runner.ts';
 import {
   HELD_BACK_SYMBOLS,
@@ -2939,7 +2940,7 @@ function releaseOf(
 ): FigureRelease | null {
   const lookOf = (id: string): Pick<FigureRelease, 'delivery' | 'look'> | null => {
     const explosive = state.explosives.find((item) => item.id === id);
-    return explosive === undefined ? null : { delivery: explosive.delivery, look: explosive.blast };
+    return explosive === undefined ? null : { delivery: explosive.delivery, look: bodyOf(explosive) };
   };
   const { action } = combatant;
   if (action?.kind === 'release') {
@@ -3517,6 +3518,7 @@ export function blastsRead(
     }
     const sizes = {
       look: explosive.blast,
+      body: bodyOf(explosive),
       delivery: explosive.delivery,
       breachRadius: explosive.breachRadius / 100,
       blastRadius: explosive.blastRadius / 100,

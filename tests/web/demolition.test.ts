@@ -19,8 +19,10 @@ import {
   ordered,
   putOn,
 } from '../../src/web/tactical-combat/demolition.ts';
-import { mapShown } from '../../src/web/tactical-combat/map-model.ts';
-import { NO_RAIL_FIRE, RAIL_WEAPONS, pulled, railFired } from '../../src/web/tactical-combat/rail-weapons.ts';
+import { NO_SELECTION, figurePoses } from '../../src/web/tactical-combat/combat-model.ts';
+import { VOXEL, mapShown } from '../../src/web/tactical-combat/map-model.ts';
+import { NO_RAIL_FIRE, RAIL_WEAPONS, pulled, railTaken } from '../../src/web/tactical-combat/rail-weapons.ts';
+import { NO_HOLES, brokenWith, settled, shotThrough } from '../../src/web/tactical-combat/voxel-holes.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 /** The Tactical combat once the Combatant has sent the Explosive and it has burst. */
@@ -105,26 +107,76 @@ describe('CSIM: Demolition simulator', () => {
     }
   });
 
-  it('a rail weapon goes on firing and breaking for as long as it is told to, and the Combat map stays broken', async () => {
+  it('a shot of a rail weapon makes a hole through everything in its line, and what nothing holds up any more falls', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const map = ok(tools.getCombatMaps()).find(({ id }) => id === 'community_hall')!;
+    const shown = mapShown(map, pieceCatalogOfTools(tools));
+    const hole = 0.3;
+    /** The Pieces that a shot from a point toward the north went through, before and after what it cut off fell. */
+    const shot = (x: number, y: number, z: number, length: number) => {
+      const line = { from: { x, y, z }, toward: { x: 0, y: 0, z: -1 }, length };
+      const { holes } = shotThrough(shown, NO_HOLES, line, hole, 1);
+      // Nothing falls before its time.
+      expect(settled(shown, holes, 0).holes).toBe(holes);
+      const after = settled(shown, holes, 1).holes;
+      return { holes, after, pieces: [...holes.pieces.values()] };
+    };
+    // A level shot goes through more than one wall of the hall, and a wall stands on above and below its hole.
+    const through = shot(20.5, 1.2, map.height, map.height);
+    const walls = through.pieces.filter(({ where }) => 'edge' in where);
+    expect(walls.length).toBeGreaterThan(1);
+    expect(
+      walls.some(({ key }) => {
+        const wall = through.after.pieces.get(key)!;
+        return wall.left > 0.7 * wall.shape.count && !wall.inColumn.includes(0);
+      }),
+    ).toBe(true);
+    // The rules are told of none of these Voxel columns, since something of each stands.
+    const holed = { pieces: new Map(walls.slice(0, 1).map((wall) => [wall.key, wall])), due: new Map() };
+    expect(brokenWith([], holed)).toEqual([]);
+    // Cut through at its foot, a flagpole falls with its flag, and the rules are told of its Voxel columns.
+    const pole = shot(19.5, 1.5, 19.5, 1).after;
+    const flagpole = pole.pieces.get('t19,18')!;
+    expect(flagpole.kind.id).toBe('flagpole');
+    const { east, south } = flagpole.shape;
+    expect(flagpole.stands.lastIndexOf(1)).toBeLessThan(((1.5 - hole / 2) / VOXEL) * east * south);
+    expect(brokenWith([], pole)).toMatchObject([{ tile: { x: 19, y: 18 } }]);
+  });
+
+  it('a rail weapon goes on firing for as long as it is told to, and the Combat map stays broken', async () => {
     const { engine } = await startEngine();
     const tools = engine.session.combatSimulator;
     const pieces = pieceCatalogOfTools(tools);
     const map = ok(tools.getCombatMaps())[0]!;
     const opened = ok(demolitionOn(tools, setupContentOf(tools)!, map, pieces, null)!);
     const target = breakableTile(tools, opened);
-    const pointed = { point: { x: target.x + 0.5, z: target.y + 0.5 }, lean: { x: 0, z: 0 } };
     const shown = mapShown(map, pieces);
+    const [figure] = figurePoses(opened, 0, NO_SELECTION, () => 'rifle');
+    const pointed = { point: { x: target.x + 0.5, z: target.y + 0.5 }, lean: { x: 0, z: 0 } };
+    const showing = { cutWalls: false, roofs: false, isRoofOpen: () => false };
     for (const weapon of RAIL_WEAPONS) {
       let state = opened;
       let fire = pulled(NO_RAIL_FIRE, weapon, state.time);
       const spent = 20 * TIME_UNIT;
       for (let ticks = 0; ticks < spent; ticks += 2) {
         state = ok(tools.advanceTacticalCombat(state, 2));
-        ({ state, fire } = railFired(tools, state, { combatant: DEMOLISHER, weapon, pointed, shown }, fire));
+        ({ state, fire } = railTaken(
+          tools,
+          state,
+          shown,
+          { weapon, pointed, figure: figure!, showing },
+          fire,
+        ));
       }
       expect(fire.made).toBe(1 + Math.floor((spent - weapon.spinUp) / weapon.every));
-      expect(state.broken.length).toBeGreaterThan(0);
-      expect(ok(tools.advanceTacticalCombat(state, TIME_UNIT)).broken).toEqual(state.broken);
+      expect(fire.holes.pieces.size).toBeGreaterThan(0);
+      // A Blast goes on from what the shots left.
+      const burst = afterBlast(
+        tools,
+        ok(ordered(tools, state, { kind: 'bomb', explosive: 'c4_charge', tile: target }, pieces)),
+      );
+      expect(burst.broken.length).toBeGreaterThanOrEqual(state.broken.length);
     }
   });
 });

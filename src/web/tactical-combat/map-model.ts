@@ -39,6 +39,7 @@ import {
 } from '../../engine/index.ts';
 import { riseOf, type MapSize } from './camera.ts';
 import { SEEN_THROUGH } from './patterns.ts';
+import type { HoledPiece, Holes } from './voxel-holes.ts';
 
 /** CSIM, Drawing of the Pieces: the Map view draws the rules to scale: a Voxel is a cube this large, in metres. */
 export const VOXEL = TILE_SIZE_METRES / TILE_VOXELS;
@@ -63,10 +64,14 @@ export interface MapShown {
   readonly pieces: PieceCatalog;
   readonly openDoors: readonly EdgePosition[];
   readonly broken: readonly BrokenPiece[];
+  /** CSIM, Demolition simulator: the holes that the rail weapons shot into the Pieces; none where it is left out. */
+  readonly holes?: Holes;
 }
 
 /** Where a broken Piece stands, as one text: its Edge, or the north-west Tile of the Tile object. */
-const brokenPlace = (where: { readonly edge: EdgePosition } | { readonly tile: TilePosition }): string =>
+export const brokenPlace = (
+  where: { readonly edge: EdgePosition } | { readonly tile: TilePosition },
+): string =>
   'edge' in where ? `${where.edge.line}${where.edge.x},${where.edge.y}` : `t${where.tile.x},${where.tile.y}`;
 
 const NO_COLUMNS: readonly number[] = [];
@@ -124,6 +129,44 @@ export function standingOf(shown: MapShown): Layout {
     standings.set(shown, standing);
   }
   return standing;
+}
+
+/** The same with the holes of the rail weapons, which leave as it is what stands of the Pieces to the rules. */
+export function withHoles(shown: MapShown, holes: Holes): MapShown {
+  const holed = { ...shown, holes };
+  standings.set(holed, standingOf(shown));
+  return holed;
+}
+
+/** The Voxels of a Voxel column that the rail weapons left standing. */
+function runsLeft({ shape, x, z, stands }: HoledPiece, column: Column): Run[] {
+  const area = shape.east * shape.south;
+  const cell = (column.z - z) * shape.east + column.x - x;
+  return column.runs.flatMap(([from, to, material]) => {
+    const left: Run[] = [];
+    let bottom = from;
+    for (let y = from; y <= to; y += 1) {
+      if (y === to || stands[y * area + cell] !== 1) {
+        if (y > bottom) {
+          left.push([bottom, y, material]);
+        }
+        bottom = y + 1;
+      }
+    }
+    return left;
+  });
+}
+
+/** What stands of some Voxel columns of the Piece at a place, without what the rail weapons shot out of them. */
+export function columnsLeft(
+  shown: MapShown,
+  where: { readonly edge: EdgePosition } | { readonly tile: TilePosition },
+  columns: readonly Column[],
+): readonly Column[] {
+  const holed = shown.holes?.pieces.get(brokenPlace(where));
+  return holed === undefined
+    ? columns
+    : columns.map((column) => ({ ...column, runs: runsLeft(holed, column) }));
 }
 
 /**
@@ -615,7 +658,11 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
     made = new Map();
     madeBoxes.set(shown.layout, made);
   }
-  const kept = (from: string, make: () => Box[]): readonly Box[] => {
+  const kept = (from: string, isHoled: boolean, make: () => Box[]): readonly Box[] => {
+    // A Piece with holes changes with every shot, so nothing of it is worth keeping.
+    if (isHoled) {
+      return make();
+    }
     const had = made.get(from);
     if (had !== undefined) {
       return had;
@@ -645,7 +692,17 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
     const ends = endColumnsOf(pieces.form(piece.kind.id).voxels);
     const shared: string[] = [];
     const atEnds = asDrawn(
-      columnsOf(pieces, piece.kind, piece.variant, (column) => ends.has(column) && !gone.has(column), place),
+      columnsLeft(
+        shown,
+        { edge },
+        columnsOf(
+          pieces,
+          piece.kind,
+          piece.variant,
+          (column) => ends.has(column) && !gone.has(column),
+          place,
+        ),
+      ),
     ).map((column) => {
       const key = keyOf(column);
       const taken = drawn.get(key) ?? [];
@@ -669,15 +726,19 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
       burstsNear((middle[0] ?? 0) * TILE_SIZE_METRES, (middle[1] ?? 0) * TILE_SIZE_METRES, 2),
     ].join('|');
     boxes.push(
-      ...kept(from, () => {
+      ...kept(from, shown.holes?.pieces.has(brokenPlace({ edge })) === true, () => {
         let columns: readonly Column[] = [
           ...asDrawn(
-            columnsOf(
-              pieces,
-              piece.kind,
-              piece.variant,
-              (column) => !ends.has(column) && !gone.has(column),
-              place,
+            columnsLeft(
+              shown,
+              { edge },
+              columnsOf(
+                pieces,
+                piece.kind,
+                piece.variant,
+                (column) => !ends.has(column) && !gone.has(column),
+                place,
+              ),
             ),
           ),
           ...atEnds,
@@ -709,14 +770,18 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
       ),
     ].join('|');
     boxes.push(
-      ...kept(from, () => {
+      ...kept(from, shown.holes?.pieces.has(brokenPlace({ tile: object })) === true, () => {
         const gone = new Set(broken);
-        const columns = columnsOf(
-          pieces,
-          object.kind,
-          object.variant,
-          (column) => !gone.has(column),
-          (l, w) => objectVoxel(object, l, w),
+        const columns = columnsLeft(
+          shown,
+          { tile: object },
+          columnsOf(
+            pieces,
+            object.kind,
+            object.variant,
+            (column) => !gone.has(column),
+            (l, w) => objectVoxel(object, l, w),
+          ),
         );
         return boxesOf(
           pieces,

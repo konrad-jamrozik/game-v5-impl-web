@@ -560,6 +560,7 @@ export function catalogueBlast(
   return {
     index: blast.index,
     look: blast.breakWith.look,
+    body: blast.breakWith.look,
     delivery: blast.breakWith.delivery,
     // Its Release lies before every time the catalogue shows, so that it is neither drawn under way nor heard.
     releasedAt: blast.time - 1,

@@ -8,18 +8,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { TIME_UNIT, type CombatMap, type Explosive, type TilePosition } from '../../engine/index.ts';
 import { CROWNS_KEY, LEGEND_KEY, LOOK_KEY, ROOFS_KEY, WALLS_KEY } from '../combat-simulator.ts';
 import { mapGroupsOf, missionNamesOn } from '../map-selection.ts';
-import { playReplaySound, playSound } from '../sound-player.ts';
+import { playRailSound, startRailMotor } from '../rail-sounds.ts';
+import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import {
   PAUSE_KEY_CODE,
   PLAY_KEY,
-  brokenColumnCount,
   pointedTile,
   sameTile,
   speedOfKey,
   type BlastReadout,
 } from '../tactical-combat/combat-model.ts';
-import type { CombatView, TileTint } from '../tactical-combat/combat-view.ts';
+import type { CombatView, FigurePose, TileTint } from '../tactical-combat/combat-view.ts';
 import {
   DEMOLISHER,
   demolisherIn,
@@ -31,20 +31,22 @@ import {
   putOn,
 } from '../tactical-combat/demolition.ts';
 import { fightContentOf } from '../tactical-combat/fight-content.ts';
-import { mapShown } from '../tactical-combat/map-model.ts';
+import { mapShown, withHoles } from '../tactical-combat/map-model.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../tactical-combat/map-scene.ts';
 import {
   NO_RAIL_FIRE,
   RAIL_WEAPONS,
+  panOf,
   pulled,
   railAim,
-  railFired,
   railPose,
-  railShotEffects,
+  railTaken,
   type Pointed,
   type RailWeapon,
+  type Showing,
 } from '../tactical-combat/rail-weapons.ts';
-import { NO_ROOF_FALLS, roofsFallen } from '../tactical-combat/roof-falls.ts';
+import { NO_ROOF_FALLS, isRoofOpen, roofsFallen, roofsShot } from '../tactical-combat/roof-falls.ts';
+import { missing } from '../tactical-combat/voxel-holes.ts';
 import {
   OPENING_VIEW_OPTIONS,
   VIEW_OPTIONS_SETTING,
@@ -111,7 +113,7 @@ const HELP = [
   },
   {
     heading: 'Rail weapons',
-    text: 'The Rail gun and the Rail minigun are not in the game. A shot of theirs pierces everything on its way to the rim of the Combat map, and breaks each Voxel column that it goes through. It goes level, and only toward something lower than the weapon it goes down. A Piece falls once more than half of its Voxel columns are broken, or none that stands on the ground is left. A shot of any other Weapon is stopped by a Piece and breaks nothing.',
+    text: 'The Rail gun and the Rail minigun are not in the game. A shot of theirs goes through the very point under the pointer, and on through everything behind it to the rim of the Combat map. It leaves a hole in each Piece, and a pane of glass shatters whole. What nothing holds up any more falls, e.g. a tree once its trunk is cut through, or what stands over a wide hole. Pointed at the floor, the weapon fires level. A shot of any other Weapon is stopped by a Piece and breaks nothing.',
   },
   {
     heading: 'Combatant',
@@ -119,7 +121,7 @@ const HELP = [
   },
   {
     heading: 'Combat map',
-    text: 'A roof falls in over each wall that falls, and comes down whole once more than half of what carries it has fallen. Restore map makes everything whole again and leaves the Combatant where they stand. The button with the name of the Combat map selects another one.',
+    text: 'A Blast breaks whole Voxel columns, and a rail weapon single Voxels. A roof falls in over each wall that falls, and comes down whole once more than half of what carries it has fallen. Restore map makes everything whole again and leaves the Combatant where they stand. The button with the name of the Combat map selects another one.',
   },
   { heading: 'Run', text: 'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause.' },
   {
@@ -172,6 +174,21 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
   const railFire = useRef(NO_RAIL_FIRE);
   /** What has come down of the roofs. */
   const roofFalls = useRef(NO_ROOF_FALLS);
+  /** The Combatant as the Map view drew them last, by whose weapon the shots go. */
+  const figureDrawn = useRef<FigurePose | null>(null);
+  /** Stops the motor of the rail minigun; null while it stands still. */
+  const motor = useRef<(() => void) | null>(null);
+  const cease = () => {
+    firing.current = null;
+    motor.current?.();
+    motor.current = null;
+  };
+  /** The pointer is on what shows: on no roof that is hidden, and on no wall above its stub. */
+  const showing: Showing = {
+    cutWalls: options.cutWalls,
+    roofs: options.roofsShown && !options.cutWalls && options.look === 'textured',
+    isRoofOpen: (x, z) => isRoofOpen(roofFalls.current.holes, x, z),
+  };
   const [isPlacing, setPlacing] = useState(false);
   const [waiting, setWaiting] = useState(NOTHING_WAITS);
   /** Why the Combat map cannot be fought on, e.g. one of the Game designer that is not done yet. */
@@ -186,21 +203,30 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
       if (mapPlain === null) {
         return ticked;
       }
-      let state = ticked;
-      if (firing.current !== null && pointed.current !== null) {
-        const fired = railFired(
-          tools,
-          state,
-          { combatant: DEMOLISHER, weapon: firing.current, pointed: pointed.current, shown: mapPlain },
-          railFire.current,
-        );
-        railFire.current = fired.fire;
-        for (const sound of fired.sounds) {
-          playReplaySound(sound, fired.fire.made);
-        }
-        ({ state } = fired);
+      const weapon = firing.current;
+      const at = pointed.current;
+      const drawn = figureDrawn.current;
+      const { state, fire, heard, roofs } = railTaken(
+        tools,
+        ticked,
+        mapPlain,
+        weapon === null || at === null || drawn === null
+          ? null
+          : { weapon, pointed: at, figure: drawn, showing },
+        railFire.current,
+      );
+      railFire.current = fire;
+      for (const { sound, at: from, size } of heard) {
+        playRailSound(sound, drawn === null || at === null ? 0 : panOf(from, drawn, at.lean), size);
       }
-      roofFalls.current = roofsFallen(mapPlain, state.broken, roofFalls.current, state.time / TIME_UNIT);
+      const now = state.time / TIME_UNIT;
+      roofFalls.current = roofsFallen(
+        mapPlain,
+        state.broken,
+        fire.holes,
+        roofsShot(mapPlain, roofFalls.current, roofs, weapon?.radius ?? 0, now),
+        now,
+      );
       return state;
     },
   });
@@ -214,7 +240,7 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
     const begun = demolitionOn(tools, setupContent, on, pieces, at);
     setWaiting(NOTHING_WAITS);
     setPlacing(false);
-    firing.current = null;
+    cease();
     railFire.current = NO_RAIL_FIRE;
     roofFalls.current = NO_ROOF_FALLS;
     setRefusal(begun === null || begun.ok ? null : begun.error.message);
@@ -234,12 +260,10 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
 
   // Whoever leaves the window while they fire does not release the mouse button over it.
   useEffect(() => {
-    const cease = () => {
-      firing.current = null;
-    };
     window.addEventListener('blur', cease);
     return () => {
       window.removeEventListener('blur', cease);
+      cease();
     };
   }, []);
 
@@ -314,11 +338,15 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
       pointed.current = { point: event.point, lean: event.lean };
     }
     if (event.kind === 'release' || event.kind === 'cancel') {
-      firing.current = null;
+      cease();
     }
     if (event.kind === 'press' && rail !== null && !isPlacing) {
       orders.setRejection(null);
+      cease();
       firing.current = rail;
+      if (rail.spinUp > 0 && held.running) {
+        motor.current = startRailMotor();
+      }
       railFire.current = pulled(railFire.current, rail, view.shown.time);
       return true;
     }
@@ -374,10 +402,20 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
   // A rail weapon is held at the shoulder and pointed at the pointer, and its shots and what they broke are drawn.
   const [figure] = view.combat?.figures ?? [];
   const time = view.combat?.time ?? 0;
+  figureDrawn.current = figure ?? null;
+  const { holes, ground: groundShot } = railFire.current;
   const aim =
-    rail === null || isPlacing || tactical === null || pointed.current === null
+    rail === null || isPlacing || figure === undefined || pointed.current === null || groundShot === null
       ? null
-      : railAim(tools, tactical, DEMOLISHER, pointed.current);
+      : railAim(groundShot, railFire.current, figure, rail, pointed.current, showing);
+  const ground = useMemo(() => {
+    const whole = view.ground ?? mapPlain;
+    return whole === null || holes.pieces.size === 0 ? whole : withHoles(whole, holes);
+  }, [view.ground, mapPlain, holes]);
+  const broken = useMemo(
+    () => (tactical === null || mapPlain === null ? null : missing(mapPlain, tactical.broken, holes)),
+    [tactical?.broken, mapPlain, holes],
+  );
   /** What a fight shows besides, e.g. which side of a Tile gives cover, tells nothing here. */
   const combat: CombatView | null =
     view.combat === null
@@ -388,7 +426,8 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
             rail === null || figure === undefined || (figure.release ?? null) !== null
               ? view.combat.figures
               : [railPose(figure, rail, aim, railFire.current, time)],
-          shots: figure === undefined ? [] : railShotEffects(railFire.current, figure, time),
+          shots: [],
+          rail: railFire.current.effects,
           thrown: [...railFire.current.thrown, ...roofFalls.current.thrown],
           roofHoles: roofFalls.current.holes,
           destinationTiles: marked,
@@ -441,7 +480,7 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
             setOptions={setOptions}
             scene={scene}
             map={map}
-            ground={view.ground ?? mapPlain}
+            ground={ground}
             startingAreas={false}
             musicShown={musicShown}
           >
@@ -464,11 +503,7 @@ export function DemolitionSimulator({ musicShown, onClose }: { musicShown: boole
               begin(map, tactical === null ? null : (demolisherIn(tactical)?.tile ?? null));
             }
           }}
-          broken={
-            tactical === null
-              ? null
-              : { pieces: tactical.broken.length, columns: brokenColumnCount(tactical) }
-          }
+          broken={broken}
           refusal={refusal ?? orders.rejection}
           blast={hover === null ? null : (view.blast?.readout ?? null)}
         />
@@ -510,8 +545,8 @@ function DemolitionPanel(props: {
   isPlacing: boolean;
   onPlacing: () => void;
   onRestore: () => void;
-  /** How many Pieces and how many of their Voxel columns are broken; null while nobody is there to break them. */
-  broken: { readonly pieces: number; readonly columns: number } | null;
+  /** How many Pieces are broken, and how many of their Voxels are gone; null while nobody is there to break them. */
+  broken: { readonly pieces: number; readonly voxels: number } | null;
   refusal: string | null;
   blast: BlastReadout | null;
 }) {
@@ -574,8 +609,8 @@ function DemolitionPanel(props: {
           <dl className="pcat-facts" data-testid="demolition-rail-facts">
             <dt title="How far a shot goes, through everything on its way">Range</dt>
             <dd>To the rim</dd>
-            <dt title="How far from its line a shot breaks Voxel columns">Breaks within</dt>
-            <dd>{tilesText(props.rail.radius)}</dd>
+            <dt title="About how wide the hole is that a shot leaves in a Piece">Hole</dt>
+            <dd>{tilesText(200 * props.rail.radius)}</dd>
             <dt title="How often it fires while the mouse button is held">Shots</dt>
             <dd>{shotsText(props.rail)}</dd>
           </dl>
@@ -597,7 +632,7 @@ function DemolitionPanel(props: {
           <Button
             testId="demolition-restore"
             tooltip="Make everything on the Combat map whole again"
-            disabledReason={noCombat ?? (broken?.columns === 0 ? 'Nothing is broken' : null)}
+            disabledReason={noCombat ?? (broken?.voxels === 0 ? 'Nothing is broken' : null)}
             onClick={props.onRestore}
           >
             Restore map
@@ -611,9 +646,9 @@ function DemolitionPanel(props: {
           <dd className="figure" data-testid="demolition-broken-pieces">
             {groupDigits(broken?.pieces ?? 0)}
           </dd>
-          <dt>Voxel columns</dt>
-          <dd className="figure" data-testid="demolition-broken-columns">
-            {groupDigits(broken?.columns ?? 0)}
+          <dt>Voxels</dt>
+          <dd className="figure" data-testid="demolition-broken-voxels">
+            {groupDigits(broken?.voxels ?? 0)}
           </dd>
         </dl>
       </section>
