@@ -473,6 +473,19 @@ test.describe('VIS, Tools of the Game designer: in the window of the Game design
     await expectFits(page, 'the Combat simulator with a Combatant selected');
   });
 
+  test('the Demolition simulator', async ({ page }) => {
+    await page.goto('/?demolition-simulator');
+    const explosives = page.locator('[data-testid^="demolition-explosive-"]');
+    await expect(explosives.first()).toBeVisible();
+    for (const explosive of await explosives.all()) {
+      await explosive.click();
+      await expect(id(page, 'demolition-facts')).toBeVisible();
+      await expectFits(page, 'the Demolition simulator');
+    }
+    await id(page, 'demolition-place').click();
+    await expectFits(page, 'the Demolition simulator while the Combatant is placed');
+  });
+
   test('the Tactics simulator', async ({ page }) => {
     await page.goto('/?tactics-simulator');
     await expect(id(page, 'tsim-drill')).toBeVisible();

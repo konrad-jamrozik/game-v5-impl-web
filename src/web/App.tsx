@@ -8,6 +8,7 @@ import { ConfirmHost } from './confirm-dialog.tsx';
 import { AutopilotSimulator } from './screens/AutopilotSimulator.tsx';
 import { Campaign } from './screens/Campaign.tsx';
 import { CombatSimulator } from './screens/CombatSimulator.tsx';
+import { DemolitionSimulator } from './screens/DemolitionSimulator.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
 import { OneOnOneSimulator } from './screens/OneOnOneSimulator.tsx';
 import { ShootingSimulator } from './screens/ShootingSimulator.tsx';
@@ -140,6 +141,11 @@ export function App() {
             onClose={closeSimulator}
             opened={opened.what}
             onOpen={openRecording}
+          />
+        ) : simulator === 'demolitionSimulator' ? (
+          <DemolitionSimulator
+            musicShown={musicControlShownAt(window.location.search)}
+            onClose={closeSimulator}
           />
         ) : simulator === 'tacticsSimulator' ? (
           <TacticsSimulator

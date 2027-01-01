@@ -30,11 +30,14 @@ export function FightHelp({
   help,
   held,
   parts,
+  marks = true,
   sectionsOf = switchHelp,
 }: {
   help: HelpHeld;
   held: FightOnScreen;
   parts: ComponentProps<typeof HelpDialog>['parts'];
+  /** Whether it explains the marks that the View switches show; not on a screen that has none of them. */
+  marks?: boolean;
   sectionsOf?: ComponentProps<typeof HelpDialog>['sectionsOf'];
 }) {
   const { tools } = held.content;
@@ -49,7 +52,7 @@ export function FightHelp({
         partsTitle={HELP_TITLE}
         parts={parts}
         groupsTitle={HELP_MARKS_TITLE}
-        groups={ai === null || help.shown === null ? [] : helpGroups(ai)}
+        groups={!marks || ai === null || help.shown === null ? [] : helpGroups(ai)}
         sectionsOf={sectionsOf}
         testId="sim2-help"
       />

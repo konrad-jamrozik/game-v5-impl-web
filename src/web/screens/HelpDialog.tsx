@@ -55,12 +55,17 @@ export function HelpDialog(props: {
         : createPortal(
             <OpenHelpDialog
               of={shown}
+              isSmall={shown !== 'all' || props.groups.length === 0}
               testId={testId}
               onClose={() => {
                 onShow(null);
               }}
             >
-              {shown === 'all' ? (
+              {shown === 'all' && props.groups.length === 0 ? (
+                <div className="help-dialog-body" tabIndex={0}>
+                  <HelpParts parts={props.parts} />
+                </div>
+              ) : shown === 'all' ? (
                 <WholeHelp {...props} />
               ) : (
                 <SwitchHelp
@@ -77,7 +82,14 @@ export function HelpDialog(props: {
   );
 }
 
-function OpenHelpDialog(props: { of: HelpShown; testId: string; onClose: () => void; children: ReactNode }) {
+function OpenHelpDialog(props: {
+  of: HelpShown;
+  /** Whether it holds less than the whole Help dialog of a fight, so that it need not cover the screen. */
+  isSmall: boolean;
+  testId: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const { onClose, testId } = props;
   const look = props.of === 'all' ? null : SWITCH_LOOKS[props.of];
   useEffect(() => {
@@ -106,7 +118,7 @@ function OpenHelpDialog(props: { of: HelpShown; testId: string; onClose: () => v
       }}
     >
       <div
-        className={look === null ? 'dialog help-dialog' : 'dialog help-dialog help-dialog-switch'}
+        className={props.isSmall ? 'dialog help-dialog help-dialog-switch' : 'dialog help-dialog'}
         role="dialog"
         aria-modal="true"
         aria-label={look === null ? 'Help' : `Help: ${look.name}`}
@@ -137,6 +149,13 @@ function OpenHelpDialog(props: { of: HelpShown; testId: string; onClose: () => v
   );
 }
 
+const HelpParts = (props: { parts: readonly HelpPart[] }) =>
+  props.parts.map((part) => (
+    <p key={part.heading}>
+      <strong>{part.heading}:</strong> {part.text}
+    </p>
+  ));
+
 /** The whole Help dialog: its two parts side by side. Each scrolls on its own, so that the keyboard can scroll it. */
 function WholeHelp(props: {
   partsTitle: string;
@@ -149,11 +168,7 @@ function WholeHelp(props: {
     <div className="help-dialog-columns">
       <section className="help-dialog-parts" aria-label={props.partsTitle} tabIndex={0}>
         <h3>{props.partsTitle}</h3>
-        {props.parts.map((part) => (
-          <p key={part.heading}>
-            <strong>{part.heading}:</strong> {part.text}
-          </p>
-        ))}
+        <HelpParts parts={props.parts} />
       </section>
       <section
         className="help-dialog-marks"

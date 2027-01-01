@@ -46,7 +46,7 @@ export function FightMapView({
 }: OptionsHeld & {
   held: FightOnScreen;
   view: FightView;
-  pointer: FightPointer;
+  pointer: Pick<FightPointer, 'onPointer'>;
   scene: { current: MapSceneHandle | null };
   /** The Combat map, and what the Map view shows of it: the ground of the Tactical combat, where one shows. */
   map: CombatMap | null;

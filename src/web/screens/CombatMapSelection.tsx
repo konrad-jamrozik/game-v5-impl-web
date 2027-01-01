@@ -173,6 +173,7 @@ function SelectedMap(props: {
   entry: MapEntry;
   pieces: PieceCatalog;
   isCustom: boolean;
+  hasTeams: boolean;
   onUse: (withEnemies: boolean) => void;
 }) {
   const { entry, pieces } = props;
@@ -212,14 +213,14 @@ function SelectedMap(props: {
         <Button
           kind="primary"
           testId="map-use"
-          tooltip="Show this Combat map in the simulator. Both teams stay as they are"
+          tooltip={`Show this Combat map in the simulator${props.hasTeams ? '. Both teams stay as they are' : ''}`}
           onClick={() => {
             props.onUse(false);
           }}
         >
           Use this map
         </Button>
-        {mission === null ? null : (
+        {mission === null || !props.hasTeams ? null : (
           <Button
             testId="map-use-enemies"
             tooltip={`Show this Combat map in the simulator, and make its Enemies' side the ${groupDigits(mission.enemyCount)} Enemies of this Mission`}
@@ -259,6 +260,8 @@ export function CombatMapSelection(props: {
   pieces: PieceCatalog;
   /** The `id` of the Combat map that the simulator shows, at which the screen opens; null while it shows none. */
   shown: string | null;
+  /** Whether the simulator has two teams, which the Enemies of a Mission can join; it has unless this says otherwise. */
+  hasTeams?: boolean;
   /** Shows a Combat map in the simulator, with the Enemies of its Mission as the Enemies' side where asked for. */
   onUse: (entry: MapEntry, withEnemies: boolean) => void;
   onClose: () => void;
@@ -356,6 +359,7 @@ export function CombatMapSelection(props: {
             entry={selected}
             pieces={pieces}
             isCustom={isCustom(selected)}
+            hasTeams={props.hasTeams ?? true}
             onUse={(withEnemies) => {
               onUse(selected, withEnemies);
             }}

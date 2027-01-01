@@ -90,8 +90,10 @@ export function useFightView(on: {
   readonly isOpen: boolean;
   /** MSCR: whether only what the Agents' side knows shows until the Tactical combat has ended. */
   readonly hidesEnemies: boolean;
+  /** CSIM, Demolition simulator: the one Combatant who shows, whom nothing harms; everybody where it is left out. */
+  readonly lone?: string;
 }) {
-  const { options, isOpen, hidesEnemies } = on;
+  const { options, isOpen, hidesEnemies, lone } = on;
   const { tools, pieces, shotOf } = on.held.content;
   const { runner, fight, tactical, shownState, ended, rewound, running, blastsOf, scorched } = on.held;
   const { selection, selected, hover, dragged, stepType, shotType, pointerMark } = on.held.orders;
@@ -107,7 +109,11 @@ export function useFightView(on: {
   const knowledge: KnowledgeChoice = agentsOnly ? 'agents' : options.knowledge;
   /** MSCR: a state as the Map view and the pointer take it: before Begin without the Enemies. */
   const inView = (state: TacticalCombatState): TacticalCombatState =>
-    agentsOnly && state.stage === 'placement' ? stateToldTo(state, 'agents') : state;
+    lone !== undefined
+      ? { ...state, combatants: state.combatants.filter(({ id }) => id === lone) }
+      : agentsOnly && state.stage === 'placement'
+        ? stateToldTo(state, 'agents')
+        : state;
   /** What the Combat panel tells of: the two states below, or no more of them than the Agents' side knows. */
   const panelState = useMemo(
     () => (tactical !== null && agentsOnly ? stateToldTo(tactical, 'agents') : tactical),
@@ -343,14 +349,19 @@ export function useFightView(on: {
     }
     const { value } = result;
     const told =
-      agentsOnly && value.allowed
-        ? { ...value, harmed: value.harmed.filter(({ combatant }) => seenByAgents(tactical, combatant)) }
+      value.allowed && (agentsOnly || lone !== undefined)
+        ? {
+            ...value,
+            harmed: value.harmed.filter(
+              ({ combatant }) => lone === undefined && seenByAgents(tactical, combatant),
+            ),
+          }
         : value;
     return {
       readout: blastReadout(tactical, explosiveWith, tile, told),
       preview: blastPreviewOf(tactical, pieces, explosiveWith, told),
     };
-  }, [tools, pieces, fighting, agentsOnly, tactical, explosiveWith, actorId, blastX, blastY]);
+  }, [tools, pieces, fighting, agentsOnly, lone, tactical, explosiveWith, actorId, blastX, blastY]);
   // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place input would put it.
   const preview = useMemo(() => {
     const who = tactical?.combatants.find((item) => item.id === dragged);

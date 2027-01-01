@@ -94,6 +94,7 @@ export function SimulatorBar({
   helpParts,
   isCatalogueOpen = false,
   panelDisabled = null,
+  isWatched = true,
   onClose,
 }: OptionsHeld & {
   title: string;
@@ -111,6 +112,11 @@ export function SimulatorBar({
   isCatalogueOpen?: boolean;
   /** Why another panel stands in the place of the Combat panel. */
   panelDisabled?: string | null;
+  /**
+   * Whether the fight is there to be watched, step by step and with what the Combatants see and do; not on the
+   * Demolition simulator, on which there is none. So that has no Flag, no step, no View switch, and no Panel button.
+   */
+  isWatched?: boolean;
   onClose: () => void;
 }) {
   const { tactical } = held;
@@ -130,14 +136,16 @@ export function SimulatorBar({
       {/* Run controls: shown while the Combat panel shows the fight or its end. */}
       {view.read === null || tactical === null ? null : (
         <div className="sim2-stack sim2-run" data-testid="sim2-run" data-stage={tactical.stage}>
-          <PlayControls {...viewOptions} held={held} records>
+          <PlayControls {...viewOptions} held={held} records={isWatched}>
             {play}
           </PlayControls>
-          <StepControls
-            held={held}
-            view={view}
-            steps={tactical.turn === null ? REPLAY_STEPS : PHASE_REPLAY_STEPS}
-          />
+          {isWatched ? (
+            <StepControls
+              held={held}
+              view={view}
+              steps={tactical.turn === null ? REPLAY_STEPS : PHASE_REPLAY_STEPS}
+            />
+          ) : null}
         </div>
       )}
       {ground}
@@ -191,7 +199,7 @@ export function SimulatorBar({
           </label>
           {/* Layout, Help: at the right end of the row of controls, beside the close control. Both stand in the first
               line of the stack, so that the Panel button below ends where the close control does. */}
-          <FightHelp help={help} held={held} parts={helpParts} />
+          <FightHelp help={help} held={held} parts={helpParts} marks={isWatched} />
           <CloseControl
             testId="combat-simulator-close"
             title="Back to the Main menu"
@@ -199,12 +207,14 @@ export function SimulatorBar({
             onClose={onClose}
           />
         </div>
-        <div className="sim2-stack-row">
-          {view.read === null ? null : (
-            <ViewSwitches options={options} onPress={setOptions} onHelp={help.show} />
-          )}
-          <PanelButton {...viewOptions} disabledReason={panelDisabled} />
-        </div>
+        {isWatched ? (
+          <div className="sim2-stack-row">
+            {view.read === null ? null : (
+              <ViewSwitches options={options} onPress={setOptions} onHelp={help.show} />
+            )}
+            <PanelButton {...viewOptions} disabledReason={panelDisabled} />
+          </div>
+        ) : null}
       </div>
     </div>
   );
