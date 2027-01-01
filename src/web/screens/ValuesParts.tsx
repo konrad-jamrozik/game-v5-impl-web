@@ -22,6 +22,8 @@ export interface ValuesTabProps {
   readonly gdrs: GdrCatalog;
   readonly options: ValuesOptions;
   readonly onOptions: (change: Partial<ValuesOptions>) => void;
+  /** Opens the Combat rating viewer. */
+  readonly onRatingViewer: () => void;
 }
 
 /** A pane of a tab, with what stands beside its title. */

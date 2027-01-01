@@ -5,6 +5,7 @@
  * here after them.
  */
 import { luckOf, luckOfWorst } from '../src/simulators/match-ups/comparing.ts';
+import { DUEL_TARGETS, type DuelTargetId } from '../src/simulators/rating-duels/comparing.ts';
 import { quantile } from '../src/simulators/runs/comparing.ts';
 import { lossShareOf, type RunDigest } from '../src/simulators/runs/summary.ts';
 import { FIRST_TURNS } from './limit-cases.ts';
@@ -50,19 +51,16 @@ const EARLY_LEVEL = 3;
 /** AIEXPECT, Expectations: with such a Loss share, in percent, a Campaign still has to be won. */
 const MANY_LOSSES = 30;
 
+/** What Rating duels measure: nothing may be out of order. */
+const byDuels = (id: DuelTargetId) =>
+  ({ tier: '1', what: DUEL_TARGETS[id].what, target: { most: 0 } }) as const;
 /** Of the pairs of Items of a kind of which one costs more. */
-const winsLess = (kind: string) =>
-  ({ tier: '1', what: `${kind}: costs more, but wins less`, target: { most: 0 } }) as const;
 const ratedNoHigher = (kind: string) =>
   ({
     tier: '1',
     what: `${kind}: costs more, but its Combat rating is not higher`,
     target: { most: 0 },
   }) as const;
-
-/** Of the pairs of Items of a kind of which one has the higher Combat rating. */
-const ratedWrong = (kind: string) =>
-  ({ tier: '1', what: `${kind}: rated higher, but does not win more`, target: { most: 0 } }) as const;
 
 /** Every Balance target, by the name by which a command is told of it. The last three are the Expectations of AIEXPECT. */
 export const TARGETS = {
@@ -72,20 +70,16 @@ export const TARGETS = {
     target: { most: 70 },
     unit: '%',
   },
-  'weapons-win-less': winsLess('Weapons'),
-  'armors-win-less': winsLess('Armors'),
-  'explosives-win-less': winsLess('Explosives'),
+  'weapons-win-less': byDuels('weapons-win-less'),
+  'armors-win-less': byDuels('armors-win-less'),
+  'explosives-win-less': byDuels('explosives-win-less'),
   'weapons-rated-lower': ratedNoHigher('Weapons'),
   'armors-rated-lower': ratedNoHigher('Armors'),
   'explosives-rated-lower': ratedNoHigher('Explosives'),
-  'weapons-rated-wrong': ratedWrong('Weapons'),
-  'armors-rated-wrong': ratedWrong('Armors'),
-  'explosives-rated-wrong': ratedWrong('Explosives'),
-  'combatants-rated-wrong': {
-    tier: '1',
-    what: 'Groups of Combatants: rated higher, but does not win more',
-    target: { most: 0 },
-  },
+  'weapons-rated-wrong': byDuels('weapons-rated-wrong'),
+  'armors-rated-wrong': byDuels('armors-rated-wrong'),
+  'explosives-rated-wrong': byDuels('explosives-rated-wrong'),
+  'combatants-rated-wrong': byDuels('combatants-rated-wrong'),
   'odds-off': {
     tier: '2',
     what: 'Odds of a Mission off the most, in wins of 100 Combats',

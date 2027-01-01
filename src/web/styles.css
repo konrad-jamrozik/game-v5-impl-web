@@ -59,6 +59,13 @@
   --outcome-retreated: #c49318;
   --outcome-wiped: #d93a3a;
   --combats-compared: #4aa3df;
+  /* VIS, Colours, Shares of wins: what the lines of a chart of the Combat rating viewer are told apart by, in this order. */
+  --wins-1: #338ced;
+  --wins-2: #e76624;
+  --wins-3: #00a888;
+  --wins-4: #d28e05;
+  --wins-5: #e24d8b;
+  --wins-6: #0aac23;
   /* VIS, Colours: the fills of a row of the Attack list by its attacker's side. */
   --agent-attack-tint: rgb(183 199 122 / 7%);
   --enemy-attack-tint: rgb(255 127 120 / 7%);
@@ -11682,6 +11689,15 @@ select.value-refused {
   min-width: 0;
 }
 
+/* VALUES, The formula of the Combat rating: its tables stay within their panes, so what stands beside them is narrow. */
+.values-row > .values-made {
+  min-width: min-content;
+}
+
+.values-row > .values-duels {
+  width: 570px;
+}
+
 .values-pane {
   padding: 8px 10px;
   background: var(--surface);
@@ -11890,56 +11906,13 @@ select.value-refused {
   white-space: nowrap;
 }
 
-/* VALUES, How well the winner is foretold: a run that changed many kinds of things has more tables than fit in a row. */
-.values-results {
-  flex-wrap: wrap;
-}
-
 .values-table.values-made-table .values-text {
   text-align: left;
 }
 
-.values-tab-match-ups .values-answers {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.values-gone,
-.values-line {
+.values-gone {
   margin: 4px 0;
   font-size: 13px;
-}
-
-.values-means td {
-  max-width: 250px;
-  white-space: normal;
-}
-
-.values-means th,
-.values-means td {
-  vertical-align: top;
-}
-
-.values-table.values-means td {
-  text-align: left;
-}
-
-.values-sides {
-  margin: 4px 0 8px;
-  font-size: 13px;
-}
-
-.values-sides dt {
-  color: var(--text-secondary);
-}
-
-.values-sides dd {
-  margin: 0 0 2px 12px;
-}
-
-/* The teams of the Match-up that is chosen stay in sight while the list of all of them scrolls. */
-.values-beside {
-  position: sticky;
-  top: 0;
 }
 
 .auto-charts.values-charts {
@@ -13300,4 +13273,791 @@ select.value-refused {
 .stealth-step-choice .btn[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent-text);
+}
+
+/* CRVIEW, Layout: the Combat rating viewer goes from the whole to the single fight: the Rating duel runs, the charts, the
+   table, and the Rating pair that is chosen. A window narrower than all four scrolls sideways. */
+.crv-columns {
+  display: grid;
+  grid-template-columns: 300px minmax(1700px, 1fr) 460px;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+
+.crv-screen .pane {
+  background: var(--surface);
+}
+
+.crv-screen h2 {
+  font-size: 18px;
+}
+
+.crv-screen h3 {
+  margin: 10px 0 4px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.crv-screen p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.crv-runs,
+.crv-pair,
+.crv-body,
+.crv-groups {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 10px;
+}
+
+/* A name such as "r-k3f9/12" is marked as a whole, since it is copied to tell somebody which one is meant. */
+.crv-name {
+  color: var(--text-secondary);
+  font: 13px var(--font-figure);
+  word-spacing: normal;
+  user-select: all;
+}
+
+/* Every head stays where it is but those of the table, whose rows scroll under them. */
+.crv-screen :is(.crv-matrix, .crv-rows, .crv-targets, .crv-beside, .detailed-legend, .result-basis) thead th {
+  position: static;
+  background: none;
+  text-transform: none;
+}
+
+/* CRVIEW, Finding a run. */
+.crv-runs-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.crv-run {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  background: none;
+  color: var(--text);
+  font: 13px / 1.4 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.crv-run:hover,
+.crv-run.auto-row-selected {
+  background: var(--raised);
+}
+
+.crv-run-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.crv-run-line .crv-name {
+  color: var(--text);
+}
+
+.crv-run-line .figure {
+  margin-left: auto;
+}
+
+/* CRVIEW, Groups: what is asked stands over the charts and the table, since both follow it. */
+.crv-questions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.crv-usual,
+.crv-asked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.crv-usual-part {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.crv-question {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-secondary);
+  font: 13px var(--font-body);
+  word-spacing: inherit;
+  cursor: pointer;
+}
+
+.crv-question:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.crv-question[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.crv-asked .values-option select {
+  max-width: 230px;
+}
+
+.crv-narrowed {
+  display: inline-flex;
+  align-items: center;
+  max-width: 420px;
+  height: 26px;
+  border: 1px solid var(--accent-dim);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.crv-narrowed-values {
+  overflow: hidden;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.crv-narrowed-values,
+.crv-narrowed-end {
+  cursor: pointer;
+}
+
+.crv-narrowed-end {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.crv-narrowed-end:hover {
+  color: var(--text);
+}
+
+.crv-shown {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+/* The charts stand left of the table, and each of the two scrolls alone. */
+.crv-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+
+.crv-panes-run {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+
+.crv-groups {
+  padding: 0 12px 12px;
+}
+
+.crv-nothing {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* CRVIEW, Charts. */
+.crv-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  gap: 10px 20px;
+  overflow-y: auto;
+}
+
+.crv-charts > * {
+  grid-column: 1 / -1;
+}
+
+/* Two charts side by side have their Detailed legends below both of them, each as wide as the two. */
+.crv-charts > .crv-chart-half {
+  grid-column: auto;
+}
+
+.crv-charts > .crv-chart-half + .detailed-legend {
+  order: 1;
+}
+
+.crv-charts > .result-basis {
+  order: 2;
+}
+
+.chart.crv-chart {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+
+.crv-chart .chart-legend {
+  margin: 0;
+}
+
+.chart.crv-chart figcaption {
+  margin-bottom: 4px;
+}
+
+.crv-chart .chart-details {
+  min-height: 1.4em;
+  font-size: 12px;
+}
+
+/* A narrow one may need two lines for what is pointed at. */
+.crv-chart-half .chart-details {
+  min-height: 2.8em;
+}
+
+.chart-tick-name {
+  color: var(--axis);
+  font-size: 12px;
+}
+
+.crv-key {
+  border-radius: 50%;
+}
+
+.crv-key-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.crv-key-hollow {
+  border: 1.5px solid var(--text-secondary);
+  background: none;
+}
+
+.crv-plot {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+
+/* The numbers of both axes stand in its margins. */
+.crv-plot-box {
+  height: 236px;
+  padding: 8px 16px 22px 46px;
+}
+
+.crv-plot-box svg,
+.crv-row-plot {
+  height: 100%;
+  overflow: visible;
+}
+
+.crv-axis-x {
+  align-self: center;
+}
+
+.crv-near,
+.crv-press {
+  cursor: pointer;
+}
+
+.crv-half {
+  stroke: var(--axis);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.5;
+}
+
+.crv-line {
+  stroke-linecap: round;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.crv-joins {
+  stroke: var(--border);
+  stroke-width: 2;
+}
+
+.crv-joins.crv-off {
+  stroke: var(--danger);
+}
+
+.crv-whisker {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+.crv-hollow {
+  fill: var(--surface);
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+}
+
+/* The ring lies around the dot and takes nothing of it. */
+.crv-dot {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3;
+}
+
+.crv-dot-dim {
+  opacity: 0.15;
+}
+
+.crv-dot-pointed {
+  stroke: var(--text);
+}
+
+.crv-dot-chosen {
+  stroke: var(--accent);
+}
+
+.crv-dot-name {
+  fill: var(--text-secondary);
+  font: 12px var(--font-body);
+  pointer-events: none;
+}
+
+/* A line with an axis of its own in each row of a table. */
+.crv-rows {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.crv-screen .crv-rows th,
+.crv-screen .crv-rows td {
+  height: 24px;
+  padding: 0 8px 0 0;
+  border: 0;
+  color: var(--text);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.crv-screen .crv-rows td {
+  font: 12px var(--font-figure);
+  word-spacing: normal;
+}
+
+.crv-screen .crv-rows td.tone-bad {
+  color: var(--danger);
+}
+
+.crv-screen .crv-rows thead th {
+  color: var(--text-muted);
+  font: 12px var(--font-body);
+}
+
+.crv-screen .crv-rows tbody th {
+  width: 1px;
+  text-align: left;
+}
+
+.crv-screen .crv-rows .crv-rows-plot {
+  width: 62%;
+  padding: 0 16px 0 10px;
+}
+
+.crv-rows tbody tr:hover > * {
+  background: var(--raised);
+}
+
+.crv-rows tbody tr:last-child:hover > *,
+.crv-strips tbody tr:hover > * {
+  background: none;
+}
+
+.crv-row-plot {
+  display: block;
+  min-height: 24px;
+}
+
+.crv-row-axis {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.crv-row-axis svg {
+  height: 14px;
+  overflow: visible;
+}
+
+.crv-row-axis .chart-tick-name {
+  font-family: var(--font-body);
+}
+
+.crv-screen .crv-strips tbody th {
+  width: 200px;
+}
+
+.crv-strips th small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.crv-strips tr + tr > * {
+  border-top: 6px solid transparent;
+}
+
+/* A table of shares of wins: the names of its columns are written upright, so that they are as narrow as its numbers. */
+.crv-matrix {
+  width: 100%;
+  margin-top: 4px;
+  border-collapse: separate;
+  border-spacing: 1px;
+  table-layout: auto;
+}
+
+.crv-screen .crv-matrix th {
+  width: 1px;
+  padding: 0 6px 0 0;
+  border: 0;
+  color: var(--text);
+  font: 13px var(--font-body);
+  letter-spacing: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.crv-screen .crv-matrix thead th {
+  width: auto;
+  padding: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+  vertical-align: bottom;
+}
+
+.crv-matrix thead span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.crv-matrix td {
+  min-width: 22px;
+  height: 23px;
+  padding: 0;
+  font: 12px var(--font-figure);
+  text-align: center;
+  word-spacing: normal;
+}
+
+.crv-matrix td.crv-strong {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.crv-matrix td.crv-press:hover,
+.crv-matrix td.crv-chosen {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.crv-matrix td.crv-press:hover {
+  outline-color: var(--text);
+}
+
+/* The Detailed legend of a chart, closed until it is asked for. */
+.detailed-legend {
+  font-size: 13px;
+}
+
+.detailed-legend summary {
+  width: fit-content;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.detailed-legend summary:hover {
+  color: var(--text);
+}
+
+.detailed-legend table {
+  width: 100%;
+  margin: 4px 0 8px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.crv-screen .detailed-legend :is(th, td) {
+  padding: 4px 18px 4px 0;
+  border-top: 1px solid var(--raised);
+  color: var(--text-secondary);
+  font: 13px / 1.4 var(--font-body);
+  letter-spacing: 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.crv-screen .detailed-legend tbody th {
+  color: var(--text);
+}
+
+.crv-screen .detailed-legend thead th {
+  border: 0;
+  color: var(--text-muted);
+}
+
+.crv-screen .detailed-legend thead th:first-child {
+  width: 22%;
+}
+
+.crv-screen .result-basis th {
+  color: var(--text-muted);
+  font: 12px / 1.35 var(--font-body);
+}
+
+.crv-screen .result-basis tbody th {
+  color: var(--text);
+}
+
+/* CRVIEW, The whole run. */
+.crv-targets {
+  width: 100%;
+}
+
+.values-table.crv-targets tbody th {
+  white-space: normal;
+}
+
+.crv-screen .crv-targets tbody th {
+  color: var(--text);
+}
+
+.crv-screen .crv-targets thead th {
+  border-bottom-color: var(--border);
+  color: var(--text-secondary);
+  font: 13px var(--font-heading);
+  letter-spacing: 0;
+}
+
+.crv-targets td.secondary {
+  white-space: normal;
+}
+
+.crv-order {
+  overflow-y: auto;
+}
+
+.crv-order ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crv-order-line {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  width: 100%;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--raised);
+  background: none;
+  color: var(--text);
+  font: 13px / 1.4 var(--font-body);
+  text-align: left;
+  word-spacing: inherit;
+  cursor: pointer;
+}
+
+.crv-order-line:hover {
+  background: var(--raised);
+}
+
+/* CRVIEW, Groups: the table. */
+.crv-table thead th {
+  height: 34px;
+}
+
+/* A name of two words takes a line for each, so that its column is only as wide as its numbers. */
+.crv-table .auto-recorded-by {
+  text-align: right;
+  white-space: normal;
+}
+
+.crv-screen .crv-table tbody th {
+  color: var(--text);
+}
+
+.crv-table .crv-all {
+  background: var(--raised);
+}
+
+.crv-table .crv-has-chosen {
+  box-shadow: inset 2px 0 0 var(--accent-dim);
+}
+
+.crv-opens {
+  display: inline-block;
+  width: 14px;
+  color: var(--text-muted);
+}
+
+.crv-col-won {
+  width: 56px;
+}
+
+.crv-col-luck {
+  width: 36px;
+}
+
+.crv-col-ratio,
+.crv-col-attacked {
+  width: 70px;
+}
+
+.crv-col-hits,
+.crv-col-hitsOfOther {
+  width: 52px;
+}
+
+.crv-col-time {
+  width: 66px;
+}
+
+.crv-col-pairs {
+  width: 50px;
+}
+
+.crv-col-fights {
+  width: 62px;
+}
+
+.crv-col-name {
+  width: 96px;
+}
+
+/* CRVIEW, A Rating pair and its fights. */
+.crv-beside {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.crv-screen .crv-beside :is(th, td) {
+  height: 22px;
+  padding: 0 8px 0 0;
+  border-bottom: 1px solid var(--raised);
+  color: var(--text-secondary);
+  font: 13px var(--font-body);
+  letter-spacing: 0;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.crv-screen .crv-beside thead th {
+  color: var(--text);
+  font-weight: 600;
+  vertical-align: bottom;
+}
+
+.crv-beside .crv-key {
+  margin-right: 6px;
+}
+
+.crv-screen .crv-beside td.crv-more {
+  color: var(--text);
+}
+
+.crv-beside small {
+  margin-left: 6px;
+  color: var(--accent-text);
+  font: 12px var(--font-figure);
+  word-spacing: normal;
+}
+
+.crv-pair strong {
+  padding: 1px 6px;
+  font: 700 14px var(--font-figure);
+  word-spacing: normal;
+}
+
+/* The fights scroll alone, so that what is told of one of them stays in sight. */
+.crv-pair-duels {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.crv-pair-duel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px 176px;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--raised);
+  font-size: 13px;
+}
+
+.crv-pair-duel a {
+  color: var(--text-secondary);
+  text-underline-offset: 2px;
+}
+
+.crv-pair-duel a:hover {
+  color: var(--text);
+}
+
+.crv-pair-duel > .figure {
+  padding: 1px 4px;
+  font-size: 12px;
+  text-align: right;
+}
+
+.crv-squares {
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.crv-square:hover,
+.crv-square-watched {
+  outline: 2px solid var(--text);
+}
+
+.crv-course {
+  flex: none;
+  min-height: 4.2em;
+  font-size: 13px;
+}
+
+/* VALUES, Whether the formula is right. */
+.crv-won {
+  display: inline-block;
+  min-width: 62px;
+  padding: 0 4px;
 }

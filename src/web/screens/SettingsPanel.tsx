@@ -43,6 +43,7 @@ const SET_ELSEWHERE = new Set([
   'oneOnOneSimulatorOptions',
   'autopilotSimulatorSetup',
   'valuesScreenOptions',
+  'combatRatingViewerOptions',
   'triedVariant',
   'customCombatMaps',
   'sidePanelHidden',

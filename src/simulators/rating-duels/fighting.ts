@@ -17,12 +17,18 @@ import {
   type TacticalCombatant,
   type TacticalInput,
 } from '../../engine/index.ts';
-import { RECORDING_FORMAT, markOf, recordingAddress, recordingOf } from '../recordings/recording.ts';
+import {
+  RECORDING_FORMAT,
+  markOf,
+  recordingAddress,
+  recordingOf,
+  type TacticalRecording,
+} from '../recordings/recording.ts';
 import { built, type Drill, type DrillCombatant } from '../tactics/drill-ground.ts';
 import { drillMap, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
 import { answered, type Arena } from '../tactics/test-fights.ts';
 import { breaksOff, nextOrder, remembers, takeNote, type Remembered, type Situation } from './behaviours.ts';
-import { ratingDuelOf, type DuelPart, type RatingDuel } from './grounds.ts';
+import { duelText, ratingDuelOf, type DuelPart, type RatingDuel } from './grounds.ts';
 
 /** CREVAL: one of the two, by all in which they may differ. */
 export interface Fighter {
@@ -48,12 +54,22 @@ export interface DuelFight {
   readonly seed: string;
 }
 
-/** What came of it. */
+/** Something of each of the two: of the first, and of the second. */
+export type Both<T = number> = readonly [first: T, second: T];
+
+/** What came of it, with what helps to explain it. */
 export interface DuelEnded {
   /** What the first of the two has of the win: 1, or 0 where the second won, or a half where nobody did. */
   readonly won: 0 | 0.5 | 1;
   /** When it ended, in Ticks. */
   readonly time: number;
+  /** Who shot, struck, or threw first: 0 for the first of the two, and 1 for the second; null where nobody did. */
+  readonly attacked: 0 | 1 | null;
+  /** How many shots each of them made, and how many of these hit the other. */
+  readonly shots: Both;
+  readonly hits: Both;
+  /** How much of all their Health each of them had left, in percent. */
+  readonly health: Both;
 }
 
 /** CREVAL: after so many Combat rounds nobody has won. */
@@ -283,20 +299,61 @@ function foughtByTurns(
   return state;
 }
 
-/** What came of a Rating duel, by the state in which it ended. */
-export function endedOf({ sidesExchanged }: DuelFight, { outcome, time }: TacticalCombatState): DuelEnded {
-  const agents = outcome === 'Won' ? 1 : outcome === 'Wiped' ? 0 : 0.5;
-  return { won: sidesExchanged ? ((1 - agents) as DuelEnded['won']) : agents, time };
+/** Who made an attack that the Tactical log tells of; undefined for everything else in it. */
+function attackerIn(entry: TacticalCombatState['log'][number]): string | undefined {
+  switch (entry.kind) {
+    case 'fire':
+      return entry.shots.length === 0 ? undefined : entry.shooter;
+    case 'blow':
+      return entry.striker;
+    case 'release':
+      return entry.combatant;
+    default:
+      return undefined;
+  }
 }
 
-/** The end of the address at which the game shows a Rating duel again, as whoever fought it saw it. */
-export function duelAddress(fight: DuelFight, state: TacticalCombatState, id: string, begun: string): string {
+/** What came of a Rating duel, by the state in which it ended. */
+export function endedOf(
+  { sidesExchanged }: Pick<DuelFight, 'sidesExchanged'>,
+  { outcome, time, log, combatants }: TacticalCombatState,
+): DuelEnded {
+  const agents = outcome === 'Won' ? 1 : outcome === 'Wiped' ? 0 : 0.5;
+  const sides: Both<Side> = sidesExchanged ? ['enemies', 'agents'] : ['agents', 'enemies'];
+  const [first, second] = sides.map((side) => combatants.find((each) => each.side === side)) as [
+    TacticalCombatant,
+    TacticalCombatant,
+  ];
+  const attacker = log.map(attackerIn).find((each) => each !== undefined);
+  const shotsOf = ({ id }: TacticalCombatant) =>
+    log.flatMap((entry) => (entry.kind === 'fire' && entry.shooter === id ? entry.shots : []));
+  const hitsOn = (shots: ReturnType<typeof shotsOf>, other: TacticalCombatant): number =>
+    shots.filter(({ combatant }) => combatant === other.id).length;
+  const shots = [shotsOf(first), shotsOf(second)] as const;
+  const healthOf = ({ healthHundredths, mostHealthHundredths }: TacticalCombatant): number =>
+    Math.round((100 * healthHundredths) / mostHealthHundredths);
+  return {
+    won: sidesExchanged ? ((1 - agents) as DuelEnded['won']) : agents,
+    time,
+    attacked: attacker === undefined ? null : attacker === first.id ? 0 : 1,
+    shots: [shots[0].length, shots[1].length],
+    hits: [hitsOn(shots[0], second), hitsOn(shots[1], first)],
+    health: [healthOf(first), healthOf(second)],
+  };
+}
+
+/** The Tactical recording with which the game shows a Rating duel again, as whoever fought it saw it. */
+export function duelRecording(
+  fight: DuelFight,
+  state: TacticalCombatState,
+  { id, begun }: Pick<TacticalRecording, 'id' | 'begun'>,
+): TacticalRecording {
   const recording = recordingOf({
     format: RECORDING_FORMAT,
     id,
     begun,
     screen: 'combatSimulator',
-    ground: `Rating duel ${ratingDuelOf(fight.duel).name}`,
+    ground: `Rating duel: ${duelText(fight.duel)}`,
     setup: encodeTacticalSetupSeed(answered(tacticalSetupSeedOf(state))),
     time: state.time,
     mark: markOf(state),
@@ -308,5 +365,9 @@ export function duelAddress(fight: DuelFight, state: TacticalCombatState, id: st
   if (recording === null) {
     throw new Error('The game would not read its own recording of a Rating duel.');
   }
-  return recordingAddress(recording, 0);
+  return recording;
 }
+
+/** The end of the address at which the game shows it. */
+export const duelAddress = (...of: Parameters<typeof duelRecording>): string =>
+  recordingAddress(duelRecording(...of), 0);

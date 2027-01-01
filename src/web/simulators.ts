@@ -20,6 +20,12 @@ const SIMULATORS: readonly OfferedSimulator[] = [
       'Autopilot plays whole Campaigns, up to 50 at once, and each Combat in them is watched and tried again.',
   },
   {
+    simulator: 'combatRatingViewer',
+    name: 'Combat rating viewer',
+    purpose:
+      'Who won how often in the fights by which the Combat rating is judged, and each of these fights watched.',
+  },
+  {
     simulator: 'combatSimulator',
     name: 'Combat simulator',
     purpose:

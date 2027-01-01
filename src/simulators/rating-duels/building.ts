@@ -14,9 +14,9 @@ import { hash } from '../hash.ts';
 import { MOMENTS, boughtBy, type Moment } from '../match-ups/moments.ts';
 import type { Fighter } from './fighting.ts';
 import { DUELS_THAT_SHOOT, DUELS_THAT_THROW, RATING_DUELS } from './grounds.ts';
-import type { ItemKind, JudgedKind, Meeting } from './rating-duel-run.ts';
+import type { Differs, ItemKind, JudgedKind, MeetingToCome } from './rating-duel-run.ts';
 
-type Built = Omit<Meeting, 'n' | 'ended'>;
+type Built = Omit<MeetingToCome, 'n' | 'pair'>;
 
 const idsOf = (all: readonly { readonly id: string }[]): readonly string[] => all.map(({ id }) => id);
 const ALL_DUELS = idsOf(RATING_DUELS);
@@ -164,13 +164,18 @@ export interface Amount {
 /** CREVAL: at least 200 pairs are drawn. */
 export const FULL_AMOUNT: Amount = { attributes: 50, items: 1, pairs: 400 };
 
+/** CREVAL, Rating pair: two Items are one, in however many ways they meet; any other two who meet are one by themselves. */
+const pairOf = (differs: Differs, at: number): string =>
+  'first' in differs ? `${differs.kind} ${differs.first} ${differs.second}` : String(at);
+
 /** All who meet in a run that judges some kinds of things. */
 export function builtMeetings(
   gdrs: GdrCatalog,
   judges: readonly JudgedKind[],
   { attributes, items, pairs }: Amount,
   seed: string,
-): readonly Meeting[] {
+): readonly MeetingToCome[] {
+  const numbers = new Map<string, number>();
   return judges
     .flatMap((kind) =>
       kind === 'attributes'
@@ -179,5 +184,10 @@ export function builtMeetings(
           ? combatantMeetings(gdrs, pairs, seed)
           : itemMeetings(kind, gdrs, items),
     )
-    .map((meeting, at) => ({ ...meeting, n: at + 1, ended: [] }));
+    .map((meeting, at) => {
+      const key = pairOf(meeting.differs, at);
+      const pair = numbers.get(key) ?? numbers.size + 1;
+      numbers.set(key, pair);
+      return { ...meeting, n: at + 1, pair };
+    });
 }

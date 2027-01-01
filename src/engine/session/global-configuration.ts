@@ -225,6 +225,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'A JSON object of the controls, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
+  // CRVIEW, Values: what was last chosen on the Combat rating viewer, as a JSON object, or empty text for the Game build
+  // default. What each may be is checked where it is read.
+  {
+    setting: 'combatRatingViewerOptions',
+    name: 'Combat rating viewer options',
+    gameBuildDefault: '',
+    permitted: 'A JSON object of what is chosen, or empty text for the Game build default',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
+  },
   // MENU, The Variant that is tried: the one with which every simulator plays, and those that were changed and not kept,
   // as a JSON object, or empty text for the game as it is. What a Variant may be is checked where it is read.
   {

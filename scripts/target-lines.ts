@@ -13,20 +13,18 @@ import { ODDS_SAMPLES, oddsSampleName } from '../src/simulators/odds-sample/odds
 import type { OddsSample, SampleFight } from '../src/simulators/odds-sample/odds-sample.ts';
 import { FULL_AMOUNT, type Amount } from '../src/simulators/rating-duels/building.ts';
 import {
+  DUEL_TARGETS,
   attributesChecked,
-  combatantsCompared,
-  itemsByPrice,
-  itemsByRating,
+  duelTarget,
+  helpNowhere,
+  judgedBy,
+  type DuelTargetId,
   type ItemsCompared,
 } from '../src/simulators/rating-duels/comparing.ts';
 import { RATING_DUEL_RUNS, ratingDuelRunName } from '../src/simulators/rating-duels/rating-duel-files.ts';
-import {
-  ITEM_KINDS,
-  JUDGED_KINDS,
-  type JudgedKind,
-  type RatingDuelRun,
-} from '../src/simulators/rating-duels/rating-duel-run.ts';
-import { countedOf } from '../src/simulators/rating-duels/still-counts.ts';
+import { ITEM_KINDS, JUDGED_KINDS, type JudgedKind } from '../src/simulators/rating-duels/rating-duel-run.ts';
+import { ratingPairsOf, type RatingPair } from '../src/simulators/rating-duels/rating-pairs.ts';
+import { countingWith } from '../src/simulators/rating-duels/still-counts.ts';
 import {
   isPlayedToItsLimit,
   seedOfLaunch,
@@ -388,9 +386,7 @@ interface ToldByDuels {
   readonly name: string;
   readonly gameBuild: string;
   /** With only those Rating duels that still count. */
-  readonly run: RatingDuelRun;
-  /** Whether all of a kind that it judges was fought, and still counts. */
-  readonly isFull: (kind: JudgedKind) => boolean;
+  readonly pairs: readonly RatingPair[];
 }
 
 async function itemLines({
@@ -403,18 +399,18 @@ async function itemLines({
   outOfLine,
 }: Within & { readonly outOfLine: string[] }): Promise<LinesOfTier> {
   const told = new Map<JudgedKind, ToldByDuels>();
+  const byValues = judgedBy(gdrs);
   for (const id of keptIds(folder, RATING_DUEL_RUNS)) {
     const run = keptIn(folder, RATING_DUEL_RUNS, id);
     if (run === null || (seed ?? run.head.seed) !== run.head.seed) {
       continue;
     }
-    const counted = countedOf(run, tried);
+    const counts = countingWith(run, tried);
+    /** Whether all of a kind that it judges was fought, and still counts. */
     const isWholeOf = (kind: JudgedKind): boolean => {
-      const all = run.meetings.filter(({ differs }) => differs.kind === kind);
-      const own = counted.meetings.filter(({ differs }) => differs.kind === kind);
+      const own = run.meetings.filter(({ differs }) => differs.kind === kind);
       return (
-        own.length === all.length &&
-        own.every(({ ended }) => !ended.includes(null)) &&
+        own.every((meeting) => !meeting.ended.includes(null) && counts(meeting)) &&
         (kind !== 'combatants' || own.length >= RATING_DUELS_EACH[size].pairs) &&
         (kind !== 'attributes' || own.every(({ times }) => times >= RATING_DUELS_EACH[size].attributes))
       );
@@ -429,14 +425,15 @@ async function itemLines({
       notes.add(`${name} does not count: this Game build fights otherwise than ${run.head.gameBuild}.`);
       continue;
     }
+    const pairs = ratingPairsOf(run, counts);
     for (const kind of wanted) {
-      told.set(kind, { name, gameBuild: run.head.gameBuild, run: counted, isFull: isWholeOf });
+      told.set(kind, { name, gameBuild: run.head.gameBuild, pairs });
     }
   }
   const byOf = (own: ToldByDuels | undefined, kind: JudgedKind): Pick<TargetLine, 'by' | 'gameBuild'> => {
     const fights =
-      own?.run.meetings.reduce(
-        (sum, { differs, ended }) => sum + (differs.kind === kind ? ended.length : 0),
+      own?.pairs.reduce(
+        (sum, { differs, fights: all }) => sum + (differs.kind === kind ? all.length : 0),
         0,
       ) ?? 0;
     return own === undefined
@@ -448,33 +445,32 @@ async function itemLines({
       outOfLine.push(`${title}:`, ...indented(pairLines(some, gdrs)));
     }
   };
-  /** The line of a Balance target that counts pairs of Items of which the better one does not win more. */
-  const lineOf = (
-    id: TargetId,
-    kind: (typeof ITEMS)[number],
-    compare: (run: RatingDuelRun) => readonly ItemsCompared[],
-  ): TargetLine => {
-    const own = told.get(kind);
-    const pairs = own === undefined ? [] : compare(own.run);
-    const fails = pairs.filter((pair) => pair.fails);
-    const sure = fails.filter(({ isSure }) => isSure);
-    const { what } = targetOf(id);
+  // No Combatant is judged before every Attribute is known to matter.
+  const mattering = attributesChecked(told.get('attributes')?.pairs ?? []);
+  const nowhere = helpNowhere(mattering);
+  const areJudged = mattering.length > 0 && nowhere.length === 0;
+  if (nowhere.length > 0) {
+    notes.add(
+      `No Combatants are judged, because more of these Attributes helps in none of the Rating duels: ${nowhere.map((attribute) => ATTRIBUTE_NAMES[attribute]).join(', ')}.`,
+    );
+  }
+  /** The line of a Balance target that counts the pairs of Items, or the groups of Combatants, that are out of order. */
+  const lineOf = (id: DuelTargetId): TargetLine => {
+    const { kind, what } = DUEL_TARGETS[id];
+    const arePeople = kind === 'combatants';
+    const own = arePeople && !areJudged ? undefined : told.get(kind);
+    const { judged, fails, sure, may, items } = duelTarget(id, own?.pairs ?? [], byValues);
     const named = (some: readonly ItemsCompared[]) =>
-      some.map(({ better, other }) => ({ kind, costlier: better, cheaper: other }));
-    listed(what, named(sure));
-    listed(`${what}, perhaps only by chance`, named(fails.filter(({ isSure }) => !isSure)));
+      some.map(({ kind: of, better, other }) => ({ kind: of, costlier: better, cheaper: other }));
+    const failing = items.filter((each) => each.fails);
+    listed(what, named(failing.filter(({ isSure }) => isSure)));
+    listed(`${what}, perhaps only by chance`, named(failing.filter(({ isSure }) => !isSure)));
+    const isMeasured = own !== undefined && (!arePeople || judged > 0);
     return {
       id,
-      measured:
-        own === undefined
-          ? null
-          : {
-              value: fails.length,
-              from: sure.length,
-              to: pairs.filter(({ mayFail }) => mayFail).length,
-            },
-      text: `${fails.length} of ${several(pairs.length, 'pair')}`,
-      ...byOf(own, kind),
+      measured: isMeasured ? { value: fails, from: sure, to: may } : null,
+      text: `${fails} of ${several(judged, arePeople ? 'group' : 'pair')}`,
+      ...(isMeasured ? byOf(own, kind) : {}),
     };
   };
   const ratedNoHigher = (kind: (typeof ITEMS)[number]): TargetLine => {
@@ -490,38 +486,16 @@ async function itemLines({
       gameBuild: gameBuildNow(),
     };
   };
-  // No Combatant is judged before every Attribute is known to matter.
-  const checked = told.get('attributes');
-  const mattering = checked === undefined ? [] : attributesChecked(checked.run);
-  const nowhere = mattering.filter(({ helpsIn }) => helpsIn.length === 0);
-  const combatants = told.get('combatants');
-  const areJudged = mattering.length > 0 && nowhere.length === 0;
-  const parts = combatants === undefined || !areJudged ? [] : combatantsCompared(combatants.run, gdrs);
-  if (nowhere.length > 0) {
-    notes.add(
-      `No Combatants are judged, because more of these Attributes helps in none of the Rating duels: ${nowhere.map(({ attribute }) => ATTRIBUTE_NAMES[attribute]).join(', ')}.`,
-    );
-  }
-  const fails = parts.filter((part) => part.fails);
   const lines = [
-    ...ITEMS.map((kind) => lineOf(`${kind}-win-less`, kind, (run) => itemsByPrice(run, kind, gdrs))),
+    ...ITEMS.map((kind) => lineOf(`${kind}-win-less`)),
     ...ITEMS.map(ratedNoHigher),
-    ...ITEMS.map((kind) => lineOf(`${kind}-rated-wrong`, kind, (run) => itemsByRating(run, kind, gdrs))),
-    {
-      id: 'combatants-rated-wrong',
-      measured:
-        parts.length === 0
-          ? null
-          : {
-              value: fails.length,
-              from: parts.filter(({ isSure }) => isSure).length,
-              to: parts.filter(({ mayFail }) => mayFail).length,
-            },
-      text: `${fails.length} of ${several(parts.length, 'group')}`,
-      ...(parts.length === 0 ? {} : byOf(combatants, 'combatants')),
-    } satisfies TargetLine,
+    ...ITEMS.map((kind) => lineOf(`${kind}-rated-wrong`)),
+    lineOf('combatants-rated-wrong'),
   ];
-  return { lines, isWhole: JUDGED_KINDS.every((kind) => told.has(kind)) };
+  // Where no Combatants may be judged, nothing is missing without them.
+  const isMissing = (kind: JudgedKind): boolean =>
+    !told.has(kind) && (kind !== 'combatants' || nowhere.length === 0);
+  return { lines, isWhole: !JUDGED_KINDS.some(isMissing) };
 }
 
 /* The Odds samples */

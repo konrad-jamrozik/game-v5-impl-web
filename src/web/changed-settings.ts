@@ -79,6 +79,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Values screen options',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
+  combatRatingViewerOptions: {
+    name: 'Combat rating viewer options',
+    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
+  },
   triedVariant: {
     name: 'Variant that is tried',
     words: (value) => triedOf(value).chosen?.name ?? 'the game as it is',

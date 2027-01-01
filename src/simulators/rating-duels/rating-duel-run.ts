@@ -4,8 +4,9 @@
  */
 import type { Attribute } from '../../engine/index.ts';
 import type { MomentId } from '../match-ups/match-up.ts';
+import type { PassOfRuns } from '../runs/run.ts';
 import type { Variant } from '../variants/variant.ts';
-import type { DuelEnded, DuelFight, Fighter } from './fighting.ts';
+import type { Both, DuelEnded, DuelFight, Fighter } from './fighting.ts';
 import { ratingDuelOf } from './grounds.ts';
 
 /** CREVAL: the kinds of Items that are judged. */
@@ -17,7 +18,7 @@ export const JUDGED_KINDS = ['attributes', ...ITEM_KINDS, 'combatants'] as const
 export type JudgedKind = (typeof JUDGED_KINDS)[number];
 
 /** What two of a run differ in. */
-type Differs =
+export type Differs =
   /** The first has two levels more in an Attribute. */
   | { readonly kind: 'attributes'; readonly attribute: Attribute }
   /** Each has another Item of a kind, by its identifier. */
@@ -25,10 +26,12 @@ type Differs =
   /** They are two different people. */
   | { readonly kind: 'combatants'; readonly moment: MomentId };
 
-/** Two who meet, and who won each of their fights. */
-export interface Meeting {
+/** Two who meet, before they have fought. */
+export interface MeetingToCome {
   /** Its number in the run, from 1 on. */
   readonly n: number;
+  /** The number of its Rating pair: two Items meet in several ways, e.g. at another level, and are one Rating pair. */
+  readonly pair: number;
   readonly differs: Differs;
   readonly first: Fighter;
   readonly second: Fighter;
@@ -36,6 +39,12 @@ export interface Meeting {
   readonly duels: readonly string[];
   /** How often they meet on each ground, with each part, side, and Combat mode. */
   readonly times: number;
+}
+
+/** Two who met, and who won each of their fights. */
+export interface Meeting extends MeetingToCome {
+  /** Their Combat ratings when they fought; where an Item is judged, those of the two Items. */
+  readonly rated: Both;
   /** What came of each of `fightsOf`, in the same order; null for one that was not fought, as the time was up. */
   readonly ended: readonly (DuelEnded | null)[];
 }
@@ -51,6 +60,8 @@ export interface RatingDuelRun {
     readonly why: string;
     /** VARIANT: absent for the game as it is. */
     readonly variant?: Variant;
+    /** Absent for what was fought for no Balance pass. */
+    readonly pass?: PassOfRuns;
     readonly judges: readonly JudgedKind[];
     /** By which its luck, and the Combatants who are drawn, differ from those of another run. */
     readonly seed: string;
@@ -60,7 +71,7 @@ export interface RatingDuelRun {
 
 /** CREVAL, Rules of every Rating duel: every fight of two who meet: both Combat modes, sides exchanged, and parts too. */
 export const fightsOf = (
-  { first, second, duels, times, n }: Pick<Meeting, 'first' | 'second' | 'duels' | 'times' | 'n'>,
+  { first, second, duels, times, n }: Omit<MeetingToCome, 'differs' | 'pair'>,
   seed: string,
 ): readonly DuelFight[] =>
   Array.from({ length: times }, (_, at) => at + 1).flatMap((time) =>

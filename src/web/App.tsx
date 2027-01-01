@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { opensQuickCombats, simulatorAt, type Simulator } from '../simulators/addresses.ts';
+import { duelsByAddress } from '../simulators/rating-duels/rating-pairs.ts';
 import { namedByAddress } from '../simulators/runs/addresses.ts';
 import { suiteAskedBy } from '../simulators/tactics/test-address.ts';
 import { musicControlShownAt, musicPlaysAt } from './combat-simulator.ts';
@@ -7,6 +8,7 @@ import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
 import { AutopilotSimulator } from './screens/AutopilotSimulator.tsx';
 import { Campaign } from './screens/Campaign.tsx';
+import { CombatRatingViewer } from './screens/CombatRatingViewer.tsx';
 import { CombatSimulator } from './screens/CombatSimulator.tsx';
 import { DemolitionSimulator } from './screens/DemolitionSimulator.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
@@ -25,6 +27,13 @@ import { soundSettings } from './sounds.ts';
 import { installTableContextMenu } from './table-context-menu.ts';
 import { installScreenLimitKey } from './screen-limit-key.ts';
 import { dismissNotice, notify, type Notice, useNotices, useSnapshot } from './store.ts';
+
+/** ASIM, CRVIEW, and VALUES: the screens that are made for a wide window, so that no limit makes them smaller. */
+const WIDE_SIMULATORS: ReadonlySet<Simulator | null> = new Set<Simulator>([
+  'autopilotSimulator',
+  'combatRatingViewer',
+  'valuesScreen',
+]);
 
 export function App() {
   const snapshot = useSnapshot();
@@ -50,6 +59,10 @@ export function App() {
   };
   // ASIM, Names and addresses: the run or the What-if that the address names, which the Autopilot simulator shows.
   const [openingRun, setOpeningRun] = useState(() => namedByAddress(window.location.hash));
+  // CRVIEW, Opening the Combat rating viewer: the Rating duel run or the Rating pair that the address names.
+  const [openingDuels, setOpeningDuels] = useState(() => duelsByAddress(window.location.hash));
+  // VALUES, Whether the formula is right: the Combat rating viewer that is opened there leads back to the Values screen.
+  const [leadsToValues, setLeadsToValues] = useState(false);
   const openLink = useRef(openRecording);
   openLink.current = openRecording;
   useEffect(() => {
@@ -65,6 +78,11 @@ export function App() {
         setOpeningRun(run);
         setSimulator('autopilotSimulator');
       }
+      const duels = duelsByAddress(window.location.hash);
+      if (duels !== null && opens) {
+        setOpeningDuels(duels);
+        setSimulator('combatRatingViewer');
+      }
     };
     read(false);
     // TREC, Coming back to a fight: another link in the same tab changes only what follows the "#", and the page stays.
@@ -79,10 +97,12 @@ export function App() {
   // MENU, Simulators: the Simulators dialog stays open behind a screen that its list opened.
   const [simulatorsOpen, setSimulatorsOpen] = useState(false);
   const closeSimulator = () => {
-    setSimulator(null);
+    setSimulator(leadsToValues && simulator === 'combatRatingViewer' ? 'valuesScreen' : null);
+    setLeadsToValues(false);
     setOpensQuick(false);
     setSuiteAsked(null);
     setOpeningRun(null);
+    setOpeningDuels(null);
     setOpened(({ number }) => ({ number, what: null }));
   };
 
@@ -108,8 +128,7 @@ export function App() {
 
   // VIS, Screen limit: one area for every screen, set before the screen is painted.
   const limited = screenLimitOn(snapshot.configuration.settings);
-  // ASIM, Layout, and VALUES: both screens are made for a wide screen, so that no limit makes them smaller.
-  const limits = limited && simulator !== 'autopilotSimulator' && simulator !== 'valuesScreen';
+  const limits = limited && !WIDE_SIMULATORS.has(simulator);
   useLayoutEffect(() => {
     applyScreenLimit(limits);
   }, [limits]);
@@ -133,6 +152,8 @@ export function App() {
           <Campaign snapshot={snapshot} state={snapshot.state} />
         ) : simulator === 'autopilotSimulator' ? (
           <AutopilotSimulator opening={openingRun} onClose={closeSimulator} />
+        ) : simulator === 'combatRatingViewer' ? (
+          <CombatRatingViewer opening={openingDuels} onClose={closeSimulator} />
         ) : simulator === 'combatSimulator' ? (
           <CombatSimulator
             key={opened.number}
@@ -166,7 +187,13 @@ export function App() {
         ) : simulator === 'oneOnOneSimulator' ? (
           <OneOnOneSimulator onClose={closeSimulator} />
         ) : simulator === 'valuesScreen' ? (
-          <ValuesScreen onClose={closeSimulator} />
+          <ValuesScreen
+            onRatingViewer={() => {
+              setLeadsToValues(true);
+              setSimulator('combatRatingViewer');
+            }}
+            onClose={closeSimulator}
+          />
         ) : (
           <MainMenu
             snapshot={snapshot}

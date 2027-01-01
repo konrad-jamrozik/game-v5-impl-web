@@ -1,8 +1,7 @@
 /**
- * Tests of BPASS, Match-ups, and of VALUES, How well the winner is foretold: which Match-ups are built, what their
- * Tactical combats tell of the Combat ratings and of the prices, and which of them no longer count once a value is changed.
- * Made-up Combats end as each test needs it, and only the Agreement test (REUSE) fights one. That the screen shows what the
- * command has fought is tested in `e2e/values-screen.spec.ts`.
+ * Tests of BPASS, Match-ups: which Match-ups are built, what their Tactical combats tell of the Combat ratings and of the
+ * prices, and which of them no longer count once a value is changed. Made-up Combats end as each test needs it, and only the
+ * Agreement test (REUSE) fights one.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { foughtMission } from '../../scripts/fight-mission.ts';
@@ -171,7 +170,7 @@ function runDecidedBy(
   };
 }
 
-describe('VALUES: How well the winner is foretold', () => {
+describe('BPASS: What Match-ups tell', () => {
   it('is judged by the Combat ratings as they are now, and tells which one each Weapon would need', () => {
     // The Weapons decide who wins as if they had these Combat ratings; all are measured by the rifle, which keeps its own.
     const measure = measureOf('weapons', GAME);

@@ -1,8 +1,8 @@
 /**
  * BPASS, Which Match-ups count: what a Player could have by an early, a middle, and a late Turn, and in which ways a team
  * can use it. All of this is assumed, and only the Game designer can say whether a Player would really have it and do so.
- * The Values screen shows it to them, and here is where it is changed. What could be bought by then, and which Mission
- * sites there are, is not assumed but follows from the operation levels. Nothing here reads a browser.
+ * What could be bought by then, and which Mission sites there are, is not assumed but follows from the operation levels.
+ * Nothing here reads a browser.
  */
 import {
   initiativeOperationLevels,
@@ -125,7 +125,7 @@ export const sitesBy = (
     .sort((a, b) => a.level - b.level)
     .map(({ site }) => site);
 
-export interface ForSale {
+interface ForSale {
   /** Null for what nobody can buy. */
   readonly price: number | null;
   /** The Leads of which any one Unlocks it; null for what is Unlocked from the start. */

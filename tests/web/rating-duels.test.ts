@@ -11,7 +11,6 @@ import {
   decodeTacticalSetupSeed,
   encodeTacticalSetupSeed,
   fightAgain,
-  gdrsOfVariant,
   tacticalSetupSeedOf,
 } from '../../src/engine/index.ts';
 import { pricesOf, ratingOfItem } from '../../src/simulators/match-ups/comparing.ts';
@@ -21,29 +20,36 @@ import {
   combatantsCompared,
   itemsByPrice,
   itemsByRating,
+  judgedBy,
 } from '../../src/simulators/rating-duels/comparing.ts';
+import { ratedHigher, seenFrom, shareOf } from '../../src/simulators/rating-duels/counting.ts';
+import { dimensionsOf, groupsOf } from '../../src/simulators/rating-duels/dimensions.ts';
 import {
   endedOf,
   foughtRatingDuel,
-  type DuelEnded,
   type DuelFight,
   type Fighter,
 } from '../../src/simulators/rating-duels/fighting.ts';
 import { RATING_DUELS } from '../../src/simulators/rating-duels/grounds.ts';
+import { outOfOrder } from '../../src/simulators/rating-duels/out-of-order.ts';
 import {
   JUDGED_KINDS,
   fightsOf,
-  type JudgedKind,
-  type Meeting,
-  type RatingDuelRun,
+  type MeetingToCome,
 } from '../../src/simulators/rating-duels/rating-duel-run.ts';
-import { countedOf } from '../../src/simulators/rating-duels/still-counts.ts';
+import {
+  addressOfDuels,
+  duelsByAddress,
+  nameOfPair,
+  ratingPairsOf,
+  type RatingPair,
+} from '../../src/simulators/rating-duels/rating-pairs.ts';
+import { countingWith } from '../../src/simulators/rating-duels/still-counts.ts';
 import { openArena } from '../../src/simulators/tactics/test-fights.ts';
 import { ok } from '../helpers/engine.ts';
+import { FEW, GAME, SEED, runOf } from '../helpers/rating-duel-runs.ts';
 
-const GAME = ok(gdrsOfVariant(null));
-const SEED = 'test';
-const FEW = { attributes: 1, items: 1, pairs: 10 };
+const BY_GAME = judgedBy(GAME);
 
 const fighter: Fighter = {
   attributes: allAt(500),
@@ -52,19 +58,7 @@ const fighter: Fighter = {
   explosives: { frag_grenade: 1 },
 };
 
-/** A run in which each fight ended as `won` says for its first Combatant. */
-function runOf(
-  judges: readonly JudgedKind[],
-  won: (meeting: Meeting, fight: DuelFight) => DuelEnded['won'],
-): RatingDuelRun {
-  return {
-    head: { id: 'k3f9', begun: '', gameBuild: '', by: '', why: '', judges, seed: SEED },
-    meetings: builtMeetings(GAME, judges, FEW, SEED).map((meeting) => ({
-      ...meeting,
-      ended: fightsOf(meeting, SEED).map((fight) => ({ won: won(meeting, fight), time: 1 })),
-    })),
-  };
-}
+const pairsOf = (...of: Parameters<typeof runOf>): readonly RatingPair[] => ratingPairsOf(runOf(...of));
 
 describe('CREVAL: a Rating duel', () => {
   it.each(COMBAT_MODES)('is decided on every ground, and can be watched again, %s', async (mode) => {
@@ -125,15 +119,15 @@ describe('CREVAL: what Rating duels tell', () => {
   const ratingOf = (kind: 'weapons', item: string): number => ratingOfItem(kind, item, GAME) ?? 0;
 
   it('is that no Item is rated wrongly where the one rated higher always wins, and that all are where it never does', () => {
-    const winsBy = (isRight: boolean): RatingDuelRun =>
-      runOf(['weapons'], ({ differs }) =>
+    const winsBy = (isRight: boolean): readonly RatingPair[] =>
+      pairsOf(['weapons'], ({ differs }) =>
         differs.kind === 'weapons' &&
         ratingOf('weapons', differs.first) > ratingOf('weapons', differs.second) === isRight
           ? 1
           : 0,
       );
-    expect(itemsByRating(winsBy(true), 'weapons', GAME).filter(({ fails }) => fails)).toEqual([]);
-    const wrong = itemsByRating(winsBy(false), 'weapons', GAME);
+    expect(itemsByRating(winsBy(true), 'weapons', BY_GAME).filter(({ fails }) => fails)).toEqual([]);
+    const wrong = itemsByRating(winsBy(false), 'weapons', BY_GAME);
     expect(wrong.length).toBeGreaterThan(0);
     expect(wrong.every(({ fails, isSure }) => fails && isSure)).toBe(true);
   });
@@ -141,9 +135,9 @@ describe('CREVAL: what Rating duels tell', () => {
   it('judges by the price only what a Player can buy', () => {
     const prices = pricesOf('weapons', GAME);
     const pairs = itemsByPrice(
-      runOf(['weapons'], () => 0.5),
+      pairsOf(['weapons'], () => 0.5),
       'weapons',
-      GAME,
+      BY_GAME,
     );
     expect(pairs.length).toBeGreaterThan(0);
     for (const { better, other } of pairs) {
@@ -152,34 +146,88 @@ describe('CREVAL: what Rating duels tell', () => {
   });
 
   it('is in which of them an Attribute helps', () => {
-    const run = runOf(['attributes'], ({ differs }, { duel, sidesExchanged }) =>
-      (differs.kind === 'attributes' && differs.attribute === 'stealth' && duel === 'creeping') ||
-      sidesExchanged
-        ? 1
-        : 0,
-    );
-    const helps = attributesChecked({
-      ...run,
+    const pairs = pairsOf(
+      ['attributes'],
+      ({ differs }, { duel, sidesExchanged }) =>
+        (differs.kind === 'attributes' && differs.attribute === 'stealth' && duel === 'creeping') ||
+        sidesExchanged
+          ? 1
+          : 0,
       // So often that chance does not explain it.
-      meetings: run.meetings.flatMap((meeting) => Array.from({ length: 20 }, () => meeting)),
-    }).filter(({ helpsIn }) => helpsIn.length > 0);
+      { ...FEW, attributes: 20 },
+    );
+    const helps = attributesChecked(pairs).filter(({ helpsIn }) => helpsIn.length > 0);
     expect(helps.map(({ attribute, helpsIn }) => [attribute, helpsIn])).toEqual([['stealth', ['creeping']]]);
   });
 
   it('is that Combatants are rated wrongly where the one rated higher wins no more than the other', () => {
     const groups = combatantsCompared(
-      runOf(['combatants'], () => 0.5),
-      GAME,
+      pairsOf(['combatants'], () => 0.5),
+      BY_GAME,
     );
     expect(groups.map(({ fails }) => fails)).toEqual([false, true, true, true, true]);
   });
 
   it('no longer counts for two of whom a value has changed', () => {
     const run = runOf(['weapons'], () => 1);
-    const counted = countedOf(run, { values: { 'weapons.shotgun': { base_weapon_damage: 1 } } });
-    const hasShotgun = ({ first, second }: Meeting): boolean =>
+    const counts = countingWith(run, { values: { 'weapons.shotgun': { base_weapon_damage: 1 } } });
+    const hasShotgun = ({ first, second }: MeetingToCome): boolean =>
       [first.weapon, second.weapon].includes('shotgun');
     expect(run.meetings.some(hasShotgun)).toBe(true);
-    expect(counted.meetings).toEqual(run.meetings.filter((meeting) => !hasShotgun(meeting)));
+    expect(run.meetings.filter(counts)).toEqual(run.meetings.filter((meeting) => !hasShotgun(meeting)));
+  });
+
+  it('is what is out of order, and for what the Combat rating counts a difference too much or too little', () => {
+    // Whoever has more Stealth wins, whatever else they have.
+    const pairs = pairsOf(
+      ['combatants'],
+      ({ first, second }) => (first.attributes.stealth > second.attributes.stealth ? 1 : 0),
+      { ...FEW, pairs: 100 },
+    );
+    const [surest] = outOfOrder(pairs, BY_GAME);
+    expect(surest).toMatchObject({ what: 'worth', worth: { id: 'stealth', isOff: true } });
+  });
+});
+
+describe('CREVAL: a Rating pair', () => {
+  it('is two Items in all ways in which they met, and two Combatants who met', () => {
+    const run = runOf(['weapons', 'combatants'], () => 1);
+    const pairs = ratingPairsOf(run);
+    expect(pairs.reduce((sum, { fights }) => sum + fights.length, 0)).toBe(
+      run.meetings.reduce((sum, { ended }) => sum + ended.length, 0),
+    );
+    for (const { differs, fights } of pairs) {
+      expect(new Set(fights.map(({ n }) => n)).size).toBe(fights.length);
+      const own = pairs.filter((each) => JSON.stringify(each.differs) === JSON.stringify(differs));
+      expect(own.length === 1 || differs.kind === 'combatants').toBe(true);
+    }
+  });
+
+  it('is found again by its name in an address', () => {
+    const named = duelsByAddress(
+      new URL(addressOfDuels(nameOfPair('2027-01-01_1200-k3f9', 12)), 'http://x').hash,
+    );
+    expect(named).toEqual({ run: 'r-k3f9', pair: 12, fight: null });
+    expect(duelsByAddress('#run=k3f9-7')).toBeNull();
+  });
+
+  it('is counted for each of the two so that both together won all, whatever they are put into groups by', () => {
+    const pairs = pairsOf(JUDGED_KINDS, (_, { sidesExchanged, mode }) =>
+      sidesExchanged && mode === 'turnBased' ? 1 : 0,
+    );
+    const ratings = BY_GAME.ratingsOf;
+    for (const kind of JUDGED_KINDS) {
+      const own = pairs.filter(({ differs }) => differs.kind === kind);
+      const fights = seenFrom(own, ratings, 'each');
+      expect(shareOf(fights)?.won).toBeCloseTo(0.5);
+      expect(shareOf(seenFrom(own, ratings, ratedHigher))?.fought).toBeLessThanOrEqual(fights.length / 2);
+      for (const dimension of dimensionsOf(kind, GAME)) {
+        const groups = groupsOf(fights, dimension);
+        expect(
+          groups.reduce((sum, group) => sum + group.fights.length, 0),
+          `${kind} by ${dimension.id}`,
+        ).toBe(fights.length);
+      }
+    }
   });
 });

@@ -3,79 +3,83 @@
  * wins more, and whether the Combatant with the higher one does. The Combat ratings are those of the values that are given.
  * No number in them is ever taken from what this tells. Nothing here reads a browser.
  */
+import { ATTRIBUTES, type Attribute, type GdrCatalog } from '../../engine/index.ts';
+import { byKey } from '../by-key.ts';
+import { luckOfWorst, pricesOf } from '../match-ups/comparing.ts';
 import {
-  ATTRIBUTES,
-  exactRatingOf,
-  mostHealthOf,
-  ratingRulesOf,
-  type Attribute,
-  type GdrCatalog,
-} from '../../engine/index.ts';
-import { luckOf, luckOfWorst, pricesOf, ratingOfItem } from '../match-ups/comparing.ts';
-import type { Fighter } from './fighting.ts';
+  ratedHigher,
+  seenFrom,
+  shareOf,
+  sharesByPair,
+  type SeenFight,
+  type Share,
+  type WhoseWins,
+} from './counting.ts';
+import type { Both } from './fighting.ts';
 import { DUEL_GROUPS, RATING_DUELS, ratingDuelOf, type DuelGroup } from './grounds.ts';
-import { fightsOf, type ItemKind, type Meeting, type RatingDuelRun } from './rating-duel-run.ts';
+import type { ItemKind, JudgedKind, Meeting } from './rating-duel-run.ts';
+import type { RatingPair } from './rating-pairs.ts';
+import { ratingsOf } from './ratings.ts';
 
-/** How many of some fights were won, as a share, and how far chance alone may move that in 95 of 100 cases. */
-export interface Share {
-  readonly fought: number;
-  readonly won: number;
-  readonly luck: number;
+type ShareOfDuel = Share & { readonly duel: string };
+
+/** The same share in each Rating duel in which there were fights, in the order of the list. */
+const byDuelOf = (fights: readonly SeenFight[]): readonly ShareOfDuel[] =>
+  RATING_DUELS.flatMap(({ id }) => {
+    const share = shareOf(fights.filter(({ fight }) => fight.fight.duel === id));
+    return share === null ? [] : [{ duel: id, ...share }];
+  });
+
+/** By what a run is judged: the Combat ratings of two who met, and the GDRs for everything else, e.g. the prices. */
+export interface JudgedBy {
+  readonly gdrs: GdrCatalog;
+  readonly ratingsOf: (meeting: Meeting) => Both;
 }
 
-/** What the first of two won in each Rating duel: its wins, and how many fights there were. */
-type Tally = ReadonlyMap<string, { readonly won: number; readonly fought: number }>;
-
-/** The wins of the first of each of some meetings, or of the second where `isSecond` says so, by Rating duel. */
-function tallyOf(meetings: readonly Meeting[], isSecond: (meeting: Meeting) => boolean = () => false): Tally {
-  const tally = new Map<string, { won: number; fought: number }>();
-  for (const meeting of meetings) {
-    const turned = isSecond(meeting);
-    for (const [at, { duel }] of fightsOf(meeting, '').entries()) {
-      const ended = meeting.ended[at];
-      if (ended !== null && ended !== undefined) {
-        const of = tally.get(duel) ?? { won: 0, fought: 0 };
-        of.won += turned ? 1 - ended.won : ended.won;
-        of.fought += 1;
-        tally.set(duel, of);
-      }
-    }
-  }
-  return tally;
+/** The Combat ratings by the formula and the values of some GDRs, those of two who met worked out once. */
+export function judgedBy(gdrs: GdrCatalog): JudgedBy {
+  const known = new WeakMap<Meeting, Both>();
+  return {
+    gdrs,
+    ratingsOf: (meeting) => {
+      const ratings = known.get(meeting) ?? ratingsOf(meeting, gdrs);
+      known.set(meeting, ratings);
+      return ratings;
+    },
+  };
 }
 
-/** The share of several Rating duels together, each of which counts the same however often it was fought. */
-function shareOf(tally: Tally, duels: readonly string[] = [...tally.keys()]): Share | null {
-  const all = duels.flatMap((duel) => tally.get(duel) ?? []);
-  return all.length === 0
-    ? null
-    : {
-        fought: all.reduce((sum, { fought }) => sum + fought, 0),
-        won: all.reduce((sum, { won, fought }) => sum + won / fought, 0) / all.length,
-        luck: Math.sqrt(all.reduce((sum, { won, fought }) => sum + luckOf(won, fought) ** 2, 0)) / all.length,
-      };
-}
+/** CRVIEW, When the game has changed since: the Combat ratings of the day on which the run was fought. */
+export const judgedAsReported = (gdrs: GdrCatalog): JudgedBy => ({ gdrs, ratingsOf: ({ rated }) => rated });
+
+/** Which of the two has more of something, by a number of each; null where both have as much or where one has no number. */
+export const whoHasMore =
+  (measure: (meeting: Meeting, which: 'first' | 'second') => number | undefined): WhoseWins =>
+  (meeting) => {
+    const [first, second] = [measure(meeting, 'first'), measure(meeting, 'second')];
+    return first === undefined || second === undefined || first === second ? null : first > second ? 0 : 1;
+  };
 
 /* The check that every Attribute matters */
+
+/** The one of the two who has two levels more in an Attribute. */
+export const hasMoreOfIt: WhoseWins = () => 0;
+const NO_RATINGS = (): Both => [1, 1];
 
 interface AttributeChecked {
   readonly attribute: Attribute;
   /** How often whoever has two levels more in it won in each Rating duel. */
-  readonly byDuel: readonly (Share & { readonly duel: string })[];
+  readonly byDuel: readonly ShareOfDuel[];
   /** The Rating duels in which they won more often than chance explains for the best of all of them. */
   readonly helpsIn: readonly string[];
 }
 
-export function attributesChecked({ meetings }: RatingDuelRun): readonly AttributeChecked[] {
+export function attributesChecked(pairs: readonly RatingPair[]): readonly AttributeChecked[] {
   return ATTRIBUTES.flatMap((attribute) => {
-    const own = meetings.filter(
+    const own = pairs.filter(
       ({ differs }) => differs.kind === 'attributes' && differs.attribute === attribute,
     );
-    const tally = tallyOf(own);
-    const byDuel = RATING_DUELS.flatMap(({ id }) => {
-      const share = shareOf(tally, [id]);
-      return share === null ? [] : [{ duel: id, ...share }];
-    });
+    const byDuel = byDuelOf(seenFrom(own, NO_RATINGS, hasMoreOfIt));
     const worst = luckOfWorst(byDuel.length);
     return byDuel.length === 0
       ? []
@@ -89,17 +93,23 @@ export function attributesChecked({ meetings }: RatingDuelRun): readonly Attribu
   });
 }
 
+/** The Attributes of which more helps nowhere, so that no Combatant can be judged. */
+export const helpNowhere = (checked: readonly AttributeChecked[]): readonly Attribute[] =>
+  checked.filter(({ helpsIn }) => helpsIn.length === 0).map(({ attribute }) => attribute);
+
 /* Equipment */
 
 /** Two Items of a kind, and how often the better of them should have won, and did. */
 export interface ItemsCompared {
+  /** The number of their Rating pair. */
+  readonly n: number;
   readonly kind: ItemKind;
   /** The one of which more is expected, and the other. */
   readonly better: string;
   readonly other: string;
   readonly share: Share;
   /** The same in each Rating duel, so that it is seen where an Item is good. */
-  readonly byDuel: readonly (Share & { readonly duel: string })[];
+  readonly byDuel: readonly ShareOfDuel[];
   /** Whether the better one won at most half, and whether it also does by more than chance explains for the worst of all. */
   readonly fails: boolean;
   readonly isSure: boolean;
@@ -107,53 +117,44 @@ export interface ItemsCompared {
   readonly mayFail: boolean;
 }
 
-/** By what one Item is taken to be better than another: a number of each, or nothing for one that is not judged by it. */
-type Measure = (item: string) => number | undefined;
+/** Whose wins are counted of two Items: those of the one that costs more; of neither where nobody can buy one of them. */
+export function itemThatCostsMore(kind: ItemKind, gdrs: GdrCatalog): WhoseWins {
+  const prices = pricesOf(kind, gdrs);
+  return whoHasMore(({ differs }, which) => ('first' in differs ? prices.get(differs[which]) : undefined));
+}
 
 function itemsCompared(
-  { meetings }: RatingDuelRun,
+  pairs: readonly RatingPair[],
   kind: ItemKind,
-  measure: Measure,
+  ratingsIn: JudgedBy['ratingsOf'],
+  whose: WhoseWins,
 ): readonly ItemsCompared[] {
-  const pairs = new Map<string, Meeting[]>();
-  for (const meeting of meetings) {
-    const { differs } = meeting;
-    if (differs.kind === kind) {
-      const key = `${differs.first} ${differs.second}`;
-      pairs.set(key, [...(pairs.get(key) ?? []), meeting]);
-    }
-  }
-  const compared = [...pairs.values()].flatMap((own) => {
-    const { first, second } = (own[0] as Meeting).differs as {
-      readonly first: string;
-      readonly second: string;
-    };
-    const [one, two] = [measure(first), measure(second)];
-    if (one === undefined || two === undefined || one === two) {
+  const compared = pairs.flatMap((pair) => {
+    const { differs } = pair;
+    if (differs.kind !== kind) {
       return [];
     }
-    const tally = tallyOf(own, () => two > one);
-    const share = shareOf(tally);
-    return share === null
+    const fights = seenFrom([pair], ratingsIn, whose);
+    const [first] = fights;
+    const share = shareOf(fights);
+    return first === undefined || share === null
       ? []
       : [
           {
+            n: pair.n,
             kind,
-            better: one > two ? first : second,
-            other: one > two ? second : first,
+            better: first.of.one === 0 ? differs.first : differs.second,
+            other: first.of.one === 0 ? differs.second : differs.first,
             share,
-            byDuel: [...tally.keys()].flatMap((duel) => {
-              const of = shareOf(tally, [duel]);
-              return of === null ? [] : [{ duel, ...of }];
-            }),
+            byDuel: byDuelOf(fights),
           },
         ];
   });
   const worst = luckOfWorst(Math.max(1, compared.length));
-  return compared.map((pair) => {
-    const { won, luck } = pair.share;
+  return compared.map((each) => {
+    const { won, luck } = each.share;
     return {
-      ...pair,
+      ...each,
       fails: won <= 0.5,
       isSure: won + worst * luck <= 0.5,
       mayFail: won - worst * luck <= 0.5,
@@ -163,45 +164,64 @@ function itemsCompared(
 
 /** CREVAL: every two Items of a kind with different Combat ratings. */
 export const itemsByRating = (
-  run: RatingDuelRun,
+  pairs: readonly RatingPair[],
   kind: ItemKind,
-  gdrs: GdrCatalog,
-): readonly ItemsCompared[] => itemsCompared(run, kind, (item) => ratingOfItem(kind, item, gdrs));
+  { ratingsOf: ratingsIn }: JudgedBy,
+): readonly ItemsCompared[] => itemsCompared(pairs, kind, ratingsIn, ratedHigher);
 
 /** BPASS, Items that cost more and win less: every two Items of a kind that a Player can buy, with different prices. */
-export function itemsByPrice(run: RatingDuelRun, kind: ItemKind, gdrs: GdrCatalog): readonly ItemsCompared[] {
-  const prices = pricesOf(kind, gdrs);
-  return itemsCompared(run, kind, (item) => prices.get(item));
+export const itemsByPrice = (
+  pairs: readonly RatingPair[],
+  kind: ItemKind,
+  { gdrs, ratingsOf: ratingsIn }: JudgedBy,
+): readonly ItemsCompared[] => itemsCompared(pairs, kind, ratingsIn, itemThatCostsMore(kind, gdrs));
+
+/** Of a fight of two Items: the one whose wins are counted, and the other. */
+export function itemsIn({ of: { pair, one } }: Pick<SeenFight, 'of'>): Both<string> {
+  const { differs } = pair;
+  return 'first' in differs
+    ? one === 0
+      ? [differs.first, differs.second]
+      : [differs.second, differs.first]
+    : ['', ''];
+}
+
+/** How often each Item of a kind won against all others of its kind. */
+export function winsOfItems(pairs: readonly RatingPair[], kind: ItemKind): ReadonlyMap<string, Share> {
+  const own = pairs.filter(({ differs }) => differs.kind === kind);
+  const byItem = byKey(seenFrom(own, NO_RATINGS, 'each'), (seen) => itemsIn(seen)[0]);
+  return new Map([...byItem].map(([item, fights]) => [item, shareOf(fights) as Share]));
+}
+
+/** The Combat rating of each Item of a kind that fought, the highest first. */
+export function ratingsOfItems(
+  pairs: readonly RatingPair[],
+  kind: ItemKind,
+  { ratingsOf: ratingsIn }: JudgedBy,
+): ReadonlyMap<string, number> {
+  const ratings = new Map<string, number>();
+  for (const { differs, meetings } of pairs) {
+    const [meeting] = meetings;
+    if (differs.kind === kind && meeting !== undefined) {
+      const [first, second] = ratingsIn(meeting);
+      ratings.set(differs.first, first).set(differs.second, second);
+    }
+  }
+  return new Map([...ratings].sort(([, a], [, b]) => b - a));
 }
 
 /* Combatants */
 
-/** The Combat rating of somebody who begins a Rating duel, unhurt and rested. */
-function ratingOfFighter({ attributes, weapon, armor, explosives }: Fighter, gdrs: GdrCatalog): number {
-  const health = mostHealthOf(gdrs.tacticalCombatParameters, attributes.toughness);
-  return exactRatingOf(
-    {
-      attributes,
-      weapon,
-      explosives,
-      armorPoints: gdrs.armors.get(armor)?.armor ?? 0,
-      healthHundredths: health,
-      exactExhaustionHundredths: 0,
-    },
-    ratingRulesOf(gdrs),
-  );
-}
-
 /** CREVAL: the pairs are divided into so many groups of equal size. */
-const PARTS = 5;
-const MOST_LUCK = 1.96;
+export const PARTS = 5;
 
 /** Some pairs of Combatants whose Combat ratings are about as far apart. */
-interface PairsCompared {
+export interface PairsCompared {
   /** How many times the higher Combat rating is the lower one: the least and the most of them. */
   readonly from: number;
   readonly to: number;
-  readonly pairs: number;
+  /** The numbers of their Rating pairs. */
+  readonly pairs: readonly number[];
   readonly share: Share;
   /** The same in each of the six groups of Rating duels. */
   readonly byGroup: readonly (Share & { readonly group: DuelGroup })[];
@@ -211,68 +231,40 @@ interface PairsCompared {
   readonly mayFail: boolean;
 }
 
-/** How often the first of two won, where each group of the list counts the same and each Rating duel within its group too. */
-function shareByGroups(tally: Tally): {
-  readonly won: number;
-  readonly groups: ReadonlyMap<DuelGroup, number>;
-} {
-  const groups = new Map<DuelGroup, number>();
-  for (const group of Object.keys(DUEL_GROUPS) as DuelGroup[]) {
-    const own = shareOf(
-      tally,
-      [...tally.keys()].filter((duel) => ratingDuelOf(duel).group === group),
-    );
-    if (own !== null) {
-      groups.set(group, own.won);
-    }
-  }
-  const all = [...groups.values()];
-  return { won: all.reduce((sum, won) => sum + won, 0) / all.length, groups };
-}
+/** Some things in an order, in so many parts of about equal size. */
+export const inParts = <T>(all: readonly T[], parts: number): readonly (readonly T[])[] =>
+  Array.from({ length: parts }, (_, at) =>
+    all.slice(Math.round((at * all.length) / parts), Math.round(((at + 1) * all.length) / parts)),
+  );
 
-/** The middle of some numbers, each of one pair, and how far chance may move it, by how much the pairs differ. */
-function shareOfPairs(won: readonly number[], fought: number): Share {
-  const middle = won.reduce((sum, each) => sum + each, 0) / won.length;
-  const spread = won.reduce((sum, each) => sum + (each - middle) ** 2, 0) / Math.max(1, won.length - 1);
-  return { fought, won: middle, luck: MOST_LUCK * Math.sqrt(spread / won.length) };
-}
-
-export function combatantsCompared({ meetings }: RatingDuelRun, gdrs: GdrCatalog): readonly PairsCompared[] {
-  const pairs = meetings
-    .filter(({ differs, ended }) => differs.kind === 'combatants' && ended.some((each) => each !== null))
-    .map((meeting) => {
-      const [one, two] = [meeting.first, meeting.second].map((each) => ratingOfFighter(each, gdrs)) as [
-        number,
-        number,
-      ];
-      const fought = meeting.ended.filter((each) => each !== null).length;
-      return {
-        ratio: Math.max(one, two) / Math.min(one, two),
-        fought,
-        ...shareByGroups(tallyOf([meeting], () => two > one)),
-      };
-    })
-    .sort((a, b) => a.ratio - b.ratio);
-  if (pairs.length < PARTS) {
+export function combatantsCompared(
+  pairs: readonly RatingPair[],
+  { ratingsOf: ratingsIn }: JudgedBy,
+): readonly PairsCompared[] {
+  const fights = seenFrom(
+    pairs.filter(({ differs }) => differs.kind === 'combatants'),
+    ratingsIn,
+    ratedHigher,
+  );
+  const ratioOf = ({ of: { ratings } }: Pick<SeenFight, 'of'>): number => ratings[0] / ratings[1];
+  const sorted = [...sharesByPair(fights)].sort((a, b) => ratioOf(a) - ratioOf(b));
+  if (sorted.length < PARTS) {
     return [];
   }
-  const parts = Array.from({ length: PARTS }, (_, at) => {
-    const own = pairs.slice(
-      Math.round((at * pairs.length) / PARTS),
-      Math.round(((at + 1) * pairs.length) / PARTS),
-    );
-    const fought = own.reduce((sum, each) => sum + each.fought, 0);
+  const parts = inParts(sorted, PARTS).map((own) => {
+    const [least, most] = [own[0], own.at(-1)] as [(typeof own)[number], (typeof own)[number]];
+    const numbers = new Set(own.map(({ of }) => of.pair.n));
+    const ownFights = fights.filter(({ of }) => numbers.has(of.pair.n));
     return {
-      from: own[0]?.ratio ?? 1,
-      to: own.at(-1)?.ratio ?? 1,
-      pairs: own.length,
-      share: shareOfPairs(
-        own.map(({ won }) => won),
-        fought,
-      ),
+      from: ratioOf(least),
+      to: ratioOf(most),
+      pairs: [...numbers],
+      share: shareOf(ownFights) as Share,
       byGroup: (Object.keys(DUEL_GROUPS) as DuelGroup[]).flatMap((group) => {
-        const won = own.flatMap(({ groups }) => groups.get(group) ?? []);
-        return won.length === 0 ? [] : [{ group, ...shareOfPairs(won, won.length) }];
+        const share = shareOf(
+          ownFights.filter(({ fight }) => ratingDuelOf(fight.fight.duel).group === group),
+        );
+        return share === null ? [] : [{ group, ...share }];
       }),
     };
   });
@@ -293,4 +285,64 @@ export function combatantsCompared({ meetings }: RatingDuelRun, gdrs: GdrCatalog
       mayFail: won - worst * luck <= 0.5 || more - worst * both <= 0,
     };
   });
+}
+
+/* The Balance targets that Rating duels measure */
+
+/** BPASS, Balance targets: those that Rating duels measure, by the name by which a command is told of each. */
+export const DUEL_TARGETS = {
+  'weapons-win-less': { kind: 'weapons', what: 'Weapons: costs more, but wins less' },
+  'armors-win-less': { kind: 'armors', what: 'Armors: costs more, but wins less' },
+  'explosives-win-less': { kind: 'explosives', what: 'Explosives: costs more, but wins less' },
+  'weapons-rated-wrong': { kind: 'weapons', what: 'Weapons: rated higher, but does not win more' },
+  'armors-rated-wrong': { kind: 'armors', what: 'Armors: rated higher, but does not win more' },
+  'explosives-rated-wrong': { kind: 'explosives', what: 'Explosives: rated higher, but does not win more' },
+  'combatants-rated-wrong': {
+    kind: 'combatants',
+    what: 'Groups of Combatants: rated higher, but does not win more',
+  },
+} as const satisfies Readonly<Record<string, { readonly kind: JudgedKind; readonly what: string }>>;
+export type DuelTargetId = keyof typeof DUEL_TARGETS;
+
+/** What came out for one of them. */
+export interface DuelTargetMeasured {
+  readonly id: DuelTargetId;
+  readonly kind: JudgedKind;
+  readonly what: string;
+  /** How many pairs of Items, or groups of pairs of Combatants, were judged; none where nobody fought for it. */
+  readonly judged: number;
+  /** How many of them are out of order, how many of these chance does not explain, and how many more may be. */
+  readonly fails: number;
+  readonly sure: number;
+  readonly may: number;
+  /** The pairs of Items that were judged; none where Combatants were. */
+  readonly items: readonly ItemsCompared[];
+}
+
+const measured = (
+  id: DuelTargetId,
+  all: readonly Pick<ItemsCompared, 'fails' | 'isSure' | 'mayFail'>[],
+  items: readonly ItemsCompared[] = [],
+): DuelTargetMeasured => ({
+  id,
+  ...DUEL_TARGETS[id],
+  judged: all.length,
+  fails: all.filter(({ fails }) => fails).length,
+  sure: all.filter(({ isSure }) => isSure).length,
+  may: all.filter(({ mayFail }) => mayFail).length,
+  items,
+});
+
+/** One of the Balance targets, by what some Rating pairs tell of it. */
+export function duelTarget(
+  id: DuelTargetId,
+  pairs: readonly RatingPair[],
+  judged: JudgedBy,
+): DuelTargetMeasured {
+  const { kind } = DUEL_TARGETS[id];
+  if (kind === 'combatants') {
+    return measured(id, combatantsCompared(pairs, judged));
+  }
+  const items = (id.endsWith('-win-less') ? itemsByPrice : itemsByRating)(pairs, kind, judged);
+  return measured(id, items, items);
 }

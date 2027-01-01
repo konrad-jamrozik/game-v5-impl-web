@@ -63,7 +63,8 @@ export interface RatingDuel {
 
 const BARE = (ground: Ground): Ground => ground;
 
-const DISTANCES = [
+/** CREVAL, In the open and Behind half-walls: how many Tiles the two are apart. */
+export const DISTANCES = [
   { id: 'near', name: 'Near', apart: 6 },
   { id: 'middle', name: 'Middle', apart: 12 },
   { id: 'far', name: 'Far', apart: 20 },
@@ -199,6 +200,26 @@ export function ratingDuelOf(id: string): RatingDuel {
     throw new Error(`There is no Rating duel ${id}, only ${RATING_DUELS.map((each) => each.id).join(', ')}.`);
   }
   return duel;
+}
+
+/** Which of `DISTANCES` a Rating duel is there for, by its `id`; undefined for one that is there for something else. */
+export const distanceOf = (duel: string): (typeof DISTANCES)[number] | undefined =>
+  DISTANCES.find(({ id }) => duel.endsWith(`-${id}`));
+
+/** The name of a Rating duel, with that of its group where there are two with this name, e.g. Near. */
+export function duelText(id: string): string {
+  const { name, group } = ratingDuelOf(id);
+  return distanceOf(id) === undefined ? name : `${DUEL_GROUPS[group]}, ${name}`;
+}
+
+/** What stands between the two: nothing, a half-wall before each from the start, or cover that somebody has to reach. */
+export type CoverOfDuel = 'none' | 'halfWalls' | 'onTheWay';
+export function coverOf({ parts, build }: Pick<RatingDuel, 'parts' | 'build'>): CoverOfDuel {
+  return parts.every(({ kneeling }) => kneeling === true)
+    ? 'halfWalls'
+    : build === BARE
+      ? 'none'
+      : 'onTheWay';
 }
 
 /** CREVAL, How to evaluate the Combat rating of equipment: the Rating duels in which a kind of Item is judged. */

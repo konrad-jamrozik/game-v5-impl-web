@@ -1,6 +1,6 @@
 /**
- * VALUES, The Test team and How well the winner is foretold: which changed values the Tactical combats of some people depend on, so
- * that only those are fought again, or no longer count, of which something can come out otherwise. Nothing here reads a
+ * VALUES, The Test team, and BPASS, Match-ups: which changed values the Tactical combats of some people depend on, so that
+ * only those are fought again, or no longer count, of which something can come out otherwise. Nothing here reads a
  * browser.
  */
 import { changesIn, groupsInGame, valueAt, type ValuePlace } from '../variants/values.ts';

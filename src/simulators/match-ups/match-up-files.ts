@@ -1,9 +1,8 @@
 /**
- * VALUES, Match-up run: the files in which the folder keeps the Match-up runs. The command `npm run match-ups:fight` writes
- * them, and the game and the other commands read them; see `kept-files.ts`. This loads nothing of the game, since
- * `vite.config.ts` reads it.
+ * The files in which the folder keeps the Match-up runs. The command `npm run match-ups:fight` writes them, and the other
+ * commands read them; see `kept-files.ts`.
  */
-import { idInFileName, keptName, type KeptKind } from '../kept-files.ts';
+import { keptName, type KeptKind } from '../kept-files.ts';
 import type { MatchUpRun } from './match-up.ts';
 
 export const MATCH_UPS: KeptKind<MatchUpRun> = {
@@ -15,9 +14,6 @@ export const MATCH_UPS: KeptKind<MatchUpRun> = {
   format: 1,
   lists: ['matchUps', 'leftOut'],
 };
-
-/** Whether a file of the folder is one of these, by its name. */
-export const isMatchUpsFile = (name: string): boolean => idInFileName(MATCH_UPS, name) !== null;
 
 /** What a Match-up run is called, e.g. "m-k3f9". */
 export const matchUpRunName = (id: string): string => keptName(MATCH_UPS, id);

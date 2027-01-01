@@ -1,45 +1,33 @@
 /**
- * VALUES, How well the winner is foretold: the tables and the lines that tell what the Combats of a Match-up run came to,
- * for the Values screen and for `npm run rating:compare` alike. Nothing here reads a browser.
+ * BPASS, Match-ups: the tables and the lines with which `npm run rating:compare` and `npm run match-ups:fight` tell what
+ * the Combats of a Match-up run came to. Nothing here reads a browser.
  */
-import { ATTRIBUTE_NAMES, ATTRIBUTES, deepEqual, type GdrCatalog } from '../../engine/index.ts';
+import { ATTRIBUTE_NAMES, ATTRIBUTES, type GdrCatalog } from '../../engine/index.ts';
 import { measureOf } from '../../simulators/match-ups/building.ts';
-import {
-  foretoldOf,
-  type Comparison,
-  type Foretold,
-  type PairCompared,
-  type SharesBetween,
-  type TeamCompared,
-  type ThingCompared,
-  type ThingsCompared,
+import type {
+  Comparison,
+  Foretold,
+  PairCompared,
+  SharesBetween,
+  ThingCompared,
+  ThingsCompared,
 } from '../../simulators/match-ups/comparing.ts';
 import type {
-  Change,
   ChangedKind,
   HeldBy,
   LeftOut,
   MatchUp,
   MatchUpRun,
 } from '../../simulators/match-ups/match-up.ts';
-import {
-  MOMENTS,
-  WAYS,
-  boughtBy,
-  momentOf,
-  wayOf,
-  type ForSale,
-  type Kit,
-  type Moment,
-} from '../../simulators/match-ups/moments.ts';
-import { oddsOfAlike, sizeOf, type AlikeAgent, type AlikeAgents } from '../../simulators/teams.ts';
+import { momentOf, wayOf } from '../../simulators/match-ups/moments.ts';
+import { oddsOfAlike, sizeOf, type AlikeAgent } from '../../simulators/teams.ts';
 import { variantLines } from '../../simulators/variants/variant.ts';
 import { several, shareText } from '../autopilot-runs/run-lines.ts';
 import { groupDigits } from '../format.ts';
 import { whenText } from '../recordings/recording-lines.ts';
 
 /** What the things of a kind are called, and one of them. */
-export const KIND_NAMES: Readonly<Record<ChangedKind, string>> = {
+const KIND_NAMES: Readonly<Record<ChangedKind, string>> = {
   weapons: 'Weapons',
   armors: 'Armors',
   explosives: 'Explosives',
@@ -52,7 +40,7 @@ const HELD_BY: Readonly<Record<HeldBy, string>> = {
   third: 'a third of the team, the best first',
 };
 
-export interface Cell {
+interface Cell {
   readonly text: string;
   /** Whether a number is off by more than chance explains. */
   readonly isOff?: boolean;
@@ -178,11 +166,11 @@ const priceOf = (kind: ChangedKind, what: string, gdrs: GdrCatalog): number | nu
   })[kind]() ?? null;
 
 /** Over the Combat ratings that follow from the Tactical combats. */
-export const FOLLOWS = {
+const FOLLOWS = {
   name: 'The one that follows',
   help: 'The Combat rating with which it would win as often as it did, and how far chance alone may move that',
 } as const;
-export const followsCell = ({ rating, follows }: ThingCompared): Cell =>
+const followsCell = ({ rating, follows }: ThingCompared): Cell =>
   follows === null
     ? { text: '–' }
     : {
@@ -301,67 +289,6 @@ export function comparisonFacts(
   ];
 }
 
-/* What a Player is taken to have */
-
-/** A line of a table with a column for each moment. */
-interface MeansLine {
-  readonly name: string;
-  readonly help?: string;
-  readonly cells: readonly string[];
-}
-
-/** By what the teams of each moment are put together. */
-export function meansLines(gdrs: GdrCatalog): readonly MeansLine[] {
-  const each = (of: (moment: Moment) => string): readonly string[] => MOMENTS.map(of);
-  const survivor = ({ missions, armor, ...kit }: Kit): string =>
-    `${several(missions, 'Mission')} survived, ${kitText({ ...kit, armor: armor ?? gdrs.equipment.fallbackArmor }, gdrs)}`;
-  const namesOf = (items: Iterable<ForSale & { readonly name: string }>): readonly string[] => {
-    const all = [...items];
-    return each((moment) =>
-      boughtBy(all, moment, gdrs)
-        .map(({ name }) => name)
-        .join(', '),
-    );
-  };
-  return [
-    { name: 'Turn', cells: each(({ turn }) => groupDigits(turn)) },
-    { name: 'Mission sites of level', cells: each(({ levels }) => levels.join(' and ')) },
-    {
-      name: 'Money for a team',
-      help: 'What the equipment of a team may cost at the most',
-      cells: each(({ money }) => groupDigits(money)),
-    },
-    { name: 'Transport cap', cells: each(({ transportCap }) => groupDigits(transportCap)) },
-    { name: 'Most of the Agents', cells: each(({ most }) => survivor(most)) },
-    { name: 'The very good ones', cells: each(({ best }) => survivor(best)) },
-    { name: 'Weapons by then', cells: namesOf(gdrs.weapons.values()) },
-    { name: 'Armors by then', cells: namesOf(gdrs.armors.values()) },
-    { name: 'Explosives by then', cells: namesOf(gdrs.explosives) },
-  ];
-}
-
-export const MOMENT_NAMES: readonly string[] = MOMENTS.map(({ name }) => name);
-
-/** In which ways the teams are put together. */
-export const wayTable = (): MatchUpTable => ({
-  id: 'ways',
-  title: 'The kinds of teams',
-  heads: [
-    { name: '' },
-    { name: 'Very good ones' },
-    { name: 'Agents at least' },
-    { name: 'Odds of a Mission', help: 'It is the smallest such team whose odds are at least as good' },
-    { name: 'Mission sites', help: 'At which of those of each moment it is tried', isText: true },
-  ],
-  rows: WAYS.map(({ name, best, least, odds, isRarer }) => [
-    { text: name },
-    { text: best === null ? 'All' : String(best) },
-    { text: String(least) },
-    { text: `${odds}%` },
-    { text: isRarer ? 'Every other one' : 'Every one' },
-  ]),
-});
-
 /* The Match-ups */
 
 /** What somebody has, e.g. "Rifle, Ballistic vest, 1 Frag grenade". */
@@ -375,85 +302,6 @@ export const kitText = (
     ...Object.entries(explosives).map(([id, count]) => `${count} ${thingText('explosives', id, gdrs)}`),
     ...(exhaustion === 0 ? [] : [`exhaustion ${exhaustion}`]),
   ].join(', ');
-
-/** The Match-ups of a run, each with what all of its teams came to; `teams` are all of the run. */
-export const matchUpsTable = (
-  { matchUps }: Pick<MatchUpRun, 'matchUps'>,
-  teams: readonly TeamCompared[],
-  gdrs: GdrCatalog,
-): MatchUpTable => ({
-  id: 'list',
-  title: 'The Match-ups',
-  heads: [
-    { name: '' },
-    { name: 'Moment', isText: true },
-    { name: 'Kind of team', isText: true },
-    { name: 'Agents' },
-    { name: 'Teams' },
-    {
-      name: 'Odds of a Mission',
-      help: 'Those of the team with the worst ones, and of the one with the best',
-    },
-    HEADS.fought,
-    HEADS.won,
-    HEADS.rating,
-  ],
-  rows: matchUps.map((matchUp) => {
-    const fought = teams.filter((team) => team.matchUp === matchUp && team.fought > 0);
-    const foretold = fought.length === 0 ? null : foretoldOf(fought);
-    return [
-      { text: siteText(matchUp, gdrs) },
-      { text: momentOf(matchUp.moment).name },
-      { text: wayOf(matchUp.way).name },
-      { text: String(sizeOf(matchUp.usual)) },
-      { text: String(matchUp.teams.length) },
-      { text: oddsRange(matchUp, gdrs) },
-      ...(foretold === null
-        ? [{ text: '0' }, { text: '–' }, { text: '–' }]
-        : [{ text: groupDigits(foretold.fought) }, wonCell(foretold), foretoldCell(foretold)]),
-    ];
-  }),
-});
-
-/** Who is in a team, a line for those who are alike, e.g. "2 of level 5.2, Rifle, Battle suit". */
-export const teamLines = (team: readonly AlikeAgents[], gdrs: GdrCatalog): readonly string[] =>
-  team.map(({ agents, level, ...agent }) => `${agents} of level ${level / 100}, ${kitText(agent, gdrs)}`);
-
-/** Who waits at a Mission site, e.g. "5 Initiates, 2 Soldiers". */
-export function enemiesText(site: string, { missionSiteArchetypes, enemyArchetypes }: GdrCatalog): string {
-  const enemies = missionSiteArchetypes.find(({ id }) => id === site)?.enemies ?? [];
-  return enemies.map(([id, count]) => `${count} × ${enemyArchetypes.get(id)?.name ?? id}`).join(', ');
-}
-
-const changeText = ({ kind, what, by }: Change, gdrs: GdrCatalog): string =>
-  `${thingText(kind, what, gdrs)}${by === 'all' ? '' : ', a third'}`;
-
-/** What was changed in a team; whatever the usual team has anyway changes nothing. */
-const changesText = ({ matchUp, team: { team, shows } }: TeamCompared, gdrs: GdrCatalog): string =>
-  deepEqual(team, matchUp.usual)
-    ? 'The usual team'
-    : shows.map((change) => changeText(change, gdrs)).join('; ');
-
-/** What each team of a Match-up came to. */
-export const teamTable = (teams: readonly TeamCompared[], gdrs: GdrCatalog): MatchUpTable => ({
-  id: 'teams',
-  title: 'Its teams',
-  heads: [
-    { name: '' },
-    { name: 'Combat rating', help: 'As a share of that of the Enemies' },
-    HEADS.rating,
-    { name: 'Won', help: 'So many of its Tactical combats' },
-  ],
-  rows: teams.map((team) => {
-    const { share, foretold, fought, won } = team;
-    return [
-      { text: changesText(team, gdrs) },
-      { text: shareText(share) },
-      { text: shareText(foretold) },
-      { text: fought === 0 ? '–' : `${won} of ${fought}` },
-    ];
-  }),
-});
 
 /** Why a Match-up was left out. */
 const LEFT_OUT: Readonly<Record<LeftOut['why'], string>> = {

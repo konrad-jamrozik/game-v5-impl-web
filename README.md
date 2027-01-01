@@ -353,9 +353,8 @@ and that nobody has them fought before the Game designer has approved it.
 
 `npm run match-ups:fight` builds the teams, has them fight, and keeps what came of it in the folder as one Match-up run,
 under a name such as `m-k3f9`. The other commands read a run by its name, or the newest one without a name.
-`npm run rating:compare` tells how often the teams should have won by the Combat rating, and beside it how often they won,
-just as the tab "Match-ups" of the Values screen does. That tab also shows the Match-ups themselves, and what each team is
-taken to have. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
+`npm run rating:compare` tells how often the teams should have won by the Combat rating, and beside it how often they won.
+Whether a Combat rating is right is checked by [Rating duels](#rating-duels) instead. `npm run rating:fit` tells what each value of the Combat rating would be by these fights, with its standard
 error. The values themselves are content, e.g. `combat_rating` of a Weapon.
 Fight anew after a change of a Weapon, an Explosive, a Combat map, or the rules of the Tactical combat, and judge new values
 by a run that was not used to find them. `--take-over` spares all fights which such a change does not concern.
@@ -385,9 +384,14 @@ Rating duel run, e.g. `r-k3f9`. Everything else plays nothing that tells of bala
 npm run rating:duels -- --judge attributes,weapons --dry                      # how many would be fought
 npm run rating:duels -- --judge attributes --why "Whether every one matters"  # which Rating duels each Attribute wins
 npm run rating:duels                                                          # what the newest run tells
-npm run rating:duels -- r-k3f9 --show 12/3                                    # a link to one of its fights in the game
+npm run rating:duels -- r-k3f9/12                                             # one of its Rating pairs, fight by fight
+npm run rating:duels -- r-k3f9/12/3                                           # a link to one of these fights in the game
 npm run rating:duels -- --ground corner                                       # a link to look at one of the grounds
 ```
+
+The game shows a run on its Combat rating viewer, among the simulators. An address leads there with the same names, e.g.
+`?combat-rating-viewer#duels=r-k3f9/12/3`. The viewer reads the runs from the folder of all that is played, and fights
+nothing but the single fight that somebody watches.
 
 ## Balance targets
 

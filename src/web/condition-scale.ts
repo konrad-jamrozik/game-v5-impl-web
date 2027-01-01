@@ -74,18 +74,22 @@ export function scaleGradient(scale: ColourScale, neutral = 'var(--text)'): stri
 }
 
 /**
- * VIS, Danger scale: the colour of a severity from 0% to 100%, mixing the two neighbouring stops in sRGB in proportion,
- * e.g. 12.5% is halfway between Text and Warning. Its 0% stop is `neutral`, Text unless a use says otherwise.
+ * VIS, Danger scale and Merit scale: the colour at a place of a scale from 0% to 100%, mixing the two neighbouring stops in
+ * sRGB in proportion, e.g. 12.5% of the Danger scale is halfway between Text and Warning. Its 0% stop is `neutral`, Text
+ * unless a use says otherwise.
  */
-export function dangerScaleColor(severityPct: number, neutral = 'var(--text)'): string {
-  const severity = Math.max(0, Math.min(100, severityPct));
-  const stops: readonly (readonly [number, string])[] = [[0, neutral], ...DANGER_STOPS];
+function scaleColor(scale: ColourScale, pct: number, neutral = 'var(--text)'): string {
+  const place = Math.max(0, Math.min(100, pct));
+  const stops: readonly (readonly [number, string])[] = [
+    [0, neutral],
+    ...(scale === 'danger' ? DANGER_STOPS : MERIT_STOPS),
+  ];
   for (let i = 1; i < stops.length; i += 1) {
-    const [hi, hiColor] = stops[i] ?? [100, 'var(--danger-deep)'];
+    const [hi, hiColor] = stops[i] ?? [100, neutral];
     const [lo, loColor] = stops[i - 1] ?? [0, neutral];
-    if (severity <= hi) {
+    if (place <= hi) {
       // The share of the higher stop, rounded to a tenth of a percent.
-      const weight = Math.round(((severity - lo) / (hi - lo)) * 1000) / 10;
+      const weight = Math.round(((place - lo) / (hi - lo)) * 1000) / 10;
       if (weight <= 0) {
         return loColor;
       }
@@ -95,8 +99,24 @@ export function dangerScaleColor(severityPct: number, neutral = 'var(--text)'): 
       return `color-mix(in srgb, ${loColor} ${Math.round((100 - weight) * 10) / 10}%, ${hiColor})`;
     }
   }
-  return 'var(--danger-deep)';
+  return neutral;
 }
+
+/** VIS, Danger scale: the colour of a severity from 0% to 100%. */
+export const dangerScaleColor = (severityPct: number, neutral?: string): string =>
+  scaleColor('danger', severityPct, neutral);
+
+/** How far of the Danger scale a number can go: beyond Danger it would be too dark to be read. */
+const READABLE = 75;
+
+/**
+ * CRVIEW, Charts: the colour of a share of wins, from 0 to 1: neutral at a half, above it that of the Merit scale, and
+ * below it that of the Danger scale.
+ */
+export const wonColor = (won: number): string =>
+  won >= 0.5
+    ? scaleColor('merit', 200 * (won - 0.5))
+    : scaleColor('danger', Math.min(READABLE, 200 * (0.5 - won)));
 
 /**
  * VIS, Agent condition, Health: the Danger scale, with the lost share of the Health of an Agent as its severity, e.g.

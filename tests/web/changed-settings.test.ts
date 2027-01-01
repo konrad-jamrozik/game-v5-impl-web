@@ -68,6 +68,7 @@ describe('GUI: Changed settings', () => {
       'oneOnOneSimulatorOptions',
       'autopilotSimulatorSetup',
       'valuesScreenOptions',
+      'combatRatingViewerOptions',
       'triedVariant',
       'customCombatMaps',
       'screenLimit',

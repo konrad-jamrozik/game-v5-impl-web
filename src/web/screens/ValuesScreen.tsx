@@ -6,12 +6,12 @@
  * it scrolls.
  */
 import { useEffect, useMemo, type ComponentType } from 'react';
-import { gdrsOfVariant, type GdrCatalog, type RulesVariant } from '../../engine/index.ts';
 import { pairingAt } from '../../simulators/values/site-fights.ts';
 import { setSetting, settingValue, useSnapshot } from '../store.ts';
 import { CloseControl } from '../ui.tsx';
 import { VALUES_OPTIONS_SETTING, VALUES_TABS, valuesOptionsOf, type ValuesTab } from '../values/options.ts';
 import { tacticalFights } from '../odds/tactical-fights.ts';
+import { gdrsWith } from '../variants/gdrs-with.ts';
 import { useTried } from '../variants/tried.ts';
 import { useValueEditing } from '../variants/value-editing.ts';
 import { PanelTabs } from './PanelTabs.tsx';
@@ -22,7 +22,6 @@ import { ValuesAttributePoints } from './ValuesAttributePoints.tsx';
 import { ValuesCampaign } from './ValuesCampaign.tsx';
 import { ValuesCombat, useSiteFights } from './ValuesCombat.tsx';
 import { ValuesFactions } from './ValuesFactions.tsx';
-import { ValuesMatchUps } from './ValuesMatchUps.tsx';
 import type { ValuesTabProps } from './ValuesParts.tsx';
 import { ValuesRating } from './ValuesRating.tsx';
 import { ValuesStealth } from './ValuesStealth.tsx';
@@ -32,7 +31,6 @@ const TABS: Readonly<Record<ValuesTab, ComponentType<ValuesTabProps>>> = {
   combat: ValuesCombat,
   stealth: ValuesStealth,
   rating: ValuesRating,
-  matchUps: ValuesMatchUps,
   agents: ValuesAgents,
   attributePoints: ValuesAttributePoints,
   money: ValuesMoney,
@@ -42,16 +40,14 @@ const TABS: Readonly<Record<ValuesTab, ComponentType<ValuesTabProps>>> = {
   all: ValuesAll,
 };
 
-/** The GDRs with a Variant. The one that is tried was found to be right before, so there is always such a catalog. */
-function gdrsWith(variant: RulesVariant | null): GdrCatalog {
-  const gdrs = gdrsOfVariant(variant);
-  if (!gdrs.ok) {
-    throw new Error(gdrs.error.message);
-  }
-  return gdrs.value;
-}
-
-export function ValuesScreen({ onClose }: { onClose: () => void }) {
+export function ValuesScreen({
+  onRatingViewer,
+  onClose,
+}: {
+  /** Opens the Combat rating viewer, which leads back to this screen. */
+  onRatingViewer: () => void;
+  onClose: () => void;
+}) {
   const { configuration } = useSnapshot();
   const { chosen, rules } = useTried();
   const editing = useValueEditing();
@@ -91,7 +87,13 @@ export function ValuesScreen({ onClose }: { onClose: () => void }) {
       />
       <div className="values-columns">
         <div className="values-tab" data-testid="values-tab">
-          <Tab editing={editing} gdrs={gdrs} options={options} onOptions={onOptions} />
+          <Tab
+            editing={editing}
+            gdrs={gdrs}
+            options={options}
+            onOptions={onOptions}
+            onRatingViewer={onRatingViewer}
+          />
         </div>
         <aside
           className="pane values-pane values-changed"

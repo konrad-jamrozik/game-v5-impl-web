@@ -15,7 +15,7 @@ import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, join } from 'node:path';
 import { idInFileName } from '../src/simulators/kept-files.ts';
-import { MATCH_UPS, isMatchUpsFile } from '../src/simulators/match-ups/match-up-files.ts';
+import { RATING_DUEL_RUNS } from '../src/simulators/rating-duels/rating-duel-files.ts';
 import { isRecordingFile } from '../src/simulators/recordings/recording-name.ts';
 import { RUNS_FOLDER, isRunsFile } from '../src/simulators/runs/run-files.ts';
 import { TEST_RUNS } from '../src/simulators/tactics/test-run-files.ts';
@@ -34,7 +34,7 @@ const isOwnPage = ({ headers }: IncomingMessage): boolean =>
 const PARTS: ReadonlyMap<string, (name: string) => boolean> = new Map([
   ['', isRecordingFile],
   [RUNS_FOLDER, isRunsFile],
-  [MATCH_UPS.folder, isMatchUpsFile],
+  [RATING_DUEL_RUNS.folder, (name) => idInFileName(RATING_DUEL_RUNS, name) !== null],
   [TEST_RUNS.folder, (name) => idInFileName(TEST_RUNS, name) !== null],
   [VARIANTS_FOLDER, isVariantFile],
 ]);

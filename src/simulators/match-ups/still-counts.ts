@@ -1,5 +1,5 @@
 /**
- * VALUES, How well the winner is foretold: which Tactical combats of a Match-up run still tell of the game with the values
+ * BPASS, Match-ups: which Tactical combats of a Match-up run still tell of the game with the values
  * that are tried now. Those of a team no longer do once something is otherwise by which they would go otherwise, e.g. the
  * damage of a Weapon that somebody there has. The formula of the Combat rating is none of this: no fight depends on it.
  *

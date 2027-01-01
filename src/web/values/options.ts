@@ -17,7 +17,6 @@ export const VALUES_TABS = [
   { tab: 'combat', label: 'Combat' },
   { tab: 'stealth', label: 'Stealth and Perception' },
   { tab: 'rating', label: 'Combat rating' },
-  { tab: 'matchUps', label: 'Match-ups' },
   { tab: 'agents', label: 'Agents' },
   { tab: 'attributePoints', label: 'Attribute points' },
   { tab: 'money', label: 'Money' },
@@ -35,8 +34,6 @@ export interface ValuesOptions {
   readonly tacticalCombats: number;
   /** The odds in percent that the team which is needed has at least. */
   readonly odds: number;
-  /** The identifier of the Match-up run that shows; empty for the one that was begun last. */
-  readonly matchUps: string;
   /** Who investigates on the tab of the Leads. */
   readonly investigators: InvestigatingTeam;
   readonly factions: FactionAssumptions;
@@ -108,7 +105,6 @@ function opening({
     team: { agents: 8, level, weapon, armor, explosives: {}, exhaustion: 0 },
     tacticalCombats: 10,
     odds: 80,
-    matchUps: '',
     investigators: { agents: 4, level },
     factions: { won: 70, withStartingFunding: false, teams: 3, team: { agents: 4, level } },
     turns: 200,
@@ -164,7 +160,6 @@ export function valuesOptionsOf(
     },
     tacticalCombats: numberWithin(held['tacticalCombats'], LIMITS.tacticalCombats, first.tacticalCombats),
     odds: numberWithin(held['odds'], LIMITS.odds, first.odds),
-    matchUps: typeof held['matchUps'] === 'string' ? held['matchUps'] : first.matchUps,
     investigators: teamKept(held['investigators'], first.investigators),
     factions: {
       won: numberWithin(factions['won'], LIMITS.won, first.factions.won),

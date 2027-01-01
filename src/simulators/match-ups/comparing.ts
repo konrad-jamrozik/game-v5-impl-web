@@ -1,8 +1,8 @@
 /**
- * VALUES, How well the winner is foretold: lays how often the teams of a Match-up run should have won, by their Combat
+ * BPASS, Match-ups: lays how often the teams of a Match-up run should have won, by their Combat
  * ratings, beside how often they won their Tactical combats, and works out which Combat rating each Weapon, or
  * any other thing that was changed, would need for what came of them. The Combat ratings are those of the values that are
- * given, so a changed formula is judged by the same Combats. The screen and `npm run rating:compare` show what this tells.
+ * given, so a changed formula is judged by the same Combats. `npm run rating:compare` shows what this tells.
  * Nothing here reads a browser.
  */
 import {
@@ -156,7 +156,7 @@ const sum = <T>(all: readonly T[], of: (each: T) => number): number =>
 /* The teams */
 
 /** What is foretold of a team of a Match-up, and what came of its Tactical combats. */
-export interface TeamCompared {
+interface TeamCompared {
   readonly matchUp: MatchUp;
   readonly team: MatchUpTeam;
   /** Whether its Tactical combats still tell of the game with the given values. */
@@ -210,7 +210,7 @@ export function luckOf(won: number, fought: number): number {
   return MOST_LUCK * Math.sqrt((share * (1 - share)) / (fought + 4));
 }
 
-export function foretoldOf(teams: readonly TeamCompared[]): Foretold {
+function foretoldOf(teams: readonly TeamCompared[]): Foretold {
   const fought = sum(teams, (team) => team.fought);
   const won = sum(teams, (team) => team.won);
   return {
