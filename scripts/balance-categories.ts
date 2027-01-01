@@ -23,6 +23,7 @@ export const CATEGORIES = {
   quick_combat: 'The logic of Quick combat',
   tactical_ai: 'The Tactical AI',
   autopilot_ai: 'The Basic Autopilot AI',
+  upgrades_and_start: 'Upgrades and the start of a Campaign',
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
@@ -46,9 +47,16 @@ const CONSEQUENCES: Readonly<Record<string, Sorted>> = {
 /** The Balance category of each kind of group, or that of each of its values by the first name that leads to it. */
 const BY_KIND: Readonly<Record<string, Sorted | Readonly<Record<string, Sorted | typeof CONSEQUENCES>>>> = {
   agency_archetypes: null,
-  agent_archetypes: null,
+  agent_archetypes: {
+    name: null,
+    description: null,
+    level: null,
+    level_spread: null,
+    weapon: 'upgrades_and_start',
+    armor: 'upgrades_and_start',
+  },
   agent_parameters: {
-    initial_roster_size: null,
+    initial_roster_size: 'upgrades_and_start',
     female_name_percent: null,
     exhaustion_free_points: 'combat',
     exhaustion_penalty_pct: 'combat',
@@ -91,7 +99,7 @@ const BY_KIND: Readonly<Record<string, Sorted | Readonly<Record<string, Sorted |
     contracting_income_per_level: 'money',
     base_contracting_cap: 'money',
     contracting_cap_per_initiative_level: 'money',
-    base_agent_cap: null,
+    base_agent_cap: 'upgrades_and_start',
     base_transport_cap: 'maps_and_team_limits',
     base_training_cap: 'attribute_points',
   },
@@ -190,7 +198,13 @@ const BY_KIND: Readonly<Record<string, Sorted | Readonly<Record<string, Sorted |
   tactical_detection_parameters: 'combat',
   tactical_strain_parameters: 'combat',
   tutorial_bubbles: null,
-  upgrades: { name: null, price: 'prices', effect: null, increment: null, max_acquisitions: null },
+  upgrades: {
+    name: null,
+    price: 'prices',
+    effect: 'upgrades_and_start',
+    increment: 'upgrades_and_start',
+    max_acquisitions: 'upgrades_and_start',
+  },
   weapon_handlings: 'equipment',
   weapons: {
     name: null,
